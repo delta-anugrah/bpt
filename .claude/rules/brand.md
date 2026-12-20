@@ -46,6 +46,13 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   Tile URLs end in `?v=` + the icons' newest mtime (`bpt_ikon_versi` in boot), because `/assets` is cached for 12 h.
   `brand.bundle.js` also keeps one live chart per element (`frappe.Chart` destroys the last): a report page never
   destroyed the old chart, whose ResizeObserver threw "removeChild" when two chart reports were switched quickly.
+  Desk's home wears mySAP's "My Home" look (Abel 2026-12-20; `brand.bundle.js` puts `.bpt-beranda` on Frappe's
+  `.desktop-container`, off in Edit Layout; theme CSS): a greeting ("Selamat pagi/siang/sore/malam, <full name>") with
+  the date, Horizon's grey page, the 72 font, and every tile a white rounded card (title and a line from `KETERANGAN`
+  on top, icon bottom left, figure bottom right; two a row on a phone, overriding Frappe's fixed 117 px tiles). The
+  figures come from `bpt.beranda.angka` (POST, silent: a failing figure is just not shown): BPT's visible BPTs, SPBE's
+  SPBE Live sites (`spbe_laporan._spbe`), Data Kendaraan's trucks inside (Kunjungan IN_SITE), Dokumen SPA LO's open documents, each behind its
+  tile's Setelan Akses feature and read through `frappe.get_list` (scope and list hooks); no read right means no figure and no Error Log row; `beranda._check`.
   Desk's home is grouped under the headings BPT, SPBE and Lainnya (`SEKSI_BERANDA`, on Frappe's `desktop_screen` event:
   its one grid of tiles split into one grid per group, `.bpt-seksi-beranda`/`.bpt-seksi-grid` in the theme CSS; Abel
   2026-11-30), only when the user has a tile in both BPT (BPT, Laporan, Alokasi)
@@ -72,7 +79,8 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   `public/js/fiori_spbe.bundle.js` (app_include_js, last) sets `body.bpt-fiori` on the pages `spbe-live`,
   `dokumen-spa-lo`, `master-spbe`, `data-kendaraan`, `laporan-spbe` and on any route under the SPBE, Master SPBE,
   Laporan SPBE, Data Kendaraan or Dokumen SPA LO sidebar (`bpt.fiori.aktif`, checked again at 150 and 600 ms because
-  the sidebar settles after the route), never on Desk home or a BPT screen. The look is the six
+  the sidebar settles after the route), never on Desk home or a BPT screen (the home's own `.bpt-beranda` rules in the theme borrow only the 72 font and
+  the page grey). The look is the six
   `public/css/fiori_{dasar,shell,dokumen,master,kendaraan,laporan}.bundle.css` (app_include_css), all scoped under
   `body.bpt-fiori`: `dasar` holds the Horizon tokens (SAP's `@sap-theming/theming-base-content`, Apache-2.0), the
   shared `fio-` blocks and the 72 font (`public/fonts/72`, with its `LICENSE.txt`); the others are per screen.

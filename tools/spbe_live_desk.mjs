@@ -82,6 +82,12 @@ const beranda = async (page, siapa, harap) => {
   const seksi = await page.evaluate(() => [...document.querySelectorAll('.bpt-seksi-beranda')].map(h => [h.textContent,
     [...h.nextElementSibling.querySelectorAll(':scope > .desktop-icon')].map(t => t.dataset.id)]));
   check(JSON.stringify(seksi) === JSON.stringify(harap), `${siapa}: home sections ${JSON.stringify(seksi)}`);
+  // the "My Home" look (2026-12-20): a greeting, and a figure on the Data Kendaraan card (bpt.beranda.angka)
+  const sapa = (await page.textContent('.bpt-sapa h1').catch(() => '')) || '';
+  check(/^Selamat (pagi|siang|sore|malam)/.test(sapa), `${siapa}: home greeting "${sapa}"`);
+  if (await page.$('.desktop-icon[data-id="Data Kendaraan"]'))
+    await page.waitForSelector('.desktop-icon[data-id="Data Kendaraan"] .bpt-angka span', {timeout: 15000})
+      .catch(() => fails.push(`${siapa}: no figure on the Data Kendaraan card`));
   await page.screenshot({path: OUT + `beranda_${siapa.split(' ')[0].toLowerCase()}.jpg`, type: 'jpeg', quality: 85});
 };
 const akar = (page, q) => page.evaluate(q => [...document.querySelector('.spbe-live-host').shadowRoot.querySelectorAll(q)].map(e => e.textContent), q);
@@ -90,7 +96,7 @@ try {
   // Pertamina
   let page = await open('pertamina@contoh.test', '/desk/spbe-live');
   check(await ikon(page), 'Pertamina has no SPBE icon');
-  check(JSON.stringify(await sidebar(page)) === '["spbe-live","dokumen-spa-lo","master-spbe"]', 'Pertamina SPBE sidebar: ' + JSON.stringify(await sidebar(page)));
+  check(JSON.stringify(await sidebar(page)) === '["spbe-live","dokumen-spa-lo","master-spbe","master-spbe","master-spbe"]', 'Pertamina SPBE sidebar: ' + JSON.stringify(await sidebar(page)));
   await peta(page);
   await page.waitForTimeout(4000);
   await page.screenshot({path: OUT + 'spbe_live_peta.jpg', type: 'jpeg', quality: 85});

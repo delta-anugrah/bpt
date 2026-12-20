@@ -60,10 +60,51 @@ const SEKSI_BERANDA = [
 // Stasiun and Persediaan come with Paket Max on either side, so they don't make a user a BPT one: an SPBE-only Max owner
 // saw them under a "BPT" heading (Abel 2026-12-09)
 const BERSAMA = ["Manufacturing", "Stock"];
+// Desk's home in mySAP's "My Home" look (Abel 2026-12-20): a greeting with the date, then each tile a white card with a
+// line on what it holds and, where bpt.beranda.angka gives one, its figure (scoped like the tile's own screen).
+const KETERANGAN = {
+	BPT: "Digital twin bengkel", Laporan: "Dasbor dan rekap retest", Alokasi: "Alokasi tabung dan SPK",
+	SPBE: "Digital twin SPBE", "Laporan SPBE": "Rekap timbangan harian", "Data Kendaraan": "Kunjungan di gate",
+	"Dokumen SPA LO": "SPA/LO dan master data", Manufacturing: "Stasiun dan downtime", Stock: "Stok dan pengiriman",
+	Pengguna: "Akun dan akses", Developer: "Setelan sistem",
+};
+function sapa(desktop) {
+	const jam = new Date().getHours();
+	const waktu = jam < 11 ? "pagi" : jam < 15 ? "siang" : jam < 18 ? "sore" : "malam";
+	const nama = frappe.session.user_fullname || frappe.boot.user?.first_name || "";
+	const tanggal = new Date().toLocaleDateString("id-ID", { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+	const kepala = $('<div class="bpt-sapa"><h1></h1><div class="tanggal"></div></div>');
+	kepala.find("h1").text(`Selamat ${waktu}${nama ? `, ${nama}` : ""}`);
+	kepala.find(".tanggal").text(tanggal);
+	desktop.wrapper.find(".bpt-sapa").remove();
+	desktop.wrapper.find(".icons-container").first().prepend(kepala);
+}
+function isiUbin(desktop) {
+	desktop.wrapper.find(".desktop-icon").each((_, t) => {
+		const sub = $(t).find(".icon-subtitle");
+		if (!sub.text().trim() && KETERANGAN[t.dataset.id]) sub.text(KETERANGAN[t.dataset.id]);
+	});
+	// silent: a figure that fails just isn't shown (the home is a kept screen)
+	frappe.call({
+		method: "bpt.beranda.angka", type: "POST", silent: true, error: () => {},
+		callback: (r) => {
+			for (const [label, a] of Object.entries(r?.message || {})) {
+				const t = desktop.wrapper.find(`.desktop-icon[data-id="${CSS.escape(label)}"]`);
+				t.find(".bpt-angka").remove();
+				const el = $('<div class="bpt-angka"><span></span><small></small></div>').appendTo(t);
+				el.find("span").text(a.n.toLocaleString("id-ID"));
+				el.find("small").text(a.teks);
+			}
+		},
+	});
+}
 $(document).on("desktop_screen", (e, { desktop }) => {
+	desktop?.wrapper?.toggleClass("bpt-beranda", !desktop.edit_mode);
 	if (desktop?.edit_mode) return;
 	const grid = desktop?.wrapper?.find(".icons").first();
 	if (!grid?.length) return;
+	sapa(desktop);
+	isiUbin(desktop);
 	const tiles = grid.children(".desktop-icon").toArray();
 	const kelompok = SEKSI_BERANDA.map(([nama, label]) => [nama, tiles.filter((t) => label.includes(t.dataset.id))]);
 	if (kelompok.some(([, t]) => !t.some((x) => !BERSAMA.includes(x.dataset.id)))) return;

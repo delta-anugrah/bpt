@@ -314,6 +314,148 @@ html {
 	grid-auto-rows: auto;
 }
 
+/* Desk's home in mySAP's "My Home" look (Abel 2026-12-20; brand.bundle.js adds `.bpt-beranda`, off in Edit Layout):
+   a greeting, then each tile a white rounded card, title and line on top, icon bottom left, figure bottom right */
+.bpt-beranda {
+	font-family: "72", "72full", Arial, Helvetica, sans-serif;
+	min-height: calc(100vh - 52px);
+}
+html:not([data-theme="dark"]) .bpt-beranda {
+	background: #f5f6f7; /* Horizon's page grey, so the white cards stand out */
+}
+.bpt-beranda .bpt-sapa {
+	margin: 0 0 28px;
+}
+.bpt-beranda .bpt-sapa h1 {
+	font-size: 1.75rem;
+	font-weight: 700;
+	margin: 0;
+	color: var(--text-color);
+}
+.bpt-beranda .bpt-sapa .tanggal {
+	color: var(--text-muted);
+	margin-top: 4px;
+}
+/* `.bpt-beranda` sits on Frappe's `.desktop-container` itself: content at the top of the page, not centred in it */
+.desktop-container.bpt-beranda {
+	align-items: flex-start;
+}
+.bpt-beranda .icons-container {
+	margin-top: 24px;
+}
+/* Frappe sizes the home's column to its tiles (a flex item centred in the page): give it the page's width */
+.bpt-beranda .icons-container {
+	width: min(1100px, 100% - 32px);
+}
+.bpt-beranda .icons {
+	display: grid !important;
+	width: 100%;
+	justify-items: stretch;
+	grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+	grid-template-rows: none;
+	grid-auto-rows: auto;
+	gap: 16px;
+}
+.bpt-beranda .desktop-icon {
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	justify-content: flex-start;
+	width: auto;
+	min-height: 11rem;
+	padding: 16px;
+	border-radius: 16px;
+	background: var(--card-bg);
+	box-shadow: 0 0 2px rgba(34, 53, 72, 0.2), 0 2px 4px rgba(34, 53, 72, 0.2);
+	text-align: left;
+	transition: box-shadow 0.15s, transform 0.15s;
+}
+.bpt-beranda .desktop-icon:hover {
+	box-shadow: 0 0 2px rgba(34, 53, 72, 0.2), 0 8px 20px rgba(34, 53, 72, 0.25);
+	transform: translateY(-2px);
+}
+[data-theme="dark"] .bpt-beranda .desktop-icon {
+	box-shadow: 0 0 0 1px var(--border-color);
+}
+.bpt-beranda .desktop-icon .icon-caption {
+	order: -1;
+	display: block;
+	width: 100%;
+	height: auto; /* Frappe's 35px cut a two-line caption */
+	margin: 0;
+	text-align: left;
+	text-wrap: wrap;
+}
+.bpt-beranda .desktop-icon .icon-title {
+	font-size: 1rem;
+	font-weight: 700;
+	color: var(--text-color);
+	white-space: normal;
+	text-align: left;
+}
+.bpt-beranda .desktop-icon .icon-subtitle {
+	display: block;
+	margin-top: 2px;
+	font-size: 0.8125rem;
+	color: var(--text-muted);
+	white-space: normal;
+	text-align: left;
+}
+.bpt-beranda .desktop-icon .icon-container {
+	position: absolute;
+	left: 16px;
+	bottom: 16px;
+	width: 44px;
+	height: 44px;
+	margin: 0;
+}
+.bpt-beranda .desktop-icon .icon-container img,
+.bpt-beranda .desktop-icon .icon-container svg {
+	width: 44px;
+	height: 44px;
+}
+.bpt-beranda .desktop-icon .bpt-angka {
+	position: absolute;
+	right: 16px;
+	bottom: 12px;
+	text-align: right;
+	line-height: 1.1;
+}
+.bpt-beranda .desktop-icon .bpt-angka span {
+	display: block;
+	font-size: 2rem;
+	color: var(--text-color);
+}
+.bpt-beranda .desktop-icon .bpt-angka small {
+	font-size: 0.75rem;
+	color: var(--text-muted);
+}
+@media (max-width: 575px) {
+	/* Frappe's phone grid (3 columns, captions hidden) gives way to two cards a row with their titles */
+	.bpt-beranda .icons {
+		grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+		gap: 12px;
+	}
+	.bpt-beranda .desktop-icon .icon-title {
+		display: block !important;
+		font-size: 0.9375rem;
+	}
+	.bpt-beranda .desktop-icon {
+		width: 100% !important; /* Frappe's phone rule fixes 117 x 117 px */
+		justify-self: stretch;
+		height: auto !important;
+		min-height: 9.5rem;
+		padding: 12px;
+	}
+	.bpt-beranda .desktop-icon .icon-container { left: 12px; bottom: 12px; width: 36px; height: 36px; }
+	.bpt-beranda .desktop-icon .icon-container img,
+	.bpt-beranda .desktop-icon .icon-container svg { width: 36px; height: 36px; }
+	.bpt-beranda .desktop-icon .bpt-angka { right: 12px; bottom: 10px; }
+	.bpt-beranda .desktop-icon .bpt-angka span { font-size: 1.5rem; }
+	.bpt-beranda .bpt-sapa h1 { font-size: 1.375rem; }
+}
+
 /* several pills in one cell (bpt.warna.pil_banyak: an account's roles, a visit's overrides), Abel 2026-12-14 */
 .bpt-pil {
 	white-space: nowrap;

@@ -27,6 +27,7 @@ Input: the changed files and, if given, a summary. With none, take `git status -
 | `bpt/replikasi/` (mode, skema, simpan, log, sumber) | `.claude/rules/replikasi.md`, CLAUDE.md App map and Commands, `/run-checks`, design spec Status |
 | `auth_hooks`, `bpt/replikasi/auth.py`, OAuth/traceback in `setup._ensure_brand` | CLAUDE.md App map, `.claude/rules/peran.md`, `blokir.md`, `brand.md`, `leak-hunter`, `/run-checks`; design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md` |
 | `bpt/brand.py`, theme, translations, icons, logos | `.claude/rules/brand.md` |
+| `bpt/beranda.py`, `brand.bundle.js` `KETERANGAN`/`sapa`/`isiUbin`, the theme's `.bpt-beranda` (Desk home) | `.claude/rules/brand.md`, CLAUDE.md App map and Commands, `peran.md` (Setelan Akses), `/run-checks`, `leak-hunter` |
 | `bpt/asisten.py`, `bpt/laporan.py`, `bpt/suara.py`, `asisten.bundle.js` | `.claude/rules/asisten.md` |
 | `bpt/pengguna.py`, `public/js/user.js`, `public/js/user_list.js`, `public/js/plant_floor.js` | CLAUDE.md App map (`bpt/hooks.py`, `bpt/setup.py`), `.claude/rules/peran.md` (plant_floor.js: the `stasiun_lantai` note), `leak-hunter` |
 | `bpt/uji_model.py`, `bpt/bpt/page/uji_model/` | CLAUDE.md App map and Commands, `.claude/rules/kamera.md` (Choosing the model), `.claude/rules/blokir.md` (Developer menu), `.claude/rules/tools.md` (developer_desk), `/run-checks`, `leak-hunter` |
