@@ -146,7 +146,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
 - `node dokumen_desk.mjs`: the page `dokumen-spa-lo` in real Desk (2026-12-15/16; needs `bench start`, seed_demo's users and a gate
   row linked to PT Chunur, made once with `bench execute bpt.spbe.isi_uji`, see its header). As pertamina, mor3 and pemilik.smd:
-  the list, Buat an LO through the dialog, Ubah with a reason (a too-short one stays open), the Riwayat dialog, Ubah of the
+  the list, Buat an LO through the dialog (the toolbar's "+ Buat SPA/LO", `.buat`; a row is found by `.nomor[data-nomor]`,
+  since `<wbr>` splits the number's text), Ubah with a reason (a too-short one stays open), the Riwayat dialog, Ubah of the
   vehicle, Batalkan with a reason; no raw code on the page or Desk's `dokumen-spbe` list and form; mor3 is offered no MOR 1
   SPBE. First (2026-12-17) as mor3 the three Master SPBE sidebar items: each opens `master-spbe?tab=`, titles the browser tab and is the one active item; the Desk tile reads "Master SPBE". Fails on a dialog, JS error or 4xx/5xx. Stills `out/dokumen_*.jpg`; last line `dokumen_desk: lulus`.
 - `node master_desk.mjs`: the page `master-spbe` in real Desk (2026-12-17; needs `bench start` and seed_demo's users). As mor3:
