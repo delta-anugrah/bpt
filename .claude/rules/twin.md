@@ -298,8 +298,8 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   measured 0 in 30 minutes), else the queue behind it could lock the floor. An underfilled one from Timbang Isi goes back with its seal taken off.
   Throughput about 42 a minute.
 - **SPBE Ujung Berung's own site** (Abel 2026-12-20, from his sketch and the satellite photo): `mount(..., {tata: 'ujb'})`,
-  chosen by `spbe_live.bundle.js`'s `TATA_SPBE` (code `UJBS`) or a name holding "Ujung Berung" (the cloud's site code
-  isn't settled; SPBE Live lists SPBEs only, so the BPT UJB never matches), and `?tata=ujb` previews it on any SPBE
+  chosen by `spbe_live.bundle.js`'s `TATA_SPBE` (code `UJBS`, the cloud's) or a name holding "Ujung Berung" (SPBE
+  Live lists SPBEs only, so the BPT UJB never matches; the sample SPBE "SPBE Ujung Berung", `setup.SITUS`, has its own pin), and `?tata=ujb` previews it on any SPBE
   (local: `/desk/spbe-live?plant_floor=PT%20Chunur&tata=ujb`). The filling floor and the gate are the
   standard ones; around them `UJB`/`STASIUN_UJB`: the public road across the lane's end (`X_JALAN`), PINTU MASUK &
   KELUAR in the front fence (`X_PINTU`, a flared mouth, no road paint), the security post (K), the tangga pengawas (TP,

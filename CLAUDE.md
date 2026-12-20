@@ -92,7 +92,7 @@ bench --site bpt.localhost migrate
 bench build --app bpt                                     # utils.assets_segar (before_request) re-reads the bundle
                                                           # list when assets.json changes; before it, Desk linked
                                                           # deleted CSS for up to 10 minutes after every build
-bench --site bpt.localhost execute bpt.setup.seed_demo    # sample sites (setup.SITUS: 34 hand-written BPTs, 87 registered ones, 1 SPBE); seeds only a BPT with no records; commits per site, a rerun continues; refused while Retest Demo or SPBE Demo is on (their writes clashed with the bulk insert, error 1020, 2026-12-10)
+bench --site bpt.localhost execute bpt.setup.seed_demo    # sample sites (setup.SITUS: 34 hand-written BPTs, 87 registered ones, 2 SPBEs); seeds only a BPT with no records; commits per site, a rerun continues; refused while Retest Demo or SPBE Demo is on (their writes clashed with the bulk insert, error 1020, 2026-12-10)
 bench --site bpt.localhost browse --user Administrator    # logged-in browser (other users need developer_mode: tools/masuk.sh)
 bench --site bpt.localhost execute bpt.peran._check       # each role sees only its sites (lists, reports, Laporan, Alokasi, APIs, the SPBE roles) and Pro loses Max; Paket Max writes only its own stations' status and its own company's DOs, Pertamina and MOR nothing (`_cek_tulis_max`: creates, submits and cancels a DO, so it needs SMD's Siap Kirim cylinders of a closed day); boot's second layer drops the Developer sidebar and any BPT-sidebar Company link for an owner and an operator, and _boot_tertutup drops Developer and Laporan SPBE; `_cek_dua_lokasi` (a PT with a BPT and an SPBE: an SPBE operator lists no stock, DOs, customers or Warehouse, the Company form's open counts and the Stock Ledger are refused, an owner is scoped by its roles' site kind); rolled back
 bench --site bpt.localhost execute bpt.asisten._check     # the Asisten's read-only locks, then _check_topik (each demo user's topics BPT/SPBE: prompt, tools, doctypes, context, boot, voice setup hold only its side; personal fields refused; a real SPBE gets no scale figures; `terbuka` and `layar` of any type, the BPT on the screen named in the context only when it is the asker's own); no API call; needs migrate and seed_demo
@@ -102,7 +102,7 @@ bench --site bpt.localhost execute bpt.suara._check       # Asisten's voice (Gem
 bench --site bpt.localhost execute bpt.pengiriman._check  # DO per tabung, downtime log, stock closing; rolled back
 bench --site bpt.localhost execute bpt.blokir._check      # unused modules unreachable, ERPNext's unused roles hidden from Permission Manager, no BPT report queued as a prepared report; bpt_buka_semua refused outside mode tunggal; Frappe's web `reset_otp_secret` refused in sumber and salinan, open in tunggal (`TUNGGAL_METODE`); no writes
 bench --site bpt.localhost execute bpt.cetak._check       # PDFs: the fetcher's limits, form, bulk and report PDFs
-bench --site bpt.localhost execute bpt.setup._check_seed  # SITUS (34 hand-written BPTs, 4 per MOR, MOR 3 six; every registered BPT with a location; 1 SPBE), sample trails on each BPT's
+bench --site bpt.localhost execute bpt.setup._check_seed  # SITUS (34 hand-written BPTs, 4 per MOR, MOR 3 six; every registered BPT with a location; 2 SPBEs, an SPBE's code 2-5 characters), sample trails on each BPT's
                                                           # own layout, tiruan's default layout; then the seeded sites' stations (an SPBE's:
                                                           # STATIONS_SPBE) and BPTs' trails (fails on a site not reseeded; a step may name
                                                           # the layout's station or the BPT's Workstation, as the retest core does,
@@ -323,7 +323,7 @@ so use `python3.14`).
     the droplet, whose logins are `deploy/droplet/akun_demo.py`'s, random or chosen with `atur-sandi.sh`). `setup._login_demo` then sets it on every
     migrate where a user has none (a changed password stays; on bpt.localhost the six still hold the old committed value
     until `bench set-password`): `pertamina` (`pertamina@contoh.test`), `mor3` (`mor3@contoh.test`, MOR 3), `pemilik.smd`,
-    `operator.smd` (`…@sumedang.test`), `operator.cnr` (`operator@chunur.test`, the sample SPBE's), `pemilik.mbd`,
+    `operator.smd` (`…@sumedang.test`), `operator.cnr` (`operator@chunur.test`, the sample SPBE Chunur's), `pemilik.mbd`,
     `operator.mbd` (`…@mebidangro.test`). `pemilik.smd` also holds Pemilik SPBE and owns PT Chunur
     (`_login_demo` keeps an owner's first name). Without a password:
     `tools/masuk.sh <email>` (`bench browse --user` needs developer_mode).
@@ -606,7 +606,7 @@ Jesse's layout rules:
   MOR 3 six. Then every other registered BPT with a location (Abel 2026-12-09, `setup._situs_terdaftar`, generated from
   `terdaftar.json`): 87 small sample BPTs under their registered names (`bagian` 0.10-0.20 fixed per name, the default 19
   stations, codes by the map copies' `kodeDari` rule, seeds 100+, no demo users), so every map pin has records and takes
-  its registered Alokasi row; 121 BPTs. One sample SPBE (Jesse 2026-10-30): PT Chunur (CNR, Kab. Cianjur, MOR 3; PT Tampomas Elpiji, TPM, Kab. Sumedang until Abel 2026-12-09, patch `spbe_chunur`, accounts untouched; its owner and operator are seeded only on a dev site with `bpt_demo_sandi`, on the demo our team makes them by hand; the patch keeps a renamed site's Company abbreviation TPM while a new seed makes CNR; SMD's owner's other PT, target 10,000, no gudang),
+  its registered Alokasi row; 121 BPTs. Two sample SPBEs: SPBE Ujung Berung (UJBS, Kota Bandung, MOR 3, Abel 2026-12-20: at its real location, no demo users, SPBE Live draws its own site for it, `twin.md`) and (Jesse 2026-10-30) PT Chunur (CNR, Kab. Cianjur, MOR 3; PT Tampomas Elpiji, TPM, Kab. Sumedang until Abel 2026-12-09, patch `spbe_chunur`, accounts untouched; its owner and operator are seeded only on a dev site with `bpt_demo_sandi`, on the demo our team makes them by hand; the patch keeps a renamed site's Company abbreviation TPM while a new seed makes CNR; SMD's owner's other PT, target 10,000, no gudang),
   8 stations (`setup.STATIONS_SPBE`, the standalone SPBE Live's; Desk's SPBE Live does not read them yet), keys `KUNCI_SPBE` (bongkar, cek_kosong, isi, cek_isi, koreksi,
   bocor, seal_cap, muat), kept out of `TATA` and `KUNCI_NAMA`.
   The 19 stations (`setup.STATIONS`): Panduan BPT 2025 §7's 18 plus the seal tape, split out of §7.18 (Jesse

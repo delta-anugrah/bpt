@@ -31,7 +31,7 @@ A dedicated bptauto cloud server is built by the Ansible playbook (`deploy/ansib
 ```bash
 bench get-app --soft-link <path to this repo>
 bench --site bpt.localhost install-app bpt               # after the site's setup wizard (.claude/skills/setup-bench/SKILL.md)
-bench --site bpt.localhost execute bpt.setup.seed_demo   # 121 sample BPTs (four per Pertamina MOR, MOR 3 also every registered BPT with a location) and one SPBE (DATA CONTOH)
+bench --site bpt.localhost execute bpt.setup.seed_demo   # 121 sample BPTs (four per Pertamina MOR, MOR 3 also every registered BPT with a location) and two SPBEs, Chunur and Ujung Berung (DATA CONTOH)
 ```
 
 `python3.14 -m bpt.rbs` self-checks the RBS rules (grams; the weight rules are the client's
