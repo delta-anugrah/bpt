@@ -169,6 +169,45 @@ def _tiket_uji(user: str, spbe: str, kamera: str = "gate", berlaku: int = 1) -> 
 	return _terbit(user, spbe, kamera, int(berlaku))
 
 
+DESK_SM, DESK_SPBE = "cek-cctv-desk-sm@contoh.test", "cek-cctv-desk-spbe@contoh.test"
+DESK_KODE, DESK_NAMA = "UJBS", "SPBE Uji CCTV Desk"  # the SPBE row it made carries this name, so cleanup finds it
+
+
+def _uji_akun() -> str:
+	"""Bench only, dev `*.localhost` sites: tools/cctv_desk.mjs's accounts, committed: a System Manager (a viewer) and an
+	SPBE User on the site's first SPBE Plant Floor (refused), plus the SPBE gate row UJBS when missing. `_uji_hapus`
+	removes them. No password: the test signs in with a bench session."""
+	if not str(frappe.local.site).endswith(".localhost"):
+		frappe.throw("Hanya untuk situs pengembangan (*.localhost).")
+	_uji_hapus()
+	pf = frappe.get_all("Plant Floor", filters={"bpt_jenis": "SPBE"}, fields=["name", "company"], limit=1)
+	assert pf, "no SPBE Plant Floor on this site"
+	for email, peran_ in ((DESK_SM, "System Manager"), (DESK_SPBE, peran.OPERATOR_SPBE)):
+		frappe.get_doc(
+			{"doctype": "User", "email": email, "first_name": "Cek CCTV", "send_welcome_email": 0, "roles": [{"role": peran_}]}
+		).insert(ignore_permissions=True)
+	peran.atur(DESK_SPBE, pf[0].company, pf[0].name)
+	if not frappe.db.exists("SPBE", DESK_KODE):
+		d = frappe.get_doc({"doctype": "SPBE", "kode": DESK_KODE, "nama_spbe": DESK_NAMA, "mor": "MOR 3"})
+		d.flags.tanpa_lokasi = True
+		d.insert(ignore_permissions=True)
+	frappe.db.commit()
+	return "ok"
+
+
+def _uji_hapus() -> str:
+	"""Bench only: removes what `_uji_akun` made (its users, and UJBS only when it carries `DESK_NAMA`)."""
+	if not str(frappe.local.site).endswith(".localhost"):
+		frappe.throw("Hanya untuk situs pengembangan (*.localhost).")
+	for email in (DESK_SM, DESK_SPBE):
+		if frappe.db.exists("User", email):
+			frappe.delete_doc("User", email, ignore_permissions=True, force=True)
+	if frappe.db.get_value("SPBE", DESK_KODE, "nama_spbe") == DESK_NAMA:
+		frappe.delete_doc("SPBE", DESK_KODE, ignore_permissions=True, force=True)
+	frappe.db.commit()
+	return "ok"
+
+
 def _check() -> str:
 	"""`bench --site cloud2.localhost execute bpt.cctv._check`: roles allowed and refused, MOR scope, Setelan Akses
 	off, other modes, token claims (path bound, expiry), the JWKS, no token in the log. Throwaway users and SPBE gate
@@ -341,3 +380,99 @@ def _uji() -> None:
 		_log().removeHandler(tangkap)
 		for u in (pert, mor3, mor1, op_spbe, pemilik, "Guest", "Administrator"):
 			frappe.cache.delete(frappe.cache.make_key(f"bpt_cctv_tiket:{u}"))
+
+
+def _check_halaman() -> str:
+	"""`bench --site cloud2.localhost execute bpt.cctv._check_halaman`: the page `cctv-gate` and its navigation. Setelan
+	Akses `cctv` (page, methods), Pertamina's SPBE sidebar and boot (`peran.boot`), an SPBE operator never offered it,
+	the page per mode (`blokir.HALAMAN_MODE`). Needs no seed: throwaway users, rolled back like `_check`."""
+	from bpt import perangkat
+
+	perangkat._boleh_cek(frappe.local.site, frappe.conf)
+	assert frappe.db.exists("Page", "cctv-gate"), "no Page cctv-gate: run migrate"
+	akses.lupa()
+	try:
+		with perangkat._tanpa_commit(), replikasi.konfig_uji(bpt_replikasi_klien=None, bpt_mode="sumber"):
+			_uji_halaman()
+	finally:
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+		akses.lupa()
+		frappe.local.message_log = []
+	return "ok"
+
+
+def _uji_halaman() -> None:
+	from bpt import blokir
+
+	assert akses.HALAMAN_FITUR.get("cctv-gate") == {"cctv"}, akses.HALAMAN_FITUR.get("cctv-gate")
+	assert peran.METODE_FITUR.get("bpt.cctv.") == "cctv", peran.METODE_FITUR.get("bpt.cctv.")
+	assert blokir.HALAMAN_MODE.get("cctv-gate") == ("sumber", "tunggal"), blokir.HALAMAN_MODE.get("cctv-gate")
+	frappe.set_user("Administrator")
+	akses._tulis(akses.BAWAAN)
+	akses.terapkan()
+
+	def akun(nama, roles):
+		email = f"cek-cctv-hal-{nama}@contoh.test"
+		assert not frappe.db.exists("User", email), f"{email} exists: delete the leftover test user"
+		u = frappe.get_doc({"doctype": "User", "email": email, "first_name": f"Cek {nama}", "send_welcome_email": 0})
+		for r in roles:
+			u.append("roles", {"role": r})
+		u.insert(ignore_permissions=True)
+		return email
+
+	pert = akun("pertamina", [peran.PERTAMINA])
+	op_spbe = akun("operator-spbe", [peran.OPERATOR_SPBE])
+
+	def boot_dari(user):
+		frappe.set_user(user)
+		akses.lupa()
+		try:
+			bi = peran._boot()
+			items = (bi.workspace_sidebar_item.get("spbe") or {}).get("items") or []
+			boot_dari.terbuka = bi.get("bpt_cctv")
+			return [i.get("link_to") for i in items if i.get("type") == "Link"], set(bi.page_info)
+		finally:
+			frappe.set_user("Administrator")
+			akses.lupa()
+
+	def metode_ditolak(user):
+		frappe.set_user(user)
+		akses.lupa()
+		try:
+			peran._fitur_metode("bpt.cctv.tiket", frappe._dict())
+			return False
+		except frappe.PermissionError:
+			return True
+		finally:
+			frappe.set_user("Administrator")
+			akses.lupa()
+
+	links, pages = boot_dari(pert)
+	harap = ["spbe-live", "dokumen-spa-lo", "cctv-gate"] + ["master-spbe"] * 3
+	assert links == harap, f"Pertamina's SPBE sidebar: {links}"
+	assert "cctv-gate" in pages, "Pertamina's boot lacks the page"
+	assert not metode_ditolak(pert), "Pertamina refused bpt.cctv.tiket with cctv on"
+	links, pages = boot_dari(op_spbe)
+	assert "cctv-gate" not in links and "cctv-gate" not in pages, f"an SPBE operator is offered the page: {links}"
+	assert metode_ditolak(op_spbe), "an SPBE operator passes bpt.cctv.tiket's switch"
+	assert "cctv-gate" in boot_dari("Administrator")[1]
+	# `cctv` off for Pertamina: no link, no page, the methods refused
+	akses._tulis({**akses.BAWAAN, peran.PERTAMINA: akses.BAWAAN[peran.PERTAMINA] - {"cctv"}})
+	akses.terapkan()
+	links, pages = boot_dari(pert)
+	assert "cctv-gate" not in links and "cctv-gate" not in pages, f"cctv off, still offered: {links}"
+	assert metode_ditolak(pert), "cctv off, bpt.cctv.tiket not refused"
+	akses._tulis(akses.BAWAAN)
+	akses.terapkan()
+	# boot's `bpt_cctv`: the page's "only on the cloud" line, whether a relay URL is set (`_terbuka`)
+	for url, buka in ((None, False), ("http://127.0.0.1:18888", True)):
+		with replikasi.konfig_uji(bpt_cctv_url=url):
+			boot_dari(pert)
+			assert boot_dari.terbuka is buka, (url, boot_dari.terbuka)
+	# per mode: open on the cloud and a dev tunggal site, blocked on the copy and a typo'd mode
+	for m, buka in (("sumber", True), ("tunggal", True), ("salinan", False), ("sumbr", False)):
+		with replikasi.konfig_uji(bpt_mode=m):
+			assert ("cctv-gate" not in blokir.blokir()["page"]) == buka, (m, "cctv-gate")
+			if not buka:
+				assert "cctv-gate" not in boot_dari(pert)[1], (m, "the page in Pertamina's boot")

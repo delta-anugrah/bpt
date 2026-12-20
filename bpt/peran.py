@@ -679,6 +679,7 @@ METODE_FITUR = {
 	"bpt.dokumen_spbe.batal": "dokumen_spbe_ubah",
 	"bpt.dokumen_spbe.ubah": "dokumen_spbe_edit",
 	"bpt.master_spbe.": "dokumen_spbe",  # Master SPBE's page; its writes also need Pertamina MOR or System Manager
+	"bpt.cctv.": "cctv",  # the gate camera live view (daftar, tiket; jwks is Guest's, which the switches never judge)
 	"bpt.replikasi.akun_pemilik.": "pengguna_bengkel",
 	**{f"bpt.replikasi.akun.{m}": "pengguna_pertamina" for m in ("daftar", "simpan_user", "sandi_sementara", "reset_2fa")},
 }
@@ -763,6 +764,9 @@ def boot(bootinfo):
 		from bpt.replikasi import akun
 
 		bootinfo.bpt_sandi_sementara = akun.perlu_ganti(frappe.session.user)
+		from bpt import cctv
+
+		bootinfo.bpt_cctv = cctv._terbuka()  # the CCTV Gate page's "only on the cloud" line (a relay URL is set)
 	except Exception:
 		try:
 			frappe.log_error("BPT: peran.boot kunci")
@@ -774,6 +778,7 @@ def boot(bootinfo):
 		bootinfo.setdefault("bpt_asisten_suara", False)
 		bootinfo.setdefault("bpt_hanya_baca", [])
 		bootinfo.setdefault("bpt_sandi_sementara", False)
+		bootinfo.setdefault("bpt_cctv", False)
 	try:  # boot must never fail: any error (a sidebar or doc of an unexpected shape, a permission check) fails closed
 		if _bebas(frappe.session.user):
 			return
@@ -810,7 +815,9 @@ def boot(bootinfo):
 			# icon it then gets would point at no sidebar, leak hunt 2026-11-30): the page alone, never Plant Floor or stations
 			# (and the SPA/LO page behind `dokumen_spbe`)
 			halaman = {
-				h for h, f in (("spbe-live", "spbe_live"), ("dokumen-spa-lo", "dokumen_spbe"), ("master-spbe", "dokumen_spbe")) if akses.boleh(f)
+				h
+				for h, f in (("spbe-live", "spbe_live"), ("dokumen-spa-lo", "dokumen_spbe"), ("cctv-gate", "cctv"), ("master-spbe", "dokumen_spbe"))
+				if akses.boleh(f)
 			}
 			if halaman and sidebar.get("spbe"):
 				items = sidebar["spbe"].get("items") or []
@@ -2726,6 +2733,8 @@ def _cek_spbe_contoh(minta):
 	assert "bpt" not in bi.workspace_sidebar_item and "BPT" not in bi.ikon, f"{spbe['operator']} (Max) got BPT's sidebar or icon"
 	assert "bpt-live" not in bi.page_info and "BPT" not in {w["name"] for w in bi.workspaces["pages"]}, "BPT Live or Beranda by URL"
 	assert bi.bpt_asisten_topik == ["spbe"], f"{spbe['operator']}'s panel topics: {bi.bpt_asisten_topik}"
+	links = [i.get("link_to") for i in bi.workspace_sidebar_item.get("spbe", {}).get("items") or []]
+	assert "cctv-gate" not in bi.page_info and "cctv-gate" not in links, f"{spbe['operator']} is offered CCTV Gate"
 	user = next(x["pemilik"] for x in setup.SITUS if x["kode"] == "MBD")
 	frappe.set_user(user)
 	bi = _boot()
@@ -2735,7 +2744,7 @@ def _cek_spbe_contoh(minta):
 	frappe.set_user(setup.PERTAMINA_USER)
 	bi = _boot()
 	items = [i.get("link_to") for i in bi.workspace_sidebar_item.get("spbe", {}).get("items") or [] if i.get("type") == "Link"]
-	assert items == ["spbe-live", "dokumen-spa-lo"] + ["master-spbe"] * 3 and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
+	assert items == ["spbe-live", "dokumen-spa-lo", "cctv-gate"] + ["master-spbe"] * 3 and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
 	frappe.set_user("Administrator")
 
 

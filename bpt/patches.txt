@@ -26,3 +26,4 @@ bpt.patches.akses_spa_hanya_mor
 bpt.patches.master_spbe_mor
 bpt.patches.bentrok_lepas
 bpt.patches.cctv_kunci
+bpt.patches.akses_cctv

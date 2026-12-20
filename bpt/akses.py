@@ -385,6 +385,7 @@ HALAMAN_FITUR = {
 	"bpt-live": {"bpt_live"}, "dasbor-proses": {"dasbor"}, "data-kendaraan": {"data_kendaraan"},
 	"spbe-live": {"spbe_live"}, "laporan-spbe": {"spbe_live"}, "dokumen-spa-lo": {"dokumen_spbe"},  # its sample scale recap rides the same switch
 	"master-spbe": {"dokumen_spbe"},  # the MOR's masters the SPA/LO are written against (2026-12-17)
+	"cctv-gate": {"cctv"},  # the gate camera live view (bpt/cctv.py, 2026-12-20)
 	"pengguna-bengkel": {"pengguna_bengkel"}, "pengguna-pertamina": {"pengguna_pertamina"},
 }  # fmt: skip
 LAPORAN_FITUR = {
@@ -986,6 +987,7 @@ _BEDA[peran.PEMILIK_SPBE] += ["page:pengguna-bengkel", "icon:Pengguna"]
 # the SOP gate flow (2026-12-17): nonconformities, barrier events and the stock book, read under Data Kendaraan
 for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR):
 	_BEDA[_r] += [f"dt:{dt}:0:read,report" for dt in ("Ketidaksesuaian SPBE", "Event Palang SPBE", *peran.SPBE_LAIN)]
+	_BEDA[_r].append("page:cctv-gate")  # the gate camera live view (2026-12-20)
 
 
 def _check_terapkan() -> None:
