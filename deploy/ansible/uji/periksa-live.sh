@@ -120,10 +120,16 @@ fi
 # last, it leaves this address throttled for a few seconds: a burst past limit_req, from the Desk origin; nginx's own
 # 429 must carry exactly one Access-Control-Allow-Origin, the Desk origin
 # one line per answer: status, then the header's values (curl joins repeated headers with ", ")
-c --parallel --parallel-max 40 -o /dev/null -w '%{http_code} %header{access-control-allow-origin}\n' \
-	-H "Origin: $ASAL" "$URL?n=[1-200]" >"$TMP/banjir"
+# CORS preflights are not counted (each LL-HLS request of a Bearer player has one): 400 at once, none refused
+c --parallel --parallel-max 60 -o /dev/null -w '%{http_code}\n' -X OPTIONS -H "Origin: $ASAL" \
+	-H "Access-Control-Request-Method: GET" -H "Access-Control-Request-Headers: authorization" "$URL?n=[1-400]" >"$TMP/pra"
+n=$(grep -c '^429' "$TMP/pra")
+[ "$n" = 0 ]
+cek "preflight tidak dihitung limit_req (429: $n dari 400)" $?
+c --parallel --parallel-max 60 -o /dev/null -w '%{http_code} %header{access-control-allow-origin}\n' \
+	-H "Origin: $ASAL" "$URL?n=[1-400]" >"$TMP/banjir"
 grep -q '^429 ' "$TMP/banjir"
-cek "limit_req menjawab 429 setelah burst ($(grep -c '^429 ' "$TMP/banjir") dari 200)" $?
+cek "limit_req menjawab 429 setelah burst ($(grep -c '^429 ' "$TMP/banjir") dari 400)" $?
 grep -q '^429 ' "$TMP/banjir" && ! grep '^429 ' "$TMP/banjir" | grep -vqx "429 $ASAL"
 cek "429: tepat satu Access-Control-Allow-Origin, $ASAL" $?
 

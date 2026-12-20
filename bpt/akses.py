@@ -396,7 +396,7 @@ LAPORAN_FITUR = {
 }  # fmt: skip
 IKON_FITUR = {
 	"BPT": {"bpt_live", "beranda"}, "Laporan": {"retest", "dasbor", "rekap", "status_stasiun"},
-	"Alokasi": {"alokasi_lihat", "spk_lihat"}, "SPBE": {"spbe", "spbe_live", "dokumen_spbe"}, "Laporan SPBE": {"spbe_live"}, "Data Kendaraan": {"data_kendaraan"},
+	"Alokasi": {"alokasi_lihat", "spk_lihat"}, "SPBE": {"spbe", "spbe_live", "dokumen_spbe", "cctv"}, "Laporan SPBE": {"spbe_live"}, "Data Kendaraan": {"data_kendaraan"},
 	"Dokumen SPA LO": {"dokumen_spbe"},
 	"Pengguna": {"pengguna_bengkel", "pengguna_pertamina"},
 }  # fmt: skip

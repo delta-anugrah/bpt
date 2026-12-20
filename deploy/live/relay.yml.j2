@@ -32,6 +32,7 @@ authJWTJWKSFingerprint:
 authJWTClaimKey: mediamtx_permissions
 authJWTExclude: []
 authJWTIssuer: bpt
+# no audience: this signing key (site config bpt_cctv_kunci) must sign these relay tokens and nothing else
 authJWTAudience:
 
 # Every listener off except HLS.
@@ -65,7 +66,8 @@ hlsCDNSecret: ""
 
 pathDefaults:
   sourceOnDemand: yes
-  sourceOnDemandStartTimeout: 10s
+  # above the PC's 15 s runOnDemandStartTimeout (pc.yml.j2), below the page's 25 s watchdog (cctv_gate.bundle.js)
+  sourceOnDemandStartTimeout: 20s
   sourceOnDemandCloseAfter: 10s
   rtspTransport: tcp
   record: false

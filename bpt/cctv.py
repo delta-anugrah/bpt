@@ -34,7 +34,7 @@ POLA_KAMERA = re.compile(r"[a-z0-9_-]{1,32}")  # fullmatch: a camera name in the
 def pastikan() -> None:
 	"""Make the signing key once (migrate): an EC P-256 private key, PEM, in site config. Rotation is by hand: add a
 	second key and keep the old one in `jwks` until its tokens expire (not built: one key today)."""
-	if frappe.conf.get(KUNCI):
+	if frappe.conf.get(KUNCI) or replikasi.salinan_atau_asing():  # the copy never serves the live view
 		return
 	pem = ec.generate_private_key(ec.SECP256R1()).private_bytes(
 		serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
@@ -43,16 +43,25 @@ def pastikan() -> None:
 	frappe.local.conf[KUNCI] = pem
 
 
+GALAT = "bpt_cctv_kunci_galat"  # cache key: the missing-key error line, at most once a minute
+
+
 def _kunci() -> ec.EllipticCurvePrivateKey | None:
-	"""The signing key, or None (one error line, no key material) when it is missing or unreadable: `jwks` then
-	answers no keys and `tiket` refuses, never a 500."""
+	"""The signing key, or None when it is missing or unreadable: `jwks` then answers no keys and `tiket` refuses,
+	never a 500. One error line (no key material) at most once a minute: `jwks` is Guest's and unthrottled, so a loop
+	must not flush the log."""
 	try:
 		kunci = serialization.load_pem_private_key(str(replikasi.konfig(KUNCI) or "").encode(), password=None)
 		if not isinstance(kunci, ec.EllipticCurvePrivateKey):
 			raise TypeError("not an EC key")
 		return kunci
 	except Exception as e:
-		_log().error(json.dumps({"galat": f"{KUNCI} tidak terbaca", "jenis": type(e).__name__}))
+		k = frappe.cache.make_key(GALAT)
+		n = frappe.cache.incrby(k, 1)
+		if n == 1 or frappe.cache.ttl(k) == -1:  # INCRBY makes a missing key without a TTL
+			frappe.cache.expire(k, 60)
+		if n == 1:
+			_log().error(json.dumps({"galat": f"{KUNCI} tidak terbaca", "jenis": type(e).__name__}))
 		return None
 
 
@@ -87,13 +96,16 @@ def _log() -> logging.Logger:
 
 
 def _url() -> str:
-	return (replikasi.konfig("bpt_cctv_url") or "").rstrip("/")
+	u = replikasi.konfig("bpt_cctv_url")
+	return u.rstrip("/") if isinstance(u, str) else ""
 
 
 def _terbuka() -> bool:
-	"""The site serves the live view: the cloud, or a dev standalone site pointed at a local relay. Needs a relay URL."""
+	"""The site serves the live view: the cloud, or a dev standalone `*.localhost` site pointed at a local relay (never
+	the demo droplet, which is tunggal too). Needs a relay URL."""
 	m = replikasi.mode()
-	return bool(_url()) and m in ("sumber", "tunggal")
+	dev = m == "tunggal" and str(frappe.local.site).endswith(".localhost")
+	return bool(_url()) and (m == "sumber" or dev)
 
 
 @frappe.whitelist(methods=["GET"])
@@ -419,17 +431,48 @@ def _uji() -> None:
 			assert c["exp"] - c["iat"] == 1 and c["mediamtx_permissions"][0]["path"] == f"spbe/{a}/gate", c
 			for line in baris:
 				assert "eyJ" not in line, "a JWT reached the log"
-			# a missing or broken key: jwks answers no keys, tiket refuses, one error line each without key material
+			# a missing or broken key: jwks answers no keys, tiket refuses, one error line a minute without key material
+			# (jwks is Guest's and unthrottled: 20 calls still write one line)
 			for rusak in (None, "rusak-bukan-pem", "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"):
+				frappe.cache.delete(frappe.cache.make_key(GALAT))
 				with replikasi.konfig_uji(bpt_cctv_kunci=rusak):
 					n = len(baris)
-					frappe.local.response = frappe._dict()
-					assert jwks() is None and frappe.local.response.get("keys") == [], frappe.local.response
+					for _ in range(20):
+						frappe.local.response = frappe._dict()
+						assert jwks() is None and frappe.local.response.get("keys") == [], frappe.local.response
 					assert len(baris) == n + 1 and "tidak terbaca" in baris[-1], baris[n:]
+					assert 0 < frappe.cache.ttl(frappe.cache.make_key(GALAT)) <= 60, "the error line's window has no TTL"
 					assert sebagai(pert, tiket, a) == {"pesan": TOLAK}, rusak
-					assert len(baris) == n + 2, baris[n:]
+					assert len(baris) == n + 1, baris[n:]
 					for line in baris[n:]:
 						assert "rusak" not in line and "AAAA" not in line and "BEGIN" not in line, line
+			frappe.cache.delete(frappe.cache.make_key(GALAT))
+			# a relay URL that is not a string: nothing listed, refused, no exception
+			for salah in (123, ["x"], {"u": 1}):
+				with replikasi.konfig_uji(bpt_cctv_url=salah):
+					assert not _terbuka() and sebagai(pert, daftar) == [], salah
+					ditolak(pert, a)
+			# a MOR user that also holds Pemilik SPBE: its MOR only; a MOR user without a valid MOR: nothing
+			mor_pemilik = akun("mor-pemilik", [peran.PERTAMINA_MOR, peran.PEMILIK_SPBE], "MOR 1")
+			assert [r["kode"] for r in sebagai(mor_pemilik, daftar)] == [b], sebagai(mor_pemilik, daftar)
+			ditolak(mor_pemilik, a)
+			for nama, mor in (("mor-kosong", None), ("mor-salah", "MOR 99")):
+				u = akun(nama, [peran.PERTAMINA_MOR])
+				if mor:
+					frappe.db.set_value("User", u, "bpt_mor", mor, update_modified=False)
+				assert sebagai(u, daftar) == [], (nama, sebagai(u, daftar))
+				ditolak(u, a)
+				ditolak(u, b)
+			# tunggal serves the live view only on a dev `*.localhost` site: the demo droplet (tunggal) never
+			try:
+				frappe.local.site = "demo-bpt.contoh.test"
+				with replikasi.konfig_uji(bpt_mode="tunggal"):
+					assert not _terbuka(), "tunggal outside *.localhost serves the live view"
+					assert sebagai(pert, daftar) == []
+					ditolak(pert, a)
+				assert _terbuka(), "sumber outside *.localhost refused"
+			finally:
+				frappe.local.site = situs
 			# the per-user cap: call BATAS + 1 in the window is refused, another user is not
 			frappe.cache.delete(frappe.cache.make_key(f"bpt_cctv_tiket:{mor3}"))
 			k = frappe.cache.make_key(f"bpt_cctv_tiket:{pert}")

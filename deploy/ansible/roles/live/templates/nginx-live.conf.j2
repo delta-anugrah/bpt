@@ -1,7 +1,13 @@
 # Managed by Ansible (role live): the gate CCTV relay on {{ live_domain }}. Only the HLS paths reach MediaMTX.
 # CORS comes from MediaMTX (hlsAllowOrigins, preflight included): nginx adds no Access-Control-* header, two would
 # break the browser.
-limit_req_zone $binary_remote_addr zone=bpt_live:10m rate={{ live_rate }};
+# the Bearer header makes the browser send a CORS preflight before each LL-HLS request: those (answered by MediaMTX
+# with no work) are not counted, an empty key is never limited
+map $request_method $bpt_live_kunci {
+    OPTIONS "";
+    default $binary_remote_addr;
+}
+limit_req_zone $bpt_live_kunci zone=bpt_live:10m rate={{ live_rate }};
 # $uri, never $request / $request_uri / $args: the HLS session secret travels as ?session=, the token as Authorization
 log_format bpt_live '$remote_addr [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent $request_time';
 

@@ -15,7 +15,9 @@ const TEKS = {
 	bukanCloud: "Fitur ini hanya ada di BPT Auto cloud.",
 	browser: "Browser ini tidak didukung. Pakai Chrome, Edge, atau Safari terbaru.",
 };
-const TUNGGU_MS = 15000; // no fragment by then: unreachable
+// no fragment by then: unreachable. Above the relay's 20 s sourceOnDemandStartTimeout (deploy/live/relay.yml.j2),
+// itself above the PC's 15 s camera start: a slow camera start reads as slow, not as down
+const TUNGGU_MS = 25000;
 const PERBARUI_S = 60; // renew the token this long before it expires
 const ULANG_S = 10; // a failed renewal is tried once more after this
 
@@ -109,8 +111,9 @@ bpt.cctv.pasang = function (page, wrapper) {
 		jadwal(t.berlaku, nomor, kam);
 	}
 	// a renewed token: a second player on an off-screen <video>; once it plays it replaces the first. If it fails,
-	// the first plays on until its own session ends (then the error line with "Coba lagi").
-	function ganti(t, nomor) {
+	// the first plays on and a new token and player are tried after ULANG_S, while the old token still has time
+	// (a second failure in a row: the error line with "Coba lagi").
+	function ganti(t, nomor, kam) {
 		buang(cadangan);
 		const el = $(`<video class="c-video" muted playsinline style="position: absolute; left: -10000px; ${GAYA}"></video>`).appendTo(isi)[0];
 		const p = (cadangan = { el, h: pemutar(t.url, t.token, el) });
@@ -119,6 +122,9 @@ bpt.cctv.pasang = function (page, wrapper) {
 			if (cadangan === p) {
 				buang(p);
 				cadangan = null;
+				if (nomor !== giliran) return;
+				clearTimeout(perbarui);
+				jadwal(t.berlaku, nomor, kam, 1);
 			} else if (nomor === giliran && p.h === hls) gagal();
 		});
 		el.addEventListener(
@@ -148,7 +154,7 @@ bpt.cctv.pasang = function (page, wrapper) {
 			}
 			if (nomor !== giliran) return;
 			if (!t || !t.token) return coba ? gagal() : jadwal(berlaku, nomor, kam, 1);
-			ganti(t, nomor);
+			ganti(t, nomor, kam);
 			jadwal(t.berlaku, nomor, kam);
 		}, detik * 1000);
 	}

@@ -126,6 +126,22 @@ async function lokal() {
       ? mesin.launch({executablePath: process.env.BPT_CHROME || undefined, headless: true, args: ['--use-angle=metal']})
       : mesin.launch({headless: true}));
     const page = await open(SM, '/desk/cctv-gate');
+    // Chromium: the first renewal's warm-up player is refused (a 401 on its playlist): the page must try again
+    // after ULANG_S (10 s) with a new token while the old one still plays. Without that retry the next try is the
+    // regular renewal (berlaku - 60 s: 15 s here, 540 s with real tokens, past the old token's exp)
+    // Every playlist request in the 3 s after the first refusal is refused too (hls.js's own quick retries); the
+    // page's retry is the first request let through after them.
+    const playlist = {n: 0, ditolak: 0, tolak0: 0, lolos: 0};
+    if (nama === 'chromium') await page.route(/:18888\/spbe\/UJBS\/gate\/index\.m3u8/, async r => {
+      const kini = Date.now();
+      if (++playlist.n === 2 || (playlist.tolak0 && kini - playlist.tolak0 < 3000)) {
+        playlist.tolak0 ||= kini;
+        playlist.ditolak++;
+        return r.fulfill({status: 401, body: '', headers: {'Access-Control-Allow-Origin': `http://${SITE}:${PORT}`}});
+      }
+      if (playlist.tolak0 && !playlist.lolos) playlist.lolos = kini;
+      return r.continue();
+    });
     await page.waitForSelector('.bpt-cctv .c-spbe option[value="UJBS"]', {state: 'attached', timeout: 30000});
     await page.selectOption('.bpt-cctv .c-spbe', 'UJBS');
     const t0 = await page.waitForFunction(() => document.querySelector('.bpt-cctv .c-video')?.currentTime > 1, null, {timeout: 40000})
@@ -166,6 +182,12 @@ async function lokal() {
     check(await page.evaluate(() => document.querySelectorAll('.bpt-cctv .c-video').length) <= 2, `${nama}: old players left in the page`);
     check(!(await page.isVisible('.bpt-cctv .c-status')), `${nama}: a status line while playing`);
     check(await pembaca() >= 1, `${nama}: no reader at the camera while playing`);
+    if (nama === 'chromium') {
+      const jeda = (playlist.lolos - playlist.tolak0) / 1000;
+      check(playlist.ditolak >= 1 && playlist.lolos, `${nama}: the refused warm-up was not retried (playlists ${playlist.n}, refused ${playlist.ditolak})`);
+      check(jeda > 8 && jeda < 13, `${nama}: the refused warm-up was retried after ${jeda.toFixed(1)} s, not ULANG_S`);
+      page.errs = page.errs.filter(e => !/^http 401 http:\/\/127\.0\.0\.1:18888\/spbe\/UJBS\/gate\/index\.m3u8$/.test(e));  // the forced refusal
+    }
     await page.screenshot({path: OUT + `cctv_lokal_${nama}.jpg`, type: 'jpeg', quality: 85});
     await tutup(page, nama);
     const lepas = Date.now();
@@ -208,7 +230,7 @@ try {
     new MutationObserver(() => window.__status.push(el.textContent)).observe(el, {childList: true, characterData: true, subtree: true});
   });
   await page.selectOption('.bpt-cctv .c-spbe', 'UJBS');
-  await page.waitForFunction(() => document.querySelector('.bpt-cctv .c-status')?.textContent === 'Kamera tidak terjangkau', null, {timeout: 25000})
+  await page.waitForFunction(() => document.querySelector('.bpt-cctv .c-status')?.textContent === 'Kamera tidak terjangkau', null, {timeout: 40000})
     .catch(() => fails.push('viewer: never "Kamera tidak terjangkau"'));
   const urutan = await page.evaluate(() => window.__status);
   const i = urutan.indexOf('Menghubungkan...'), j = urutan.indexOf('Kamera tidak terjangkau');
