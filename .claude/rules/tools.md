@@ -158,6 +158,25 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   "Menghubungkan..." and "Kamera tidak terjangkau" with "Coba lagi"; the SPBE User's `/desk/cctv-gate` goes back to `/desk`.
   Ignores 4xx on `/assets/frappe|erpnext/dist/*.css` (a bench sharing another bench's frappe) and `bpt.halo.daftar` (no voice
   key). Stills `out/cctv_*.jpg`; last line `cctv_desk: lulus`.
+  `node cctv_desk.mjs --lokal` (2026-12-21) runs against `cctv_lokal.sh naik`'s chain (`bpt_cctv_url` then names a live
+  relay, the same `http://127.0.0.1:18888`) and first checks, by curl and ffprobe: the relay answers 401 to no token, a token
+  for another camera or SPBE, an expired one (1 s, `cctv._tiket_uji`), a valid one in `?jwt=` or `?token=`, a valid Bearer
+  on a media playlist without its HLS session, and a live session once its token's `exp` passed; a session secret does not
+  open another path; the PC refuses a read without or with a wrong password and serves the relay user. Then in Chromium and
+  Playwright's WebKit (`npx playwright-core install webkit` once) the video plays (currentTime grows) and the camera has no
+  reader within `CCTV_LEPAS_S` (default 75: MediaMTX v1.22.1 keeps an HLS session 30-40 s after its last request, then the
+  10 s close-afters; ~65 s measured). Last it stops the fake camera (`cctv_lokal.sh kamera-mati`) and the page shows
+  "Kamera tidak terjangkau"; the base cases follow. Run `turun` and `naik` before running it again.
+- `tools/cctv_lokal.sh naik|turun|kamera-mati|status` (2026-12-21, LOCAL TEST ONLY): the gate CCTV chain on this machine, in one
+  `mktemp -d` folder (its path in `$TMPDIR/bpt-cctv-lokal.dir`): downloads MediaMTX v1.22.1 and checks its SHA-256, renders
+  `deploy/live/pc.yml.j2` and `relay.yml.j2` (jinja2 with Ansible's `trim_blocks` and `to_json`, through `uv`; the relay's
+  password as an argon2id hash, `argon2-cffi`), and starts a fake camera (ffmpeg `testsrc2` in HEVC published into a "camera"
+  MediaMTX on 127.0.0.1:18554 with a user and password, its API on 127.0.0.1:19997 to count readers), the "PC" on
+  127.0.0.1:8554 (transcode to H.264) and the "relay" (HLS on 127.0.0.1:18888, JWT against `CCTV_JWKS`, default
+  `http://127.0.0.1:8037/api/method/bpt.cctv.jwks`; CORS for `CCTV_ORIGIN`, default `http://cloud2.localhost:8037`). MediaMTX
+  sends no Host header, so serve the bench with its site pinned: `bench --site cloud2.localhost serve --port 8037`. `turun`
+  stops exactly the recorded PIDs (checked to still be MediaMTX) and keeps the folder; `kamera-mati` stops only the camera.
+  Needs ffmpeg (libx265, libx264), curl, uv, nc.
 - `node master_desk.mjs`: the page `master-spbe` in real Desk (2026-12-17; needs `bench start` and seed_demo's users). As mor3:
   each list opened by its sidebar item (one active `.active-sidebar` item); Tambah a company, a vehicle and two active crews of that company through the dialogs (no truck field), the truck's
   empty Riwayat tag; as pertamina: MOR 3 listed with no Tambah or Ubah. No raw code on the page; deletes its rows at

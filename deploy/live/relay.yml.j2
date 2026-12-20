@@ -1,0 +1,75 @@
+# MediaMTX on BPT Auto cloud: the gate CCTV relay (spec docs/superpowers/specs/2026-12-20-gate-cctv-live-design.md).
+# Pinned: MediaMTX v1.22.1. SHA-256 (release checksums.sha256):
+#   linux_amd64  654fefeaefacec7af6b439ab918cddef24189111a50a6df23ee29aa0c0c31d13  mediamtx_v1.22.1_linux_amd64.tar.gz
+#   darwin_arm64 eb73011e3fc8ad2e709bf962e7101417cfcf700d465125d55686bbe6a50e85ce  mediamtx_v1.22.1_darwin_arm64.tar.gz (local test)
+# Every key below is checked against that release's own mediamtx.yml; a new version needs the same check again.
+#
+# Variables:
+#   kamera            [{path: "spbe/<KODE>/<kamera>", source: "rtsp://<relay_user>:<pass>@<PC tailnet IP>:8554/gate"}]
+#   jwks_url          bpt's `bpt.cctv.jwks`, over localhost; Frappe must answer it without a Host header for the site
+#                     (fetched at the first token, then again at most once an hour: a new key waits up to an hour,
+#                     or restart MediaMTX)
+#   hls_listen        e.g. 127.0.0.1:8888 (nginx in front)
+#   hls_allow_origins the Desk origins allowed by CORS, e.g. ["https://bptauto.example"]; MediaMTX answers CORS and its
+#                     preflight itself, so nginx must not add Access-Control-* headers too
+# The file holds every PC's read secret: install it 0600, owned by the MediaMTX user.
+
+logLevel: info
+logDestinations: [stdout]
+
+# Only bpt's ES256 tokens: claim mediamtx_permissions [{action: read, path: spbe/<KODE>/<kamera>}], issuer "bpt".
+# The token goes in the Authorization header (Bearer, or Basic with the token as password). A token in the query
+# (`?jwt=`, `?token=`) is refused while the deprecated authJWTInHTTPQuery stays unset: never set it.
+# v1.22.1 checks the token once per HLS session (the multivariant playlist), not per request: the session (a random
+# secret in a cookie or a `session=` query parameter) is bound to its path and client IP, and ends at the token's
+# `exp` (tools/cctv_desk.mjs --lokal proves each). A new token needs a new session (reload the source).
+authMethod: jwt
+authJWTJWKS: {{ jwks_url | to_json }}
+authJWTJWKSFingerprint:
+authJWTClaimKey: mediamtx_permissions
+authJWTExclude: []
+authJWTIssuer: bpt
+authJWTAudience:
+
+# Every listener off except HLS.
+api: false
+metrics: false
+pprof: false
+playback: false
+rtsp: false
+rtmp: false
+webrtc: false
+srt: false
+moq: false
+
+hls: true
+hlsAddress: {{ hls_listen | to_json }}
+hlsEncryption: false
+hlsAllowOrigins: {{ hls_allow_origins | to_json }}
+hlsTrustedProxies: ["127.0.0.1"]
+hlsAlwaysRemux: false
+hlsVariant: lowLatency
+hlsSegmentCount: 7
+hlsSegmentDuration: 1s
+hlsPartDuration: 200ms
+hlsSegmentMaxSize: 50M
+hlsDirectory: ""
+# a closed tab lets go of the PC: its HLS session ends 30-40 s after the last request (fixed in v1.22.1,
+# sessionCloseAfterInactivity), the muxer after this, then sourceOnDemandCloseAfter, then the PC's two 10 s
+# close-afters: the camera is free about 65 s after the tab closed (measured). The default 60s here would add a minute.
+hlsMuxerCloseAfter: 5s
+hlsCDNSecret: ""
+
+pathDefaults:
+  sourceOnDemand: yes
+  sourceOnDemandStartTimeout: 10s
+  sourceOnDemandCloseAfter: 10s
+  rtspTransport: tcp
+  record: false
+
+# One path per camera; any other path does not exist (no all_others).
+paths:
+{% for k in kamera %}
+  {{ k.path | to_json }}:
+    source: {{ k.source | to_json }}
+{% endfor %}
