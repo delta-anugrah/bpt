@@ -2,6 +2,23 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## SPBE Ujung Berung's own twin in SPBE Live: v0.0.113, Abel 2026-12-20
+
+Built on `feat/spbe-live-ujb` (worktree `bpt-spbe-ujb`, not committed yet): `twin_spbe.js` `tata: 'ujb'`, from Abel's
+sketch and the satellite photo (`.claude/rules/twin.md`, SPBE Ujung Berung). Approved in the local preview over four
+rounds (one RFID pole with the plate camera and the Face ID tablet before the barrier, no gate keeper's post, the
+tangga pengawas with a CCTV, the gate keeper's walks, the exit stop in the gate, plate, driver and company over each
+truck). Left:
+
+- Confirm the cloud's site code of SPBE Ujung Berung (`TATA_SPBE` assumes `UJBS`; a name holding "Ujung Berung" also
+  matches).
+- Test in Desk (`/desk/spbe-live?plant_floor=PT%20Chunur&tata=ujb`, `node tools/spbe_live_desk.mjs`): the bench's
+  `apps/bpt` points at another session's worktree, so repoint it only with Abel's OK.
+- Commit, PR (assignee marcoabelz, reviewer supportusahaai), release and deploy to the cloud and the demo.
+- Open questions: the driver's side on the way out (the gate keeper hands the papers on the cab's near, south side, as
+  Abel asked); the backoffice yard south of it is still wide (it follows the building's fence).
+- Not built: pipes and a pump house at the tanks; the trucks' companies are sample names (SIMULASI).
+
 ## One PT, a BPT and an SPBE: v0.0.106, Abel 2026-12-17
 
 Shipped on `feat/pt-dua-lokasi`: one Company may run one BPT and one SPBE (`bengkel.tambah_lokasi`, "+ Tambah SPBE" /
