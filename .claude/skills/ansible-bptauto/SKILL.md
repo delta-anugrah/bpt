@@ -1,6 +1,6 @@
 ---
 name: ansible-bptauto
-description: Builds or updates a bptauto cloud server with the Ansible playbook in deploy/ansible (roles dasar and app; restic backups), or runs its local test in a Multipass VM. Use when asked to set up, update, back up or restore the bptauto cloud server, or to test the playbook. Also the demo's own droplet (inventories/bptauto-demo). Never for the sawit server (autoerpprod) or the shared smagri droplet.
+description: Builds or updates a bptauto cloud server with the Ansible playbook in deploy/ansible (roles dasar and app, plus live for the gate CCTV relay; restic backups), or runs its local test in a Multipass VM. Use when asked to set up, update, back up or restore the bptauto cloud server, or to test the playbook. Also the demo's own droplet (inventories/bptauto-demo). Never for the sawit server (autoerpprod) or the shared smagri droplet.
 argument-hint: "[uji | <inventory name>]"
 disable-model-invocation: true
 ---

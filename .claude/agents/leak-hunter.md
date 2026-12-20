@@ -295,7 +295,8 @@ Check every change against the bypass classes found so far:
     Replayed in `uji_model._check`.
 29. CCTV Gate (`bpt/cctv.py`, page `cctv-gate`, 2026-12-20; a token opens live video of drivers' faces, UU PDP):
     `jwks` is `allow_guest` and must answer the public key only (no `d`, no key material in the error log line when the
-    key is missing or broken); `tiket` answers one refusal text (`TOLAK`) for every refused role, SPBE, camera, mode or
+    key is missing or broken, and at most one such line a minute: `jwks` is unthrottled); the live view only in mode
+    sumber or tunggal on a dev `*.localhost` site (`_terbuka`; the demo droplet is tunggal); `tiket` answers one refusal text (`TOLAK`) for every refused role, SPBE, camera, mode or
     switch (no oracle of which SPBE or camera exists), the per-user cap (`BATAS` a minute, refused calls counted) before anything else, a token bound to exactly `spbe/<kode>/<kamera>` with `daftar`'s shapes (`POLA_KODE`, `POLA_KAMERA`),
     the audit line written before signing and never the token; `cctv` locked for every owner and operator role
     (`TANPA_CAKUPAN`) and a MOR user limited to its MOR (`lingkup_spbe`). Replayed in `cctv._check`, `cctv._check_halaman`.

@@ -186,7 +186,8 @@ only while someone watches.
   `/etc/mediamtx/relay.yml` (0600, user `mediamtx`); every task that holds them is `no_log`.
 - The play prints the relay's tailnet address: that is each PC's `relay_ip`.
 - nginx proxies only `^/spbe/[A-Z0-9-]{1,32}/[a-z0-9_-]{1,32}/` (GET and OPTIONS), 404 for the rest, `limit_req` per
-  IP (`live_rate` 20 r/s, `live_burst` 60), `Cache-Control: no-store` on playlists, HSTS, TLS 1.3. CORS comes from
+  IP, CORS preflights (OPTIONS) not counted (`live_rate` 60 r/s, `live_burst` 200: one viewer is ~10 r/s, ~20 while
+  the page swaps in a renewed player, several share an office NAT), `Cache-Control: no-store` on playlists, HSTS, TLS 1.3. CORS comes from
   MediaMTX alone (`hlsAllowOrigins` = `live_desk_origin`, preflight included); nginx adds no Access-Control-* header
   (two would break the browser). Its access log (`/var/log/nginx/bpt-live.access.log`) keeps `$uri` only: the HLS
   session secret travels as `?session=` and the token as Authorization, neither is logged. Its error log

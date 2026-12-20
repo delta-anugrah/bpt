@@ -26,6 +26,7 @@ may reuse this path later; it is out of scope here.
 - No recording, clips or playback on the cloud.
 - No PTZ, audio, or talk-back. The sub stream's audio is dropped.
 - No live view on the demo (mode tunggal) or the on-prem copy (salinan); the page says it is not available there.
+  Mode tunggal serves it only on a dev `*.localhost` site (the local relay test); the server checks this itself.
 - No camera config from the cloud (IP, codec, password).
 
 ## Anti-goals (a failure even if it plays)

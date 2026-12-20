@@ -166,7 +166,9 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   reader within `CCTV_LEPAS_S` (default 75: MediaMTX v1.22.1 keeps an HLS session 30-40 s after its last request, then the
   10 s close-afters; ~65 s measured). During playback the test sets site config `bpt_cctv_berlaku_uji` 75 (removed in a
   `finally`): for 105 s the shown video plays at least 3 s in every 5 s (its currentTime growth summed across the page's
-  player swaps, at least two; each new HLS session restarts its own timeline), no "Kamera tidak terjangkau". Last it stops the fake camera (`cctv_lokal.sh kamera-mati`) and the page shows
+  player swaps, at least two; each new HLS session restarts its own timeline), no "Kamera tidak terjangkau". In Chromium
+  the first renewal's warm-up player is refused (a routed 401 on its playlist, and every playlist for 3 s after): the page
+  must ask again 8-13 s later (its 10 s retry; without it the next try is the regular renewal, 15 s here). Last it stops the fake camera (`cctv_lokal.sh kamera-mati`) and the page shows
   "Kamera tidak terjangkau"; the base cases follow. Run `turun` and `naik` before running it again.
 - `tools/cctv_lokal.sh naik|turun|kamera-mati|status` (2026-12-21, LOCAL TEST ONLY): the gate CCTV chain on this machine, in one
   `mktemp -d` folder (its path in `$TMPDIR/bpt-cctv-lokal.dir`): downloads MediaMTX v1.22.1 and checks its SHA-256, renders
@@ -231,7 +233,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); /desk/kunci-api lists five keys as set or empty, never a whole key from site config, has Tes semua (not clicked: real
   provider calls; `kunci_api._check` fakes them), and typing in its
   dialog sends no request (Frappe's password strength check is off; nothing is saved); /desk/setelan-akses (tunggal and sumber,
-  Sistem before Kunci API) shows the matrix (25 feature rows x 11 columns of checkboxes, 7 Paket Max chips, the locked columns
+  Sistem before Kunci API) shows the matrix (26 feature rows x 11 columns of checkboxes, 7 Paket Max chips, the locked columns
   not editable, the "Kembalikan bawaan" and "Simpan" buttons; on sumber with a copy connected 2 rows are locked "diisi di on-prem",
   none elsewhere: cloud.localhost's own config holds `bpt_replikasi_klien`), nothing is saved; /desk/uji-model shows one price-tagged
   card per Setelan Kamera model, and Baca without an image answers "Pilih gambar dulu." with no model call (a real
