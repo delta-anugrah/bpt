@@ -58,6 +58,7 @@ DEVELOPER_MODE = {
 	"Retest Demo": ("tunggal",),
 	"SPBE Demo": ("tunggal",),
 	"bengkel": ("sumber",),
+	"Setelan Rilis": ("tunggal", "sumber"),  # site PC updates (bpt/rilis.py); its buttons act only in sumber
 	"Company": ("tunggal",),  # the package; on the cloud the Bengkel page sets it, the copy has none
 	"Perangkat Lokasi": ("sumber",),  # a PC registers on the cloud only (Abel 2026-11-19)
 	"Status Replikasi": ("salinan",),
@@ -1072,9 +1073,9 @@ def _check(kosong=False):
 			assert "bengkel" not in {i.get("link_to") for i in json.load(f)["items"]}, "Bengkel left in the Pengguna sidebar"
 		for mode_uji, siapa, harap in (
 			("tunggal", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "uji-model", "Demo", "Retest Demo",
-				"SPBE Demo", "Lokasi", "Company", "Sistem", "setelan-akses", "kunci-api"]),
+				"SPBE Demo", "Lokasi", "Setelan Rilis", "Company", "Sistem", "setelan-akses", "kunci-api"]),
 			("sumber", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "uji-model", "Lokasi", "bengkel",
-				"Perangkat", "Perangkat Lokasi", "Sistem", "setelan-akses", "kunci-api"]),
+				"Setelan Rilis", "Perangkat", "Perangkat Lokasi", "Sistem", "setelan-akses", "kunci-api"]),
 			("salinan", "Administrator", ["Replikasi", "Status Replikasi", "Arsip Replikasi"]),
 			("Salinan", "Administrator", None),  # unknown: nothing, and no icon
 			("tunggal", pemilik, None),  # not a System Manager

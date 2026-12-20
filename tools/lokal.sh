@@ -388,13 +388,14 @@ akun() {
 # The site_config keys that hold a third-party API key (Abel 2026-11-06). Kept in the site's own site_config.json in
 # the sites volume, not .local/.env: the app reads it through frappe.conf, which Frappe caches for 60 s per process,
 # so a new key takes effect within a minute without a restart. Add a row here for the next one.
-KUNCI_API=(anthropic_api_key gemini_api_key bpt_kamera_kunci bpt_openrouter_kunci bpt_telegram_token bpt_telegram_grup)
+KUNCI_API=(anthropic_api_key gemini_api_key bpt_kamera_kunci bpt_openrouter_kunci bpt_telegram_token bpt_telegram_grup bpt_github_rilis_token)
 KUNCI_API_KET=("Asisten PERTA PAS (Claude). Workspace key from platform.claude.com, scope Workspace, not Organization"
 	"Suara Asisten (Gemini Live). Key from aistudio.google.com > Get API key, on a paid tier (the free tier may train on conversations)"
 	"Pembaca kedua kamera (Claude). Kunci terpisah dari Asisten, workspace sendiri dengan batas belanja (bpt/baca_manual.py)"
 	"Pembaca kedua kamera lewat OpenRouter (model berawalan vendor/ di Setelan Kamera). Key dari openrouter.ai dengan batas kredit"
 	"Bot Telegram pembaca kamera. Token dari @BotFather (/newbot)"
-	"ID grup Telegram tim pembaca kamera, angka negatif seperti -1001234567890")
+	"ID grup Telegram tim pembaca kamera, angka negatif seperti -1001234567890"
+	"Rilis spbe-gate untuk PC SPBE (bpt/rilis.py). Fine-grained token GitHub, Contents: Read, hanya repo rilisnya (bpt_rilis_repo)")
 
 # The Python on stdin, from sites/, with the environment variables named in $@ (`-e NAME` hands over this shell's
 # value, never on a command line). In the running backend when the stack is up (about a second); otherwise a plain

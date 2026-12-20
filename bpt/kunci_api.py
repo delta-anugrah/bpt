@@ -57,6 +57,12 @@ KUNCI = {
 		"Bot yang mengirim foto ragu ke grup tim. Token dari @BotFather, bentuknya 123456789:ABC... Setelah ganti, tekan Pasang webhook di Setelan Kamera.",
 		RAHASIA,
 	),
+	"bpt_github_rilis_token": (
+		"Pembaruan PC",
+		"Token GitHub rilis",
+		"Mengambil rilis spbe-gate yang ditandatangani untuk PC SPBE. Fine-grained token GitHub, hanya baca (Contents: Read) dan hanya repo rilisnya (bpt_rilis_repo; diawali github_pat_).",
+		RAHASIA,
+	),
 }
 MODE = ("tunggal", "sumber")
 SANDI_SALAH = "Kata sandi salah."
@@ -207,7 +213,21 @@ def _tes_telegram(nilai: str, _conf: dict) -> dict:
 	return hasil
 
 
+def _tes_github(nilai: str, _conf: dict) -> dict:
+	from bpt import rilis
+
+	# the release repo itself (`rilis.repo`): a token that cannot see it answers 404, the same as a wrong one
+	try:
+		nama = rilis.repo("spbe-gate")
+	except frappe.ValidationError:
+		return {"ok": False, "pesan": "Setelan bpt_rilis_repo tidak sah."}
+	r = _panggil("GET", f"https://api.github.com/repos/{nama}",
+		headers={"Authorization": f"Bearer {nilai}", "Accept": "application/vnd.github+json"})
+	return _status(r, {404: f"Token tidak bisa melihat repo rilis {nama}."})
+
+
 TES = {
+	"bpt_github_rilis_token": _tes_github,
 	"anthropic_api_key": _tes_anthropic,
 	"bpt_kamera_kunci": _tes_anthropic,
 	"bpt_openrouter_kunci": _tes_openrouter,
@@ -490,7 +510,11 @@ def _check_tes():
 		("bpt_telegram_token", Jawab(200, {"result": {"username": "<b>x</b>"}}), True, "Berfungsi."),
 		("bpt_telegram_token", Jawab(404), False, "Token bot salah"),
 		("anthropic_api_key", Jawab(500), False, "kode 500"),
+		("bpt_github_rilis_token", Jawab(200), True, "Berfungsi."),
+		("bpt_github_rilis_token", Jawab(404), False, "tidak bisa melihat repo"),
+		("bpt_github_rilis_token", Jawab(401), False, DITOLAK),
 	]
+	assert set(TES) == set(KUNCI), set(KUNCI) ^ set(TES)
 	conf_asli = frappe.get_site_config
 	try:
 		frappe.get_site_config = lambda *a, **k: {n: rahasia for n in KUNCI}
