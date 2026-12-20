@@ -134,13 +134,22 @@ Check every change against the bypass classes found so far:
 17. Unknown `bpt_mode` fails closed: a fence written as `mode() == "salinan"` (or `!= "sumber"` used the wrong way) instead
     of `salinan_atau_asing()`; a typo in site_config must leave every copy fence up. Sumber endpoints stay on the exact mode.
 18. Account and session gates (`replikasi/akun.py`): `cek_login`, `tolak_sesi` and its temporary-password gate (24 h expiry,
-    server marker), a session of a 2FA user that did not come from an OTP-confirmed login, roles per mode, Admin Pertamina
+    server marker), a session of a user who needs the OTP that did not come from an OTP-confirmed login, roles per mode, Admin Pertamina
     targets never Administrator, System Manager or the replication user, self-disable refused, `_lupa_login_otp` full scan.
     Administrator needs the verified OTP on a copy (`_2fa_admin` wraps Frappe's check and writes `flags.bpt_2fa_admin`,
     installed by the `before_login` hook `pasang_2fa`: Frappe signs in before before_request; `cek_login` wants the note);
     the only skip is `frappe.flags.bpt_sesi_bench`, which no request may set; `reset_otp`/`reset_otp_admin`/`buat_admin` are bench only; the owner's screen (`akun_pemilik`) writes users only through `kelola`-checked targets and marks them `bpt_dibuat_pemilik`.
     The first-sign-in QR (`_qr_login`, wraps `get_verification_obj`) hands the OTP secret only after the password, only
     to an unenrolled user `_boleh_daftar` passes (no forbidden role, PC account or expired temporary password; allowed IPs and login hours pass).
+    The cloud's OTP per role (Abel 2026-12-20): `perlu_otp(user)` decides who needs the OTP there (Administrator and
+    System Manager always, the Setelan Akses `ATUR` roles only by their `otp` switch) and must fail closed: a role outside
+    `ATUR` + Paket Max, no role, the role Administrator held by hand or any error reading roles or switches means the OTP;
+    the copy and an unknown mode mean the OTP for everyone. `cek_login` marks an OTP-verified (or bench) session with
+    `TANDA_OTP` in Frappe's own session data, which no request may write; `tolak_sesi` must end an unmarked session once its
+    user needs the OTP (System Manager granted, `otp` switched on). A password-only account signs in only through the
+    password POST of `/api/method/login` (`_sandi_lolos`); every side door (reset key, login key, social/OAuth/LDAP,
+    impersonation, v2 or another path) stays refused for it. `BATAS_LOGIN` (Frappe's lockout, 10 failures / 600 s) is
+    the only brake on password guessing for those accounts: flag anything that switches it off or loosens it.
 19. PC accounts (`bpt/akun_pc.py`, `auth._saring_pc`; since 2026-12-02 a PC BPT reaches one retest write,
     `bpt.retest.kirim`, and one photo write, `bpt.kamera.unggah`, a private File on its own retest): anything a PC BPT
     token reaches beyond `bpt.retest.kirim`, `bpt.kamera.unggah`, `bpt.perangkat.lapor`,

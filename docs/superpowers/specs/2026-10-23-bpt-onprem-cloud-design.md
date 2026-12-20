@@ -135,6 +135,11 @@ ships in the image: the cloud uses it to create Alokasi rows, and on the cloud o
                                   User Pertamina (pusat, MOR, Admin Pertamina) -- akun lokal + 2FA, intranet
 ```
 
+**Update 2026-12-20 (Abel, OTP per role):** the "+ 2FA" on the cloud's browser line now holds for Administrator and
+System Manager always, and for every other role only where its Setelan Akses `otp` switch is on (off by default;
+`akun.perlu_otp`). The other roles sign in by password alone, still only through the password POST of
+`/api/method/login`. The on-prem line is unchanged: 2FA for every account on the copy.
+
 **Note 2026-11-06 (P4, demo droplet):** the replication gate on the droplet runs on **port 8443**, not 443 (443 is
 shared with the sawit vhost), with the name `sinkron-bpt.smagri.id`, not `replikasi.<domain>`. That name is suggested
 without a public DNS record: one line in the on-prem laptop's `/etc/hosts` (optionally a Cloudflare DNS only record, which exposes
@@ -593,6 +598,9 @@ Claude's decisions (open to correction), except those marked as Abel's.
 #### Goals
 
 - The cloud is as strict as on-prem about login: every account that logs in to Desk on the cloud must use an OTP.
+  **Update 2026-12-20 (Abel):** no longer every account. Administrator and System Manager always need the OTP; every
+  other role only where Setelan Akses `otp` is on for it (off by default, `akun.perlu_otp`). The copy keeps the OTP
+  for everyone.
 - Owners can look after their own workshop's operators without waiting for our team (Abel: "okay let's build it").
 
 #### Non-goals
@@ -608,6 +616,9 @@ Claude's decisions (open to correction), except those marked as Abel's.
   Manager, machines, the replication user), through the screen or through its methods directly.
 - Machine accounts or the replication user getting hit by OTP so that the token path dies.
 - A side door that creates a session on the cloud without OTP (reset key, login by e-mail, OAuth, impersonate).
+  **Update 2026-12-20 (Abel):** the OTP is required only of Administrator, System Manager and roles whose Setelan Akses
+  `otp` is on; an account let in by password alone may still sign in only through the password POST of
+  `/api/method/login` (`akun._sandi_lolos`), so every side door stays refused for everyone.
 
 #### A. Required 2FA on the cloud (mode sumber)
 

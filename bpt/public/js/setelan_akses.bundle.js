@@ -97,7 +97,7 @@ bpt.akses.pasang = function (page) {
 			el(
 				"p",
 				"kop",
-				"Fitur yang menyala untuk tiap peran. Batas data (situs sendiri, MOR sendiri, perusahaan sendiri), menu Developer dan Administrator tidak ikut diatur di sini. Untuk Pemilik dan Operator, fitur bertanda Max hanya berlaku kalau perusahaannya paket Max. Mematikan “Boleh login cloud” langsung mengeluarkan penggunanya."
+				"Fitur yang menyala untuk tiap peran. Batas data (situs sendiri, MOR sendiri, perusahaan sendiri), menu Developer dan Administrator tidak ikut diatur di sini. Untuk Pemilik dan Operator, fitur bertanda Max hanya berlaku kalau perusahaannya paket Max. Mematikan “Boleh login cloud” langsung mengeluarkan penggunanya. “Wajib OTP” hanya berlaku di cloud; Administrator dan System Manager selalu wajib OTP. Menyalakannya mengeluarkan pengguna yang masuk tanpa OTP."
 			)
 		);
 		pesan = el("p", "pesan");
@@ -149,6 +149,15 @@ bpt.akses.pasang = function (page) {
 						if (c.checked) pilih[r].add(f);
 						else pilih[r].delete(f);
 						tandai(true);
+						// an account that never enrolled sees the QR only with a fresh temporary password (akun._boleh_daftar)
+						if (f === "otp" && c.checked)
+							frappe.show_alert(
+								{
+									message: `${r}: setelah disimpan, akun yang belum punya OTP perlu sandi sementara baru (Reset OTP) supaya bisa memindai QR saat login.`,
+									indicator: "orange",
+								},
+								10
+							);
 					};
 					sel.append(c);
 					baris.append(sel);

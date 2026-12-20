@@ -5,8 +5,9 @@ A feature is a screen or a right (`FITUR`); a role's switches are stored as rows
 on `bawaan()`: `BAWAAN` (on-prem pending: what every role had before, plus Pertamina's three signing in on the cloud
 and the SPBE roles' Data Kendaraan), or `BAWAAN_ONPREM` on a cloud with a copy connected (Pertamina's three without
 cloud `login`, the rule from before Setelan Akses). Only the seven `ATUR` roles can be changed; the four
-`KUNCI` roles are shown locked. The data boundary (own site, own MOR, own companies), the Developer menu, Administrator
-and the OTP are never switches. `boleh` is the one question the rest of the app asks.
+`KUNCI` roles are shown locked. The data boundary (own site, own MOR, own companies), the Developer menu, Administrator,
+Administrator's and System Manager's OTP and the copy's OTP are never switches; `otp` switches the cloud's OTP per
+`ATUR` role (Abel 2026-12-20, `akun.perlu_otp`). `boleh` is the one question the rest of the app asks.
 """
 
 import json
@@ -21,6 +22,9 @@ from bpt.replikasi import akun
 # key -> label of the screen's rows, in screen order
 FITUR = {
 	"login": "Boleh login cloud",
+	# the OTP at the cloud's sign-in (Abel 2026-12-20): off by default for every ATUR role; Administrator and System
+	# Manager always need it, and the copy every user (`akun.perlu_otp`). Gates nothing else: no DocType, page or icon
+	"otp": "Wajib OTP (login cloud)",
 	"bpt_live": "BPT Live (peta + 3D)",
 	"asisten": "Asisten PERTA PAS (chat)",
 	"suara": "Suara Asisten",
@@ -107,7 +111,7 @@ BAWAAN_ONPREM: dict[str, frozenset[str]] = {
 
 # the screen's row groups, every FITUR key once, in FITUR's order
 GRUP = (
-	("Akun", ["login"]),
+	("Akun", ["login", "otp"]),
 	("BPT Live & Asisten", ["bpt_live", "asisten", "suara", "beranda"]),
 	("Data BPT", ["retest", "stasiun", "stok", "kirim"]),
 	("Laporan", ["dasbor", "rekap", "status_stasiun", "unduh"]),
@@ -782,7 +786,13 @@ def simpan(aktif=None) -> dict:
 
 def _check() -> None:
 	"""Rolled back. The tables, `baris` (defaults, ignored junk), `boleh` (package, union, PC accounts)."""
-	assert len(FITUR) == 25, len(FITUR)
+	assert len(FITUR) == 26, len(FITUR)
+	# the cloud's OTP is off by default for every ATUR role (Abel 2026-12-20) and gates no screen
+	assert all("otp" not in f for f in (*BAWAAN.values(), *BAWAAN_ONPREM.values())), "otp on by default"
+	assert "otp" not in PERLU_MAX and all("otp" not in f for f in TANPA_CAKUPAN.values())
+	assert "otp" not in DOCTYPE_FITUR and all(
+		"otp" not in f for t in (HALAMAN_FITUR, LAPORAN_FITUR, IKON_FITUR) for f in t.values()
+	)
 	assert not set(ATUR) & set(KUNCI), "ATUR and KUNCI must be disjoint"
 	assert set(BAWAAN) == set(ATUR), "BAWAAN holds exactly the ATUR roles"
 	for r, f in BAWAAN.items():
