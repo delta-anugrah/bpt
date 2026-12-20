@@ -96,7 +96,9 @@ List) but out of reach, for everyone including Administrator. To make something 
     - filters (report and list) on a doctype the user can't read aren't shown, and a link search on one answers an
       empty list (`blokir.cari_tautan`, override of `search_link`, with exactly its signature: Frappe passes an
       override every request argument its signature names);
-    - links to a screen the user can't open (a timeline change's Version, another user's record) are plain text;
+    - links to a screen the user can't open (a timeline change's Version, another user's record) are plain text,
+      and another user's form typed as a URL (`/desk/user/Administrator`) is a blocked route for a non-System-Manager
+      (`diblok`; the server refused it with a permission dialog, Abel 2026-12-20); the own form stays;
     - create_menu dropdowns (sidebar header, Desktop avatar) drop Session Defaults, Reset/Edit Layout and, for
       non-System-Managers, System Health; Frappe's `has_role` answers false, not undefined, so role-gated menu
       items (a report's Edit, User Permissions) really hide; read-only roles get no bulk Edit/Assign/Tag;
