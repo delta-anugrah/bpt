@@ -40,6 +40,7 @@ FITUR = {
 	"spbe": "SPBE + stasiunnya",
 	"data_kendaraan": "Data Kendaraan",
 	"spbe_live": "SPBE Live (3D) + Laporan SPBE",
+	"cctv": "CCTV Gate (live)",
 	"dokumen_spbe": "Dokumen SPA/LO: lihat",
 	"dokumen_spbe_ubah": "Dokumen SPA/LO: buat dan batalkan",
 	"dokumen_spbe_edit": "Dokumen SPA/LO: ubah",
@@ -76,7 +77,7 @@ _MAKS = PERLU_MAX  # Max beside a BPT role
 # Beranda, stations, stock or DOs; SPBE's sidebar holds SPBE Live alone for Pertamina (peran.boot).
 _PERTAMINA = {
 	"login", "bpt_live", "asisten", "suara", "retest", "dasbor", "rekap", "status_stasiun", "unduh",
-	"alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah", "data_kendaraan", "spbe_live", "dokumen_spbe",
+	"alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah", "data_kendaraan", "spbe_live", "cctv", "dokumen_spbe",
 }  # fmt: skip
 # SPA/LO are made, edited and cancelled by the MOR of the SPBE only (Abel 2026-12-16); everyone else views
 _SPA_TULIS = {"dokumen_spbe_ubah", "dokumen_spbe_edit"}
@@ -112,7 +113,7 @@ GRUP = (
 	("Data BPT", ["retest", "stasiun", "stok", "kirim"]),
 	("Laporan", ["dasbor", "rekap", "status_stasiun", "unduh"]),
 	("Alokasi & SPK", ["alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah"]),
-	("SPBE", ["spbe", "data_kendaraan", "spbe_live", "dokumen_spbe", "dokumen_spbe_ubah", "dokumen_spbe_edit"]),
+	("SPBE", ["spbe", "data_kendaraan", "spbe_live", "cctv", "dokumen_spbe", "dokumen_spbe_ubah", "dokumen_spbe_edit"]),
 	("Kelola akun", ["pengguna_bengkel", "pengguna_pertamina"]),
 )
 # On a cloud with a copy connected (`ada_salinan`) the copy owns Alokasi and SPK and pushes them every minute: a cloud
