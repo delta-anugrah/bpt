@@ -71,6 +71,15 @@ def _kid(publik) -> str:
 	return hashlib.sha256(der).hexdigest()[:16]
 
 
+def _berlaku() -> int:
+	"""BERLAKU; on a dev `*.localhost` site only, site config `bpt_cctv_berlaku_uji` (int, 30..600 s) instead, so
+	tools/cctv_desk.mjs --lokal can cross a token's expiry within a test. Anything else, or another site: BERLAKU."""
+	if not str(frappe.local.site).endswith(".localhost"):
+		return BERLAKU
+	n = replikasi.konfig("bpt_cctv_berlaku_uji")
+	return n if type(n) is int and 30 <= n <= 600 else BERLAKU
+
+
 def _log() -> logging.Logger:
 	log = frappe.logger("bpt.cctv", max_size=10_000_000, file_count=10)
 	log.setLevel(logging.INFO)  # Frappe's default is ERROR outside the dev server
@@ -143,13 +152,14 @@ def tiket(spbe: str, kamera: str = "gate") -> dict:
 	if not pilih or not isinstance(kamera, str) or kamera not in pilih["kamera"]:
 		return {"pesan": TOLAK}
 	kode = pilih["kode"]
-	token = _terbit(frappe.session.user, kode, kamera, BERLAKU)
+	berlaku = _berlaku()
+	token = _terbit(frappe.session.user, kode, kamera, berlaku)
 	if not token:
 		return {"pesan": TOLAK}
 	return {
 		"token": token,
 		"url": f"{_url()}/spbe/{kode}/{kamera}/index.m3u8",
-		"berlaku": BERLAKU,
+		"berlaku": berlaku,
 	}
 
 
@@ -282,7 +292,7 @@ def _uji() -> None:
 	url = "https://live.contoh.test"
 	kamera = {a: ["gate"], b: ["gate"], "TIDAK-ADA": ["gate"]}
 	try:
-		with replikasi.konfig_uji(bpt_mode="sumber", bpt_cctv_url=url, bpt_cctv_kamera=kamera):
+		with replikasi.konfig_uji(bpt_mode="sumber", bpt_cctv_url=url, bpt_cctv_kamera=kamera, bpt_cctv_berlaku_uji=None):
 			frappe.local.response = frappe._dict()
 			assert jwks() is None
 			kunci = frappe.local.response.get("keys")
@@ -390,6 +400,20 @@ def _uji() -> None:
 				ditolak(pert, a)
 			with replikasi.konfig_uji(bpt_mode="tunggal"):  # dev: tunggal with a relay URL
 				assert "token" in sebagai(pert, tiket, a)
+			# the dev-only short lifetime: honoured on a *.localhost site within 30..600 s, never elsewhere
+			situs = frappe.local.site
+			assert str(situs).endswith(".localhost"), situs
+			with replikasi.konfig_uji(bpt_cctv_berlaku_uji=75):
+				t = sebagai(pert, tiket, a)
+				assert t["berlaku"] == 75 and baca(t["token"])["exp"] - baca(t["token"])["iat"] == 75, t
+				try:
+					frappe.local.site = "bptauto.contoh.test"
+					assert _berlaku() == BERLAKU, "bpt_cctv_berlaku_uji honoured outside *.localhost"
+				finally:
+					frappe.local.site = situs
+			for salah in (29, 601, "75", 75.0, True, None):
+				with replikasi.konfig_uji(bpt_cctv_berlaku_uji=salah):
+					assert _berlaku() == BERLAKU, salah
 			# the bench helper: same key and claims, its own lifetime
 			c = baca(_tiket_uji(pert, a, berlaku=1))
 			assert c["exp"] - c["iat"] == 1 and c["mediamtx_permissions"][0]["path"] == f"spbe/{a}/gate", c

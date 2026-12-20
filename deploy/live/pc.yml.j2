@@ -9,6 +9,7 @@
 #   kamera_url       rtsp://<user>:<pass>@<camera IP>:554/Streaming/Channels/102 (read from the installer's 0600 file)
 #   listen_ip        the PC's tailnet IPv4 address (the only listener)
 #   relay_user       the relay's read user
+#   relay_ip         the cloud relay's tailnet IPv4 address (the only address that user is accepted from)
 #   relay_pass_hash  its password as MediaMTX's hash, "argon2:$argon2id$v=19$m=...,t=...,p=...$<salt>$<hash>"
 #   transcode        true: the camera sends HEVC, ffmpeg makes H.264 on demand; false: the camera's stream as is
 # The file holds the camera's credentials: install it 0600, owned by the MediaMTX user. MediaMTX pulls the camera
@@ -22,7 +23,7 @@ authInternalUsers:
   # the cloud relay: read the gate stream, nothing else
   - user: {{ relay_user | to_json }}
     pass: {{ relay_pass_hash | to_json }}
-    ips: []
+    ips: [{{ relay_ip | to_json }}]
     permissions:
       - action: read
         path: gate

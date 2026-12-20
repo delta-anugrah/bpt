@@ -45,16 +45,21 @@ hidup() {
 }
 
 henti() {
-	local dir="$1" nama="$2" pid
+	local dir="$1" nama="$2" pid anak
 	hidup "$dir" "$nama" || return 0
 	pid="$(cat "$dir/$nama.pid")"
+	# its ffmpeg children (runOnInit/runOnDemand), taken now: after a forced kill they would belong to init
+	anak="$(pgrep -P "$pid" || true)"
 	kill -TERM "$pid"
 	for _ in $(seq 1 50); do
 		hidup "$dir" "$nama" || { echo "Stopped $nama (PID $pid)."; return 0; }
 		sleep 0.1
 	done
 	kill -KILL "$pid" 2>/dev/null || true
-	echo "Stopped $nama (PID $pid, forced)."
+	for a in $anak; do
+		ps -p "$a" -o comm= 2>/dev/null | grep -q ffmpeg && kill -TERM "$a"
+	done
+	echo "Stopped $nama (PID $pid, forced; its ffmpeg children too)."
 }
 
 tunggu_port() {
@@ -144,7 +149,7 @@ naik() {
 		    runOnInit: ffmpeg -nostdin -loglevel error -re -f lavfi -i testsrc2=size=768x432:rate=10 -c:v libx265 -preset ultrafast -tune zerolatency -x265-params keyint=20:log-level=error -pix_fmt yuv420p -f rtsp -rtsp_transport tcp rtsp://kamera:$kam_pass@127.0.0.1:18554/$KAMERA_PATH
 		    runOnInitRestart: yes
 	EOF
-	printf '{"kamera_url": "rtsp://kamera:%s@127.0.0.1:18554/%s", "listen_ip": "127.0.0.1", "relay_user": "relay", "relay_pass_hash": "%s", "transcode": true}' \
+	printf '{"kamera_url": "rtsp://kamera:%s@127.0.0.1:18554/%s", "listen_ip": "127.0.0.1", "relay_user": "relay", "relay_ip": "127.0.0.1", "relay_pass_hash": "%s", "transcode": true}' \
 		"$kam_pass" "$KAMERA_PATH" "$relay_hash" | render pc.yml.j2 > "$DIR/pc.yml"
 	printf '{"kamera": [{"path": "spbe/UJBS/gate", "source": "rtsp://relay:%s@127.0.0.1:8554/gate"}], "jwks_url": "%s", "hls_listen": "127.0.0.1:18888", "hls_allow_origins": ["%s"]}' \
 		"$relay_pass" "$JWKS" "$ORIGIN" | render relay.yml.j2 > "$DIR/relay.yml"

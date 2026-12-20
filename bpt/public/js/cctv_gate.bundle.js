@@ -40,22 +40,30 @@ bpt.cctv.pasang = function (page, wrapper) {
 		<select class="form-control c-spbe" style="max-width: 360px; margin-bottom: 12px"></select>
 		<div class="c-status text-muted" style="margin-bottom: 8px"></div>
 		<button class="btn btn-default btn-sm c-ulang" style="display: none; margin-bottom: 12px">Coba lagi</button>
-		<video class="c-video" muted playsinline style="display: none; width: 100%; background: #000; border-radius: 6px"></video>
 	</div>`).appendTo(page.body);
 	const pilihan = isi.find(".c-spbe"), status = isi.find(".c-status"), ulang = isi.find(".c-ulang");
-	const video = isi.find(".c-video")[0];
-	let daftar = [], dimuat = false, pilih = null, hls = null, token = null, tunggu = null, perbarui = null, giliran = 0, tampak = true;
+	const GAYA = "width: 100%; background: #000; border-radius: 6px";
+	// MediaMTX reads the token once, on the playlist that opens an HLS session, and ends that session at the token's
+	// exp: a renewed token needs a new player. The new one warms up off screen and takes over once it plays.
+	let video = $(`<video class="c-video" muted playsinline style="display: none; ${GAYA}"></video>`).appendTo(isi)[0];
+	let daftar = [], dimuat = false, pilih = null, hls = null, cadangan = null, tunggu = null, perbarui = null, giliran = 0, tampak = true;
 
 	const tulis = (teks, bisaUlang) => {
 		status.text(teks || "").toggle(!!teks);
 		ulang.toggle(!!bisaUlang);
+	};
+	const buang = (p) => {
+		if (!p) return;
+		p.h.destroy();
+		p.el.remove();
 	};
 	const berhenti = () => {
 		giliran++; // answers of calls already on their way are dropped
 		clearTimeout(tunggu);
 		clearTimeout(perbarui);
 		if (hls) hls.destroy();
-		hls = token = null;
+		buang(cadangan);
+		hls = cadangan = null;
 		video.style.display = "none";
 	};
 	const gagal = () => {
@@ -63,6 +71,14 @@ bpt.cctv.pasang = function (page, wrapper) {
 		tulis(TEKS.gagal, true);
 	};
 	const kamera = () => (daftar.find((d) => d.kode === pilih) || {}).kamera || [];
+	// one player: its own token, sent as a Bearer header on every request (never in a URL)
+	const pemutar = (url, token, el) => {
+		const h = new Hls({ xhrSetup: (xhr) => xhr.setRequestHeader("Authorization", "Bearer " + token) });
+		h.loadSource(url);
+		h.attachMedia(el);
+		el.play().catch(() => {}); // muted autoplay; a refusal only leaves the play button
+		return h;
+	};
 
 	async function mulai() {
 		berhenti();
@@ -82,20 +98,42 @@ bpt.cctv.pasang = function (page, wrapper) {
 		}
 		if (nomor !== giliran) return;
 		if (!t || t.pesan || !t.token) return tulis(t?.pesan || TEKS.gagal, true);
-		token = t.token;
-		// xhrSetup reads `token` on every request, so a renewed token takes over without reloading the stream
-		hls = new Hls({ xhrSetup: (xhr) => xhr.setRequestHeader("Authorization", "Bearer " + token) });
-		hls.on(Hls.Events.FRAG_LOADED, () => {
+		const h = (hls = pemutar(t.url, t.token, video));
+		h.on(Hls.Events.FRAG_LOADED, () => {
 			clearTimeout(tunggu);
 			tulis("");
 		});
-		hls.on(Hls.Events.ERROR, (_e, d) => d.fatal && nomor === giliran && gagal());
-		hls.loadSource(t.url);
-		hls.attachMedia(video);
+		h.on(Hls.Events.ERROR, (_e, d) => d.fatal && nomor === giliran && h === hls && gagal());
 		video.style.display = "";
-		video.play().catch(() => {}); // muted autoplay; a refusal only leaves the play button
 		tunggu = setTimeout(() => nomor === giliran && gagal(), TUNGGU_MS);
 		jadwal(t.berlaku, nomor, kam);
+	}
+	// a renewed token: a second player on an off-screen <video>; once it plays it replaces the first. If it fails,
+	// the first plays on until its own session ends (then the error line with "Coba lagi").
+	function ganti(t, nomor) {
+		buang(cadangan);
+		const el = $(`<video class="c-video" muted playsinline style="position: absolute; left: -10000px; ${GAYA}"></video>`).appendTo(isi)[0];
+		const p = (cadangan = { el, h: pemutar(t.url, t.token, el) });
+		p.h.on(Hls.Events.ERROR, (_e, d) => {
+			if (!d.fatal) return;
+			if (cadangan === p) {
+				buang(p);
+				cadangan = null;
+			} else if (nomor === giliran && p.h === hls) gagal();
+		});
+		el.addEventListener(
+			"playing",
+			() => {
+				if (cadangan !== p || nomor !== giliran) return;
+				const lama = { h: hls, el: video };
+				hls = p.h;
+				video = el;
+				cadangan = null;
+				el.style.position = el.style.left = "";
+				buang(lama);
+			},
+			{ once: true }
+		);
 	}
 	// renew; a failed renewal tries once more ULANG_S later, while the old token still has most of its minute left
 	function jadwal(berlaku, nomor, kam, coba = 0) {
@@ -110,7 +148,7 @@ bpt.cctv.pasang = function (page, wrapper) {
 			}
 			if (nomor !== giliran) return;
 			if (!t || !t.token) return coba ? gagal() : jadwal(berlaku, nomor, kam, 1);
-			token = t.token;
+			ganti(t, nomor);
 			jadwal(t.berlaku, nomor, kam);
 		}, detik * 1000);
 	}

@@ -12,9 +12,10 @@
 // what `bpt_cctv_url` must name). Before the browsers, by curl and ffprobe: the relay refuses the playlist with no
 // token, a token for another camera or SPBE, an expired one (1 s, `cctv._tiket_uji`), a valid one in `?jwt=` or
 // `?token=`, a valid Bearer on a media playlist without the session, and a live session once its token's `exp` has
-// passed; a session's secret does not open another path; the PC refuses a read without or with a wrong password.
+// passed; a session's secret on another path gets 401; the PC refuses a read without or with a wrong password.
 // Then, in Chromium and WebKit, the viewer's video plays (currentTime grows) and, after the tab closes, the camera
-// MediaMTX shows no reader within LEPAS_S. Last, `cctv_lokal.sh kamera-mati` and the page shows
+// MediaMTX shows no reader within LEPAS_S; meanwhile, with site config `bpt_cctv_berlaku_uji` 75 (set and removed
+// here), playback runs past the first token's exp across the page's player swaps. Last, `cctv_lokal.sh kamera-mati` and the page shows
 // "Kamera tidak terjangkau". The camera stays stopped: `cctv_lokal.sh turun`, then `naik`, to run it again.
 import {chromium, webkit} from 'playwright-core';
 import {execFileSync} from 'child_process';
@@ -73,6 +74,7 @@ const LOKAL = process.argv.includes('--lokal');
 // MediaMTX v1.22.1), then 10 s at the relay and 10 s + 10 s at the PC (deploy/live/*.yml.j2): ~65 s measured
 const LEPAS_S = Number(process.env.CCTV_LEPAS_S || 75);
 const RELAY = 'http://127.0.0.1:18888/spbe/UJBS/gate/', KAMERA_API = 'http://127.0.0.1:19997/v3/paths/get/Streaming/Channels/102';
+const BERLAKU_UJI = 75;  // site config bpt_cctv_berlaku_uji for the playback case, removed after it
 const tunggu = ms => new Promise(r => setTimeout(r, ms));
 const tiket = (spbe, kamera, berlaku) => py(SITE, `from bpt import cctv\nprint(cctv._tiket_uji(${JSON.stringify(SM)}, ${JSON.stringify(spbe)}, ${JSON.stringify(kamera)}, ${berlaku}))`);
 // curl as a plain client: the HTTP status, or the body with `isi`
@@ -108,7 +110,7 @@ async function lokal() {
   check(!!media, 'relay: no media playlist with a session in the multivariant playlist');
   if (media) {
     check(curl(RELAY + media) === '200', 'relay: the session did not serve its media playlist');
-    check(curl(RELAY.replace('/gate/', '/lain/') + media) !== '200', 'relay: a session opened another path');
+    check(curl(RELAY.replace('/gate/', '/lain/') + media) === '401', 'relay: a session on another path not answered 401');
     await tunggu(Math.max(0, 8000 + 2500 - (Date.now() - mulai)));
     check(curl(RELAY + media) === '401', 'relay: the session outlived its token');
   }
@@ -117,7 +119,9 @@ async function lokal() {
   check(ffprobe(`rtsp://relay:${sandi}@127.0.0.1:8554/gate`) === 'ok', 'pc: the relay user cannot read gate');
   for (let i = 0; i < 60 && await pembaca(); i++) await tunggu(1000);  // the probes' own readers leave first
 
-  for (const [nama, mesin] of [['chromium', chromium], ['webkit', webkit]]) {
+  // tokens of BERLAKU_UJI s (renewed 60 s before exp): the page must swap in a new HLS session before the first dies
+  py(SITE, `from frappe.installer import update_site_config\nupdate_site_config("bpt_cctv_berlaku_uji", ${BERLAKU_UJI})\nprint("ok")`);
+  try { for (const [nama, mesin] of [['chromium', chromium], ['webkit', webkit]]) {
     browser = await (nama === 'chromium'
       ? mesin.launch({executablePath: process.env.BPT_CHROME || undefined, headless: true, args: ['--use-angle=metal']})
       : mesin.launch({headless: true}));
@@ -127,9 +131,39 @@ async function lokal() {
     const t0 = await page.waitForFunction(() => document.querySelector('.bpt-cctv .c-video')?.currentTime > 1, null, {timeout: 40000})
       .then(() => page.evaluate(() => document.querySelector('.bpt-cctv .c-video').currentTime)).catch(() => 0);
     check(t0 > 1, `${nama}: the video never played`);
-    await tunggu(4000);
-    const t1 = await page.evaluate(() => document.querySelector('.bpt-cctv .c-video').currentTime);
-    check(t1 > t0 + 2, `${nama}: currentTime did not grow (${t0} -> ${t1})`);
+    await page.evaluate(() => {
+      const el = document.querySelector('.bpt-cctv .c-status');
+      window.__status = [];
+      new MutationObserver(() => window.__status.push(el.textContent)).observe(el, {childList: true, characterData: true, subtree: true});
+    });
+    // past the first token's exp, across the player swaps: each new HLS session has its own timeline (a swapped-in
+    // <video> starts again near 14 s), so the page sums the growth of the shown video's currentTime every 250 ms
+    await page.evaluate(() => {
+      let el = null, ct = 0;
+      window.__main = 0;
+      window.__ganti = 0;
+      setInterval(() => {
+        const v = document.querySelector('.bpt-cctv .c-video');
+        if (v === el) window.__main += Math.max(0, v.currentTime - ct);
+        else if (el) window.__ganti++;
+        el = v;
+        ct = v.currentTime;
+      }, 250);
+    });
+    const LAMA_S = BERLAKU_UJI + 30;
+    let main = 0, ganti = 0;
+    for (let mulai = Date.now(); Date.now() - mulai < LAMA_S * 1000;) {
+      await tunggu(5000);
+      const [m, g] = await page.evaluate(() => [window.__main, window.__ganti]);
+      check(m - main >= 3, `${nama}: playback stalled: ${(m - main).toFixed(1)} s played in 5 s (swaps so far ${g})`);
+      [main, ganti] = [m, g];
+    }
+    const t1 = t0 + main;
+    check(main >= LAMA_S - 15, `${nama}: only ${main.toFixed(1)} s played in ${LAMA_S} s`);
+    const status = await page.evaluate(() => window.__status);
+    check(!status.includes('Kamera tidak terjangkau'), `${nama}: "Kamera tidak terjangkau" during renewals ${JSON.stringify(status)}`);
+    check(ganti >= 2, `${nama}: only ${ganti} player swaps in ${LAMA_S} s`);
+    check(await page.evaluate(() => document.querySelectorAll('.bpt-cctv .c-video').length) <= 2, `${nama}: old players left in the page`);
     check(!(await page.isVisible('.bpt-cctv .c-status')), `${nama}: a status line while playing`);
     check(await pembaca() >= 1, `${nama}: no reader at the camera while playing`);
     await page.screenshot({path: OUT + `cctv_lokal_${nama}.jpg`, type: 'jpeg', quality: 85});
@@ -138,9 +172,11 @@ async function lokal() {
     let n = 1;
     while ((n = await pembaca()) && Date.now() - lepas < 120000) await tunggu(500);
     const detik = Math.round((Date.now() - lepas) / 100) / 10;
-    console.log(`${nama}: played ${t0.toFixed(1)} -> ${t1.toFixed(1)} s; camera readers 0 after ${detik} s`);
+    console.log(`${nama}: played ${(t1 - t0).toFixed(1)} s in ${LAMA_S} s after the first ${t0.toFixed(1)} s, ${ganti} player swaps; camera readers 0 after ${detik} s`);
     check(!n && detik <= LEPAS_S, `${nama}: camera still read ${detik} s after the tab closed (limit ${LEPAS_S} s)`);
     await browser.close();
+  } } finally {
+    py(SITE, 'from frappe.installer import update_site_config\nupdate_site_config("bpt_cctv_berlaku_uji", "None")\nprint("ok")');
   }
 
   // the camera goes away: the page says so
