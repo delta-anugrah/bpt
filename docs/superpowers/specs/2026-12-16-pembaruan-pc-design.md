@@ -1,6 +1,6 @@
 # Site PC updates controlled from the cloud (design, 2026-12-16)
 
-Status: design agreed by Abel 2026-12-16 ("ikut saran" on the four decisions below). The cloud side is built in bpt v0.0.113 (`bpt/rilis.py`, the three
+Status: design agreed by Abel 2026-12-16 ("ikut saran" on the four decisions below). The cloud side is built in bpt v0.0.116 (`bpt/rilis.py`, the three
 DocTypes, `perangkat.unduh`, nginx, the Bengkel page's Rilis panel); the agen-lokasi and spbe-gate sides are their own
 PRs. Spans bpt (cloud),
 agen-lokasi (site agent) and spbe-gate (PC SPBE). PC SPBE first, PC BPT later. Replaces the TODO entry "Site PC updates

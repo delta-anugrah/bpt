@@ -115,10 +115,10 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
 
 ## Data and users
 
-- `seed_demo` is DATA CONTOH: 121 sample BPTs (four per MOR, six in MOR 3, plus every other registered MOR 3 BPT with a location under its registered name; demo users only on SMD and MBD), one sample SPBE (CNR) and demo users without passwords (a dev site may give them one shared password with its own site
+- `seed_demo` is DATA CONTOH: 121 sample BPTs (four per MOR, six in MOR 3, plus every other registered MOR 3 BPT with a location under its registered name; demo users only on SMD and MBD), two sample SPBEs (CNR, and UJBS, SPBE Ujung Berung, no demo users) and demo users without passwords (a dev site may give them one shared password with its own site
   config key `bpt_demo_sandi`, never a deployed site; on the demo server `deploy/droplet/akun_demo.py` recreates them as
   `@example.test` with the passwords in `akun-demo.txt`: random, or chosen with `atur-sandi.sh`). Don't run it on a real site, or
-  delete the sample sites (the 121 BPTs and PT Chunur; a real bengkel registered under a registered BPT's name before the seed would get sample records) and the `*.test` users before go-live.
+  delete the sample sites (the 121 BPTs, PT Chunur and SPBE Ujung Berung; a real bengkel registered under a registered BPT's name before the seed would get sample records) and the `*.test` users before go-live.
 - `seed_demo` (and `seed_panjang.py`) also writes sample allocations (`alokasi.contoh`, DATA CONTOH) onto every
   Alokasi Tabung row, including the 106 real BPTs of Pertamina's registered list (`bpt/terdaftar.json`), whose rows
   `alokasi.sinkron` creates on every migrate of every site. On a seeded site, reset `alokasi_harian` and `annealing`
@@ -235,7 +235,7 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
 - Accounts: on the cloud, the Bengkel page's "Tambah PC" (a one-time activation code; the PC makes its own account and
   key, never a key file or a rotation) and "Cabut" (above, Onboarding a bengkel). There is no bench command for a PC
   account any more.
-- Site PCs on the cloud (`aktivasi`, `lapor`, `perpanjang`, `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, and since v0.0.102 `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag` and `spbe.gi`, since v0.0.113 `unduh`; Phase 2 and 4) need mode sumber,
+- Site PCs on the cloud (`aktivasi`, `lapor`, `perpanjang`, `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, and since v0.0.102 `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag` and `spbe.gi`, since v0.0.116 `unduh`; Phase 2 and 4) need mode sumber,
   `bpt_perangkat_gerbang` and `bpt_ca_perangkat` (the device intermediate's bundle, a 0600 file: key, intermediate
   certificate, root; the CA ceremony is in `deploy/droplet/README.md`, "CA perangkat"). `spbe.kirim` is up whenever
   mode sumber, the device gate and the CA are. A key-only account (made before Phase 2, no PC row) is refused on the
@@ -331,7 +331,7 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   Mesin -> BPT). PC accounts made before keep their `@mesin.invalid` e-mails (`mesin-...`, `spbe-...`) (new ones are
   `pc-...@pc-bpt.invalid`, `spbe-...@pc-spbe.invalid`). Restart `bench start` (or the stack) after pulling: `hooks.py`
   now names `bpt.retest_demo.jalan`.
-- Site PC updates (v0.0.113, `bpt/rilis.py`, `.claude/rules/replikasi.md` Site PC updates). `rilis.KUNCI_PUBLIK`
+- Site PC updates (v0.0.116, `bpt/rilis.py`, `.claude/rules/replikasi.md` Site PC updates). `rilis.KUNCI_PUBLIK`
   holds Abel's Ed25519 release key (2026-12-20). On the cloud: `bpt_github_rilis_token` (Developer > Kunci API;
   fine-grained, Contents: Read, `delta-anugrah/perta-pas-rilis` only). `bpt_rilis_repo` is needed only to use another
   release repo than `rilis.REPO`'s private `delta-anugrah/perta-pas-rilis` (spbe-gate's own CI makes only drafts). Bundles land in `sites/<site>/private/rilis/` (up to 1 GiB each, on the sites volume; not in

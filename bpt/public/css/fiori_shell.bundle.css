@@ -1,0 +1,324 @@
+/* SPBE in the Fiori look: shell. See fiori_dasar.bundle.css for the tokens and shared fio- blocks.
+   The Desk chrome every SPBE screen shares (side navigation, page title bar) and Frappe's own list and form views opened
+   under the SPBE sidebar (Plant Floor, Workstation, Downtime Entry), drawn as a Fiori List Report and Object Page. CSS
+   only: Frappe's markup is untouched. Colours sit under `html:not([data-theme="dark"])`, so dark mode keeps shadcn's.
+   SPBE Live draws everything inside shadow roots (spbe_live.bundle.js), out of this file's reach by design. */
+
+/* ========== side navigation ========== */
+body.bpt-fiori .body-sidebar .sidebar-header .header-title {
+	font-weight: 700;
+	font-size: 0.875rem;
+}
+body.bpt-fiori .body-sidebar .sidebar-header .header-subtitle {
+	font-size: 0.75rem;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .body-sidebar .sidebar-header .header-subtitle {
+	color: var(--fio-label);
+}
+body.bpt-fiori .body-sidebar .standard-sidebar-item {
+	min-height: 2rem;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .body-sidebar .standard-sidebar-item:not(.active-sidebar):hover {
+	background: var(--fio-hover);
+}
+html:not([data-theme="dark"]) body.bpt-fiori .body-sidebar .standard-sidebar-item:not(.active-sidebar) .sidebar-item-icon {
+	color: var(--fio-label);
+}
+/* a collapsible group ("Stasiun") reads as a Fiori navigation group header: small, muted, no icon */
+body.bpt-fiori .body-sidebar .section-item > .standard-sidebar-item .sidebar-item-icon {
+	display: none;
+}
+body.bpt-fiori .body-sidebar .section-item > .standard-sidebar-item .sidebar-item-label {
+	font-size: 0.75rem;
+	font-weight: 600;
+	padding-left: 0.25rem;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .body-sidebar .section-item > .standard-sidebar-item .sidebar-item-label {
+	color: var(--fio-label);
+}
+html:not([data-theme="dark"]) body.bpt-fiori .body-sidebar .collapse-sidebar-link,
+html:not([data-theme="dark"]) body.bpt-fiori .body-sidebar .collapse-sidebar-link * {
+	color: var(--fio-label);
+}
+
+/* ========== page title bar (Fiori dynamic page title) ========== */
+/* breadcrumbs muted, the current page bold black (the extra classes outrank fiori_dasar's blue link rule) */
+html:not([data-theme="dark"]) body.bpt-fiori .page-head .title-area .navbar-breadcrumbs li a:not(.title-text):not(.title-text-form):not(.btn),
+html:not([data-theme="dark"]) body.bpt-fiori .page-head .navbar-breadcrumbs li::before,
+html:not([data-theme="dark"]) body.bpt-fiori .page-head .navbar-breadcrumbs li::after {
+	color: var(--fio-label);
+}
+body.bpt-fiori .page-head .navbar-breadcrumbs li a:not(.title-text):not(.title-text-form) {
+	font-size: 0.875rem;
+	font-weight: 400;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .page-head .title-area .navbar-breadcrumbs li a:not(.title-text):not(.btn):hover {
+	color: var(--fio-link);
+}
+html:not([data-theme="dark"]) body.bpt-fiori .page-head .title-area .navbar-breadcrumbs li a.title-text:not(.btn) {
+	color: var(--fio-text);
+}
+/* on a record Frappe marks the DocType crumb `.title-text` too: there the record's name is the bold title */
+body.bpt-fiori .page-head .navbar-breadcrumbs:has(.title-text-form) a.title-text {
+	font-size: 0.875rem;
+	font-weight: 400;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .page-head .title-area .navbar-breadcrumbs:has(.title-text-form) li a.title-text:not(.btn) {
+	color: var(--fio-label);
+}
+body.bpt-fiori .page-head .navbar-breadcrumbs .title-text-form {
+	font-size: 1.25rem;
+	font-weight: 700;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .page-head .title-area .navbar-breadcrumbs li a.title-text-form:not(.btn) {
+	color: var(--fio-text);
+}
+body.bpt-fiori .page-head .page-actions .btn {
+	min-height: 2rem;
+}
+/* the title gives way to the actions (it ellipsizes) instead of pushing the create action off the screen */
+body.bpt-fiori .page-head .page-title {
+	flex: 1 1 0;
+	min-width: 0;
+	width: auto;
+}
+body.bpt-fiori .page-head .standard-items-section {
+	flex: 0 0 auto;
+}
+/* an empty status pill beside the title still took 28px of it */
+body.bpt-fiori .page-head .title-area .indicator-pill:empty {
+	display: none;
+}
+/* when space is short the trail before the page name gives way first */
+body.bpt-fiori .page-head .navbar-breadcrumbs li {
+	flex-shrink: 20;
+}
+body.bpt-fiori .page-head .navbar-breadcrumbs li:last-child {
+	flex-shrink: 1;
+	min-width: 3rem;
+	max-width: 100%;
+}
+/* Bootstrap's .col makes it 100% of the section that also holds the search icon, so it ran off the screen */
+body.bpt-fiori .page-head .page-actions {
+	flex: 0 0 auto;
+	width: auto;
+}
+@media (max-width: 767px) {
+	body.bpt-fiori .page-head .page-actions {
+		padding-right: 0.75rem;
+	}
+	body.bpt-fiori .page-head .page-title .title-text,
+	body.bpt-fiori .page-head .navbar-breadcrumbs .title-text-form {
+		font-size: 1.125rem;
+	}
+}
+
+/* ========== List Report: filter bar card, table card ========== */
+html:not([data-theme="dark"]) body.bpt-fiori .layout-main-section-wrapper.list-view .page-form {
+	background: var(--fio-card);
+	box-shadow: var(--fio-shadow0);
+	border: 0;
+}
+body.bpt-fiori .layout-main-section-wrapper.list-view .page-form {
+	border-radius: var(--fio-radius-card);
+	margin: 0.75rem 15px;
+	padding: 0.625rem 0.75rem;
+	align-items: flex-end;
+	min-height: 0;
+	height: auto;
+}
+/* the field's own name above it, as Fiori's "Label:" (Frappe keeps it in the tooltip's data-original-title) */
+body.bpt-fiori .layout-main-section-wrapper.list-view .standard-filter-section .frappe-control[data-original-title]::before {
+	content: attr(data-original-title) ":";
+	display: block;
+	font-size: 0.8125rem;
+	line-height: 1.25rem;
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+/* an empty Select's placeholder sits absolute at the control's top: below the label now, over its select */
+body.bpt-fiori .layout-main-section-wrapper.list-view .standard-filter-section .frappe-control[data-original-title] > .placeholder {
+	top: calc(1.25rem + 3px);
+}
+html:not([data-theme="dark"]) body.bpt-fiori .layout-main-section-wrapper.list-view .standard-filter-section .frappe-control::before {
+	color: var(--fio-label);
+}
+body.bpt-fiori .layout-main-section-wrapper.list-view .standard-filter-section .frappe-control {
+	margin-bottom: 0;
+}
+@media (max-width: 767px) {
+	body.bpt-fiori .layout-main-section-wrapper.list-view .page-form {
+		margin: 0.5rem 0.75rem;
+		padding: 0.5rem 0.75rem;
+	}
+}
+
+html:not([data-theme="dark"]) body.bpt-fiori .layout-main-section-wrapper.list-view .frappe-list {
+	background: var(--fio-card);
+	box-shadow: var(--fio-shadow0);
+}
+body.bpt-fiori .layout-main-section-wrapper.list-view .frappe-list {
+	border-radius: var(--fio-radius-card);
+	overflow: hidden;
+}
+/* column headers: bold, sentence case, the text colour (Fiori's table header) */
+html:not([data-theme="dark"]) body.bpt-fiori .frappe-list .list-row-head {
+	background: var(--fio-card);
+	color: var(--fio-text);
+	border-bottom: 1px solid var(--fio-border);
+}
+body.bpt-fiori .frappe-list .list-row-head {
+	border-radius: 0;
+	font-weight: 700;
+	text-transform: none;
+	letter-spacing: 0;
+}
+body.bpt-fiori .frappe-list .list-row-head .list-count {
+	font-weight: 400;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .frappe-list .list-row-head .list-count {
+	color: var(--fio-label);
+}
+html:not([data-theme="dark"]) body.bpt-fiori .frappe-list .list-row-container {
+	border-bottom: 1px solid var(--fio-border);
+}
+/* the sticky right column (time, comments, like) is opaque so sideways-scrolled cells pass under it: card white */
+html:not([data-theme="dark"]) body.bpt-fiori .frappe-list .list-row .level-right {
+	background: var(--fio-card);
+	border-left-color: var(--fio-border);
+}
+html:not([data-theme="dark"]) body.bpt-fiori .frappe-list .result-container .list-row:hover,
+html:not([data-theme="dark"]) body.bpt-fiori .frappe-list .result-container .list-row:hover .level-right {
+	background: var(--fio-hover);
+}
+/* the main column bold black, the other cells plain text (only real links stay blue), as in a Fiori table */
+html:not([data-theme="dark"]) body.bpt-fiori .frappe-list .list-row-container .list-row .list-subject a.ellipsis,
+html:not([data-theme="dark"]) body.bpt-fiori .frappe-list .list-row-container .list-row a.filterable {
+	color: var(--fio-text);
+}
+body.bpt-fiori .frappe-list .list-row-container .list-row .list-subject a.ellipsis {
+	font-weight: 700;
+}
+body.bpt-fiori .frappe-list .list-row-container .list-row a.filterable {
+	font-weight: 400;
+}
+
+/* indicator pills as Fiori's inverted object status */
+body.bpt-fiori .indicator-pill {
+	font-family: var(--fio-font);
+	font-weight: 600;
+	border-radius: 0.375rem;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .indicator-pill.green { background: var(--fio-positive-bg); color: var(--fio-positive); }
+html:not([data-theme="dark"]) body.bpt-fiori .indicator-pill.red { background: var(--fio-negative-bg); color: var(--fio-negative); }
+html:not([data-theme="dark"]) body.bpt-fiori .indicator-pill.orange,
+html:not([data-theme="dark"]) body.bpt-fiori .indicator-pill.yellow { background: var(--fio-critical-bg); color: var(--fio-critical); }
+html:not([data-theme="dark"]) body.bpt-fiori .indicator-pill.blue,
+html:not([data-theme="dark"]) body.bpt-fiori .indicator-pill.cyan { background: var(--fio-info-bg); color: var(--fio-info); }
+html:not([data-theme="dark"]) body.bpt-fiori .indicator-pill.gray,
+html:not([data-theme="dark"]) body.bpt-fiori .indicator-pill.grey,
+html:not([data-theme="dark"]) body.bpt-fiori .indicator-pill.darkgrey { background: var(--fio-neutral-bg); color: var(--fio-neutral); }
+
+/* paging: 20/100/500/2500 as a Fiori segmented button, "Muat lebih banyak" as a transparent (ghost) button */
+body.bpt-fiori .frappe-list .list-paging-area {
+	padding: 0.5rem 0.75rem;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .frappe-list .list-paging-area {
+	background: var(--fio-card);
+	border-top: 1px solid var(--fio-border);
+}
+body.bpt-fiori .frappe-list .list-paging-area .btn-group {
+	border-radius: var(--fio-radius-btn);
+	overflow: hidden;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .frappe-list .list-paging-area .btn-group {
+	border: 1px solid var(--fio-border-strong);
+}
+body.bpt-fiori .frappe-list .list-paging-area .btn-paging {
+	border-radius: 0;
+	min-width: 2.75rem;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .frappe-list .list-paging-area .btn-group .btn-paging {
+	background: #fff;
+	color: var(--fio-link);
+	border: 0;
+	box-shadow: none;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .frappe-list .list-paging-area .btn-group .btn-paging + .btn-paging {
+	border-left: 1px solid var(--fio-border-strong);
+}
+html:not([data-theme="dark"]) body.bpt-fiori .frappe-list .list-paging-area .btn-group .btn-paging:hover {
+	background: var(--fio-hover);
+}
+html:not([data-theme="dark"]) body.bpt-fiori .frappe-list .list-paging-area .btn-group .btn-paging.btn-info {
+	background: var(--fio-selected);
+	color: var(--fio-link);
+	opacity: 1;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .frappe-list .list-paging-area .btn-more {
+	background: transparent;
+	border-color: transparent;
+	color: var(--fio-link);
+	box-shadow: none;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .frappe-list .list-paging-area .btn-more:hover {
+	background: var(--fio-hover);
+}
+
+/* ========== Object Page: a record's form ========== */
+/* each visible section a white card on the grey page; the tab bar stays a full-width white band (Fiori's anchor bar) */
+html:not([data-theme="dark"]) body.bpt-fiori .page-container .form-layout,
+html:not([data-theme="dark"]) body.bpt-fiori .page-container .form-layout .form-page {
+	background: transparent;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .page-container .form-layout .form-section.visible-section {
+	background: var(--fio-card);
+	box-shadow: var(--fio-shadow0);
+}
+body.bpt-fiori .page-container .form-layout .form-section.visible-section {
+	border-radius: var(--fio-radius-card);
+	border: 0;
+	margin: 1rem 15px;
+	padding: 0.25rem 0.5rem 0.5rem;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .page-container .form-layout .form-tabs-list {
+	background: var(--fio-card);
+	border-bottom: 1px solid var(--fio-shell-border);
+	box-shadow: none;
+}
+@media (max-width: 767px) {
+	body.bpt-fiori .page-container .form-layout .form-section.visible-section {
+		margin: 0.75rem;
+		padding: 0.25rem 0 0.5rem;
+	}
+}
+body.bpt-fiori .form-section .section-head {
+	font-weight: 700;
+	font-size: 1rem;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .form-section .section-head {
+	color: var(--fio-text);
+}
+/* label over value, the label muted like Fiori's "Label:" */
+body.bpt-fiori .form-layout .control-label,
+body.bpt-fiori .form-layout .checkbox label {
+	font-weight: 400;
+	font-size: 0.875rem;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .form-layout .control-label {
+	color: var(--fio-label);
+}
+html:not([data-theme="dark"]) body.bpt-fiori .form-tabs-list .form-tabs .nav-link {
+	color: var(--fio-text);
+	font-weight: 600;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .form-tabs-list .form-tabs .nav-link.active {
+	color: var(--fio-link);
+	border-bottom-color: var(--fio-brand);
+}
+
+/* dialogs: Frappe's `.modal-header .modal-title` outranks fiori_dasar's bold title */
+body.bpt-fiori .modal-header .modal-title {
+	font-weight: 700;
+}

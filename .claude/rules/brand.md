@@ -11,6 +11,9 @@ paths:
   - "bpt/translations/**"
   - "bpt/templates/**"
   - "tools/desktop_icons.py"
+  - "bpt/public/js/fiori_spbe.bundle.js"
+  - "bpt/public/fonts/**"
+  - "tools/fiori_desk.mjs"
 ---
 
 # Whitelabel "PERTA PAS" (PT Perta Solusi Energi)
@@ -43,6 +46,13 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   Tile URLs end in `?v=` + the icons' newest mtime (`bpt_ikon_versi` in boot), because `/assets` is cached for 12 h.
   `brand.bundle.js` also keeps one live chart per element (`frappe.Chart` destroys the last): a report page never
   destroyed the old chart, whose ResizeObserver threw "removeChild" when two chart reports were switched quickly.
+  Desk's home wears mySAP's "My Home" look (Abel 2026-12-20; `brand.bundle.js` puts `.bpt-beranda` on Frappe's
+  `.desktop-container`, off in Edit Layout; theme CSS): a greeting ("Selamat pagi/siang/sore/malam, <full name>") with
+  the date, Horizon's grey page, the 72 font, and every tile a white rounded card (title and a line from `KETERANGAN`
+  on top, icon bottom left, figure bottom right; two a row on a phone, overriding Frappe's fixed 117 px tiles). The
+  figures come from `bpt.beranda.angka` (POST, silent: a failing figure is just not shown): BPT's visible BPTs, SPBE's
+  SPBE Live sites (`spbe_laporan._spbe`), Data Kendaraan's trucks inside (Kunjungan IN_SITE), Dokumen SPA LO's open documents, each behind its
+  tile's Setelan Akses feature and read through `frappe.get_list` (scope and list hooks); no read right means no figure and no Error Log row; `beranda._check`.
   Desk's home is grouped under the headings BPT, SPBE and Lainnya (`SEKSI_BERANDA`, on Frappe's `desktop_screen` event:
   its one grid of tiles split into one grid per group, `.bpt-seksi-beranda`/`.bpt-seksi-grid` in the theme CSS; Abel
   2026-11-30), only when the user has a tile in both BPT (BPT, Laporan, Alokasi)
@@ -64,7 +74,40 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
 - Theme: `public/css/bpt_theme.bundle.css`, shadcn/ui zinc colours, radius and shadows on Frappe's CSS variables only,
   for Desk and /login, light and dark. Its selectors are stronger than Frappe's on purpose (login.bundle.css loads
   after it). Fields are white with an inset 1px ring (`--bpt-input-bg`), grid cells keep Frappe's look. The twin
-  keeps its own palette.
+  keeps its own palette. SPBE and BPT screens: the Fiori look below.
+- SPBE and BPT screens in the SAP Fiori Horizon look (Abel 2026-12-19 for SPBE: Pertamina's staff use mySAP every
+  day; BPT's since 2026-12-20): `public/js/fiori_spbe.bundle.js` (app_include_js, last; file name kept) sets
+  `body.bpt-fiori` on the pages `spbe-live`, `dokumen-spa-lo`, `master-spbe`, `data-kendaraan`, `laporan-spbe`,
+  `dasbor-proses` and on any route under the SPBE, Master SPBE, Laporan SPBE, Data Kendaraan, Dokumen SPA LO, BPT,
+  Laporan, Alokasi, Manufacturing (Stasiun) or Stock (Persediaan) sidebar (`bpt.fiori.aktif`, checked again at 150 and
+  600 ms because the sidebar settles after the route), never on Desk home, BPT Live (its own dark 3D look; its panels
+  are not in a shadow root, so the Fiori rules would reach them), Pengguna or Developer. BPT's query reports' summary
+  row becomes tiles (`.report-summary` in `fiori_laporan.bundle.css`); a list filter's empty Select placeholder sits
+  below its label (`fiori_shell.bundle.css`). The home's own `.bpt-beranda` rules in the theme borrow only the 72 font and
+  the page grey. The look is the six
+  `public/css/fiori_{dasar,shell,dokumen,master,kendaraan,laporan}.bundle.css` (app_include_css), all scoped under
+  `body.bpt-fiori`: `dasar` holds the Horizon tokens (SAP's `@sap-theming/theming-base-content`, Apache-2.0), the
+  shared `fio-` blocks and the 72 font (`public/fonts/72`, with its `LICENSE.txt`); the others are per screen.
+  The active sidebar item is a selected background only, no blue left bar (Abel 2026-12-20). One select style covers
+  every `select.form-control` on these screens, page filters and dialogs alike: a drawn chevron (Frappe's `.select-icon`
+  hidden), pale grey placeholders (`--fio-placeholder`), rounded fields, cards and dialogs (the `--fio-radius-*`
+  tokens, rounder than Horizon's own). The open list is `fiori_spbe.bundle.js`'s `.fio-pilihan` (Abel 2026-12-20): a
+  rounded popover with a search box on top when it has more than 7 options (a shorter list keeps the box unseen, still
+  taking the keys), opened by mouse or Space/Enter/arrows, Escape closing the list only, the native select keeping its value
+  and change event (plus Frappe's `select-change`); placed inside a `.modal` when in one (Bootstrap's focus trap), and
+  touch screens (`hover: none`) keep the native list. A `.fio-filter` select whose first option is the empty "Semua"
+  turns blue while it holds another value, a ticked filter checkbox too (CSS `:has`). Dialogs sit in the middle of the
+  window; KPI tiles (`.fio-ubin-baris`, `auto-fit`) fill their row. A list's create action is an emphasized "+ …"
+  button in its table toolbar (Dokumen SPA/LO's "+ Buat SPA/LO", `.buat`, no longer Frappe's page primary action;
+  Master SPBE's "+ Tambah …", `.tambah`), and a new company's Kode is suggested from its name and kind
+  (`bpt.master.kode_dari`: TRP-/AGN- plus initials, -2 on a clash) until the user types one. `fiori_spbe.bundle.js` also patches
+  `frappe.ui.FieldGroup.prototype.make`: a dialog field on a Fiori screen without a `placeholder` gets one from its label
+  (`bpt.fiori.placeholder`: "Pilih …" Select, "Cari …" Link, "Tulis …" text, "Ketik …" typed, fixed texts for dates;
+  a "(…)" note dropped; read-only fields left alone). `brand.bundle.js` also patches `Sidebar.is_route_in_sidebar`
+  (blokir.md, SPBE's sidebar).
+  Colours apply in the light theme only; in dark mode these screens keep the shadcn colours. Never SAP's logo or name
+  in the UI: PERTA PAS stays the brand. A new SPBE page or sidebar goes in `HALAMAN`/`SIDEBAR`. A relative `@import`
+  in a bundle CSS fails Frappe's build (postcss plugin), hence one bundle per file. Test: `node tools/fiori_desk.mjs`.
 - Loading states (Abel 2026-11-19): every one shows the PERTA PAS mark (`perta-pas-mark.svg`, the splash's) breathing
   (`bpt-denyut`, theme CSS; `prefers-reduced-motion` stops it): Frappe's freeze overlay (`#freeze .freeze-message`), a
   list's `.frappe-list .freeze`, a query report's loading `.msg-box` (found by its `#icon-table` svg, which is hidden),
@@ -81,9 +124,9 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   value was gray. Status: green normal, orange waiting, red a problem to act on, gray done or no longer used (Dicabut,
   Nonaktif, Batal), blue information. Sides and roles: Pertamina blue, BPT purple, SPBE cyan, System Manager pink, PC
   accounts gray. `pil` (HTML, escaped, optional list filter), `pil_banyak` (one pill per ", " part), `elemen` (a DOM
-  node, for pages that build no HTML from data: Data Kendaraan), `kosong` ("-" for an empty cell). Used by the list
+  node, for pages that build no HTML from data; unused since the Fiori SPBE pages), `kosong` ("-" for an empty cell). Used by the list
   scripts of Perangkat Lokasi, Baca Kamera and User (Peran BPT), Plant Floor's Jenis column (`bpt_jenis` `in_list_view`;
-  its formatter sits in `brand.bundle.js`'s Plant Floor settings, which a list script of its own would replace), and by the Pengguna and Data Kendaraan pages; the Bengkel page's own chips follow the same rule. A new status
+  its formatter sits in `brand.bundle.js`'s Plant Floor settings, which a list script of its own would replace), and by the Pengguna page (on the Fiori SPBE pages the colour from `bpt.warna.warna` feeds a `.fio-status`, not a pill); the Bengkel page's own chips follow the same rule. A new status
   value gets its row in `WARNA`, else it shows gray.
 - Asisten's panel CSS follows shadcn's chat components (Message, Bubble, Marker, InputGroup) on `:host`
   variables mapped to the Desk tokens; new panel styling should use those variables, never fixed colours.

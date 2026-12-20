@@ -95,7 +95,7 @@ Administrator's password included, and `akun_demo.py` stops with that hint until
 `akun-demo.txt` to the folder's owner, since the tools container reads it as `deploy`. Never set `bpt_demo_sandi` here
 (site or common config): it gives the seeded users one shared password on every migrate, and this refresh migrates.
 
-Since v0.0.27 there are 33 sample BPTs (4 per MOR, MOR 3 five, `setup.SITUS`; 34 and an SPBE since the 2026-11-17 merge, MOR 3 six; 121 and an SPBE since 2026-12-09, the 87 registered ones small, `bagian` 0.10-0.20): a full refresh took about 2.5 h for 34 and should take about 5 h for 121 (estimated, not measured). Each BPT's data
+Since v0.0.27 there are 33 sample BPTs (4 per MOR, MOR 3 five, `setup.SITUS`; 34 and an SPBE since the 2026-11-17 merge, MOR 3 six; 121 and an SPBE since 2026-12-09, a second SPBE (UJBS) since v0.0.115, the 87 registered ones small, `bagian` 0.10-0.20): a full refresh took about 2.5 h for 34 and should take about 5 h for 121 (estimated, not measured). Each BPT's data
 ends on the day the seed reaches it, so the script refuses to start from 15:00 to midnight (`PAKSA=1` overrides): start it
 in the morning, or at 01:00 (unattended, as above with `01:00`).
 
@@ -586,7 +586,7 @@ The device host (`mesin.<domain>` until v0.0.33) has its nginx block as a config
 (`deploy/nginx/bpt-perangkat.conf.in`, rendered by `deploy/nginx/render.py perangkat`) and a local harness
 (`tools/nginx_lokal.sh naik ... --perangkat`, `tools/uji_gerbang_perangkat.sh`), but `nginx-bpt.sh` does not render or
 install it yet. Site PCs post here: a PC BPT (station camera software and agen-lokasi: `lapor`, `perpanjang`, `retest.kirim`,
-`kamera.unggah`) and a PC SPBE (also the `spbe.*` doors and, since v0.0.113, `unduh` for its update bundle). When it is installed:
+`kamera.unggah`) and a PC SPBE (also the `spbe.*` doors and, since v0.0.116, `unduh` for its update bundle). When it is installed:
 
 - DNS: one name such as `perangkat-bpt.smagri.id` (was planned as `mesin-bpt.smagri.id`; DNS only, never
   Cloudflare-proxied: mTLS ends at our nginx); port 443 by SNI.

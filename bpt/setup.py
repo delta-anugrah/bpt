@@ -20,7 +20,7 @@ PERTAMINA_USER = "pertamina@contoh.test"
 MOR_USER = "mor3@contoh.test"
 # The sample sites (DATA CONTOH), one company each (stok: one gudang per company): eight base BPTs, one per Pertamina
 # MOR (SMD the original), 25 small ones (Abel 2026-11-09: 3 per MOR, MOR 3 four with CMG, on Jesse's 22-station Ciayu
-# layout), Ujung Berung (UJB, MOR 3, Jesse 2026-11-17), and one SPBE (`jenis`, Plant Floor.bpt_jenis; Jesse
+# layout), Ujung Berung (UJB, MOR 3, Jesse 2026-11-17), and two SPBEs, Chunur and Ujung Berung (`jenis`, Plant Floor.bpt_jenis; Jesse
 # 2026-10-30); then every other registered MOR 3 BPT with a location (`_situs_terdaftar`, Abel 2026-12-09). `bagian`: the BPT's share of seed_demo's daily volume, so they don't all show the same totals.
 # `terdaftar`: its name on Pertamina's registered list when the site goes by another (UJB)
 _S = lambda pf, kode, kota, wilayah, mor, lintang, bujur, seed, bagian, pemilik=None, operator=None, jenis="BPT", terdaftar=None: {  # noqa: E731
@@ -79,6 +79,9 @@ SITUS = [
 	# (patch spbe_chunur renames a seeded TPM)
 	_S("PT Chunur", "CNR", "Kab. Cianjur", "Jawa Barat", 3, -6.82, 107.14, 0, 0, "pemilik@sumedang.test",
 		"operator@chunur.test", jenis="SPBE"),
+	# SPBE Ujung Berung (Abel 2026-12-20): SPBE Live draws its own site for code UJBS (spbe_live.bundle.js TATA_SPBE,
+	# twin_spbe.js tata "ujb"), at its real location; no demo users (our team makes them by hand)
+	_S("SPBE Ujung Berung", "UJBS", "Kota Bandung", "Jawa Barat", 3, -6.914874, 107.696637, 0, 0, jenis="SPBE"),
 ]
 
 
@@ -1396,8 +1399,11 @@ def _check_seed():
 	bpt = [s for s in SITUS if s["jenis"] == "BPT"]
 	tangan = [s for s in bpt if s["seed"] < 100]
 	kode = [s["kode"] for s in SITUS]
-	assert len(set(kode)) == len(kode) and all(re.fullmatch(r"[A-Z0-9]{3}", k) for k in kode), "SITUS codes: unique, 3 characters"
-	assert len(tangan) == 34 and sum(s["jenis"] == "SPBE" for s in SITUS) == 1, "34 hand-written BPTs, 1 SPBE"
+	# a BPT's code is 3 characters (the map copies' rule); an SPBE's 2-5, as the Bengkel page allows (UJBS)
+	assert len(set(kode)) == len(kode) and all(
+		re.fullmatch(r"[A-Z0-9]{3}" if s["jenis"] == "BPT" else r"[A-Z0-9]{2,5}", s["kode"]) for s in SITUS
+	), "SITUS codes: unique, 3 characters (an SPBE 2-5)"
+	assert len(tangan) == 34 and sum(s["jenis"] == "SPBE" for s in SITUS) == 2, "34 hand-written BPTs, 2 SPBEs"
 	assert len({lipat_nama(s["company"]) for s in SITUS}) == len(SITUS), "SITUS companies must be unique"
 	assert all(sum(s["mor"] == m for s in tangan) == (6 if m == 3 else 4) for m in range(1, 9)), "4 sample BPTs per MOR, MOR 3 six"
 	assert all(s["mor"] == 3 for s in bpt if s["seed"] >= 100), "the registered list is MOR 3's"

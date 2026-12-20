@@ -53,10 +53,10 @@ application/json`, body at most **1 MB** (nginx answers 413 above it; the app ch
 | `/api/method/bpt.spbe.gi` | yes | yes | PC SPBE (v0.0.102; `kontrak-spbe-v1.md`) |
 | `/api/method/bpt.retest.kirim` | yes | yes | PC BPT (2026-12-02) |
 | `/api/method/bpt.kamera.unggah` | yes | yes | PC BPT (2026-12-02; multipart, 12 MB) |
-| `/api/method/bpt.perangkat.unduh` | yes | yes | PC SPBE (v0.0.113; GET, a release bundle up to 1 GiB with Range, `kontrak-pembaruan-v1.md`; a PC BPT is allowed by role but answered 409: no PC BPT product yet) |
+| `/api/method/bpt.perangkat.unduh` | yes | yes | PC SPBE (v0.0.116; GET, a release bundle up to 1 GiB with Range, `kontrak-pembaruan-v1.md`; a PC BPT is allowed by role but answered 409: no PC BPT product yet) |
 
 Any other path or method on this host (the removed `bpt.mesin.kirim` included): nginx 404. No `cmd` or `sid` (query,
-form, JSON or cookie) on any of the thirteen (`perangkat_gerbang.METODE`; twelve before v0.0.113, nine before v0.0.102, six before 2026-12-16,
+form, JSON or cookie) on any of the thirteen (`perangkat_gerbang.METODE`; twelve before v0.0.116, nine before v0.0.102, six before 2026-12-16,
 four before 2026-12-02);
 layer 0 (`perangkat_gerbang.saring`) refuses it.
 
@@ -100,7 +100,7 @@ log, throttled like `replikasi.tolak_terbatas`:
    caller itself; role `PC BPT` may call `retest.kirim`, `kamera.unggah`, `perangkat.lapor`, `perangkat.perpanjang`, `perangkat.unduh`; role
    `Gate SPBE` may call `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen` (2026-12-16), `spbe.tarik_master`,
    `spbe.cari`, `spbe.daftar_tag`, `spbe.gi` (v0.0.102), `perangkat.lapor`, `perangkat.perpanjang`, `perangkat.unduh`
-   (v0.0.113) (`perangkat.METODE_PERAN`). Nothing else. In mode sumber the gate secret is
+   (v0.0.116) (`perangkat.METODE_PERAN`). Nothing else. In mode sumber the gate secret is
    always required here too (`pc:gerbang-config`, `pc:gerbang`).
 3. Device check (`perangkat.jaga`, first in each method): the gate secret again (mode `sumber`,
    `X-BPT-Gerbang-Perangkat` equal to `bpt_perangkat_gerbang`, so no method leans on the cached hook alone), the caller's
@@ -136,7 +136,7 @@ Applies in mode `sumber`. In mode `tunggal` (dev, demo) `lapor`, `perpanjang`, `
 | `spbe.gi` per account (v0.0.102) | 60 calls per 60 s (`bpt_spbe_batas_gi`) | 429 |
 | `perangkat.lapor` per account | 5 calls per 60 s | 429 |
 | `perangkat.perpanjang` per account | 5 calls per hour | 429 |
-| `perangkat.unduh` per account (v0.0.113, `BATAS_UNDUH`) | 10 calls per hour | 429 |
+| `perangkat.unduh` per account (v0.0.116, `BATAS_UNDUH`) | 10 calls per hour | 429 |
 
 Redis counters, `incrby` then `expire` when the count is 1 or the key has no TTL (the `sumber._jaga` pattern).
 nginx `limit_req` on top (Task 1.2 picks the zone).

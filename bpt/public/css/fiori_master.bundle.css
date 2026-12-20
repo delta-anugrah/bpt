@@ -1,0 +1,92 @@
+/* SPBE in the Fiori look: master. See fiori_dasar.bundle.css for the tokens and shared fio- blocks. */
+
+/* Master SPBE (public/js/master_spbe.bundle.js): a List Report */
+body.bpt-fiori .bpt-master { padding: 0 15px 2rem; }
+
+/* header card and its tab bar read as one card (Fiori dynamic page header with an IconTabBar) */
+body.bpt-fiori .bpt-master .fio-kepala {
+	margin-bottom: 0;
+	border-bottom-left-radius: 0;
+	border-bottom-right-radius: 0;
+	padding-bottom: 0.75rem;
+}
+body.bpt-fiori .bpt-master .fio-tab {
+	margin: 0 0 1rem;
+	border-radius: 0 0 var(--fio-radius-card) var(--fio-radius-card);
+	box-shadow: 0 0.125rem 0.125rem 0 rgba(34, 53, 72, 0.12);
+	border-bottom: 0;
+	border-top: 1px solid var(--fio-border);
+}
+body.bpt-fiori .bpt-master .fio-tab > button { font-size: 0.875rem; }
+body.bpt-fiori .bpt-master .fio-tab > button:focus-visible { outline: 2px solid var(--fio-focus); outline-offset: -2px; }
+
+body.bpt-fiori .bpt-master .fio-filter select { width: 100%; }
+body.bpt-fiori .bpt-master .galat:empty { display: none; }
+
+/* table: the row actions hug the right end */
+body.bpt-fiori .bpt-master table.fio-tabel td.kolom-aksi { width: 1%; }
+body.bpt-fiori .bpt-master .aksi,
+body.bpt-fiori .bpt-master-dlg .aksi {
+	display: flex;
+	gap: 0.375rem;
+	justify-content: flex-end;
+	white-space: nowrap;
+}
+body.bpt-fiori .bpt-master .fio-toolbar .fio-toolbar-judul { line-height: var(--fio-h); }
+
+/* dialogs: Riwayat tag as a list of cards-in-rows (TID bold, status, muted lines) */
+/* Frappe's .modal-header .modal-title outranks the shared bold rule */
+body.bpt-fiori .bpt-master-dlg .modal-header .modal-title { font-weight: 700; }
+body.bpt-fiori .bpt-master-dlg .tag {
+	padding: 0.75rem 0;
+	border-top: 1px solid var(--fio-border);
+}
+body.bpt-fiori .bpt-master-dlg .tag:first-child { border-top: 0; }
+body.bpt-fiori .bpt-master-dlg .tag > div:first-child { display: flex; flex-wrap: wrap; align-items: center; gap: 0.25rem 0.75rem; }
+body.bpt-fiori .bpt-master-dlg .tid {
+	font-family: var(--font-stack-monospace, monospace);
+	font-weight: 700;
+	overflow-wrap: anywhere;
+}
+body.bpt-fiori .bpt-master-dlg .bawah {
+	color: var(--fio-label);
+	font-size: 0.8125rem;
+	margin-top: 0.25rem;
+}
+body.bpt-fiori .bpt-master-dlg .aksi { justify-content: flex-start; margin-top: 0.5rem !important; }
+body.bpt-fiori .bpt-master-dlg .fio-galat { margin: 0.5rem 0 0; }
+body.bpt-fiori .bpt-master-dlg .fio-kosong { padding: 1.5rem 0.5rem; }
+
+/* dark mode: the shared blocks fall back to white; keep this page's cards and buttons on the dark surfaces */
+html[data-theme="dark"] body.bpt-fiori .bpt-master .fio-kepala,
+html[data-theme="dark"] body.bpt-fiori .bpt-master .fio-tab,
+html[data-theme="dark"] body.bpt-fiori .bpt-master .fio-filter,
+html[data-theme="dark"] body.bpt-fiori .bpt-master .fio-kartu,
+html[data-theme="dark"] body.bpt-fiori .bpt-master table.fio-tabel th {
+	background: var(--card-bg);
+	color: var(--text-color);
+	border-color: var(--border-color);
+}
+html[data-theme="dark"] body.bpt-fiori .bpt-master table.fio-tabel td,
+html[data-theme="dark"] body.bpt-fiori .bpt-master .fio-toolbar { border-color: var(--border-color); }
+html[data-theme="dark"] body.bpt-fiori .bpt-master .fio-tab > button { color: var(--text-color); }
+html[data-theme="dark"] body.bpt-fiori .bpt-master .fio-tab > .aktif { color: var(--blue-400, #60a5fa); }
+html[data-theme="dark"] body.bpt-fiori .bpt-master .fio-tombol,
+html[data-theme="dark"] body.bpt-fiori .bpt-master-dlg .fio-tombol {
+	background: var(--control-bg);
+	color: var(--blue-400, #60a5fa);
+	border-color: var(--border-color);
+}
+html[data-theme="dark"] body.bpt-fiori .bpt-master .fio-tombol.transparan { background: transparent; border-color: transparent; }
+html[data-theme="dark"] body.bpt-fiori .bpt-master-dlg .fio-tombol.bahaya { color: var(--red-400, #f87171); }
+html[data-theme="dark"] body.bpt-fiori .bpt-master table.fio-tabel tbody tr:hover td { background: var(--subtle-accent); }
+html[data-theme="dark"] body.bpt-fiori :is(.bpt-master, .bpt-master-dlg) .fio-status.positif { color: var(--green-400, #4ade80); }
+html[data-theme="dark"] body.bpt-fiori :is(.bpt-master, .bpt-master-dlg) .fio-status.negatif { color: var(--red-400, #f87171); }
+html[data-theme="dark"] body.bpt-fiori :is(.bpt-master, .bpt-master-dlg) .fio-status.netral { color: var(--text-muted); }
+
+@media (max-width: 767px) {
+	body.bpt-fiori .bpt-master { padding: 0 0.5rem 1.5rem; }
+	body.bpt-fiori .bpt-master .fio-tab { padding: 0 1rem; }
+	/* a plate split over three lines is unreadable: the table scrolls sideways in its card instead */
+	body.bpt-fiori .bpt-master table.fio-tabel td { white-space: nowrap; }
+}
