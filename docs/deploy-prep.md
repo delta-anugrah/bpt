@@ -232,6 +232,11 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
 - `bpt_cctv_kunci`, the ES256 signing key, is made once on migrate by `cctv.pastikan`; it is not in Kunci API
   (`KUNCI_API`). Keep it with the site config backups; a new key logs every viewer out of the stream at the next renewal.
 - The relay checks each token against `/api/method/bpt.cctv.jwks` (Guest, public key only); it must reach the cloud.
+  The relay is `deploy/ansible` role `live` (`live_aktif: true`; `deploy/ansible/README.md`, CCTV relay): it fetches
+  the JWKS from Desk's public name, through Cloudflare, so a Cloudflare WAF or bot rule must not challenge that path.
+  Before its first run: a DNS-only record for `live_domain`, the Headscale user `relay` and its one-time key in the
+  vault, each PC SPBE's read password in the vault's `live_kamera_pass`, and the PC's tailnet IP in `live_kamera`.
+  Set `bpt_cctv_url` to `https://<live_domain>` and give each PC the relay's tailnet IP the play prints (`relay_ip`).
 - UU PDP: the stream shows drivers' faces (personal data). Only Pertamina's three roles may open it (owners and
   operators are locked in Setelan Akses), and every token issued is a line (user, SPBE, camera, expiry; never the token) in `logs/bpt.cctv.log`; keep that
   log under the same retention as the other audit logs.

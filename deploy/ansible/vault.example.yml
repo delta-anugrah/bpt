@@ -11,3 +11,5 @@ vault_cadangan_env:             # R2 Object Read & Write token, limited to the b
 vault_cloudflare_dns_token: ""  # Cloudflare API token: Zone DNS Edit on the domain only (certbot DNS-01)
 vault_ghcr_token: ""            # classic read:packages token of vault_ghcr_user (supportusahaai); isi-vault.sh requires it, by hand empty = no ghcr login
 pantau_telegram_token: ""       # Telegram bot token for server alerts (pantau_telegram_chat in vars.yml); isi-vault.sh requires it, by hand empty = journal only
+vault_live_tailscale_authkey: ""  # role live only: headscale preauthkeys create --user relay --expiration 1h (one-time, not reusable)
+live_kamera_pass: {}              # role live only: {KODE: the relay's read password on that PC SPBE}, e.g. {UJBS: "<openssl rand -hex 16>"}

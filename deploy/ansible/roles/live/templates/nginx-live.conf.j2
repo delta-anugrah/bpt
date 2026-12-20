@@ -1,0 +1,51 @@
+# Managed by Ansible (role live): the gate CCTV relay on {{ live_domain }}. Only the HLS paths reach MediaMTX.
+# CORS comes from MediaMTX (hlsAllowOrigins, preflight included): nginx adds no Access-Control-* header, two would
+# break the browser.
+limit_req_zone $binary_remote_addr zone=bpt_live:10m rate={{ live_rate }};
+# $uri, never $request / $request_uri / $args: the HLS session secret travels as ?session=, the token as Authorization
+log_format bpt_live '$remote_addr [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent $request_time';
+
+server {
+    listen 443 ssl;
+    server_name {{ live_domain }};
+    ssl_certificate {{ live_sertifikat_dir }}/fullchain.pem;
+    ssl_certificate_key {{ live_sertifikat_dir }}/privkey.pem;
+    ssl_protocols TLSv1.3;
+    ssl_session_tickets off;
+    server_tokens off;
+    access_log /var/log/nginx/bpt-live.access.log bpt_live;
+    add_header Strict-Transport-Security "max-age=31536000" always;
+    # a refusal's error line would carry the request line, query included; error_log stays at Ubuntu's "error"
+    limit_req_log_level info;
+
+    # quoted: nginx reads an unquoted { as a block
+    location ~ "^/spbe/[A-Z0-9-]{1,32}/[a-z0-9_-]{1,32}/" {
+        limit_except GET OPTIONS { deny all; }
+        limit_req zone=bpt_live burst={{ live_burst }} nodelay;
+        limit_req_status 429;
+        proxy_pass http://{{ live_hls_listen }};
+        proxy_http_version 1.1;
+        proxy_set_header Connection "";
+        # MediaMTX binds a session to this address (hlsTrustedProxies 127.0.0.1); set, never appended
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_buffering off;
+
+        location ~ \.m3u8$ {
+            limit_except GET OPTIONS { deny all; }
+            limit_req zone=bpt_live burst={{ live_burst }} nodelay;
+            limit_req_status 429;
+            proxy_pass http://{{ live_hls_listen }};
+            proxy_http_version 1.1;
+            proxy_set_header Connection "";
+            proxy_set_header X-Forwarded-For $remote_addr;
+            proxy_buffering off;
+            proxy_hide_header Cache-Control;
+            add_header Cache-Control "no-store" always;
+            add_header Strict-Transport-Security "max-age=31536000" always;
+        }
+    }
+
+    location / {
+        return 404;
+    }
+}

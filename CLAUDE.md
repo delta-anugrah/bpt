@@ -10,7 +10,7 @@ read it before changing that area. Workflows: `/run-checks` (before calling a ch
 server; only when asked). Reviewers: the `docs-sync` agent after any change, `leak-hunter` after touching
 permissions, APIs, Asisten or reports. How the team uses all this: `.claude/README.md`. Going to a server: `docs/deploy-prep.md`;
 the image and the temporary demo stack: `deploy/droplet/README.md`; a new bptauto cloud server (Ansible roles `dasar` and
-`app`, restic backups, tested in a local Multipass VM): `deploy/ansible/README.md` (`/ansible-bptauto`).
+`app`, plus `live` for the gate CCTV relay, restic backups, tested in a local Multipass VM): `deploy/ansible/README.md` (`/ansible-bptauto`).
 
 ## Where things are
 

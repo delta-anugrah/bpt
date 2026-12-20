@@ -1,12 +1,15 @@
 # MediaMTX on BPT Auto cloud: the gate CCTV relay (spec docs/superpowers/specs/2026-12-20-gate-cctv-live-design.md).
 # Pinned: MediaMTX v1.22.1. SHA-256 (release checksums.sha256):
 #   linux_amd64  654fefeaefacec7af6b439ab918cddef24189111a50a6df23ee29aa0c0c31d13  mediamtx_v1.22.1_linux_amd64.tar.gz
+#   linux_arm64  8e87db9faa4f875a1edbae708cfc817ded30ea24a0a249a7f30ae46015d53bf7  mediamtx_v1.22.1_linux_arm64.tar.gz (VM test)
 #   darwin_arm64 eb73011e3fc8ad2e709bf962e7101417cfcf700d465125d55686bbe6a50e85ce  mediamtx_v1.22.1_darwin_arm64.tar.gz (local test)
 # Every key below is checked against that release's own mediamtx.yml; a new version needs the same check again.
+# Installed on the cloud by deploy/ansible role live (its defaults pin the same version and checksums).
 #
 # Variables:
 #   kamera            [{path: "spbe/<KODE>/<kamera>", source: "rtsp://<relay_user>:<pass>@<PC tailnet IP>:8554/gate"}]
-#   jwks_url          bpt's `bpt.cctv.jwks`, over localhost; Frappe must answer it without a Host header for the site
+#   jwks_url          bpt's `bpt.cctv.jwks`: on the cloud the Desk's public URL (role live), in tools/cctv_lokal.sh
+#                     localhost, where Frappe must answer it without a Host header for the site
 #                     (fetched at the first token, then again at most once an hour: a new key waits up to an hour,
 #                     or restart MediaMTX)
 #   hls_listen        e.g. 127.0.0.1:8888 (nginx in front)
