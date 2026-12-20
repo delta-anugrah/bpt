@@ -7,6 +7,11 @@ paths:
   - "bpt/bengkel.py"
   - "bpt/perangkat_gerbang.py"
   - "bpt/perangkat.py"
+  - "bpt/rilis.py"
+  - "bpt/bpt/doctype/rilis_perangkat/**"
+  - "bpt/bpt/doctype/setelan_rilis/**"
+  - "bpt/bpt/doctype/riwayat_pembaruan_pc/**"
+  - "bpt/bpt/doctype/perangkat_lokasi/**"
   - "bpt/spbe.py"
   - "bpt/master_spbe.py"
   - "bpt/retest.py"
@@ -139,7 +144,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `sumber.saring_gerbang` for `perangkat.<domain>` (`mesin.<domain>` and `X-BPT-Gerbang-Mesin` until 2026-11-17), keyed on `X-BPT-Gerbang-Perangkat`; before_request right after it
   (restart `bench start` and clear-cache after pulling: `hooks.py` gained it). Tables: `METODE`
   (`bpt.spbe.kirim`, `bpt.spbe.tarik_dokumen`, `bpt.spbe.cek_dokumen`, `bpt.spbe.tarik_master`, `bpt.spbe.cari`,
-  `bpt.spbe.daftar_tag`, `bpt.spbe.gi`, `bpt.retest.kirim`, `bpt.kamera.unggah`, `bpt.perangkat.lapor`, `bpt.perangkat.perpanjang`, `bpt.perangkat.aktivasi`; nginx's `location =`
+  `bpt.spbe.daftar_tag`, `bpt.spbe.gi`, `bpt.retest.kirim`, `bpt.kamera.unggah`, `bpt.perangkat.lapor`, `bpt.perangkat.perpanjang`, `bpt.perangkat.unduh`, `bpt.perangkat.aktivasi`; nginx's `location =`
   list must match, `render.py periksa`), `JALUR` (`/api/method/` + each), `TANPA_SERTIFIKAT` (`aktivasi` only: a PC not
   yet activated has no certificate), `MODE` (tunggal, sumber). It judges a request that carries `X-BPT-Gerbang-Perangkat`,
   uses a `JALUR` path, or resolves (`blokir.panggilan()`) to a `METODE` method by any spelling (`cmd` on any path, v2,
@@ -150,8 +155,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `panggilan` too, never a 500), and, except on `TANPA_SERTIFIKAT`, a PEM-shaped `X-BPT-Sertifikat` (`0m:sertifikat`).
   The certificate is only checked for shape here (`sumber.sidik` base64-decodes what sits between the PEM markers;
   nginx verifies the chain and the CRL); `sidik()` = `sumber.sidik(X-BPT-Sertifikat)`,
-  trustworthy only on a request layer 0 passed, is what `perangkat.jaga` compares with a device row. The twelve
-  methods (`bpt/perangkat.py` `aktivasi` (allow_guest), `lapor`, `perpanjang`; `bpt/spbe.py` `kirim`, `tarik_dokumen`, `cek_dokumen`, `tarik_master`, `cari`, `daftar_tag`, `gi`; `bpt/retest.py`
+  trustworthy only on a request layer 0 passed, is what `perangkat.jaga` compares with a device row. The thirteen
+  methods (`bpt/perangkat.py` `aktivasi` (allow_guest), `lapor`, `perpanjang`, `unduh` (2026-12-20, Site PC updates below); `bpt/spbe.py` `kirim`, `tarik_dokumen`, `cek_dokumen`, `tarik_master`, `cari`, `daftar_tag`, `gi`; `bpt/retest.py`
   `kirim`; `bpt/kamera.py` `unggah`; all POST, untyped parameters): the three of `perangkat` are real since Phase 2
   (Site PCs, below), `spbe.kirim` since Phase 4 (SPBE data, below), `spbe.tarik_dokumen` and `spbe.cek_dokumen` since 2026-12-16 (SPA/LO doors, below), `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag` and `spbe.gi` since 2026-12-17 (master and stock doors, below), `retest.kirim` and `kamera.unggah` since the
   jalur retest (PC accounts and the retest core, below; contract `2026-12-02-kontrak-retest-v1.md`). `_check` also
@@ -177,8 +182,10 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   plant; Phase 4 Task 1), `user` (its PC account), `status`, `kode_hash` and
   `kode_berlaku_sampai` (the activation code's hash and expiry; never the code), `sidik` and `sidik_lama` with
   `sidik_lama_sampai` (certificate fingerprint, the previous one valid for a grace window), `sertifikat_sampai`, and
-  what `lapor` stores: `terakhir_lapor`, `antrian`, `tertua`, `karantina`, `karantina_dialarm`, `versi_agen`; every
-  field `no_copy`. Identity is made in the cloud (the PC's key never leaves it). The only permission row is System
+  what `lapor` stores: `terakhir_lapor`, `antrian`, `tertua`, `karantina`, `karantina_dialarm`, `versi_agen`, and the
+  update fields (section Pembaruan, 2026-12-20: `versi_app`, `versi_tujuan` Link Rilis Perangkat, `update_otomatis`
+  default 1, `pembaruan_id`, `pembaruan_sekarang`, `pembaruan_hasil`, `pembaruan_waktu`, `pembaruan_pesan`; Site PC
+  updates below); every field `no_copy`. Identity is made in the cloud (the PC's key never leaves it). The only permission row is System
   Manager read; a row changes only through `bpt.perangkat` (tambah, aktivasi, lapor, perpanjang, cabut; each calls `kabar` right after its write), which set
   `frappe.flags.bpt_perangkat`: the controller's `validate` and `on_trash` refuse every other insert, save or
   delete, Administrator included ("Perangkat Lokasi hanya diubah oleh sistem.", the Status Replikasi pattern). Not
@@ -189,7 +196,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   raises: an error is rolled back and audited `alarm:galat` with the class name). One read of the Aktif rows that are
   stale (`terakhir_lapor`, else `modified`, older than `MENIT_BASI` 5), queued above `ANTRIAN_MAKS` 1000, with a
   `tertua` older than `HARI_TERTUA` 3 days, or a `karantina` above `karantina_dialarm`; per row the reasons
-  `lapor-basi`, `antrian`, `karantina`, `antrian-tua` in that order, then one Redis key `bpt_perangkat_alarm:<nama>`
+  `lapor-basi`, `antrian`, `karantina`, `antrian-tua`, `pembaruan-gagal` (the PC's last update result is `gagal`: its
+  rollback failed and its lanes stay held, 2026-12-20; it alarms every hour until a new result) in that order, then one Redis key `bpt_perangkat_alarm:<nama>`
   (`DETIK_ALARM` 3600, set with nx: only the winner writes) and (up to `ALARM_RINGKAS` 20 winners in a run) one Notification Log (type Alert, subject `PC <nama>
   (<jenis>, <bpt_kode or the SPBE's kode or ->>): <reasons>`) per enabled System Manager (own Has Role rows) plus Administrator once;
   `karantina_dialarm` is raised by `alarm` to `least(current karantina, the snapshot's)` in one locking UPDATE (a drain
@@ -245,7 +253,7 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
     shared with `_uji_massal`. `_check_aktivasi` also injects an unexpected error (`terbitkan` raising after the
     account step): 417 `TEKS_GAGAL`, account and row rolled back, no Error Log row, one audit line `galat`, the
     exception text nowhere in the log.
-  - **`jaga(jenis)`** (first in `lapor`, `perpanjang`, `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `retest.kirim` and `kamera.unggah`): the gate secret
+  - **`jaga(jenis)`** (first in `lapor`, `perpanjang`, `unduh`, `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `retest.kirim` and `kamera.unggah`): the gate secret
     again inside (`_gerbang`, so no method leans on the cached hook alone, leak-hunter L1); the row by the caller's own
     `user` (an Administrator token with a PC's certificate finds none, L2); status Aktif; the kind when given; the BPT
     not deactivated (only a row with a `plant_floor`: a SPBE PC has none); the certificate: `sidik`, or `sidik_lama` while `sidik_lama_sampai` is ahead (the 7-day overlap,
@@ -256,7 +264,10 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
     by exact type and range (417 `TEKS_PARAM`, audit `tolak:parameter`), stored on the row; answers `{perpanjang,
     waktu_server}` (the cloud's clock for the agent's skew check), plus `tata` for a PC BPT (jalur retest plan A5:
     `retest.tata_pc(plant_floor)`, `[{stasiun, nama, kunci, jenis}]` by station number from its BPT's Workstations, so
-    the PC numbers a trail by the BPT's own layout; a PC SPBE gets none; `_check_umur` asserts both).
+    the PC numbers a trail by the BPT's own layout; a PC SPBE gets none; `_check_umur` asserts both). The update
+    addendum (2026-12-20, `2026-12-16-kontrak-pembaruan-v1.md` 2): optional `versi_app` and `pembaruan` (last result,
+    optional `pemicu`), checked by `rilis.periksa_lapor` (417 like the rest); the answer to a PC SPBE adds `pembaruan`
+    (`rilis.terima_lapor`; null without a target; a PC BPT gets no key). Site PC updates below.
   - **`perpanjang(csr)`**: order `jaga`, the CA (503), the limit (5 per 3600 s), then 409 "Belum waktunya perpanjang."
     unless within `HARI_PERPANJANG` 30 days of `sertifikat_sampai` or still on `sidik_lama`, then the CSR (400), then a new
     leaf. The current sidik moves to `sidik_lama` for 7 days (a renewal from `sidik_lama` keeps it). Runbook note: a thief
@@ -271,11 +282,20 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
     the row name only. Only a user who reads Perangkat Lokasi (System Manager) joins the room; the Bengkel page and the
     PC list refresh from it (`bengkel.md`, Live refresh). Load: one event a minute per PC (600 PCs about 10 a second);
     the page refetches at most every 3 s. Check: `_check_umur` asserts lapor's event.
+  - **`unduh(versi)`** (2026-12-20, contract `2026-12-16-kontrak-pembaruan-v1.md` 4): `jaga`, 10 per hour per account
+    (`BATAS_UNDUH`, 429), `versi` by `POLA_VERSI` (417), it must be this PC's effective target (`rilis.tujuan`: its own
+    `versi_tujuan`, else Setelan Rilis's default, Siap, its product and kind) else 409 `Bukan versi tujuan.`, the stored
+    file else a plain 503 `Berkas rilis belum tersedia.`. The answer is the file (`rilis.kirim_berkas`): behind
+    frappe_docker's frontend (`X-Use-X-Accel-Redirect` present) an empty answer with `X-Accel-Redirect:
+    /protected/private/rilis/<sha256>.tar.gz`, which that nginx serves with Range; on a bench werkzeug streams it (200,
+    206 on `Range`). The host's device location sets `proxy_buffering off`.
   - **`METODE_PERAN`** (`perangkat.py`): role to the methods its token may call (PC BPT: `retest.kirim`,
-    `kamera.unggah`, `lapor`, `perpanjang`; Gate SPBE: `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `lapor`, `perpanjang`). `auth._saring_pc` and `perangkat.pengguna_pc` read it; an account
+    `kamera.unggah`, `lapor`, `perpanjang`, `unduh`; Gate SPBE: `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `lapor`, `perpanjang`, `unduh`). `auth._saring_pc` and `perangkat.pengguna_pc` read it; an account
     must hold exactly one of the two roles (both is `pc:peran`).
   - **Audit and logs.** Two files. `bpt.perangkat.log` (`perangkat.audit`): `tambah`, `ok`, `perpanjang`, `cabut`,
-    `tolak:kode`, `tolak:nonaktif`, `tolak:csr`, `tolak:dini`, lapor's `tolak:parameter`, `galat`, `alarm:galat`. The gate,
+    `tolak:kode`, `tolak:nonaktif`, `tolak:csr`, `tolak:dini`, lapor's `tolak:parameter`, `galat`, `alarm:galat`; `unduh`'s
+    `unduh` and `tolak:bukan-tujuan` (a missing bundle file, `tolak:berkas-belum`, is throttled to one line a minute);
+    `rilis:<aksi>` for every `bpt/rilis.py` action (the row's outcome as `akhir`, its reason code as `alasan`). The gate,
     session, rate-limit, parameter and 503 refusals of `aktivasi` (`tolak:belum`, `tolak:batas`, `tolak:batas-situs`,
     `tolak:parameter`) go to `bpt.replikasi.log` through `tolak_terbatas`/`audit_terbatas`: one line a minute per reason (per address
     for `tolak:batas`, site-wide for `tolak:batas-situs` and `tolak:parameter`) with `ditahan` (the calls held back), since any stranger behind the gate can loop them. `tolak:parameter` is throttled
@@ -287,6 +307,26 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
     `aktifkan(1)` brings back only the marked ones, so a Dicabut PC stays off. Known limit: in a narrow race, an
     `aktivasi` that runs while `aktifkan(0)` is mid-commit can leave one enabled, unmarked PC BPT account. Its data stays
     shut (`jaga` refuses it `perangkat:nonaktif` while `bpt_nonaktif` is set); the fix is `Cabut` on that PC.
+  - **Site PC updates** (`bpt/rilis.py`, 2026-12-20; design `2026-12-16-pembaruan-pc-design.md`): DocTypes Rilis
+    Perangkat (`<produk>-<versi>`, the signed manifest bytes, signature, sha256, `berkas` under `private/rilis/`,
+    status Uji / Siap / Ditarik), Setelan Rilis (Single: `bawaan_spbe_gate`, `jeda`, `jendela_mulai`/`jendela_selesai`
+    HH:MM WIB, 30 min to 23 h, may cross midnight) and Riwayat Pembaruan PC (uuid7: every order and every reported
+    result, `pemicu` included); System Manager read only, not replicated, each refuses a write without `rilis`'s flag
+    (`frappe.flags.bpt_rilis`, `doc.flags.bpt_riwayat`). Methods (mode sumber, `bengkel._jaga`, `perangkat._batas`
+    30 a minute per user, a Riwayat row and an audit line `rilis:<aksi>` each): `daftar` (GET), `tarik(produk, tag)`
+    (10 an hour: GitHub Release `manifest.json` + `manifest.json.sig` with the read-only `bpt_github_rilis_token`,
+    from `rilis.repo(produk)`: site config `bpt_rilis_repo` `{"spbe-gate": "owner/repo"}` (a private release repo:
+    spbe-gate is public and its bundle holds the private agen-lokasi, so its CI makes only draft releases), unset
+    `REPO`'s `delta-anugrah/spbe-gate`, a malformed value refused, never a fallback;
+    `verifikasi` checks the raw Ed25519 signature against `KUNCI_PUBLIK` before parsing, then the contract's table,
+    `cabang == CABANG_RILIS` "dev", product, tag, a version above every stored one; a refusal is recorded and
+    committed alone; the bundle downloads in the long-queue job `unduh_bundel`, size and SHA-256 checked, then renamed
+    into place), `status(rilis, status)` (Uji -> Siap only with the bundle on disk; Ditarik final), `atur(pc, versi,
+    otomatis)` (Siap only, never below `versi_app`), `sekarang(pc)`, `jeda(aktif)`, `bawaan(produk, versi, semua)`
+    ("Terapkan ke semua": PCs pinned below the new default follow it, a pilot pinned above stays), `setelan(mulai,
+    selesai)`. Every order bumps `pembaruan_id` (from 1). `KUNCI_PUBLIK` is a PLACEHOLDER whose private half was
+    discarded: no release verifies until Abel pins his own key (`tools/tanda.py` in spbe-gate). Check:
+    `bpt.rilis._check`, and `perangkat._check_umur` for lapor and `unduh`.
   - **Checks.** `bpt.perangkat._check_aktivasi`, `_check_umur`, `_check_massal` and `bengkel._check` (rolled back, a faked sumber with a
     throwaway CA; on a site whose real mode is sumber they refuse unless `sumber.cek_gerbang_boleh` passes, since they
     clear throttle windows); `tools/uji_perangkat.sh` and e2e checks 10 and 11 run the real flow (`.claude/rules/tools.md`).
@@ -937,14 +977,14 @@ fixes `X-Frappe-Site-Name`, turns `ssl_session_cache` off, and answers unknown p
 phase), so an address off the allowlist gets 403 everywhere. A body is beyond nginx: layer 0 (Endpoint guard, above)
 refuses a body `cmd` or `sid`. The main vhost 404s a `cmd` query naming `bpt.replikasi` (not Desk's own `replikasi.akun`/`akun_pemilik`, 2026-12-02; a percent-encoded letter of `sumber` is still caught), `bpt.spbe`, `bpt.perangkat`,
 `bpt.retest.kirim`, `bpt.kamera.unggah` or the retired `bpt.mesin` (the name or the dot percent-encoded; `spbe.kirim`,
-`spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `retest.kirim` and `kamera.unggah` by path too, with the v2 regex) and sends `X-Frappe-Site-Name $host`. By path it 404s only the PC's three `perangkat` doors
-(`aktivasi`, `lapor`, `perpanjang`, prefix locations plus the v2 regex): Desk's own `perangkat.tambah` and `cabut` (the
+`spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `retest.kirim` and `kamera.unggah` by path too, with the v2 regex) and sends `X-Frappe-Site-Name $host`. By path it 404s only the PC's four `perangkat` doors
+(`aktivasi`, `lapor`, `perpanjang`, `unduh`, prefix locations plus the v2 regex): Desk's own `perangkat.tambah` and `cabut` (the
 Bengkel page's Tambah PC and Cabut) must reach the app. A blanket `bpt.perangkat.` block made Tambah PC answer
 "Tidak ditemukan" on the bptauto cloud (2026-12-07; e2e check 10 calls the bench directly, past nginx);
 `deploy/ansible/uji/periksa-app.sh` now asserts `tambah` reaches the app (403 for Guest). It also answers 502/503/504 with `deploy/nginx/pemeliharaan.html`
 (internal location `/__bpt_pemeliharaan.html`, status kept, 4xx never intercepted, Abel 2026-12-02); the replication
 and device blocks carry no `error_page` (a PC reads 503 `sibuk` as JSON; `render.py periksa` asserts both, and the
-main vhost's eighteen locations). Its regex misses a
+main vhost's nineteen locations). Its regex misses a
 percent-encoded value (`cmd=%62pt...`) and every body `cmd`: for `bpt.replikasi.sumber.*` and the device methods layer 0
 refuses those (it needs the gate secret, which that vhost empties); a PC token also needs `auth._saring_pc` (and
 `bpt_perangkat_gerbang`). Still open: the rest of the droplet rollout (plan Task 7; the gate itself is installed since
@@ -953,9 +993,9 @@ refuses those (it needs the gate secret, which that vhost empties); a PC token a
 (`mesin.<domain>` until 2026-11-17). Built since integrasi-lokasi Phase 1: its app layer 0, keyed on
 `X-BPT-Gerbang-Perangkat` (`perangkat_gerbang.py`, Device host layer 0 above), its nginx config source and local harness
 (`deploy/nginx/bpt-perangkat.conf.in`, `render.py perangkat`, `nginx_lokal.sh --perangkat`, `uji_gerbang_perangkat.sh`;
-the twelve `perangkat_gerbang.METODE` locations each carry their own `client_max_body_size`, `kamera.unggah` 12m and the
-others 1m, `render.py` `UKURAN_BADAN_PERANGKAT`; `uji_gerbang_perangkat.sh`'s certificate list `BERSERTIFIKAT` covers `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`,
-`spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `lapor` and `perpanjang`; it does not test `retest.kirim` and `kamera.unggah` yet) and the
+the thirteen `perangkat_gerbang.METODE` locations each carry their own `client_max_body_size`, `kamera.unggah` 12m and the
+others 1m, `render.py` `UKURAN_BADAN_PERANGKAT`; `unduh` also `proxy_buffering off` (`TAMBAHAN_PERANGKAT`, `periksa` asserts it); `uji_gerbang_perangkat.sh`'s certificate list `BERSERTIFIKAT` covers `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`,
+`spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `lapor`, `perpanjang` and `unduh`; it does not test `retest.kirim` and `kamera.unggah` yet) and the
 device CA split, offline root + `pathlen:0` intermediate (`tools/ca_perangkat.sh`; the replication CA stays a single
 CA). What is left: the device host's install on the demo droplet (`nginx-bpt.sh` does not render it yet; `deploy/droplet/README.md`,
 CA perangkat; on a bptauto server the Ansible role `app` installs it, `deploy/ansible/`), CRL automation for both CAs, and the load test at 600 BPTs.

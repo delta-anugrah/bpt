@@ -123,8 +123,8 @@ on the diff.
 - PC BPT (a bengkel PC's Website User, token only, no Desk, no scope: its BPT is `User.bpt_mesin_bpt`, a stored name)
   and Gate SPBE (a SPBE gate PC's Website User, same shape, `akun.PERAN_PC` holds both) are not reading roles. A PC BPT
   posts its own BPT's finished retests and their photos (`retest.kirim`, `kamera.unggah`, since 2026-12-02), always as
-  the BPT of its Perangkat Lokasi row (`perangkat.jaga("BPT")`, never a payload field), plus `lapor`/`perpanjang`; a Gate
-  SPBE only `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `lapor`, `perpanjang`: `.claude/rules/replikasi.md`, PC accounts and Site PCs. A photo is a
+  the BPT of its Perangkat Lokasi row (`perangkat.jaga("BPT")`, never a payload field), plus `lapor`/`perpanjang`/`unduh`; a Gate
+  SPBE only `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `lapor`, `perpanjang`, `unduh` (only its own effective target release, else 409): `.claude/rules/replikasi.md`, PC accounts and Site PCs. A photo is a
   private File on its retest, so `kamera.kondisi_file` and the retest's read cover it (Private Files, below). A PC BPT belongs to a BPT, never an SPBE Plant Floor (`akun_pc._alamat`). The retest core's records
   (Retest Demo, the camera demo) are scoped like any other (by `plant_floor`), their trail steps that BPT's own station
   numbers (`retest._tata`: `setup._tata` by its code).
@@ -263,9 +263,9 @@ on the diff.
     unknown mode) for everyone, Administrator included, since a token skips the copy's 2FA. The replication user (role `Replikasi BPT`)
     may use a token too, but only for `replikasi.sumber.METODE`, only in mode sumber; any other request of it,
     cookie session included, is refused (layer 4b). A PC account (exactly one of `PC BPT` and `Gate SPBE`; the copy refuses both, `akun.PERAN_CLOUD`) likewise
-    may call only its role's methods in `perangkat.METODE_PERAN` (PC BPT: `bpt.retest.kirim`, `bpt.kamera.unggah`, `lapor`, `perpanjang`;
+    may call only its role's methods in `perangkat.METODE_PERAN` (PC BPT: `bpt.retest.kirim`, `bpt.kamera.unggah`, `lapor`, `perpanjang`, `unduh`;
     Gate SPBE: `bpt.spbe.kirim`, `bpt.spbe.tarik_dokumen`, `bpt.spbe.cek_dokumen`, `bpt.spbe.tarik_master`, `bpt.spbe.cari`,
-    `bpt.spbe.daftar_tag`, `bpt.spbe.gi`, `lapor`, `perpanjang`), by its own token, in tunggal or sumber (`auth._saring_pc`),
+    `bpt.spbe.daftar_tag`, `bpt.spbe.gi`, `lapor`, `perpanjang`, `unduh`), by its own token, in tunggal or sumber (`auth._saring_pc`),
     and on the cloud only with the device gate secret and behind the device check `perangkat.jaga`. The OAuth provider that could mint such a bearer is off: `setup` sets `enable_dynamic_client_registration`
     = 0 and `blokir` refuses `frappe.integrations.oauth2.*` (not `oauth2_logins`, the SSO consumer). Self-check:
     `bpt.replikasi.auth._check` (real HTTP, not a direct hook call). Design:

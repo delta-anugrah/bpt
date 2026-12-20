@@ -235,7 +235,7 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
 - Accounts: on the cloud, the Bengkel page's "Tambah PC" (a one-time activation code; the PC makes its own account and
   key, never a key file or a rotation) and "Cabut" (above, Onboarding a bengkel). There is no bench command for a PC
   account any more.
-- Site PCs on the cloud (`aktivasi`, `lapor`, `perpanjang`, `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, and since v0.0.102 `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag` and `spbe.gi`; Phase 2 and 4) need mode sumber,
+- Site PCs on the cloud (`aktivasi`, `lapor`, `perpanjang`, `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, and since v0.0.102 `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag` and `spbe.gi`, since v0.0.113 `unduh`; Phase 2 and 4) need mode sumber,
   `bpt_perangkat_gerbang` and `bpt_ca_perangkat` (the device intermediate's bundle, a 0600 file: key, intermediate
   certificate, root; the CA ceremony is in `deploy/droplet/README.md`, "CA perangkat"). `spbe.kirim` is up whenever
   mode sumber, the device gate and the CA are. A key-only account (made before Phase 2, no PC row) is refused on the
@@ -286,13 +286,15 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   `pc:gerbang`. The main vhost must not forward either header, and must keep refusing `Authorization`.
 - nginx (config source built, droplet install open, `.claude/rules/replikasi.md` P4 Still open): its own hostname
   `perangkat.<domain>` and a server block (`deploy/nginx/bpt-perangkat.conf.in`, `render.py perangkat`) that forwards
-  twelve paths only, each POST to a fixed upstream path: `bpt.spbe.kirim`, `bpt.spbe.tarik_dokumen`, `bpt.spbe.cek_dokumen`,
+  thirteen paths only, each POST (`unduh` GET) to a fixed upstream path: `bpt.spbe.kirim`, `bpt.spbe.tarik_dokumen`, `bpt.spbe.cek_dokumen`,
   `bpt.spbe.tarik_master`, `bpt.spbe.cari`, `bpt.spbe.daftar_tag`, `bpt.spbe.gi`, `bpt.retest.kirim`, `bpt.kamera.unggah`,
-  `bpt.perangkat.lapor`, `bpt.perangkat.perpanjang`, `bpt.perangkat.aktivasi` (everything else 404), with the two
+  `bpt.perangkat.lapor`, `bpt.perangkat.perpanjang`, `bpt.perangkat.aktivasi`, `bpt.perangkat.unduh` (a release bundle
+  up to 1 GiB, `proxy_buffering off`; the cloud answers with `X-Accel-Redirect: /protected/...`, so the frappe_docker
+  frontend must keep serving `/protected`) (everything else 404), with the two
   overwritten headers above plus `X-BPT-Sertifikat` (the verified client certificate from the device CA; all but
   `aktivasi` are refused by layer 0 without a PEM-shaped one, `0m:sertifikat`), TLS 1.3, and `client_max_body_size 1m`
   (12m on `kamera.unggah`: one WebP panorama of up to 10 MB). The main vhost never serves the PC's device doors (it 404s
-  `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `retest.kirim`, `kamera.unggah` and `perangkat.aktivasi`/`lapor`/`perpanjang` by path; Desk's own `perangkat.tambah`
+  `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `retest.kirim`, `kamera.unggah` and `perangkat.aktivasi`/`lapor`/`perpanjang`/`unduh` by path; Desk's own `perangkat.tambah`
   and `cabut`, the Bengkel page, reach the app), and still 404s the retired `bpt.mesin.kirim`. Dev checks: `tools/uji_perangkat.sh` and
   `tools/e2e_salinan.sh uji` checks 10 and 11 (straight to the bench, also with `GERBANG=nginx`).
 - `bpt_spbe_batas_panggil` (optional, default 60): `spbe.kirim` calls per 60 s per SPBE PC account; `bpt_spbe_batas_harian`
@@ -329,6 +331,14 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   Mesin -> BPT). PC accounts made before keep their `@mesin.invalid` e-mails (`mesin-...`, `spbe-...`) (new ones are
   `pc-...@pc-bpt.invalid`, `spbe-...@pc-spbe.invalid`). Restart `bench start` (or the stack) after pulling: `hooks.py`
   now names `bpt.retest_demo.jalan`.
+- Site PC updates (v0.0.113, `bpt/rilis.py`, `.claude/rules/replikasi.md` Site PC updates). Before the first release
+  can verify: replace the PLACEHOLDER in `rilis.KUNCI_PUBLIK` with Abel's own Ed25519 public key (a code change, not
+  config). On the cloud: `bpt_github_rilis_token` (Developer > Kunci API; fine-grained, Contents: Read, the release
+  repo only) and `bpt_rilis_repo` (`{"spbe-gate": "owner/repo"}`, the private release repo: spbe-gate's own CI makes
+  only draft releases). Bundles land in `sites/<site>/private/rilis/` (up to 1 GiB each, on the sites volume; not in
+  the restic paths, which cover `private/files`, `public/files` and the dump: a lost bundle is pulled again with Ambil
+  rilis). The download job runs on the long queue. `unduh` answers with `X-Accel-Redirect: /protected/...`: the
+  frappe_docker frontend's `/protected` location must stay.
 
 ## Replication (hybrid cloud / on-prem, P2 cloud side)
 

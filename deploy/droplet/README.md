@@ -585,8 +585,8 @@ nginx refuses every device certificate once that file passes its nextUpdate (365
 The device host (`mesin.<domain>` until v0.0.33) has its nginx block as a config source
 (`deploy/nginx/bpt-perangkat.conf.in`, rendered by `deploy/nginx/render.py perangkat`) and a local harness
 (`tools/nginx_lokal.sh naik ... --perangkat`, `tools/uji_gerbang_perangkat.sh`), but `nginx-bpt.sh` does not render or
-install it yet. Site PCs post here: a PC BPT (station camera software and agen-lokasi: `lapor`, `perpanjang`) and a PC
-SPBE (also `spbe.kirim`). When it is installed:
+install it yet. Site PCs post here: a PC BPT (station camera software and agen-lokasi: `lapor`, `perpanjang`, `retest.kirim`,
+`kamera.unggah`) and a PC SPBE (also the `spbe.*` doors and, since v0.0.113, `unduh` for its update bundle). When it is installed:
 
 - DNS: one name such as `perangkat-bpt.smagri.id` (was planned as `mesin-bpt.smagri.id`; DNS only, never
   Cloudflare-proxied: mTLS ends at our nginx); port 443 by SNI.

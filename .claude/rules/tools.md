@@ -239,7 +239,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   in Docker (container `bpt-nginx-uji`, `nginx:$NGINX_VERSI-alpine`, the version is one variable at the top), config from
   `deploy/nginx/render.py`. Replication on `127.0.0.1:${PORT:-8443}` (server name `localhost`), the main vhost on plain
   HTTP `127.0.0.1:${PORT_UTAMA:-8444}` (stands in for Cloudflare), upstream `http://host.docker.internal:8001` with Host
-  `cloud.localhost`, or nginx's internal echo with `--gema` (no bench needed). A missing `server-localhost.*` is issued
+  `cloud.localhost` (env `HULU` and `SITUS` override both for another bench or site, e.g. `HULU=http://host.docker.internal:8023
+  SITUS=cloud2.localhost`), or nginx's internal echo with `--gema` (no bench needed). A missing `server-localhost.*` is issued
   with `ca_replikasi.sh server`, a missing `gerbang` secret generated; include files (and `pemeliharaan.html`, copied from `deploy/nginx/`) go to `<ca folder>/nginx/`. The
   allowlist and `cloudflare.conf` default to the Docker gateway address the container sees (printed). Runs `nginx -t` in
   a throwaway container first. Needs Docker Desktop running. `uji-kosong <ca folder>` proves the gate fails closed:
@@ -256,7 +257,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   until 2026-11-17): the device host's
   nginx checks, echo upstream only in Phase 1 (`naik --gema --perangkat`; Phase 2 extends it for the real flow). Proves:
   `aktivasi` passes without a certificate (fixed upstream path, no certificate header, the secret in
-  `X-BPT-Gerbang-Perangkat`); the other methods it tests (its list `BERSERTIFIKAT`: `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `lapor`, `perpanjang`; not yet the jalur
+  `X-BPT-Gerbang-Perangkat`); the other methods it tests (its list `BERSERTIFIKAT`: `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `lapor`, `perpanjang`, `unduh`; not yet the jalur
   retest's `retest.kirim` and `kamera.unggah`, whose locations `render.py periksa` covers) are 403 without one and pass with `klien-uji` (header set, `Authorization`
   forwarded); forged `X-BPT-Sertifikat`/`X-BPT-Gerbang-Perangkat`/`X-BPT-IP`/`X-BPT-Gerbang`/`X-Forwarded-For` are overwritten
   or emptied; a certificate of another CA (device CA's `liar` and the replication CA's), expired or revoked is 400 (on
@@ -276,7 +277,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   visit without it, or with a device certificate, gets 400; it runs `bpt-pantau` once and expects no certificate or
   CRL alert. Docker on the VM goes through sudo (deploy is not in the docker group). It needs a curl built on OpenSSL (`brew install
   curl`, `CURL` overrides it; exit 2 otherwise): that server is TLS 1.3 only, which macOS's curl cannot speak.
-- `python3.14 tools/pc_tiruan.py aktivasi|lapor|perpanjang|siap|retest|unggah --url U [--ca PEM] [--gerbang-file G --host H] ...`
+- `python3.14 tools/pc_tiruan.py aktivasi|lapor|perpanjang|siap|retest|unggah|unduh --url U [--ca PEM] [--gerbang-file G --host H] ...`
   (integrasi-lokasi Phase 2, Task 2.3c): a fake site PC, standard library plus the `openssl` binary (env `OPENSSL`,
   default `/opt/homebrew/bin/openssl`) for an EC P-256 key and its CSR (`-subj /CN=pc`; the key written by openssl into
   a 0600 file made first, never on argv). `aktivasi --jenis BPT|SPBE --kode-file F --dir D` posts contract 2.1
@@ -293,7 +294,10 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   or the code; never follows a redirect. A PC BPT's data doors (jalur retest, 2026-12-03, e2e check 13): `retest --dir D
   --json F` posts the JSON list in F to `bpt.retest.kirim` and prints `<hasil> <id_mesin> <nama or alasan>` per item
   (exit 1 on a `tolak`); `unggah --dir D --id-mesin X --stasiun N --berkas F` posts one photo to `bpt.kamera.unggah`
-  (multipart, part `berkas`) and prints `<hasil> [alasan]`.
+  (multipart, part `berkas`) and prints `<hasil> [alasan]`. The release door (site PC updates, 2026-12-20): `unduh --dir D
+  --versi X.Y.Z --keluar F [--lanjut]` GETs `bpt.perangkat.unduh` into F (`--lanjut` sends `Range: bytes=<size of F>-`
+  and appends a 206) and prints `unduh <status> <size> <sha256>` of the whole file. Run by hand 2026-12-20 through the
+  nginx device host: 200 and 206 gave the bundle's SHA-256, another version 409, no client certificate 403.
 - `tools/uji_perangkat.sh <rep folder> <per folder>` (Task 2.3c): the PC flow over real HTTP through the device host
   to the cloud bench. Fixtures, each its own call: `mktemp -d`, `ca_replikasi.sh init <S>/rep`, `server <S>/rep
   localhost`, `ca_perangkat.sh root <S>/per`, `turunan <S>/per`; Docker running; `nginx_lokal.sh naik <S>/rep
@@ -330,7 +334,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   and `spk` (403), 3 MB body on `alokasi` (413), 13 MB on `spk` (413; its own limit is 12m), with `--gema` 3 MB on
   `spk` (200), 40 parallel requests (a 429; `--tanpa-batas` skips it), with `--gema` the headers the
   upstream sees and the copy's own GET/POST still passing with their query, and with `--utama` the main vhost
-  (replication (`bpt.replikasi.sumber.*` only: Desk's own `replikasi.akun`/`akun_pemilik` must not answer 404, `utama-desk`, 2026-12-02) and device paths 404 (`bpt.perangkat.aktivasi`/`lapor`/`perpanjang`; the Bengkel page's `perangkat.tambah` and `cabut` must not, `utama-desk`, 2026-12-07), `/?cmd=bpt.replikasi.sumber…` in any spelling (`%73umber`, `sumbe%72`, an encoded dot; the regex lets `cmd=bpt.replikasi.akun…` and `akun_pemilik…` through, only their path form is probed)/`bpt.perangkat…`/`bpt.spbe…` 404, `Authorization` 403, with `--gema` every
+  (replication (`bpt.replikasi.sumber.*` only: Desk's own `replikasi.akun`/`akun_pemilik` must not answer 404, `utama-desk`, 2026-12-02) and device paths 404 (`bpt.perangkat.aktivasi`/`lapor`/`perpanjang`/`unduh`; the Bengkel page's `perangkat.tambah` and `cabut` must not, `utama-desk`, 2026-12-07), `/?cmd=bpt.replikasi.sumber…` in any spelling (`%73umber`, `sumbe%72`, an encoded dot; the regex lets `cmd=bpt.replikasi.akun…` and `akun_pemilik…` through, only their path form is probed)/`bpt.perangkat…`/`bpt.spbe…` 404, `Authorization` 403, with `--gema` every
   `X-BPT-*` empty and `X-Forwarded-For` = `CF-Connecting-IP`). `--izin` runs only the allowlist checks (403 on a gate
   path, an unknown path and a `cmd` query; after `nginx_lokal.sh naik ... --izin 192.0.2.1/32`). A base URL on 127.0.0.1 is sent as `localhost` (the local server
   certificate's name). One line per check, exit 1 on any failure. Local run:
@@ -419,7 +423,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   instead of a `ca_dev.sh` one: `ca_replikasi.sh init <f>`, `server <f> localhost`, `klien <f> onprem`, then
   `GERBANG=nginx tools/e2e_salinan.sh siapkan <f>` (makes the missing `gerbang` secret, and lists the Docker gateway
   address, not 127.0.0.1, as the client's ip: that is the peer nginx sees) and `GERBANG=nginx tools/e2e_salinan.sh uji <f>`.
-  The upstream is the bench on `host.docker.internal:8001`, fixed in `nginx_lokal.sh`: leave `WEB` at its default in
+  The upstream is the bench on `host.docker.internal:8001`, `nginx_lokal.sh`'s default (`HULU`): leave `WEB` at its default in
   nginx mode (it steers the script's own browser and API calls and the PC posts of checks 10 and 11, which go
   straight to the bench, never through nginx: the main vhost never serves the PC's device doors, and the `perangkat.<domain>` block
   is not part of this e2e: its config source exists (`deploy/nginx/bpt-perangkat.conf.in`) and `tools/nginx_lokal.sh ... --perangkat` with
@@ -461,7 +465,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   `HAPUS_CONTOH=bpt-docker.localhost` confirms): the sample data wiped and reseeded on new station layouts
   (`deploy/droplet/README.md`, Move sample data to new layouts).
   `api-key` (Abel 2026-11-06) asks which key of `KUNCI_API` (`anthropic_api_key`, `gemini_api_key` (the Asisten's voice since 2026-12-07; `elevenlabs_api_key`
-  2026-11-08 to 2026-12-07), and since 2026-11-18 the camera's second reader: `bpt_kamera_kunci`, `bpt_openrouter_kunci` (since 2026-11-19, the OpenRouter models), `bpt_telegram_token`, `bpt_telegram_grup`;
+  2026-11-08 to 2026-12-07), and since 2026-11-18 the camera's second reader: `bpt_kamera_kunci`, `bpt_openrouter_kunci` (since 2026-11-19, the OpenRouter models), `bpt_telegram_token`, `bpt_telegram_grup`,
+  and since 2026-12-20 `bpt_github_rilis_token` (site PC updates, `bpt/rilis.py`);
   its webhook secret `bpt_telegram_rahasia` is made by `baca_manual`, never typed, `.claude/rules/kamera.md`) (`pilih_satu`; `NAME=` skips the question) and writes it
   into the site's `site_config.json` from Python, read at a hidden prompt and passed as `-e BPT_KUNCI` (never on a
   command line); Frappe caches site config 60 s per process, so no restart. `api-keys` prints each as set (last 4
