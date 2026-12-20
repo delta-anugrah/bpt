@@ -148,8 +148,11 @@ Check every change against the bypass classes found so far:
     `TANDA_OTP` in Frappe's own session data, which no request may write; `tolak_sesi` must end an unmarked session once its
     user needs the OTP (System Manager granted, `otp` switched on). A password-only account signs in only through the
     password POST of `/api/method/login` (`_sandi_lolos`); every side door (reset key, login key, social/OAuth/LDAP,
-    impersonation, v2 or another path) stays refused for it. `BATAS_LOGIN` (Frappe's lockout, 10 failures / 600 s) is
-    the only brake on password guessing for those accounts: flag anything that switches it off or loosens it.
+    impersonation, v2 or another path) stays refused for it. `akun._batas_login` (bpt's own lockout: `BATAS_GAGAL` 10
+    attempts per `JENDELA_GAGAL` 600 s per real account; Frappe's own lockout is pinned off by `BATAS_LOGIN`) is the
+    only brake on password guessing for those accounts: flag anything that switches it off, loosens it, or counts
+    against a name other than the one Frappe really checks (the OTP step: the `tmp_id`'s cached user only when both
+    `<tmp_id>_usr` and `_pwd` exist, else the typed `usr`).
 19. PC accounts (`bpt/akun_pc.py`, `auth._saring_pc`; since 2026-12-02 a PC BPT reaches one retest write,
     `bpt.retest.kirim`, and one photo write, `bpt.kamera.unggah`, a private File on its own retest): anything a PC BPT
     token reaches beyond `bpt.retest.kirim`, `bpt.kamera.unggah`, `bpt.perangkat.lapor`,

@@ -2,6 +2,9 @@
 
 > Superseded for machines by Phase 2 (site PCs): a machine key and "Ganti kunci" no longer exist on the cloud. See
 > `.claude/rules/bengkel.md` (Tambah PC, Cabut) and `docs/superpowers/specs/2026-11-14-kontrak-perangkat-v1.md`.
+>
+> Update 2026-12-20: "QR + OTP" below now holds only where `akun.perlu_otp` asks for it. On the cloud an owner signs in
+> by password alone unless Setelan Akses `otp` is on for its role (`.claude/rules/replikasi.md`, Accounts per mode and 2FA).
 
 Date: 2026-11-06. Owner: Abel. Status: design approved in chat (Abel 2026-11-06), this document awaiting review.
 
