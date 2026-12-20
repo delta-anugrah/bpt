@@ -32,8 +32,10 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
 - **Who.** Every method starts with `_jaga(aksi)`: `replikasi.mode() == "sumber"` exactly (a typo closes it), caller
   Administrator or holding System Manager in its own Has Role rows (`akun.peran_user`, never `frappe.get_roles`).
   Refusal: `akun._tidak(aksi, target, alasan)`, one text ("Tidak diizinkan."), the reason only in
-  `logs/bpt.akun.log`. On the cloud both sign in only with a verified OTP and their tokens are refused
-  (`auth.saring_token`), so every call is a cookie session with an OTP behind it.
+  `logs/bpt.akun.log`. On the cloud both sign in only with a verified OTP (never a Setelan Akses switch, Abel
+  2026-12-20: `akun.perlu_otp`; `tolak_sesi` ends a session of theirs without the OTP mark) and their tokens are refused
+  (`auth.saring_token`), so every call is a cookie session with an OTP behind it. The owners they create sign in by
+  password unless Setelan Akses `otp` is on for the owner role; `_pemilik` sends `wajib_otp` per owner (not shown yet).
 - **Validation without a dialog.** A refused input is `Salah(field, text)`; the response key `KUNCI_SALAH`
   (`bpt_salah`) names the field, and the bundle (every call `silent`) writes the text right under that field's box
   (above its hint, never below the control, where it read as the next field's; Abel 2026-12-14) and gives the box a red
@@ -244,7 +246,8 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   relative times and stale marks without a call. Check: `perangkat._check_umur` asserts lapor's event.
 - **Site PC updates** (2026-12-20, `bpt/rilis.py`, `replikasi.md` Site PC updates): `muat` also calls
   `bpt.rilis.daftar`; a refusal there only hides the update parts. The PT list starts with a "Rilis PC SPBE" panel
-  (Ambil rilis by tag, Jeda semua / Lanjutkan, per release Jadikan Siap, Jadikan bawaan, Terapkan ke semua, Tarik) and
+  (Ambil rilis, a dropdown of the signed GitHub releases from `bpt.rilis.daftar_tag`, not yet pulled first, typed by
+  hand when that list fails or is empty; Jeda semua / Lanjutkan, per release Jadikan Siap, Jadikan bawaan, Terapkan ke semua, Tarik) and
   each PC SPBE that is not Dicabut has an update line (versi now, target with "(bawaan)" when it follows the default,
   otomatis, the last result, a "menunggu update" chip, Atur and Update sekarang). Those buttons call `bpt.rilis.*`
   (guarded by this page's own `_jaga`), never a method here; a PC BPT gets no update line.

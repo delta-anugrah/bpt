@@ -147,7 +147,7 @@ on the diff.
   `new_password` in tunggal and is never stored. On the cloud (sumber, Abel 2026-12-16) it becomes a temporary password
   after the save (`pengguna._cek_sandi_cloud` judges it by `akun.sandi_lemah` and refuses PC, Admin Pertamina and
   replication accounts first; `sesudah` calls `akun.beri_sandi_sementara`: 24 h, changed at the first sign-in, which shows
-  the OTP QR; audit `pengguna:sandi_sementara` after commit, never the password). Whoever types it enrols the phone, so
+  the OTP QR only for a role that needs the OTP (System Manager always, others by Setelan Akses `otp`); audit `pengguna:sandi_sementara` after commit, never the password). Whoever types it enrols the phone, so
   (leak hunt 2026-12-16) an existing account gets one only when its STORED and sent roles are all in
   `pengguna.SANDI_CLOUD` (Pertamina, Pertamina MOR, BPT User, SPBE User, Paket Max; a new account also System Manager),
   never an owner-made account or the caller itself, and Frappe's web "Reset OTP Secret" is refused outside tunggal
@@ -172,7 +172,8 @@ on the diff.
   Admin Pertamina while that role's Setelan Akses `login` is off, or a copy is connected (`akses.ada_salinan`: site config
   `bpt_replikasi_klien` set; `akun._tanpa_login` refuses Pertamina's three then whatever is stored, so the hand-over needs no manual
   switch; `akses.BAWAAN_ONPREM` is the seeded table there; Abel 2026-11-24: on by default while on-prem is pending, the
-  cloud keeps and signs them in with the OTP; an owner or operator role with `login` off is refused the same way),
+  cloud keeps them and signs them in by password alone unless their Setelan Akses `otp` is on, off by default since
+  2026-12-20; an owner or operator role with `login` off is refused the same way),
   and on the copy (`salinan`) none may hold an owner or operator role (`TERCAKUP`: the SPBE's too),
   Paket Max, PC BPT or Gate SPBE (`akun.PERAN_CLOUD`): not saved, not signed in, an open session ended. `peran._paket` leaves
   the Paket Max of such a user alone (migrate must not fail). Tunggal has no limit.
@@ -260,7 +261,8 @@ on the diff.
     `saring_token` (an `auth_hook`, runs after the user is set) closes this by refusing token auth for everyone but
     Administrator/System Manager, who are outside the scope anyway, in standalone (tunggal) only; on the cloud (sumber)
     for everyone but the replication user and PC accounts, Administrator and System Manager included (audit
-    `tolak:token-sumber`, OAuth bearer included: the cloud wants every Desk user's OTP, ruling R3); on the copy (or an
+    `tolak:token-sumber`, OAuth bearer included, ruling R3: a token skips the cloud's sign-in rules, the OTP of whoever `akun.perlu_otp`
+    names and the password POST of a password-only account); on the copy (or an
     unknown mode) for everyone, Administrator included, since a token skips the copy's 2FA. The replication user (role `Replikasi BPT`)
     may use a token too, but only for `replikasi.sumber.METODE`, only in mode sumber; any other request of it,
     cookie session included, is refused (layer 4b). A PC account (exactly one of `PC BPT` and `Gate SPBE`; the copy refuses both, `akun.PERAN_CLOUD`) likewise
@@ -402,12 +404,27 @@ Which features each role has, switched from Desk (Developer > Sistem > Setelan A
 modes tunggal and sumber). The roles and packages above are its defaults; a switch only narrows what those rules give, it never
 widens a scope. Read this before changing a whitelisted method, a list hook, a role grant in `setup.py` or a `BAWAAN` row.
 
-- **Tables.** `FITUR`: 25 features (the screen's rows, `GRUP` in screen order; `spbe_live` since 2026-11-30, `dokumen_spbe`, `dokumen_spbe_ubah` and `dokumen_spbe_edit` since 2026-12-15/16; since 2026-12-17 `dokumen_spbe` also gates the page `master-spbe` and `data_kendaraan` also reads Mutasi Stok, Ketidaksesuaian and Event Palang SPBE). `ATUR`: the seven roles a System Manager can
+- **Tables.** `FITUR`: 26 features (the screen's rows, `GRUP` in screen order; `otp` since 2026-12-20; `spbe_live` since 2026-11-30, `dokumen_spbe`, `dokumen_spbe_ubah` and `dokumen_spbe_edit` since 2026-12-15/16; since 2026-12-17 `dokumen_spbe` also gates the page `master-spbe` and `data_kendaraan` also reads Mutasi Stok, Ketidaksesuaian and Event Palang SPBE). `ATUR`: the seven roles a System Manager can
   switch (Pertamina, Pertamina MOR, Admin Pertamina, Pemilik BPT, BPT User, Pemilik SPBE, SPBE User). `KUNCI`: four roles
   shown locked, never stored or projected (System Manager all on, Paket Max set in Perusahaan (Paket), PC BPT and Gate SPBE
   all off: their device rights stay `perangkat.METODE_PERAN`). Storage: Single **Setelan Akses** (`terisi`) with child
   **Akses Peran** (`peran`, `fitur`; one row = a feature on for a role). Never a switch: the data boundary (own site, own MOR, own
-  companies, `akses.DASAR`), the Developer menu, Administrator, the OTP.
+  companies, `akses.DASAR`), the Developer menu, Administrator, Administrator's and System Manager's OTP, and the copy's.
+  `otp` ("Wajib OTP (login cloud)", group Akun, Abel 2026-12-20): off by default in `BAWAAN` and `BAWAAN_ONPREM`; on
+  for a role, the cloud asks that role's users for the OTP at sign-in (`akun.perlu_otp`, `.claude/rules/replikasi.md`,
+  Accounts per mode and 2FA). It gates no DocType, page, report or icon and means nothing in tunggal or on the copy.
+  Switching it on ends, at their next request, the sessions of that role's users that were opened by password alone
+  (`akun.tolak_sesi`); a user not enrolled yet then needs a fresh temporary password (Reset OTP) to see the QR.
+  That reset must come from a manager whose own session passed the OTP: a password-only Admin Pertamina or owner is
+  refused a temporary password, an OTP reset or a role/switch-on change of an account that needs the OTP
+  (`akun.jaga_otp_pengelola`), so switch `otp` on for the managing role (Admin Pertamina, Pemilik BPT/SPBE) too, or
+  let a System Manager do it.
+  What users see: the Setelan Akses page says under its title that "Wajib OTP" holds on the cloud only and that
+  Administrator and System Manager always need it, and ticking `otp` for a role shows an orange alert that its
+  accounts without an OTP yet need a new temporary password (Reset OTP) to scan the QR (`setelan_akses.bundle.js`);
+  the owner's Pengguna screen shows "Tidak wajib" in the OTP column for an account the cloud lets in by password
+  (`akun_pemilik.daftar` `otp_wajib` false); the Bengkel page's owner rows carry `wajib_otp`, and its OTP reset note
+  promises the QR only when the owner's role needs the OTP.
 - **Defaults.** `BAWAAN` is what every role had before plus (2026-11-24) `login` for Pertamina's three while on-prem is pending, Admin
   Pertamina = Pertamina + `pengguna_pertamina`, `data_kendaraan` for the SPBE roles, and (2026-11-30) `spbe_live` for Pertamina's three and the SPBE roles, and (2026-12-07) `pengguna_bengkel` for Pemilik SPBE (patch `akses_pengguna_spbe` adds it once to a stored site), and (2026-12-09) `asisten` and `suara` for the SPBE roles (patch `akses_asisten_spbe`; the Asisten's SPBE topic, Paket Max still needed); `boleh_peran(fitur, roles)` answers the same for a given set of the user's roles (the Asisten's per-side topics); every ATUR role has `unduh` (the SPBE roles too,
   final review I1: list export, DO and stock PDFs were theirs on main; since 2026-12-17 the DO and stock PDFs are moot for them, as they hold no `stok` or `kirim`: `TANPA_CAKUPAN`). `BAWAAN_ONPREM` is `BAWAAN` minus Pertamina's three `login`

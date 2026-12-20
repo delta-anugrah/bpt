@@ -71,7 +71,7 @@ frappe.ui.form.on("User", {
 			frm.set_df_property(
 				"bpt_sandi",
 				"description",
-				"Sandi sementara: berlaku 24 jam, wajib diganti saat masuk pertama, lalu pindai QR OTP.",
+				"Sandi sementara: berlaku 24 jam, wajib diganti saat masuk pertama. Peran yang wajib OTP (System Manager selalu, lainnya menurut Setelan Akses) memindai QR OTP saat masuk.",
 			);
 		}
 	},

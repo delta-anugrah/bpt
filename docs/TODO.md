@@ -2,6 +2,82 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## Cloud accounts for SPBE Ujung Berung's people, SPBE only (Abel 2026-12-20)
+
+Abel makes accounts on BPT Auto cloud (bptauto.smagri.id) for the people of SPBE Ujung Berung (UJBS, MOR 3), SPBE
+side only, no BPT screens yet. Planned roles:
+
+- The person in charge of the SPBE: **Pemilik SPBE** of the PT, made from the Bengkel page (the cloud refuses owner
+  roles on the User form). Not Pemilik BPT: without a BPT role no BPT screen shows, though the PT also owns BPT UJB.
+- Gate staff and admins: **SPBE User** on the UJBS site, made by that owner on its Pengguna screen (or by us on the
+  User form, temporary password + OTP QR at the first sign-in).
+- If they are Pertamina's own staff rather than the PT's: **Pertamina MOR** (MOR 3) instead, but that reads every MOR 3
+  BPT too, and signs in only while its Setelan Akses `login` is on and no on-prem copy is connected.
+
+Decided 2026-12-20: they are the PT's people, so Pemilik SPBE + SPBE User. Cloud Setelan Akses checked 2026-12-20
+(read only): both roles have login, spbe, data_kendaraan, spbe_live, dokumen_spbe (view only; SPA/LO writes are
+Pertamina MOR's alone, patch `akses_spa_hanya_mor`), unduh, and asisten/suara/stasiun (count only with Paket Max).
+Stored `stok`/`kirim` rows are leftovers, locked by `TANPA_CAKUPAN` on main; switch them off on the screen for tidiness.
+
+Left (paused 2026-12-20 night, waiting on Abel):
+
+1. Abel sends the names and e-mails: one Pemilik SPBE (person in charge) and one line per SPBE User (gate staff, admins).
+2. Abel runs this read-only check and pastes the result (the PT behind UJB/UJBS and its `bpt_paket`; empty counts as Max).
+   Suggested: Max, since the Asisten, voice and station screens need it; Pro if they only need SPBE Live, Data
+   Kendaraan and Dokumen SPA/LO. If `cd /opt/bpt` fails, the cloud's app folder differs from the demo's.
+
+   ```bash
+   ssh -t bptautocloud 'cd /opt/bpt && sudo docker compose exec -T backend bench --site all execute frappe.db.get_all --kwargs "{\"doctype\": \"Plant Floor\", \"filters\": {\"bpt_kode\": [\"like\", \"UJB%\"]}, \"fields\": [\"name\", \"bpt_kode\", \"bpt_jenis\", \"company\"]}" && sudo docker compose exec -T backend bench --site all execute frappe.db.get_all --kwargs "{\"doctype\": \"Company\", \"fields\": [\"name\", \"bpt_paket\"]}"'
+   ```
+
+3. Make the accounts (Pemilik SPBE from the Bengkel page, never Pemilik BPT: the PT also owns BPT UJB), then sign in as
+   each once to check they see SPBE only, no BPT screen.
+
+## Gate CCTV (EZVIZ CS-C8C) snapshots for SPBE Live, triggered by RFID (Abel 2026-12-18)
+
+Goal (revised by Abel the same day): SPBE Live's truck animation, with the right plate, is driven by the gate's
+sensors (RFID + ANPR visit data that spbe-gate already sends), not by the camera. The CCTV records all the time to its
+own SD card as the backup. On each RFID in/out event spbe-gate takes one ONVIF snapshot, stored with the visit and
+sent to the cloud, as quick evidence and a time marker for finding the SD card footage. No clips sent (the SD card
+has the full recording). Needs: the camera's clock synced from the PC (NTP; it has no internet on 10.43.0.x), an SD
+card sized for the agreed retention (it overwrites the oldest). SPBE Live driven by real visits is a separate job
+(it is simulated today).
+
+1. Network: the camera on the switch behind pc-spbe-01, on the same LAN as the sensors, its IP from the PC's DHCP (no
+   second DHCP server: the internet router goes into another PC port, not into that switch; check pc-spbe-01's ports
+   and where its internet comes from). Never port-forward the camera to the internet; remote viewing goes through
+   the Headscale VPN only.
+2. Camera setup (EZVIZ phone app, needs internet): Video Encryption off, Client Compatibility Mode on (there is no
+   RTSP switch on this firmware), auto firmware update off. Steps and scripts: the global skill `kamera-onvif`. On
+   10.43.0.x the camera has no internet, so the app shows it offline; a temporary ufw route + NAT opened it
+   2026-12-20 for aiming after the bracket fix (Monday 2026-12-21), then close it (command in the skill and in
+   memory). Open: keep the app permanently (video also goes to EZVIZ's cloud) or close it.
+3. spbe-gate: on an RFID in/out event, take one ONVIF snapshot, store it with the visit id and queue it for the cloud
+   (agen-lokasi). A camera that is off or unreachable never blocks the gate.
+4. bpt: a door for the picture per visit (like `kamera.unggah`: size cap, daily budget, private File); SPBE Live's
+   truck animation from real visits (plate from the visit), the snapshot as an extra.
+5. Live view in BPT Auto cloud for SPBE Ujung Berung (Abel 2026-12-20): on demand only, while someone watches, the
+   sub stream (`/102`, about 0.5-1 Mbps; the site's upload is about 9 Mbps) pulled over the Headscale VPN or pushed
+   by the PC, played in the browser through a relay (e.g. HLS/WebRTC). Readers: the PT's owner, MOR 3, Pertamina
+   (Setelan Akses switch); leak-hunter review. Path proven 2026-12-20: Mac over Headscale, `ssh -L 8554:10.43.0.10:554
+   pc-spbe-01`, ffplay over RTSP/TCP played the sub stream (HEVC 768x432 10 fps + AAC). HEVC does not play in most
+   browsers: switch the camera to H.264 or transcode on the relay.
+6. SD-card playback from the cloud: proven 2026-12-20 at the protocol level (ONVIF GetRecordingSummary: one recording
+   04:58-07:53 UTC; GetReplayUri `rtsp://<ip>:554/Streaming/Tracks/101`; DESCRIBE with `?starttime=20261220T053000Z`
+   answered 200). Not yet played to the end in a player (no ffmpeg on the PC). Same relay and readers as 5, opened
+   from a visit's time.
+
+Found 2026-12-18 on pc-spbe-01: the C8C (firmware V5.3.8 build 250612) sits on the cable at 192.168.1.64, a fixed
+address that clashes with the plate camera ANPR-001's, so it was moved by ONVIF `SetNetworkInterfaces` to a fixed
+10.43.0.10/24, gateway 10.43.0.1 (the PC's device network; no reboot needed). Works through ONVIF
+(user `admin`, the sticker's verification code, WS-Security digest), after Video Encryption off and Client
+Compatibility Mode on in the EZVIZ app: snapshot `http://<ip>/onvif/snapshot?Profile_1` (HTTP digest, a 768x432
+JPEG of about 43 KB) and RTSP `rtsp://<ip>:554/Streaming/Channels/101` (102 the sub stream); port 554 opened only
+after the first authenticated ONVIF calls. No ISAPI. Turn off the camera's auto firmware update.
+
+Open: clip or still frames, length, retention and who sees it (vehicle footage, UU PDP signage at the gate), and
+whether the 2.4 GHz Wi-Fi of the camera is switched off.
+
 ## After v0.0.114 (mySAP look, My Home), Abel 2026-12-20
 
 - SPBE Live's link `?plant_floor=PT%20Chunur&tata=ujb` stopped at MOR 3's map on the demo (v0.0.114) instead of
@@ -10,15 +86,6 @@ Open work that is agreed but not scheduled. Newest first. Remove an item when it
 - Local bench: `bpt-bench/apps/bpt` and `bpt.pth` point at the worktree `bpt-mysap` (branch `feat/spbe-mysap`,
   merged as PR #215; another session also works there). Point them back at `bpt` once `bpt` is on current main, then
   remove the worktree and the merged branch.
-- Site PC updates (PR #213, merged as v0.0.116): release, deploy to the cloud, paste `bpt_github_rilis_token`
-  (Kunci API), then the first signed spbe-gate release cloud -> VM -> installed.
-
-## SPBE Live: "Nonaktif" badge in the twin, Abel 2026-12-18
-
-Since v0.0.109 a deactivated SPBE's pin on SPBE Live's map is greyed with a "Nonaktif" tag, like BPT Live's. BPT Live
-also puts a grey "Nonaktif" badge on the twin of a deactivated BPT (`bpt_live.bundle.js` `tandaNonaktif`); SPBE Live's
-twin has none yet. Add the same badge in `spbe_live.bundle.js` from `situs`'s `nonaktif`, removed on the way back to the
-map, and note it in `twin.md` (SPBE Live).
 
 ## SPBE Ujung Berung in SPBE Live: open questions, Abel 2026-12-20
 
@@ -30,13 +97,65 @@ Its own site shipped in v0.0.113 (code `UJBS`, confirmed), its sample SPBE in v0
 - `tools/spbe_live_desk.mjs` covers CNR's standard site only, and expects one `master-spbe` sidebar link where main has
   three (fails on main since the Master SPBE menu).
 
+## PT Nexio Testing on the cloud (Abel 2026-12-20)
+
+Deactivate or delete the test PT (pc-spbe-01 moved to SPBE Ujung Berung, PL-00012, on 2026-12-18), and use PT
+PERTASOL for demos instead; only with Abel's OK.
+
+## Leftovers from released features (Abel 2026-12-20)
+
+Live on the cloud (v0.0.116) and the demo (v0.0.115), checked on /login 2026-12-20; only these small points are open.
+
+- RFID tags on the cloud (v0.0.112): the offline fallback stays on hold (Abel 2026-12-18); test a reader TID read
+  only outside a trial day.
+- Reason minimum 2 characters (v0.0.104): run `bpt.spbe._check_kirim`, `bpt.dokumen_spbe._check` and
+  `node tools/dokumen_desk.mjs` on a bench.
+- SPA/LO without a quantity (v0.0.100): merge spbe-gate's `feat/dokumen-tanpa-jumlah` (the cloud is live now), then
+  test an LO without a quantity end to end (cloud, gate pull, gate in/out, status back to the cloud).
+- Master SPBE and the SOP gate flow (v0.0.102-v0.0.105): end-to-end GR from a BAST and GI from an agent truck leaving
+  on a real PC SPBE; open: the bon printer model, the opening stock balance per SPBE, the PDF's contradiction on who
+  decides the exit; not built: face templates and the photo upload.
+- Asisten (v0.0.93): confirm with Abel that an SPBE-only user may hear what a BPT retest is (general knowledge only,
+  never data); blocking it needs a code-side filter, not a prompt line. In a regional language Haiku still mixes in
+  Indonesian.
+- Asisten for SPBE roles: patch `akses_asisten_spbe` turned `asisten` and `suara` on; switch them off in Setelan Akses
+  before a real SPBE owner should not have it (its gate data then goes to Anthropic and Google). Check
+  `gemini_api_key` on the cloud (Developer > Kunci API, Tes). Without Gemini the voice errors, typed chat still works;
+  the cheapest fallback is the browser's own speech, as before 2026-12-07.
+- Halo Perta: a leak-hunter run on `bpt/halo.py` (stopped on a usage limit) and the DPIA line for voice features
+  (`docs/deploy-prep.md`).
+- Housekeeping: delete the local branch `wip/asisten-spbe` once Abel agrees; check the demo and the cloud for leftover
+  `elevenlabs_*` site config keys.
+- Demo data: retests seeded before v0.0.78 stay about 2.7 % afkir; a reseed deletes data, so only when Abel says.
+  Paket Max's DO form (v0.0.71) is untested with a customer that has an address.
+- "Functional Test" (v0.0.88): old retests' trails keep the old station name; the default `twin.js` fallback name stays
+  old until someone with `MotionClone/bpt-live/index.html` re-ports it.
+- The Plant Floor breadcrumb reads "Laporan SPBE / BPT" for Pertamina (cosmetic).
+- Camera samples: run `kamera.isi_contoh` after every demo refresh. PROD reads on about 1 in 10 PC AI panoramas
+  because the camera cuts the handguard's top row; the PC AI team should frame it in. NRP format: `docs/questions.md`
+  K5.
+- Dasbor Rekonsiliasi: the machine cycles are DATA CONTOH on sample BPTs; real ones need a machine counter from the PC
+  BPT (the jalur retest's `asal` mesin rows, or B1's `sumber_mesin`).
+- BPT and SPBE in one app: Nonaktifkan the cloud's test data (PT UJI PC AI SPBE, PT UJI DUA PT and their accounts)
+  before go-live. Kept as is: an owner whose deactivated site is not its last active one of its kind keeps reading that
+  site's data (closing it means `peran.atur` dropping a deactivated site's Plant Floor scope). Low risk, not fixed:
+  `aktifkan(0)` racing `buat_pemilik(akun_lama=1)` on another PT can leave the owner disabled (fix: re-read `enabled`
+  and the other sites' `bpt_nonaktif` `for update` in `_pemilik_lama` after `_kunci_user`).
+- SPBE Live: open with Samuel, the real side trucks enter from, the longest truck and the plate camera's ~60° angle
+  (test on site). No Desk test yet of an SPBE-only Max owner's home (`tools/spbe_live_desk.mjs` checks Pertamina and
+  MBD only). Still to check by hand on the demo: `/desk/user` as Pertamina lands on the home.
+
+## SPBE Live: "Nonaktif" badge in the twin, Abel 2026-12-18
+
+Since v0.0.109 a deactivated SPBE's pin on SPBE Live's map is greyed with a "Nonaktif" tag, like BPT Live's. BPT Live
+also puts a grey "Nonaktif" badge on the twin of a deactivated BPT (`bpt_live.bundle.js` `tandaNonaktif`); SPBE Live's
+twin has none yet. Add the same badge in `spbe_live.bundle.js` from `situs`'s `nonaktif`, removed on the way back to the
+map, and note it in `twin.md` (SPBE Live).
+
 ## One PT, a BPT and an SPBE: v0.0.106, Abel 2026-12-17
 
-Shipped on `feat/pt-dua-lokasi`: one Company may run one BPT and one SPBE (`bengkel.tambah_lokasi`, "+ Tambah SPBE" /
-"+ Tambah BPT" on the Bengkel page), one owner per PT, deactivation per site, owners scoped by their roles' site kind,
-SPBE roles locked out of stock, DOs, customers and the gudang. Released as v0.0.106 (PR #203, tag and image
-2026-12-18); the cloud is live on v0.0.106 since 2026-12-18 (the five cloud owners' roles matched their sites' kind
-before the deploy); the demo still runs v0.0.100. Left:
+One Company may run one BPT and one SPBE (`bengkel.tambah_lokasi`, "+ Tambah SPBE" / "+ Tambah BPT" on the Bengkel
+page; PR #203, live on the cloud and the demo). Left:
 
 - Bengkel page UI, seen on the cloud after UJB's SPBE was added (Abel 2026-12-18):
   - A card's footer buttons (+ Tambah PC, Reset OTP Pemilik, + Tambah SPBE/BPT, Nonaktifkan) overflow the card;
@@ -65,82 +184,80 @@ Abel wants deploys without downtime, on the one cloud server. Today `roles/app` 
 - Also: the migrate runs in the operator's SSH session, so a dropped connection kills it and leaves the site in
   maintenance mode (2026-12-18, v0.0.107). Run it detached (or under `async`/`poll`) so it survives.
 
-## SPA/LO/DO from MySAP as a QR code (Abel 2026-12-17, idea)
+## DO / LO / SPA numbers from Pertamina's mySAP (Abel 2026-12-18)
 
-If Pertamina gives us MySAP data, the cloud receives the SPA/LO/DO documents from MySAP (instead of people typing them
-in Dokumen SPA/LO), makes a QR code per document, and the gate tablet only scans it (spbe-gate T-81). Needs from
-Pertamina: MySAP API or export access, and whether a QR may be printed on the paper the driver carries. Open: sign the
-QR's content, so a printed copy of another truck's QR is refused, and keep the typed number as the fallback.
+The plan is to take DO, LO and SPA numbers straight from Pertamina's mySAP, so neither the cloud nor the gate
+operator types them. Blocked: Pertamina has not given us the data or an API yet. Until then Abel does not want the
+gate operator to type document numbers by hand; the interim idea is a photo of the one-page document on the
+spbe-gate tablet, read by OCR (under discussion, not agreed; no barcode on today's documents, real sample not yet
+in hand, read every field). Later plan: the cloud turns each mySAP document into a QR the gate scans; the QR should
+carry only the document's id (or be signed), with the data from the PC's synced list, so a printed QR cannot be
+forged. When mySAP arrives: who calls whom (pull or push),
+the number formats, and whether the cloud-made SPA/LO (`bpt/dokumen_spbe.py`) stays as a fallback.
 
-## Driver face registration hosted centrally (Abel 2026-12-17, idea)
+Interim OCR, free (Abel 2026-12-18: no paid AI reader): PaddleOCR (Apache-2.0) on the PC SPBE, offline, no cost
+per scan, the photo never leaves the site. It returns raw text only, so:
 
-Register a driver's Face ID remotely, not only at the gate; the driver's data must land in our system and reach the PC
-SPBE (spbe-gate T-82). First on the office PC AI, later a VM or a new service: size the server for registration only
-(detection, embedding, liveness per photo; CPU or GPU, registrations per minute). Face data is specific personal data:
-encryption, DPIA and storage in Indonesia before real drivers.
+- Fill by pattern what has a clear shape: the plate (checked against the truck's RFID/ANPR plate), dates, the
+  cylinder count.
+- The rest (e.g. the LO number, until the real format is known) the operator picks by tapping the text on the photo,
+  never typing; the operator confirms every field before the gate decides.
+- Keep the photo as evidence; once a real document is in hand, add per-format rules so most fields fill themselves.
 
-## Site PC updates: manual until the cloud path is built (Abel 2026-12-18)
+Risks: more misreads than an AI reader (crumpled paper, stamps, a tilted shot), so the confirm step stays; about
+0.5-1 GB RAM and an estimated 1-3 s per page on the mini PC (not measured). A forged paper still passes until
+mySAP data can be matched. Next step: try PaddleOCR on Abel's Tab A11 test photo on the Mac to measure accuracy and
+speed, then write the spbe-gate spec.
 
-Until "Site PC updates controlled from the cloud" (below) is built, a PC SPBE is updated by hand: `sudo spbe-gate update
-<file.run>` over the LAN or the Headscale VPN, with a manual semver tag before each installer build (spbe-gate's
-`setup-pc-spbe` skill). No public GitHub release: the installer bundles the private agen-lokasi code.
+## Face ID enrolment online, from any device, through a queue (Abel 2026-12-18)
 
-## Reason minimum 2 characters: v0.0.104, Abel 2026-12-17
+A driver registers their face from a web page on any phone or laptop, not only the spbe-gate tablet. The cloud
+only enrols; the gate's 1:few check stays on the PC SPBE (under a second, works offline).
 
-Merged (PR #200): `spbe.kirim`'s reason fields (override `reason`, visit `substitute_reason`, dokumen
-`edit_reason`, ketidaksesuaian `reason`) and Dokumen SPA/LO's edit reason take 2..500 characters, its cancel reason
-2..300 (was 10, cancel 5); an edit's reason still refuses one repeated character. Left:
+1. An admin of the PT or MOR makes a one-time invite link per driver (expires in about 24 h) and sends it, e.g. by WA.
+2. The driver opens it, gives consent (UU PDP), the browser camera runs a liveness challenge (turn the head, blink) and
+   sends 3-5 frames. A quick quality check runs in the browser first (face found, not blurred; spbe-gate's
+   `quality.py` rules), so few enrolments fail after the driver has left.
+3. The server answers "diterima" at once and `frappe.enqueue` makes the embedding (YuNet + SFace, as on the PC); the
+   status becomes "Aktif", "Perlu dicek admin", or "Gagal, daftar ulang".
+4. No approval for every enrolment (the invite is already the admin's act, and the gate confirms below). An admin
+   reviews only the flagged ones: a borderline liveness score, or a face already enrolled under another driver (a 1:N
+   duplicate check against every template of that MOR). An active template goes to the driver's PC SPBEs.
+5. The first gate pass confirms it (phone and gate photos differ), by the match score:
+   - high: the barrier opens and the gate-camera frame is stored as an extra template;
+   - borderline: no automatic opening; the gate keeper checks the driver against the SIM/KTP and decides with a
+     reason (the existing override and audit log); if accepted, the gate frame is stored;
+   - low: refused, the driver enrols again.
+   A gate frame is stored only after a strong match or a person's check, so nobody can teach the system a different
+   face.
 
-- Deploy v0.0.104 to the cloud before spbe-gate's 2-character rule goes to a PC: an older cloud refuses a short
-  reason with the permanent `reason-rentang` and the item stays in the gate's queue.
-- Run `bpt.spbe._check_kirim`, `bpt.dokumen_spbe._check` and `node tools/dokumen_desk.mjs` on a bench.
+Liveness: phase 1 is the head-turn/blink challenge plus MiniFASNet (already in spbe-gate). Phase 2: a colour flash
+challenge (the screen flashes a random sequence such as white, red, blue, yellow, green, and the reflection on the face
+is checked against it; it beats replayed videos). Its limits: weak in bright light or sunlight, a seizure risk (show a
+warning, at most 3 flashes a second), and the analysis must be built or bought from an eKYC SDK vendor.
 
-## Master SPBE and the SOP gate flow: v0.0.102 + menu v0.0.103, Abel 2026-12-17
+Guards: HTTPS (the browser camera needs it), a cap per link and on photo size, frames encrypted and deleted after
+processing (except an archive photo kept on purpose), the consent stored. Risks: a phone camera has no IR, so liveness
+is weaker than the kiosk's; a new driver cannot pass a gate until the template reaches its PC (a manual path is
+needed while the SPBE is offline); face data must stay in Indonesia under PP 33/2026, and DigitalOcean has no
+Indonesian region (fine for the pilot, not for production). Sizing estimate (not benchmarked): about 0.5 KB per
+template plus about 150 KB per photo; a Basic 2 vCPU / 4 GB droplet ($24 a month) carries the queue for 600 SPBEs.
+Decide with Mas Samuel: who issues invites and reviews flagged enrolments (PT owner or MOR), the photo retention, the
+three match score bands, and whether phase 2's colour flash is built or bought.
 
-- v0.0.105 (PR #201, merged): the 1 truck = 1 crew rule is dropped, a crew belongs to its PT and drives
-  any of its trucks; the Awak dialog and list have no Truk; nothing to migrate (an old row's `vehicle_id`/`plate` are cleared on its next save).
-  Gate side merged too (spbe-gate #99: a crew of the truck's PT passes, another PT's is held); next there: two roles
-  only (Gate Keeper, Developer) with `manager_hold` off. Deploy: v0.0.106 carries it (cloud inventory bumped, the demo's still says v0.0.105; Abel runs the playbook).
+## Site PC updates from the cloud: the first signed release (Abel 2026-12-20)
 
-Cloud side built on `feat/master-spbe-sop` (specs `2026-12-16-master-spbe-cloud-design.md`,
-`2026-12-17-alur-gate-sop-design.md`, contract `2026-11-14-kontrak-spbe-v1.md` 4.1, 4.10-4.12). Left:
+Built and merged (bpt #213 and #218, v0.0.116 live on the cloud with `bpt_github_rilis_token` set; agen-lokasi v1.1.0;
+spbe-gate #116 and #117 on `dev`). Left:
 
-- Order: the cloud first, then spbe-gate's side. An older cloud refuses the new visit fields, `ketidaksesuaian`,
-  `palang` and the four new doors.
-- Deploy v0.0.106 (carries v0.0.103's Master SPBE menu, PR #198) to the cloud and the demo: the inventories
-  are bumped, Abel runs the playbook. Patch `master_spbe_mor` runs on migrate (gate-made masters get their SPBE's
-  MOR). Then check in Desk as a MOR user: the tile Master SPBE, its sidebar Dokumen SPA/LO, Perusahaan Angkutan,
-  Kendaraan, Awak.
-- End-to-end test with a real PC SPBE: `tarik_master`, a GR from a BAST and a GI from an agent truck leaving.
-- Open points: the bon printer model, the opening stock balance per SPBE, the PDF's contradiction on who decides the
-  exit.
-- Not built yet: face templates and the photo upload.
-
-## SPA/LO without a quantity: v0.0.100, Abel 2026-12-16
-
-The cloud side is merged (an empty quantity stored as 0, `spbe.kirim` accepts a dokumen `qty` of 0). Left:
-
-- Merge spbe-gate's companion branch `feat/dokumen-tanpa-jumlah` (the gate shows "Tanpa jumlah", no variance or
-  quantity check for 0; its history and the LO checklist question too) only after this cloud version is live: an
-  older cloud refuses a gate document with qty 0 (`qty-rentang`).
-- Deploy (v0.0.106 carries it, item above), then test an LO without a quantity end to end (cloud → gate pull → gate
-  in/out → status back to the cloud).
-
-## Site PC updates controlled from the cloud (Abel 2026-12-16)
-
-Each PC SPBE (and later PC BPT) checks for an update every night at 02:00 WIB and installs it only when no vehicle is
-in a lane; our team controls it per PC from the Bengkel page. Spans bpt (cloud), agen-lokasi and spbe-gate.
-
-- Bengkel page per PC: installed version (from `lapor`), target version (a release of `main`, never `dev`), auto
-  update on/off, and the last update's result (done, rolled back, waiting for an empty lane).
-- `perangkat.lapor`'s answer carries the target version, the bundle's address on the device host and its signature;
-  the PC fetches it over its mTLS certificate (no GitHub token on any PC).
-- Signed bundles (spbe-gate T-53's rest): the PC refuses a bundle whose signature does not verify; the signing key
-  never sits on the cloud server.
-- On the PC: keep the previous version, run `deploy/pc-spbe/cek.sh` after the install and roll back on a failure,
-  report the result in the next `lapor`.
-- Risks to settle first: a migration that cannot be rolled back (back up the edge DB before each update), a bad
-  release reaching every PC at once (roll out to one PC, then the rest).
+- spbe-gate tag v0.1.7 failed in `make models` (unpinned torch refuses the legacy `.pth`); after its fix PR #118 is
+  merged to `dev`, tag v0.1.8, then the first signed release: draft from `rilis.yml`, Abel signs the manifest, upload
+  to `perta-pas-rilis`, the cloud's "Ambil rilis", a VM, then pc-spbe-01.
+- Until then a PC SPBE is updated by hand: `sudo spbe-gate update <file.run>` over the LAN or the Headscale VPN, with
+  a manual semver tag before each installer build (spbe-gate's `setup-pc-spbe` skill). No public GitHub release: the
+  installer bundles the private agen-lokasi code.
+- Risks to watch: a migration that cannot be rolled back (back up the edge DB before each update), a bad release
+  reaching every PC at once (roll out to one PC, then the rest).
 
 ## Bengkel page: PC list per card and a PC's own name (Abel 2026-12-16)
 
@@ -152,38 +269,6 @@ in a lane; our team controls it per PC from the Bengkel page. Spans bpt (cloud),
   editable later from the card; plain text only, no HTML (`utils.nama_aman` rules, it is drawn on the page), unique per
   site. Show "PC SPBE Gate · PL-00008" on the card, in Perangkat Lokasi's list and the alarm texts.
 
-## PC SPBE identity from the activation: v0.0.94, Abel 2026-12-14
-
-Branch `feat/aktivasi-identitas-spbe`. A PC SPBE's activation answer carries `spbe: {kode, nama}`, which spbe-gate's
-production installer (`deploy/pc-spbe/install.sh`, its T-51) builds the PC's Site from. Release order: this bpt
-release to the cloud first, then agen-lokasi (`feat/identitas-spbe`) and spbe-gate (`feat/installer-produksi`). Then
-Abel tries the installer on a real PC SPBE (spbe-gate T-52).
-
-Done: v0.0.94 live on the cloud, agen-lokasi #16 and spbe-gate #27 merged; the installer activated VM PCs PL-00007
-and PL-00008 for UJT52 (2026-12-14). What remains is spbe-gate's: the real PC SPBE at the Thursday 2026-12-17 trial
-(its skill `setup-pc-spbe`).
-
-## Asisten less strict: v0.0.93, Abel 2026-12-12
-
-Branch `fix/asisten-longgar`. The Asisten refused "Bisa ngomong bahasa Cirebon?" as chit-chat, then answered in
-Cirebonese one message later. `SYSTEM_UMUM` now also lets it explain its topics' work, LPG and Pertamina's role from
-general knowledge, how to use PERTA PAS, and any request about how it answers (language, dialect, length); voice
-changes point to the panel's Suara asisten. Release v0.0.93 and deploy (prompt only: no migrate change, no build).
-Then ask the demo Asisten "Bisa ngomong bahasa Cirebon?" and "Apa bedanya R1 sampai R4?". Known limit: in a regional
-language Haiku still mixes in Indonesian, and tables stay Indonesian. Decision to confirm (Abel): an SPBE-only user now
-hears what a BPT retest is (and a BPT-only user what an SPBE does) as general knowledge, never data, site names or
-screens; Haiku explained it even when the prompt said no, so keeping the 2026-12-09 "never meets the other side" for
-concepts would need a code-side filter, not a prompt line.
-
-## "Functional Test" on the demo: v0.0.88, Abel 2026-12-10
-
-Branch `feat/functional-test`. The pressure test station is "Functional Test" on every layout (was "Functional Test /
-Uji Tekan Tabung", SMD "Uji Hidrostatik", CMG "Fungsional Test", UJB "Hydrostatic Test"). Release v0.0.88 and deploy;
-migrate's patch `functional_test` renames the stations (121 of 121 on the local Docker stack). Then check BPT Live
-(SMD station 3, UJB's 3D panel) and the cloud on its next deploy. Not done: old retests' trails keep the old name
-(millions of rows on the demo; rewriting them would hold migrate, as on 2026-12-10 morning); the default twin.js
-fallback name stays old until someone with `MotionClone/bpt-live/index.html` re-ports it (records show the new name).
-
 ## Auto-deploy to the demo on a release tag (Abel 2026-12-09, later)
 
 Today every demo release needs Abel to run the Ansible playbook by hand (sudo and vault passwords). Plan, not started:
@@ -193,21 +278,6 @@ restart the backend, check /login shows the version, update the inventory's `bpt
 only that script with sudo. Ansible stays for new servers and server config. The bptauto cloud stays manual (or an
 Environment approval). Risks: the repo is public, so the job runs only on our tags, never on a PR; a bad release
 reaches the demo without a pause (roll back by releasing the previous version).
-
-## Halo Perta on the demo: v0.0.77, Abel 2026-12-09
-
-PR #170 (Halo Perta wake phrase, voices per account in Suara Halo). The demo on 2026-12-10 runs on demo-bpt: release
-v0.0.77 and deploy (migrate adds Suara Halo; build; restart backend). Then on demo-bpt: check `gemini_api_key` in
-Developer > Kunci API (Tes), sign in as the demo account the presenter uses, register their voice (5 takes, quiet room,
-mic close) and say "Halo Perta" once before the meeting. Still open: a real-microphone test (only TTS and one WhatsApp
-voice note so far), a leak-hunter run on `bpt/halo.py` (stopped on a usage limit; checked by hand), and the DPIA line for
-voice features (`docs/deploy-prep.md`). Local bpt.localhost still has the Tampomas sample SPBE: `peran`, `suara` and
-`asisten` `_check` fail there on plain main too until migrate and seed with PT Chunur.
-
-## Demo data leftovers (v0.0.71-v0.0.78, live on the demo), Abel 2026-12-09
-
-- The retests seeded before v0.0.78 stay about 2.7 % afkir; a reseed changes them but deletes data, so only when Abel says.
-- Paket Max's DO form (v0.0.71) is untested with a customer that has an address (the sample customers have none).
 
 ## Bounding box on the camera card: after the demo, Abel 2026-12-09
 
@@ -219,78 +289,6 @@ Telegram team, who must see the raw cylinder. The proper way, when the PC BPT's 
 - Stored as data on the retest (a new hidden JSON field, not replicated like `foto_kamera`), never burned into the photo.
 - BPT Live's camera card and the Retest Tabung form draw it as an overlay that can be switched off.
 - A box means "where the camera found the text", not who settled the value (Claude or the team may have changed it).
-
-## Sample SPBE renamed to PT Chunur: v0.0.75, Abel 2026-12-09
-
-PT Tampomas Elpiji (TPM, Kab. Sumedang) is now PT Chunur (CNR, Kab. Cianjur), after the proposal film "SPBE CHUNUR
-COMPANY". Migrate runs patch `spbe_chunur` (renames the seeded Company, Plant Floor and stations, records kept, no
-account touched). Its owner and operator are seeded only on a dev site with `bpt_demo_sandi`; on the demo our team makes
-them by hand. Check SPBE Live, Laporan SPBE and Data Kendaraan on the demo, then remove this entry.
-
-## User list columns and Plant Floor tabs: v0.0.74, Abel 2026-12-09
-
-PR #165, live on the demo. Still open: the Plant Floor breadcrumb reads "Laporan SPBE / BPT" for Pertamina (the SPBE sidebar lists Plant
-Floor too); cosmetic.
-
-## Camera samples: one NRP format and the old photos gone: v0.0.73, Abel 2026-12-09
-
-v0.0.73 and v0.0.86 (unreadable NG samples) are live on the demo; run `kamera.isi_contoh` after every refresh.
-
-- **NRP format question:** `docs/questions.md` K5. The stamp reads `NPB 1-113-002-211031-6`; nexio and the PC AI's
-  register keep the middle 12 digits. If Pertamina's NRP is the whole label, nexio and bpt's No. Seri change after the demo.
-- **Production date:** PROD reads on about 1 in 10 PC AI panoramas: the camera often cuts the handguard's top row,
-  which the PC AI team should frame in.
-
-## Asisten PERTA PAS: after v0.0.68, Abel 2026-12-09
-
-PR #152 (v0.0.67): the Asisten for SPBE owners and operators, one "Asisten PERTA PAS" per user, BPT and/or SPBE topics
-locked in code and prompt. PR #153 (v0.0.68): the voice's vendored modules served as `.js` (nginx served `.mjs` as
-`application/octet-stream`, so the voice never loaded). Live on the demo and the bptauto cloud since 2026-12-09
-(Ansible).
-
-- **Waiting on Abel:** `gemini_api_key` on the demo and the cloud (Developer > Kunci API, a paid-tier key), then talk
-  once by hand (the wave button, a right ⌥ tap, "Halo Perta" after registering a voice in the header mic button's modal), also as CNR's operator on its SPBE topic.
-- **Cloud:** patch `akses_asisten_spbe` turned `asisten` and `suara` on for the SPBE roles; switch them off in Setelan
-  Akses if a real SPBE owner should not have it yet (its gate data then goes to Anthropic and Google).
-- **No voice fallback:** without Gemini the voice button shows an error and typed chat still works. Claude has no
-  audio API. If Gemini proves unreliable, the cheapest fallback is the browser's own speech (Chrome speech recognition
-  in id-ID, Claude, an Indonesian browser voice), as before 2026-12-07.
-- **Housekeeping:** the local backup branch `wip/asisten-spbe` (left from the 2026-12-09 mix-up with PR #151) can go once
-  Abel agrees; check the demo and the cloud for leftover `elevenlabs_*` keys in site config.
-
-## Dasbor Rekonsiliasi: after v0.0.66, Abel 2026-12-08
-
-PR #148: Dasbor Proses section Rekonsiliasi (the PETRAS pilot proposal's pages 12-13): four cards (tabung masuk,
-evakuasi machine cycles, gap evakuasi and uji tekan), a cumulative per-hour line and the gap per day per machine; the
-card row is 5 columns (two rows of 5). Spec `docs/superpowers/specs/2026-12-08-rekonsiliasi-dasbor-design.md`.
-Released in v0.0.66 (no v0.0.65 tag) and live on the demo since 2026-12-09 (both now on v0.0.68).
-
-- **Real figures later:** the machine cycles are DATA CONTOH on sample BPTs only (`dasbor.selisih`); a real BPT shows no
-  Rekonsiliasi. Real cycles need a machine counter from the PC BPT (the jalur retest's `asal` mesin rows, or B1's
-  `sumber_mesin`), parked while the focus is the demo (Abel 2026-12-08).
-
-## BPT and SPBE in one app: after v0.0.62, Abel 2026-12-07
-
-PR #143 (merged, released v0.0.62): "+ SPBE Baru" on the Bengkel page, one owner account across a BPT and an SPBE
-(`akun_lama`), Pemilik SPBE on the owner's Pengguna screen, Nonaktifkan stopping an SPBE's PC SPBEs.
-
-- **Deployed** on the bptauto cloud 2026-12-08 (v0.0.62).
-- **Tested on the cloud by Abel 2026-12-08/09** (UI only): "+ SPBE Baru" (PT UJI PC AI SPBE) through its owner and the
-  PC SPBE code; that Pemilik SPBE signed in (incognito) and created an SPBE User on its Pengguna screen. Found: its home
-  showed Stasiun and Persediaan under a "BPT" heading (fixed in v0.0.66, PR #149).
-- **Tested on the cloud by Abel 2026-12-09 on v0.0.66:** the Koordinat box; the SPBE-only owner's home without
-  headings; that owner attached to a new BPT (PT UJI DUA PT, UJIDP) with "Pakai akun pemilik yang sudah ada": its home
-  grouped BPT / SPBE / Lainnya, Tambah Operator offers both sites. Test data left on the cloud: PT UJI PC AI SPBE,
-  PT UJI DUA PT and their accounts (Nonaktifkan them before go-live).
-- **Decision:** deactivation is per site (`aktifkan(plant_floor, aktif)`, 2026-12-17). An owner whose deactivated site
-  is not its last active one of its roles' kind (the PT's second site when it holds both owner roles, or another PT's)
-  keeps reading the deactivated site's data (its User Permissions stay); an owner with no active site of its kind loses
-  everything. Kept as is for now (the owner's own data); closing it means `peran.atur` dropping a deactivated site's
-  Plant Floor scope.
-- **Low risk, not fixed:** `aktifkan(0)` of one site racing `buat_pemilik(akun_lama=1)` on another PT can leave the
-  owner disabled (no data exposed; `aktifkan(1)` brings it back). The two take different Company locks, and
-  `_pemilik_aktif(..., semua=True)` reads only the target PT's owners, so it does not close this. Fix: re-read `enabled`
-  and the other sites' `bpt_nonaktif` `for update` in `_pemilik_lama` after `_kunci_user`.
 
 ## PC BPT: camera at the first and the last station, Abel 2026-12-01
 
@@ -333,11 +331,7 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
      and on BPT Live's camera card (one photo each: the fake camera sends one image to both stations). Left:
      - a doubtful read reaching the second reader (needs the cloud's Telegram keys);
      - the cloud passes a retest with no weight (no scale on the PC AI: Berat Aktual 0, status Lulus); decide whether
-       a retest without `berat_aktual` should be marked for review instead (`retest.periksa_retest`);
-     - ~~agen-lokasi: activation from the CLI does not wake a running agent~~ fixed in agen-lokasi PR #14
-       (2026-12-07, a waiting agent notices the identity on disk within half a second); after merge, update the PC AI.
-  2. ~~The demo to v0.0.61~~ done 2026-12-04 (playbook, checked by Abel).
-  3. ~~The maintenance page seen live on the cloud~~ done 2026-12-06.
+       a retest without `berat_aktual` should be marked for review instead (`retest.periksa_retest`).
 - **Tablet page (plan A6), on hold** (Abel 2026-12-02): not Samuel's request, it came from the design (D3). Build it
   only after Samuel answers K2 (does the stamp hold `kode_pabrikan` and `no_seri`) and B1 (which machines have an
   output). If both are yes, only `kelas` is left to type: one tablet at Seleksi, not one per station.
@@ -358,6 +352,10 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
     building our own on-demand tunnel (weeks of security code) and over Tailscale's free plan (non-commercial only).
     The nexio team already reaches PC AI over ZeroTier (nexio `deploy/setup-host.sh`); one VPN for both is worth
     deciding then. Tell Pertamina in the system's security description (`docs/questions.md` C6).
+    Update: `vpn.smagri.id` is live since 2026-12-16 (droplet `bptauto-vpn`, playbook `deploy/vpn/README.md` on branch
+    `feat/vpn-headscale`, no PR yet); pc-spbe-01 and Abel's Mac are joined. Not done yet: joining the PCs from
+    `install.sh`, the Bengkel page's PC info and SSH-command copy button (option A, agreed 2026-12-16), and RustDesk on
+    the tablet (try adb appops on the Tab A11 first, Knox if the permission does not survive a reboot).
   - nexio-pro-vision on many PC BPTs (it is a shared product, not only BPT Auto; agree with nexio's owner): keep it
     generic, BPT logic stays in agen-lokasi. Open: (1) updates without a GitHub self-hosted runner on each PC (nexio
     ADR 0017; 300 runners don't scale and a stolen PC carries repo access), e.g. pulling a pinned image; (2)
@@ -373,39 +371,10 @@ Laporan SPBE (PR #95) and SPBE Live show made-up figures (DATA CONTOH; the gate'
 
 - **Open:** `docs/questions.md` S1 (the scales: how many, where, what output). Suggestion there: a source of its own
   beside spbe-gate, through a local reader with an outbox that agen-lokasi pulls.
-- Asisten for SPBE: done in v0.0.67 (live, see "Asisten PERTA PAS" above); the scale recap only for sample SPBEs
+- Asisten for SPBE: done in v0.0.67 (live); the scale recap only for sample SPBEs
   (option C). Open: when an SPBE sends real scale readings (S1), `ringkasan_spbe` must read them instead of
   `spbe_laporan.hari`, and Laporan SPBE too; until then a real SPBE answers "Belum ada data timbangan dari SPBE ini."
 - Not planned for SPBE: Alokasi, Persediaan, Surat Jalan (Pertamina's own systems cover them).
-- Laporan SPBE and the grouped Desk home are live on the demo (v0.0.52, now v0.0.53, 2026-12-01); Abel checked
-  both in a browser as Pertamina and as an SPBE owner (2026-12-01). From that check, v0.0.54 (PR #103): a screen the
-  user may not open goes back to the Desk home instead of "Mohon Maaf!", and Laporan SPBE's dates stay on one line.
-  It is live on the demo (2026-12-01 12:55); still to check by hand there: `/desk/user` as Pertamina lands on the home.
-- v0.0.55 (PR #105, Abel 2026-12-01): SPBE Live and BPT Live no longer hang on a blank page or a stuck mark when a read
-  is refused (they say so and retry on the next show), and fast Kembali presses go up one level each (twin, MOR,
-  Indonesia, Desk) instead of doing nothing; plus the three parked Setelan Akses items below. Live on the demo
-  (2026-12-01 15:20); fast Kembali checked there in a browser as Pertamina on both twins (to Desk).
-- v0.0.56 (PR #106, Abel 2026-12-01): SPBE Live still showed "belum bisa dimuat" until a refresh after v0.0.55: the real cause was
-  a null `frappe.route_options` (a direct load or a sidebar click), now handled; a pin into an SPBE's twin and back go
-  under the PERTA PAS mark. Live on the demo (2026-12-01 16:10); checked there in a browser as Pertamina (the tile with a
-  null `route_options`, the pin under the mark).
-- v0.0.57 (PR #107, Abel 2026-12-01): SPBE Live's stations are numbered pins like the BPT twins', the name on hover. Live on the
-  demo (2026-12-01 17:15); checked there by Abel (2026-12-01).
-- v0.0.63 (Abel 2026-12-07): SPBE Live's trucks enter and leave through a simulated SPBE Gate (spbe-gate's fokus gate
-  flow, HOLDs, logbook), west of the storage tank (x -29, z -36...-26); the tank stands on 4 loadcells and shows its kg (a PERTA PAS
-  proposal); pins G1/G2/G3/T, 7 KPIs, a Gate panel. All simulated (DATA CONTOH). Live on the demo since 2026-12-08.
-  Revised the same night after Abel's review: real gate hardware (a roadside RFID pole, a low plate camera, the Face ID
-  on the gate keeper's tablet), red/yellow/green lamps, IN/OUT, a 10 m road, the Pertamina logo on the tank, the driver
-  walking to the post and back, the floor ending with the road.
-- v0.0.64 (Abel 2026-12-08): one gate for in and out (design artifact C1trpo1dLEychMa4SNHxyF): one 8 m lane used in
-  turns, two 4 m arms opening together, the post south on the barrier line with the Face ID tablet on its west wall,
-  stop lines 2,5 m before the gate, a purple RFID pole on the driver side and a blue plate camera per direction, a small
-  lamp per device, the gate green only after every device is green; pins G1/G2/T. Open with Samuel/Abel: the real
-  side trucks enter from and the longest truck (the drawing's orientation kept), the plate camera's ~60° angle (test on
-  site).
-- v0.0.66 (PR #149, Abel 2026-12-09): Bengkel Baru and SPBE Baru take one Koordinat box ("lat, lon" pasted from Google
-  Maps); Desk's home groups ignore Stasiun and Persediaan (an SPBE-only Max owner saw them under "BPT"). Live on the demo
-  since 2026-12-09 (Ansible). Not tested in Desk yet; no Desk test of an SPBE-only Max owner's home (`tools/spbe_live_desk.mjs` checks Pertamina and MBD only).
 
 ## Housekeeping after v0.0.50, Abel 2026-11-30
 
@@ -436,13 +405,6 @@ by hand on bpt.localhost, the local Docker stack and the demo (2026-11-30): rena
 
 Context: everyone signs in on the cloud for now. On-prem is pending, not cancelled (Samuel 2026-11-24: "kedepannya pasti
 jadi"), so keep every salinan code path working. Setelan Akses (PR #77) covers Pertamina on the cloud.
-
-**Fixed 2026-12-03, live on the cloud (2026-12-03, playbook `changed=15 failed=0`: timer enabled and active, the
-maintenance page in `bpt.conf`, v0.0.60) and on the demo (2026-12-03, `changed=5 failed=0`; upgraded to v0.0.60 the same day, `changed=10 failed=0`):** after a host reboot the frontend container
-could keep the backend's old address (Desk 502 until `docker compose restart frontend`; found on the Multipass VM).
-Role `app` now installs `bpt-frontend-pulih` (timer, every minute): backend ping 200 but frontend 502/504/no answer
-twice 10 s apart restarts the frontend and alerts through `bpt-pantau` (`deploy/ansible/README.md`, Frontend guard).
-The root fix (the frontend's nginx resolving `backend` per request) needs a change in Frappe's image template; not done.
 
 **Waiting on Abel or Samuel (blocks the items below):**
 
@@ -530,19 +492,10 @@ the minor ones are fixed on branch `fix/ansible-production`:
   Discord) with the bot token kept out of argv, and an apt lock timeout.
 
 Still to do:
-- Done 2026-12-01, VM test on 2 CPU / 4 GB (like the droplet):
-  - The first run as `-e ansible_user=ubuntu` found a missing stamp folder (fixed).
-  - Reruns give `changed=0`.
-  - `periksa-dasar`, `periksa-app` and `periksa-cadangan` pass. The only miss is the version line: `bpt:local` is
-    v0.0.57, the branch v0.0.55.
-  - The upgrade to a second tag ran backup, maintenance, migrate and services back in that order.
-  - The nginx rollback works.
-- Done on bptauto-cloud 2026-12-02: Let's Encrypt (certbot needed nginx installed first), the GHCR pull,
-  Cloudflare AOP, the first R2 backup and restore test, and the Telegram alert (the bot had to be re-added with
-  join groups enabled). The Camera bot still has to join its group the same way.
+
+- The Camera bot joins its group with join groups enabled, as the Monitor bot did.
 - The R2 delete or lock model (the bucket has no lock today; decide before real data goes in).
 - The root password on `bench new-site`'s command line (first run only, inside the container).
-
 
 **When on-prem returns:**
 
