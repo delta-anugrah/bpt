@@ -39,7 +39,8 @@ const JENIS = {
 			`${esc(b.nama)}<div class="text-muted small">${esc(b.email)}</div>`,
 			b.bpt ? esc(String(b.bpt).split(", ").map((n) => nama_bpt[n] || n).join(", ")) : bpt.warna.kosong(),
 			aktif(b),
-			bpt.warna.pil(b.otp ? "Terdaftar" : "Belum"),
+			// the cloud lets this operator in by password alone (Setelan Akses `otp` off, Abel 2026-12-20)
+			bpt.warna.pil(b.otp_wajib === false ? "Tidak wajib" : b.otp ? "Terdaftar" : "Belum"),
 			login(b),
 		],
 		field: (b, daftar) => {

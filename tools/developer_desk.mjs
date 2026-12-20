@@ -133,13 +133,13 @@ try {
     await pergi(page, '/desk/setelan-kamera');
   }
   if (HARAP.sb.includes('setelan-akses')) {
-    // Setelan Akses (bpt/akses.py): the page (not the Single DocType's form), 26 rows x 11 columns, Max chips, nothing saved
+    // Setelan Akses (bpt/akses.py): the page (not the Single DocType's form), 27 rows x 11 columns, Max chips, nothing saved
     await pergi(page, '/desk/setelan-akses');
     const akar = '.page-container[data-page-route="setelan-akses"]';
     await page.waitForSelector(akar + ' .bpt-akses tbody input', {timeout: 15000}).catch(() => fails.push('Setelan Akses: no matrix'));
     const baris = await page.locator(akar + ' .bpt-akses tbody tr:not(.grup)').count();
-    check(baris === 26, `Setelan Akses: ${baris} feature rows, not 26`);
-    check(await page.locator(akar + ' .bpt-akses tbody input').count() === 26 * 11, 'Setelan Akses: not 26 x 11 checkboxes');
+    check(baris === 27, `Setelan Akses: ${baris} feature rows, not 27`);
+    check(await page.locator(akar + ' .bpt-akses tbody input').count() === 27 * 11, 'Setelan Akses: not 27 x 11 checkboxes');
     check(await page.locator(akar + ' .bpt-akses .chip').count() === 7, 'Setelan Akses: not 7 Max chips');
     check(await page.locator(akar + ' .bpt-akses td.kunci input:not([disabled])').count() === 0, 'Setelan Akses: a locked column is editable');
     const kunciMode = await page.locator(akar + ' .bpt-akses .catatan').count();

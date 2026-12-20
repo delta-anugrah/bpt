@@ -880,7 +880,7 @@ bpt.bengkel.pasang = function (page) {
 					default: pemilik[0]?.email,
 					reqd: 1,
 				},
-				{ fieldname: "catatan", fieldtype: "HTML", options: '<p class="text-muted small">OTP lama dilupakan dan sesinya diakhiri. Saat masuk dengan sandi sementara, kode QR baru muncul di layar login.</p>' },
+				{ fieldname: "catatan", fieldtype: "HTML", options: '<p class="text-muted small">OTP lama dilupakan dan sesinya diakhiri. Saat masuk dengan sandi sementara, kode QR baru muncul di layar login bila perannya wajib OTP (Setelan Akses).</p>' },
 				...FIELD_SANDI,
 			],
 			primary_action_label: "Reset",

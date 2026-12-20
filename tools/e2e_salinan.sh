@@ -43,19 +43,21 @@
 #      The account is removed afterwards (also on failure); its temporary password and OTP secret pass through a
 #      0600 file in <folder>, never an environment variable.
 #   (8. was the machine path, removed 2026-11-17: BPT takes no retest data from machines. The numbers stay.)
-#   9. the cloud's accounts (spec §7.2): an SMD owner (peran.atur; temporary password from
-#      akun.beri_sandi_sementara through a 0600 file in <folder>) signs in with /login's step 1 carrying
-#      qrcode.kunci and an OTP made from it, changes the password in Desk's dialog and opens
-#      /desk/pengguna-bengkel with no dialog; through akun_pemilik it makes an SMD operator and its temporary
-#      password; the operator signs in the same way (QR, OTP, ganti_sandi) in its own browser context and
-#      get_list Retest Tabung holds SMD only; simpan_user with MBD's Plant Floor is a 403 and makes no user; the
-#      owner's password alone (now enrolled) answers step 1 (200, tmp_id) but shows no QR and makes no session;
+#   9. the cloud's accounts (spec §7.2), with Setelan Akses `otp` off for Pemilik BPT and BPT User (the default
+#      since 2026-12-20; AKSES_OTP_MATI, put back by AKSES_KEMBALI): an SMD owner (peran.atur; temporary password
+#      from akun.beri_sandi_sementara through a 0600 file in <folder>) signs in by password alone (200, no tmp_id),
+#      changes the password in Desk's dialog and opens /desk/pengguna-bengkel with no dialog; through akun_pemilik
+#      it makes an SMD operator and its temporary password; the operator signs in the same way (password,
+#      ganti_sandi) in its own browser context and get_list Retest Tabung holds SMD only; simpan_user with MBD's
+#      Plant Floor is a 403 and makes no user; the owner's changed password signs it in again;
 #      /login's forgot-password, for the operator and an unknown address, answers 200 with the Indonesian refusal
-#      in the button and no dialog. The three accounts are removed afterwards (also on failure, and before the run).
+#      in the button and no dialog. Then `otp` on for Pemilik BPT: the owner's open password session ends, its
+#      password alone answers step 1 (200, tmp_id, no QR) and makes no session, the operator still signs in by
+#      password. The three accounts are removed afterwards (also on failure, and before the run).
 #  10. Bengkel Baru (bpt/bengkel.py, page `bengkel`, Abel 2026-11-06): a throwaway cloud developer (System Manager,
 #      temporary password) signs in by /login's QR + OTP, changes the password and on /desk/bengkel (PT Baru, first site BPT) registers a PT
 #      picked from Pertamina's registered list (abbreviation typed, the rest from the pick), types its owner's
-#      temporary password and skips the wizard's PC step; the owner signs in by QR + OTP with that password, changes
+#      temporary password and skips the wizard's PC step; the owner signs in by that password alone (`otp` off, AKSES_OTP_MATI), changes
 #      it, lands back on the Desk home from /desk/bengkel (and 403 from bengkel.daftar) and makes an operator on pengguna-bengkel.
 #      Then "+ Tambah PC" on its site section of the PT view (/desk/bengkel?pt=; jenis BPT, the default, "Buat kode"): the code is read from the secret dialog (and
 #      its QR seen) into a 0600 file and is gone from the DOM, frappe.last_response and last_request after Tutup;
@@ -234,6 +236,34 @@ for EMAIL in os.environ["E2E_HAPUS"].split():
 	cek(not frappe.db.exists("User", EMAIL), f"{EMAIL} was not removed")
 frappe.db.commit()
 print("removed on", frappe.local.site + ":", os.environ["E2E_HAPUS"])
+'
+
+# AKSES_OTP_MATI / AKSES_KEMBALI (py "$CLOUD"): checks 9 and 10 sign the owner and its operator in by password alone,
+# so Setelan Akses `otp` must be off for Pemilik BPT and BPT User (the default since 2026-12-20). The rows found are kept
+# in <folder>/akses_otp.json (a crashed run's file is the original: kept) and put back by AKSES_KEMBALI (also on
+# failure, and before the next run)
+AKSES_OTP_MATI='
+from bpt import akses, peran
+p = os.path.join(E, "akses_otp.json")
+b = akses.baris()
+dua = (peran.PEMILIK, peran.OPERATOR)
+if not os.path.exists(p):
+	with open(p, "w") as f:
+		json.dump({r: sorted(b[r]) for r in dua}, f)
+akses._tulis({r: (f - {"otp"} if r in dua else f) for r, f in b.items()})
+frappe.db.commit()
+print("Setelan Akses: otp off for", ", ".join(dua))
+'
+AKSES_KEMBALI='
+p = os.path.join(E, "akses_otp.json")
+if os.path.exists(p):
+	from bpt import akses
+	with open(p) as f:
+		lama = json.load(f)
+	akses._tulis({**akses.baris(), **{r: frozenset(v) for r, v in lama.items()}})
+	frappe.db.commit()
+	os.remove(p)
+	print("Setelan Akses put back for", ", ".join(sorted(lama)))
 '
 
 # checks 10 and 11: the cloud's device config for a real PC (perangkat._uji_siapkan / _uji_bersihkan) from a device CA
@@ -888,7 +918,7 @@ hapus_admin
 fi
 # --------------------------------------------------------------------------------------------------------------
 if ikut 9; then
-langkah "9. cloud: owner signs in by QR + OTP, its Pengguna screen, an operator it makes, MBD refused"
+langkah "9. cloud: owner signs in by password (otp off), its Pengguna screen, an operator it makes, MBD refused, then otp on"
 PEMILIK=pemilik.e2e@contoh.invalid
 OP=operator.e2e@contoh.invalid
 OP_MBD=operator.mbd.e2e@contoh.invalid
@@ -896,9 +926,11 @@ RAHASIA9="$E/pemilik_e2e.json"  # the owner's temporary password: a 0600 file, n
 hapus_pemilik() {
 	rm -f "$RAHASIA9"
 	E2E_HAPUS="$OP $OP_MBD $PEMILIK" py "$CLOUD" <<<"$HAPUS_CLOUD"
+	py "$CLOUD" <<<"$AKSES_KEMBALI"
 }
 trap 'gerbang_turun; hapus_pemilik' EXIT
 hapus_pemilik  # a run that died before its cleanup must not leave an enrolled owner (no QR then)
+py "$CLOUD" <<<"$AKSES_OTP_MATI"
 E2E_PEMILIK=$PEMILIK py "$CLOUD" <<'PY'
 from bpt import peran
 from bpt.replikasi import akun
@@ -909,7 +941,7 @@ cek(pf and mbd, "the cloud needs the SMD and MBD BPTs (seed_demo)")
 frappe.get_doc({"doctype": "User", "email": PEMILIK, "first_name": "E2E Pemilik", "send_welcome_email": 0,
 	"user_type": "System User", "roles": [{"role": peran.PEMILIK}]}).insert(ignore_permissions=True)
 peran.atur(PEMILIK, pf.company)
-pw = akun.beri_sandi_sementara(PEMILIK)  # not enrolled: /login must show this account its QR
+pw = akun.beri_sandi_sementara(PEMILIK)  # the first sign-in: password alone (its role's `otp` is off), then the dialog
 frappe.db.commit()
 with os.fdopen(os.open(os.path.join(E, "pemilik_e2e.json"), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as f:
 	os.fchmod(f.fileno(), 0o600)
@@ -928,23 +960,6 @@ const {pw, pf, mbd} = JSON.parse(fs.readFileSync(process.env.E2E_RAHASIA_FILE, '
 fs.rmSync(process.env.E2E_RAHASIA_FILE);  // read once; the shell removes it again on exit
 const {E2E_PEMILIK: PEMILIK, E2E_OP: OP, E2E_OP_MBD: OP_MBD} = process.env;
 const base = `http://${process.env.E2E_CLOUD}:${new URL(process.env.E2E_WEB).port}`;
-const totp = (rahasia) => {  // RFC 6238, as pyotp: base32 secret, SHA-1, 30 s, 6 digits
-  const abc = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
-  let bit = '';
-  for (const c of rahasia.replace(/=+$/, '').toUpperCase()) bit += abc.indexOf(c).toString(2).padStart(5, '0');
-  const kunci = Buffer.from(bit.match(/.{8}/g).map((b) => parseInt(b, 2)));
-  const n = Buffer.alloc(8);
-  n.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30000)));
-  const h = crypto.createHmac('sha1', kunci).update(n).digest();
-  const o = h[h.length - 1] & 15;
-  return String((h.readUInt32BE(o) & 0x7fffffff) % 1e6).padStart(6, '0');
-};
-// pyotp verifies the current 30 s window only: a code made in its last seconds can reach the server in the next one
-// ("Incorrect Verification code", this check on 2026-11-04), so wait for a fresh window first
-const jendelaBaru = async () => {
-  const sisa = 30000 - (Date.now() % 30000);
-  if (sisa < 3000) await new Promise((r) => setTimeout(r, sisa + 200));
-};
 const gagal = (m) => { throw new Error(m); };
 const exe = process.env.BPT_CHROME || undefined;  // unset: the Chromium build of the pinned playwright-core
 const browser = await chromium.launch({executablePath: exe, headless: true, args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu',
@@ -964,17 +979,12 @@ const kirim = (page, path, data, method = 'POST') => page.evaluate(async ([path,
   return {status: r.status, body: await r.json().catch(() => ({}))};
 }, [path, data, method]);
 const siapa = async (page) => (await kirim(page, '/api/method/frappe.auth.get_logged_user', {}, 'GET')).body.message;
-// the first sign-in: step 1 must carry the enrolment key (akun._qr_login), step 2 the OTP made from that key
-const daftarMasuk = async (page, user, sandi) => {
+// an owner or operator with its role's `otp` off (AKSES_OTP_MATI, the default since 2026-12-20): the password alone
+// signs in, no OTP step, no QR
+const masukSandi = async (page, user, sandi) => {
   const a = await kirim(page, '/api/method/login', {usr: user, pwd: sandi});
-  const kunci = a.body?.verification?.qrcode?.kunci;
-  console.log(`${user} step 1:`, a.status, 'tmp_id', Boolean(a.body.tmp_id), 'qrcode.kunci', Boolean(kunci));
-  if (a.status !== 200 || !a.body.tmp_id || !kunci) gagal(`${user}: step 1 must answer a tmp_id and qrcode.kunci`);
-  await jendelaBaru();
-  const b = await kirim(page, '/api/method/login', {otp: totp(kunci), tmp_id: a.body.tmp_id});
-  console.log(`${user} step 2 (OTP):`, b.status);
-  if (b.status !== 200) gagal(`${user}: the OTP sign-in failed: ` + JSON.stringify(b.body).slice(0, 200));
-  return kunci;
+  console.log(`${user} sign-in (password only):`, a.status, 'tmp_id', Boolean(a.body.tmp_id));
+  if (a.status !== 200 || a.body.tmp_id || a.body.verification) gagal(`${user}: a password alone must sign in: ` + JSON.stringify(a.body).slice(0, 200));
 };
 // Desk with a temporary password: the gate's dialog (blokir.bundle.js) is the only way on; filled and sent by hand
 const gantiSandi = async (page, user, lama) => {
@@ -1003,9 +1013,9 @@ const tanpaDialog = async (page, layar) => {
   if (page.galat.length) gagal(`JS errors on ${layar}: ` + page.galat.join(' | ').slice(0, 300));
 };
 try {
-  // 1-2. the owner: password, QR key, OTP, the temporary password changed in the dialog
+  // 1-2. the owner: the temporary password alone, then changed in the dialog
   const owner = await halaman();
-  await daftarMasuk(owner, PEMILIK, pw);
+  await masukSandi(owner, PEMILIK, pw);
   const sandiBaru = await gantiSandi(owner, PEMILIK, pw);
   if (await siapa(owner) !== PEMILIK) gagal('the owner is not signed in after ganti_sandi');
 
@@ -1037,9 +1047,9 @@ try {
     gagal('the table does not list the new operator');
   console.log('pengguna-bengkel lists', OP);
 
-  // the operator, in a context of its own: QR, OTP, ganti_sandi, then it reads SMD's retests only
+  // the operator, in a context of its own: password alone, ganti_sandi, then it reads SMD's retests only
   const op = await halaman();
-  await daftarMasuk(op, OP, pwOp);
+  await masukSandi(op, OP, pwOp);
   await gantiSandi(op, OP, pwOp);
   r = await kirim(op, '/api/method/frappe.client.get_list', {doctype: 'Retest Tabung', fields: '["plant_floor"]',
     group_by: 'plant_floor', order_by: 'plant_floor asc', limit_page_length: 0}, 'GET');
@@ -1053,15 +1063,10 @@ try {
   console.log('simpan_user (MBD):', r.status);
   if (r.status !== 403) gagal('simpan_user for MBD must be 403, got ' + r.status);
 
-  // 6. the owner's password alone (enrolled now, no temporary password): no QR, no session
+  // 6. the owner's changed password alone signs it in again (its OTP is switched on and checked after this script)
   const tanpa = await halaman();
-  r = await kirim(tanpa, '/api/method/login', {usr: PEMILIK, pwd: sandiBaru});
-  const orang = await siapa(tanpa);
-  console.log('owner password-only sign-in:', r.status, 'qrcode', Boolean(r.body?.verification?.qrcode), '->', orang);
-  // step 1 must have accepted the password (200 with a tmp_id), so a wrong password or a 500 can't pass as "no session"
-  if (r.status !== 200 || !r.body?.tmp_id) gagal('the owner password step must answer 200 with a tmp_id, got ' + r.status);
-  if (r.body?.verification?.qrcode) gagal('an enrolled owner was shown the QR again');
-  if (orang !== undefined && orang !== 'Guest') gagal('a password alone signed the owner in: ' + orang);
+  await masukSandi(tanpa, PEMILIK, sandiBaru);
+  if (await siapa(tanpa) !== PEMILIK) gagal('the owner is not signed in by its password');
 
   // 7. Frappe's forgot-password on /login: refused in the button in Indonesian (akun.lupa_sandi,
   // bpt_login.bundle.js), no dialog, the same for an unknown address
@@ -1094,6 +1099,38 @@ cek(akun.dibuat_pemilik(OP) == company[0], f"{OP} is not marked as {company[0]}'
 roles = akun.peran_user(OP)
 cek(roles <= akun.PERAN_OPERATOR and "BPT User" in roles, f"{OP} holds {roles}")
 print("operator", OP, "marked", company[0] + "; no", OP_MBD)
+PY
+# Setelan Akses `otp` switched on for Pemilik BPT (Abel 2026-12-20): the owner's open password session ends at its next
+# request, its password alone now answers the OTP step (no session, no QR: no temporary password), the operator keeps
+# signing in by password
+E2E_PEMILIK=$PEMILIK E2E_OP=$OP py "$CLOUD" <<PY
+$LOGIN
+from frappe.utils.password import update_password
+from bpt import akses, peran
+from bpt.replikasi import akun
+PEMILIK, OP, SITUS = os.environ["E2E_PEMILIK"], os.environ["E2E_OP"], os.environ["E2E_CLOUD"]
+pw, pw_op = (frappe.generate_hash(length=20) + "aA1!" for _ in range(2))
+update_password(PEMILIK, pw)
+update_password(OP, pw_op)
+frappe.db.commit()
+code, siapa, _ = login(SITUS, PEMILIK, pw)
+cek(code == 200 and siapa == PEMILIK, f"the owner's password session with otp off: {code} {siapa}")
+sesi = login.sesi
+akses._tulis({r: (f | {"otp"} if r == peran.PEMILIK else f) for r, f in akses.baris().items()})
+frappe.db.commit()
+cek(akun.perlu_otp(PEMILIK) and not akun.perlu_otp(OP), "otp on for Pemilik BPT only")
+wer = sesi.get(os.environ["E2E_WEB"] + "/api/method/frappe.auth.get_logged_user", headers={"Host": SITUS})
+print("owner's password session after otp on:", wer.status_code)
+cek(wer.status_code != 200 or wer.json().get("message") != PEMILIK, "the owner's password session outlived otp switched on")
+r = requests.post(os.environ["E2E_WEB"] + "/api/method/login", data={"usr": PEMILIK, "pwd": pw}, headers={"Host": SITUS})
+j = r.json()
+print("owner password-only sign-in with otp on:", r.status_code, "tmp_id", bool(j.get("tmp_id")), "qrcode", bool((j.get("verification") or {}).get("qrcode")))
+cek(r.status_code == 200 and j.get("tmp_id"), "the owner's password step must answer 200 with a tmp_id")
+cek(not (j.get("verification") or {}).get("qrcode"), "an old password was shown the QR")
+code, siapa, _ = login(SITUS, PEMILIK, pw)
+cek(siapa is None, f"a password alone signed the owner in with otp on: {siapa}")
+code, siapa, _ = login(SITUS, OP, pw_op)
+cek(code == 200 and siapa == OP, f"the operator lost its password sign-in: {code} {siapa}")
 PY
 trap gerbang_turun EXIT
 hapus_pemilik
@@ -1180,6 +1217,7 @@ cek(not frappe.db.exists("User", EMAIL), f"{EMAIL} was not removed")
 PY
 	py "$ONPREM" <<<"$HAPUS_BENGKEL"
 	E2E_HAPUS="$OP10 $PEMILIK10 $DEV10" py "$CLOUD" <<<"$HAPUS_CLOUD"
+	py "$CLOUD" <<<"$AKSES_KEMBALI"
 	py "$CLOUD" <<<"$UJI_BERSIHKAN"  # the PC row and its account before its Plant Floor; the device config put back
 	py "$CLOUD" <<<"$HAPUS_BENGKEL"
 	py "$CLOUD" <<'PY'
@@ -1189,6 +1227,7 @@ PY
 }
 trap 'gerbang_turun; hapus_bengkel' EXIT
 hapus_bengkel  # a run that died before its cleanup must not leave its bengkel or an enrolled account
+py "$CLOUD" <<<"$AKSES_OTP_MATI"
 py "$CLOUD" <<'PY'
 import random, re, string
 from bpt import bengkel, setup
@@ -1301,6 +1340,12 @@ const masuk = async (page, user, sandi, rahasia) => {
   const b = await kirim(page, '/api/method/login', {otp: totp(rahasia), tmp_id: a.body.tmp_id});
   console.log(`${user} sign-in (password + OTP):`, b.status);
   if (b.status !== 200) gagal(`${user}: the OTP sign-in failed: ` + JSON.stringify(b.body).slice(0, 200));
+};
+// an owner or operator: the cloud lets it in by password alone (Setelan Akses `otp` off, AKSES_OTP_MATI)
+const masukSandi = async (page, user, sandi) => {
+  const a = await kirim(page, '/api/method/login', {usr: user, pwd: sandi});
+  console.log(`${user} sign-in (password only):`, a.status, 'tmp_id', Boolean(a.body.tmp_id));
+  if (a.status !== 200 || a.body.tmp_id || a.body.verification) gagal(`${user}: a password alone must sign in: ` + JSON.stringify(a.body).slice(0, 200));
 };
 // Desk with a temporary password: the gate's dialog is the only way on; filled and sent by hand
 const gantiSandi = async (page, user, lama) => {
@@ -1436,9 +1481,10 @@ try {
   console.log('owner:', JSON.stringify(teks.slice(0, 200)));
   if (!teks.includes(PEMILIK) || !teks.includes('belum login')) gagal('the PT view lacks the owner');
 
-  // the owner: the typed password, QR, OTP, its own change; the Bengkel page is not its; an operator on its screen
+  // the owner: the typed password alone (no OTP for its role), its own change; the Bengkel page is not its; an
+  // operator on its screen
   const owner = await halaman(process.env.E2E_CLOUD);
-  await daftarMasuk(owner, PEMILIK, pwPemilik);
+  await masukSandi(owner, PEMILIK, pwPemilik);
   await gantiSandi(owner, PEMILIK, pwPemilik);
   await owner.goto(owner.base + '/desk/bengkel');
   await owner.waitForTimeout(3000);

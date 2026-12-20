@@ -32,8 +32,10 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
 - **Who.** Every method starts with `_jaga(aksi)`: `replikasi.mode() == "sumber"` exactly (a typo closes it), caller
   Administrator or holding System Manager in its own Has Role rows (`akun.peran_user`, never `frappe.get_roles`).
   Refusal: `akun._tidak(aksi, target, alasan)`, one text ("Tidak diizinkan."), the reason only in
-  `logs/bpt.akun.log`. On the cloud both sign in only with a verified OTP and their tokens are refused
-  (`auth.saring_token`), so every call is a cookie session with an OTP behind it.
+  `logs/bpt.akun.log`. On the cloud both sign in only with a verified OTP (never a Setelan Akses switch, Abel
+  2026-12-20: `akun.perlu_otp`; `tolak_sesi` ends a session of theirs without the OTP mark) and their tokens are refused
+  (`auth.saring_token`), so every call is a cookie session with an OTP behind it. The owners they create sign in by
+  password unless Setelan Akses `otp` is on for the owner role; `_pemilik` sends `wajib_otp` per owner (not shown yet).
 - **Validation without a dialog.** A refused input is `Salah(field, text)`; the response key `KUNCI_SALAH`
   (`bpt_salah`) names the field, and the bundle (every call `silent`) writes the text right under that field's box
   (above its hint, never below the control, where it read as the next field's; Abel 2026-12-14) and gives the box a red

@@ -222,6 +222,15 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   Nonaktifkan text (owner stops too) is read and cancelled. `*.localhost` sites only. Deletes what it made (also before the run and on failure; its
   Log Replikasi rows stay, the count is printed); fails on a dialog, JS error or
   4xx/5xx. Stills `out/bengkel_dua_*.jpg`; last line `bengkel_dua_desk: lulus`.
+- `node profil_desk.mjs`: the short profile form (`user.js` `ringkas`, Abel 2026-12-20) as pertamina, mor3, SMD's owner
+  and operator and CNR's operator (tabs, Pengaturan holding Change Password alone, no comments, timeline, side panel or
+  Reset items), then 14 hidden screens (User list, another user, Comment, Version, User Permission, Workspace, ...) must
+  land on the Desk home, two typed as a URL and the rest through Desk's router, and the search bar's option builders offer
+  none (judged after the bar's own `deduplicate`, where `blokir.bundle.js` drops blocked screens); Administrator keeps
+  the full form. Needs a tunggal site (port 8001 fixed), `bench start` and seed_demo's users (`pertamina@contoh.test`,
+  `mor3@contoh.test`, `pemilik@sumedang.test`, `operator@sumedang.test`, `operator@chunur.test`); `BPT_CHROME` picks the
+  browser. Env `CRAWL_SITE` (default bpt.localhost), `BPT_BENCH`, `PROFIL_MS` (every wait, default 90 s; 300000 on a busy dev server). Stills
+  `out/profil_*.jpg`; last line `profil_desk: lulus`.
 - `node developer_desk.mjs`: the Developer menu in real Desk (Abel 2026-11-19), on a site of any mode (its `HARAP`
   table): tunggal with seed_demo's users, `cloud.localhost` (sumber) or `onprem.localhost` (salinan); env `CRAWL_SITE`
   default bpt.localhost, `BPT_PORT` default 8001, `DEVELOPER_NAV_MS` raises the 60 s navigation timeout; sessions carry
@@ -418,19 +427,23 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   device config with `perangkat._uji_siapkan` (`bpt_ca_perangkat`, `bpt_perangkat_gerbang`) from `<folder>/per` (made
   when missing with `ca_perangkat.sh root` + `turunan`, plus its 0600 gate secret `gerbang_perangkat`) and post to
   `$WEB` (the bench) directly, in `dev` and `nginx` mode alike (the device host is `uji_perangkat.sh`'s); the device
-  config is set on the dev cloud only for them. Check 9, the cloud's accounts (spec §7.2): an SMD owner
-  (`peran.atur`, temporary password from `akun.beri_sandi_sementara` through a 0600 file) signs in with /login's step 1
-  carrying `qrcode.kunci` and an OTP made from that key, changes the password in Desk's dialog, opens
+  config is set on the dev cloud only for them. Checks 9 and 10 switch Setelan Akses `otp` off for Pemilik BPT and BPT
+  User first (`AKSES_OTP_MATI`, the default since 2026-12-20; the rows found go to `<folder>/akses_otp.json` and
+  `AKSES_KEMBALI` puts them back, also on failure and before the next run). Check 9, the cloud's accounts (spec §7.2): an SMD owner
+  (`peran.atur`, temporary password from `akun.beri_sandi_sementara` through a 0600 file) signs in by password alone
+  (200, no `tmp_id`), changes the password in Desk's dialog, opens
   `/desk/pengguna-bengkel` with no dialog; through `akun_pemilik` it makes an SMD operator and its temporary password,
   the operator signs in the same way in its own browser context and `get_list` Retest Tabung holds SMD only;
-  `simpan_user` with MBD's Plant Floor is a 403 and makes no user; the owner's password alone then passes step 1
-  (200, `tmp_id`) but shows no QR and makes no session; `/login`'s forgot-password (the operator, an unknown address)
-  answers 200 with the Indonesian refusal in the button and no dialog. The three accounts go at the end (also on failure, and before the run).
+  `simpan_user` with MBD's Plant Floor is a 403 and makes no user; the owner's changed password signs it in again;
+  `/login`'s forgot-password (the operator, an unknown address)
+  answers 200 with the Indonesian refusal in the button and no dialog. Then `otp` on for Pemilik BPT: the owner's open
+  password session ends, its password alone passes step 1 (200, `tmp_id`) but shows no QR and makes no session, the
+  operator still signs in by password. The three accounts go at the end (also on failure, and before the run).
   Check 10, Bengkel Baru (Abel 2026-11-06): a throwaway developer (System Manager, temporary password, its password and OTP
   key kept in a 0600 file `bengkel_e2e.json` in the folder) signs in by QR + OTP and on `/desk/bengkel` registers the
   first registered PT that is no bengkel yet (picked in the Autocomplete; a random `Q…` abbreviation typed, the code
   follows), types its owner's temporary password (the secret dialog shows it back and ignores Esc) and skips the
-  wizard's PC step; the owner signs in by QR + OTP with the typed password, changes it, gets no Bengkel page and a 403
+  wizard's PC step; the owner signs in by the typed password alone (`otp` off), changes it, gets no Bengkel page and a 403
   from `bengkel.daftar`, and makes an operator through `akun_pemilik`. Then (Task 2.3c; the device config from
   `_uji_siapkan`) "Tambah PC" on the bengkel's card, jenis BPT (the default), "Buat kode": the code is read from `.bpt-rahasia
   input` with `.bpt-rahasia img.qr` visible, written by the test process to `<folder>/kode10` (0600), and after Tutup
@@ -451,8 +464,9 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   Check 12, the SPK push (spec 2026-11-15): Administrator on the copy saves a Surat Perintah Kerja for SMD
   with a private PDF, `putaran` (the row answers `perlu_berkas`, then goes with its file), the copy's `spk_terkirim`
   passes the SPK's `modified` and alasan is not `spk-gagal`; the cloud holds the SPK under the same name and `sidik`
-  with one private File whose content hashes to it; a throwaway SMD owner (`peran.atur`, password + OTP through the
-  shared `login` helper) downloads the file over HTTP (200, same SHA-256), Guest gets 403/404. The owner goes at the
+  with one private File whose content hashes to it; a throwaway SMD owner (`peran.atur`) signs in by password alone through
+  the shared `login` helper (it does the OTP step only when step 1 offers one: Setelan Akses `otp` is off for Pemilik BPT
+  by default since 2026-12-20) and downloads the file over HTTP (200, same SHA-256), Guest gets 403/404. The owner goes at the
   end (also on failure, and before the run); the SPK stays on both sites. `login` is defined outside check 6, so
   `MULAI=12` runs checks 12 and 13. `MULAI=6` starts at a later check (`MULAI=8` at 9).
   Check 13, the PC BPT's retest (jalur retest plan E1, Abel 2026-12-03): `_uji_tambah SMD BPT` and `pc_tiruan.py
@@ -488,7 +502,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   check 7, also on failure; its temporary password and OTP secret go through a 0600 file in the folder, never an env
   var): test sites only. It refuses any site that is not `*.localhost` or is `bpt.localhost`, checks both modes before
   `siapkan` writes anything, and writes the gate secret from its file (never on a `set-config` command line). About 4 minutes, a minute of it the backoff.
-  Every OTP these tests send (checks 6, 7, 9 and `desk_crawl.mjs`'s real sign-ins) waits for a fresh 30 s window when
+  Every OTP these tests send (checks 6, 7, the developer in check 10 and `desk_crawl.mjs`'s real
+  sign-ins of the accounts that need the OTP) waits for a fresh 30 s window when
   less than 3 s are left (pyotp verifies the current window only; check 9 once failed on a window edge, 2026-11-04).
 - `tools/pasang_server.sh cloud|onprem` (via `make setup-cloud` / `make setup-onprem`, `make help`): first-time setup of a real
   server from the bench, the plumbing around `bpt/pasang.py`; the variables are in the script's header. From a terminal

@@ -5,9 +5,46 @@
 // password is a temporary one (the server refuses both otherwise too).
 const MODE_FORM = ["tunggal", "sumber"];
 const PEMILIK = ["Pemilik BPT", "Pemilik SPBE"];
+// Everyone but a System Manager only ever opens its own profile; it keeps name, e-mail, time zone, the password change
+// and Sesi (Abel 2026-12-20: fewer choices). The rest is unused here (email is off, no social login, no API keys) or
+// lets a user hide its own notifications or pick a home page BPT blocks. Cosmetic only: the fields stay the user's own.
+const RINGKAS_FIELD = [
+	"middle_name",
+	"language",
+	"desk_settings_section",
+	"navigation_settings_section",
+	"list_settings_section",
+	"form_settings_section",
+	"document_follow_notifications_section",
+	"email_settings",
+	"workspace_section",
+	"app_section",
+	"third_party_authentication",
+	"sb3",
+	"api_access",
+];
+const RINGKAS_TAB = ["short_bio", "connections_tab"];
+// the Password menu's mail and OTP resets: mail is off, and outside tunggal both are refused (akun.lupa_sandi, blokir)
+const RINGKAS_TOMBOL = ["Reset Password", "Reset OTP Secret"];
+
+function ringkas(frm) {
+	if (frappe.user.has_role("System Manager")) return;
+	frm.toggle_display(RINGKAS_FIELD, false);
+	for (const tab of frm.layout.tabs || []) {
+		if (!RINGKAS_TAB.includes(tab.df.fieldname)) continue;
+		tab.df.hidden = 1;
+		tab.refresh();
+	}
+	frm.fields_dict.change_password?.collapse(false);
+	for (const label of RINGKAS_TOMBOL) frm.remove_custom_button(label, "Password");
+	// comments, the activity timeline and the side panel (assign, attach, tag, share, like)
+	frm.footer?.wrapper.addClass("hide");
+	frm.page.sidebar.addClass("hide");
+}
 
 frappe.ui.form.on("User", {
 	refresh(frm) {
+		ringkas(frm);
 		const mode = frappe.boot.bpt_mode;
 		if (!MODE_FORM.includes(mode) || frm.doc.name === "Administrator") return;
 		frm.toggle_display("sb1", false);
@@ -34,7 +71,7 @@ frappe.ui.form.on("User", {
 			frm.set_df_property(
 				"bpt_sandi",
 				"description",
-				"Sandi sementara: berlaku 24 jam, wajib diganti saat masuk pertama, lalu pindai QR OTP.",
+				"Sandi sementara: berlaku 24 jam, wajib diganti saat masuk pertama. Peran yang wajib OTP (System Manager selalu, lainnya menurut Setelan Akses) memindai QR OTP saat masuk.",
 			);
 		}
 	},

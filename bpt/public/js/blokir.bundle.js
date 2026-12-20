@@ -192,7 +192,9 @@
 		if (r[0] === "desk" || r[0] === "app") r.shift();
 		return r.length > 0 && (halaman.has(r[0]) || (r.length > 1 ? lain.has(r[1]) : lain.has(r[0]))
 			|| (r[0] === "list" && (VIEW_TOLAK.has(r[2]) || INFRA.has(r[1]))) || (r[0] === "tree" && POHON_TOLAK.has(r[1]))
-			|| (r[0] === "list" && r[1] === "user" && !admin())); // only System Managers open other users; the own form stays
+			|| (r[0] === "list" && r[1] === "user" && !admin()) // only System Managers open other users; the own form stays
+			// another user's form typed as a URL: the server refuses it, Desk showed a permission dialog (Abel 2026-12-20)
+			|| (r[0] === "form" && r[1] === "user" && r[2] && r[2] !== String(frappe.session.user).toLowerCase() && !admin()));
 	};
 	// a search option that leads nowhere the user may go
 	const buang = (o) => o && ((o.route && diblok(o.route))
