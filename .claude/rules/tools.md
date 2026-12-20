@@ -180,6 +180,26 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   sends no Host header, so serve the bench with its site pinned: `bench --site cloud2.localhost serve --port 8037`. `turun`
   stops exactly the recorded PIDs (checked to still be MediaMTX) and keeps the folder; `kamera-mati` stops only the camera.
   Needs ffmpeg (libx265, libx264), curl, uv, nc.
+  `naik --kamera-asli` (2026-12-21, manual, never in `/run-checks`): the REAL gate camera instead of the fake one, for a first look at the
+  whole chain from the Mac. No fake camera: the camera is reached through an SSH tunnel the person opens in another terminal
+  (`ssh -N -L 18554:10.43.0.10:554 pc-spbe-01`; the script never runs ssh). `naik` checks that 127.0.0.1:18554 listens (else a
+  message with that exact command), asks for the camera's admin code with a hidden prompt (bash `read -s`, from the terminal or
+  stdin, never argv, env or a log), builds `kamera_url` = `rtsp://admin:<code, percent-encoded>@127.0.0.1:18554/Streaming/Channels/102`
+  and renders it into the PC config (`pc.yml`, 0600 in the 0700 work folder); MediaMTX pulls the camera itself, its info log never
+  prints the URL (also not on a 401, checked) and ffmpeg reads the PC's own path without it. After start it pulls the camera once
+  through the PC (`ffprobe rtsp://127.0.0.1:8554/kamera`) and warns on no answer (wrong code, tunnel, camera off). `turun` stops the
+  PC and the relay and deletes `pc.yml` (the only file holding the code). `kamera-mati` and `cctv_desk.mjs --lokal` are for the fake camera.
+  Sequence, each in its own terminal (the bench must run this branch's bpt app; the site's `bpt_cctv_url` and `bpt_cctv_kamera`
+  are the two `set-config` lines `naik` prints):
+  ```
+  ssh -N -L 18554:10.43.0.10:554 pc-spbe-01
+  bench --site cloud2.localhost serve --port 8037
+  tools/cctv_lokal.sh naik --kamera-asli
+  bench --site cloud2.localhost set-config bpt_cctv_url http://127.0.0.1:18888
+  bench --site cloud2.localhost set-config --parse bpt_cctv_kamera '{"UJBS": ["gate"]}'
+  open http://cloud2.localhost:8037/desk/cctv-gate        # signed in as a System Manager; pick UJBS
+  tools/cctv_lokal.sh turun                               # then Ctrl-C the ssh tunnel and the bench
+  ```
 - `node master_desk.mjs`: the page `master-spbe` in real Desk (2026-12-17; needs `bench start` and seed_demo's users). As mor3:
   each list opened by its sidebar item (one active `.active-sidebar` item); Tambah a company, a vehicle and two active crews of that company through the dialogs (no truck field), the truck's
   empty Riwayat tag; as pertamina: MOR 3 listed with no Tambah or Ubah. No raw code on the page; deletes its rows at

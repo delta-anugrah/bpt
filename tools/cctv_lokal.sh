@@ -3,8 +3,15 @@
 #   fake camera (ffmpeg test pattern, HEVC) -> "camera" MediaMTX 127.0.0.1:18554 (user/password, API 127.0.0.1:19997)
 #   -> "PC" MediaMTX 127.0.0.1:8554 (deploy/live/pc.yml.j2, transcode to H.264)
 #   -> "relay" MediaMTX HLS 127.0.0.1:18888 (deploy/live/relay.yml.j2, JWT against bpt.cctv.jwks)
-# Usage: tools/cctv_lokal.sh naik | turun | kamera-mati | status
+# Usage: tools/cctv_lokal.sh naik [--kamera-asli] | turun | kamera-mati | status   (run it directly: it needs bash, not `zsh file`)
 #   naik         downloads the pinned MediaMTX (SHA-256 checked), renders both templates, starts the three servers
+#   naik --kamera-asli  the REAL gate camera instead of the fake one (manual test, never in /run-checks): no fake camera;
+#                the camera is reached through an SSH tunnel you open yourself in another terminal first
+#                  ssh -N -L 18554:10.43.0.10:554 pc-spbe-01
+#                naik checks that 127.0.0.1:18554 listens, asks for the camera's admin code (hidden prompt, read from the
+#                terminal or stdin; never argv, env or a log), and renders it, percent-encoded, into the PC config
+#                (pc.yml in the work folder, 0600). `turun` deletes that file. `kamera-mati` and `cctv_desk.mjs --lokal`
+#                are for the fake camera only. Step by step: .claude/rules/tools.md
 #   turun        stops exactly the processes `naik` started (recorded PIDs); the work folder is left in place
 #   kamera-mati  stops only the camera MediaMTX (and its ffmpeg), for the "camera unreachable" case
 # Everything lives in one `mktemp -d` folder; its path is kept in $TMPDIR/bpt-cctv-lokal.dir.
@@ -82,6 +89,8 @@ sys.stdout.write(env.get_template(sys.argv[2]).render(**json.load(sys.stdin)))
 }
 
 naik() {
+	local asli=0
+	case "${1:-}" in "") ;; --kamera-asli) asli=1 ;; *) gagal "unknown option: $1 (only --kamera-asli)" ;; esac
 	if [ -f "$PENUNJUK" ]; then
 		local lama
 		lama="$(cat "$PENUNJUK")"
@@ -92,6 +101,13 @@ naik() {
 	command -v ffmpeg >/dev/null || gagal "ffmpeg not found"
 	command -v uv >/dev/null || gagal "uv not found"
 	curl -fsS -o /dev/null "$JWKS" || gagal "JWKS not reachable at $JWKS (serve the bench with its site pinned, see the header)"
+	local kode=""
+	if [ "$asli" = 1 ]; then
+		nc -z 127.0.0.1 18554 2>/dev/null || gagal "Tunnel ke kamera belum aktif: tidak ada yang mendengar di 127.0.0.1:18554. Buka di terminal lain: ssh -N -L 18554:10.43.0.10:554 pc-spbe-01"
+		read -r -s -p "Kode kamera (user admin, tidak tampil): " kode || true
+		echo >&2
+		[ -n "$kode" ] || gagal "kode kamera kosong"
+	fi
 
 	DIR="$(mktemp -d "$SEM/bpt-cctv-lokal.XXXXXX")"
 	chmod 700 "$DIR"
@@ -120,7 +136,7 @@ naik() {
 	umask 077
 	# the fake camera: publishes its own test pattern (HEVC, like the gate camera's sub stream) and serves it with a
 	# user/password; its API on localhost lets the test count readers
-	cat > "$DIR/kamera.yml" <<-EOF
+	[ "$asli" = 1 ] || cat > "$DIR/kamera.yml" <<-EOF
 		logLevel: warn
 		authMethod: internal
 		authInternalUsers:
@@ -149,21 +165,43 @@ naik() {
 		    runOnInit: ffmpeg -nostdin -loglevel error -re -f lavfi -i testsrc2=size=768x432:rate=10 -c:v libx265 -preset ultrafast -tune zerolatency -x265-params keyint=20:log-level=error -pix_fmt yuv420p -f rtsp -rtsp_transport tcp rtsp://kamera:$kam_pass@127.0.0.1:18554/$KAMERA_PATH
 		    runOnInitRestart: yes
 	EOF
-	printf '{"kamera_url": "rtsp://kamera:%s@127.0.0.1:18554/%s", "listen_ip": "127.0.0.1", "relay_user": "relay", "relay_ip": "127.0.0.1", "relay_pass_hash": "%s", "transcode": true}' \
-		"$kam_pass" "$KAMERA_PATH" "$relay_hash" | render pc.yml.j2 > "$DIR/pc.yml"
+	if [ "$asli" = 1 ]; then
+		echo asli > "$DIR/mode"
+		# the code travels by stdin only (printf is a builtin: never in argv); percent-encoded for the URL, JSON-escaped by json
+		printf '%s' "$kode" | uv run --quiet --no-project python3 -I -c '
+import json, sys, urllib.parse
+url = "rtsp://admin:" + urllib.parse.quote(sys.stdin.read(), safe="") + "@127.0.0.1:18554/" + sys.argv[1]
+print(json.dumps({"kamera_url": url, "listen_ip": "127.0.0.1", "relay_user": "relay", "relay_ip": "127.0.0.1", "relay_pass_hash": sys.argv[2], "transcode": True}))
+' "$KAMERA_PATH" "$relay_hash" | render pc.yml.j2 > "$DIR/pc.yml"
+		kode=""
+		chmod 600 "$DIR/pc.yml"
+	else
+		printf '{"kamera_url": "rtsp://kamera:%s@127.0.0.1:18554/%s", "listen_ip": "127.0.0.1", "relay_user": "relay", "relay_ip": "127.0.0.1", "relay_pass_hash": "%s", "transcode": true}' \
+			"$kam_pass" "$KAMERA_PATH" "$relay_hash" | render pc.yml.j2 > "$DIR/pc.yml"
+	fi
 	printf '{"kamera": [{"path": "spbe/UJBS/gate", "source": "rtsp://relay:%s@127.0.0.1:8554/gate"}], "jwks_url": "%s", "hls_listen": "127.0.0.1:18888", "hls_allow_origins": ["%s"]}' \
 		"$relay_pass" "$JWKS" "$ORIGIN" | render relay.yml.j2 > "$DIR/relay.yml"
 	# for the test's own checks (a read without, or with a wrong, credential); never printed
 	printf '%s\n' "$relay_pass" > "$DIR/relay_pass"
 
-	local n port
-	for n in "${SEMUA[@]}"; do
+	local n port semua=("${SEMUA[@]}")
+	[ "$asli" = 1 ] && semua=(pc relay)
+	for n in "${semua[@]}"; do
 		nohup "$mtx" "$DIR/$n.yml" > "$DIR/$n.log" 2>&1 &
 		echo $! > "$DIR/$n.pid"
 		case "$n" in kamera) port=18554 ;; pc) port=8554 ;; relay) port=18888 ;; esac
 		tunggu_port "$port" "$n"
 	done
 	echo "Chain is up in $DIR"
+	if [ "$asli" = 1 ]; then
+		# one on-demand pull of the PC's raw camera path proves the tunnel, the code and the stream (a warning, not a failure)
+		echo "Checking the real camera through the tunnel (up to 20 s)..."
+		if ffprobe -v error -rw_timeout 15000000 -rtsp_transport tcp "rtsp://127.0.0.1:8554/kamera" >/dev/null 2>&1; then
+			echo "  camera: OK (the stream answered)"
+		else
+			echo "  camera: NO ANSWER. Wrong code, tunnel to the wrong host, or camera off; see $DIR/pc.log" >&2
+		fi
+	fi
 	echo "  relay HLS: http://127.0.0.1:18888/spbe/UJBS/gate/index.m3u8 (Bearer token required)"
 	echo "The site needs (run by the developer, if not set yet):"
 	echo "  bench --site $SITE set-config bpt_cctv_url http://127.0.0.1:18888"
@@ -176,10 +214,12 @@ perlu_dir() {
 }
 
 case "${1:-}" in
-	naik) naik ;;
+	naik) naik "${2:-}" ;;
 	turun)
 		perlu_dir
 		for n in relay pc kamera; do henti "$DIR" "$n"; done
+		# the real camera's code sits in pc.yml: it goes with the chain
+		[ -f "$DIR/mode" ] && rm -f "$DIR/pc.yml" && echo "Removed pc.yml (held the camera code)."
 		rm -f "$PENUNJUK"
 		echo "Chain is down. Work folder kept: $DIR"
 		;;
@@ -187,8 +227,9 @@ case "${1:-}" in
 	status)
 		perlu_dir
 		for n in "${SEMUA[@]}"; do
+			[ "$n" = kamera ] && [ -f "$DIR/mode" ] && continue
 			if hidup "$DIR" "$n"; then echo "$n: running (PID $(cat "$DIR/$n.pid"))"; else echo "$n: stopped"; fi
 		done
 		;;
-	*) echo "Usage: $0 naik | turun | kamera-mati | status" >&2; exit 2 ;;
+	*) echo "Usage: $0 naik [--kamera-asli] | turun | kamera-mati | status" >&2; exit 2 ;;
 esac
