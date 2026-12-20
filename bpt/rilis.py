@@ -82,6 +82,8 @@ JENDELA_MIN = 30
 JENDELA_MAKS = 23 * 60
 BATAS = (30, 60)  # rilis calls per user a minute
 BATAS_TARIK = (10, 3600)  # tarik calls per user an hour (each reaches GitHub)
+BATAS_TAG = (30, 3600)  # daftar_tag calls per user an hour (each reaches GitHub; one per "Ambil rilis" dialog)
+TAG_MAKS = 30
 WAKTU_GITHUB = (10, 30)  # connect, read seconds
 POTONG = 1 << 20  # bytes per streamed chunk
 
@@ -316,6 +318,21 @@ def _rilis_github(produk: str, tag: str, token: str) -> dict:
 	return {a["name"]: a for a in aset or [] if isinstance(a, dict) and isinstance(a.get("name"), str)}
 
 
+def _tag_github(produk: str, token: str) -> list[str]:
+	"""The tags of the product's published releases that carry both manifest assets, highest version first, at most
+	`TAG_MAKS`. Drafts, pre-releases and malformed tags are left out."""
+	data = _github(f"/repos/{repo(produk)}/releases?per_page={TAG_MAKS}", token).json()
+	tag = []
+	for r in data if isinstance(data, list) else []:
+		if not isinstance(r, dict) or r.get("draft") is not False or r.get("prerelease") is not False:
+			continue
+		t = r.get("tag_name")
+		nama = {a.get("name") for a in r.get("assets") or [] if isinstance(a, dict)}
+		if isinstance(t, str) and POLA_TAG.fullmatch(t) and {ASET_MANIFEST, ASET_TANDA} <= nama:
+			tag.append(t)
+	return sorted(set(tag), key=lambda t: versi_tuple(t[1:]), reverse=True)[:TAG_MAKS]
+
+
 def _token() -> str:
 	token = replikasi.konfig(TOKEN)
 	if not isinstance(token, str) or not token:
@@ -342,6 +359,21 @@ def daftar() -> dict:
 		"jendela": {"mulai": s.jendela_mulai, "selesai": s.jendela_selesai},
 		"token": bool(replikasi.konfig(TOKEN)),
 	}
+
+
+@frappe.whitelist(methods=["POST"])
+@akun._tertutup("rilis:daftar_tag")  # the GitHub token is a local here, as in tarik
+def daftar_tag(produk=None) -> list[dict]:
+	"""The "Ambil rilis" dialog's choices: `[{tag, sudah}]`, the signed releases on GitHub (`_tag_github`) not yet
+	pulled first, `sudah` when a Rilis Perangkat row of that version exists. Only tag names leave GitHub's answer."""
+	oleh = _jaga("rilis:daftar_tag")
+	perangkat._batas(f"rilis-tag:{oleh}", *BATAS_TAG, perangkat._info())
+	if produk not in PRODUK:
+		frappe.throw("Produk tidak dikenal.")
+	tag = _tag_github(produk, _token())
+	ada = set(frappe.get_all(DOCTYPE, filters={"produk": produk}, pluck="versi"))
+	hasil = [{"tag": t, "sudah": int(t[1:] in ada)} for t in tag]
+	return sorted(hasil, key=lambda h: h["sudah"])  # stable: highest version first within each group
 
 
 @frappe.whitelist(methods=["POST"])
@@ -850,7 +882,7 @@ def _bersih_batas() -> None:
 def _check() -> str:
 	"""Releases on a faked cloud, rolled back (`frappe.db.commit` a no-op inside): the signature and the manifest's
 	rules (test key; bad signature, unknown key, wrong cabang, product, format), tarik with GitHub faked (refusals
-	recorded, non-ascending, same manifest again), the bundle job (size and SHA-256), status moves, the effective target
+	recorded, non-ascending, same manifest again), daftar_tag's filter and order, the bundle job (size and SHA-256), status moves, the effective target
 	(Uji and Ditarik never offered), atur (no downgrade), sekarang, bawaan's "Terapkan ke semua", jeda, the window
 	(crossing midnight, under 30 min, over 23 h), the three DocTypes' fences, role and mode refusals, the audit log.
 	Needs migrate; a real sumber site only if it opted in (`perangkat._boleh_cek`).
@@ -980,6 +1012,35 @@ def _uji_rilis() -> None:
 		assert tarik("spbe-gate", "v900.0.5")["sudah"] == 1 and diantre[-1] == "spbe-gate-900.0.5"
 		terbit("v900.0.4", *_manifest_uji(k, "900.0.4"))
 		_harus(lambda: tarik("spbe-gate", "v900.0.4"), frappe.ValidationError, "lebih baru")
+
+		# daftar_tag, GitHub's release list faked: drafts, pre-releases, a release without its .sig and a bad tag left
+		# out; not yet pulled first, highest version first; nothing but tag names and the flag in the answer
+		def gh_rilis(tag, draft=False, pre=False, aset=(ASET_MANIFEST, ASET_TANDA)):
+			return {"tag_name": tag, "draft": draft, "prerelease": pre, "assets": [{"name": a, "url": "x"} for a in aset],
+				"body": "github_pat_uji"}
+
+		class Jawab:
+			def __init__(self, isi):
+				self.isi = isi
+
+			def json(self):
+				return self.isi
+
+		daftar_gh = [gh_rilis("v900.0.5"), gh_rilis("v900.0.30"), gh_rilis("v900.0.40", draft=True),
+			gh_rilis("v900.0.41", pre=True), gh_rilis("v900.0.42", aset=(ASET_MANIFEST,)), gh_rilis("900.0.43"),
+			gh_rilis("v900.0.31"), "x", {"draft": None, "tag_name": "v900.0.44"}]
+		dipanggil = []
+		_github = lambda path, token, **kw: dipanggil.append(path) or Jawab(daftar_gh)  # noqa: E731
+		_bersih_batas()
+		h = daftar_tag("spbe-gate")
+		assert h == [{"tag": "v900.0.31", "sudah": 0}, {"tag": "v900.0.30", "sudah": 0}, {"tag": "v900.0.5", "sudah": 1}], h
+		assert dipanggil == [f"/repos/{REPO['spbe-gate']}/releases?per_page={TAG_MAKS}"], dipanggil
+		assert "github_pat_uji" not in json.dumps(h)
+		_github = lambda path, token, **kw: Jawab({"message": "x"})  # noqa: E731
+		assert daftar_tag("spbe-gate") == []
+		_harus(lambda: daftar_tag("agen"), frappe.ValidationError, "Produk")
+		with replikasi.konfig_uji(**{TOKEN: None}):
+			_harus(lambda: daftar_tag("spbe-gate"), frappe.ValidationError, "Token GitHub rilis belum diisi")
 
 		# the bundle job: a stream of the wrong bytes is refused and leaves no file, the right one lands
 		class Aliran:
@@ -1112,7 +1173,7 @@ def _uji_rilis() -> None:
 	panggilan = (
 		lambda: daftar(), lambda: tarik("spbe-gate", "v900.9.9"), lambda: status(r1, "Ditarik"),
 		lambda: atur(pcs[0], "", 1), lambda: sekarang(pcs[0]), lambda: jeda(1), lambda: bawaan("spbe-gate", ""),
-		lambda: setelan("02:00", "04:45"),
+		lambda: setelan("02:00", "04:45"), lambda: daftar_tag("spbe-gate"),
 	)
 	for siapa in (OPERATOR, "Guest"):
 		if siapa != "Guest" and not frappe.db.exists("User", siapa):
