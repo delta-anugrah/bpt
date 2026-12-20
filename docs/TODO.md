@@ -9,22 +9,15 @@ also puts a grey "Nonaktif" badge on the twin of a deactivated BPT (`bpt_live.bu
 twin has none yet. Add the same badge in `spbe_live.bundle.js` from `situs`'s `nonaktif`, removed on the way back to the
 map, and note it in `twin.md` (SPBE Live).
 
-## SPBE Ujung Berung's own twin in SPBE Live: v0.0.113, Abel 2026-12-20
+## SPBE Ujung Berung in SPBE Live: open questions, Abel 2026-12-20
 
-Built on `feat/spbe-live-ujb` (worktree `bpt-spbe-ujb`, not committed yet): `twin_spbe.js` `tata: 'ujb'`, from Abel's
-sketch and the satellite photo (`.claude/rules/twin.md`, SPBE Ujung Berung). Approved in the local preview over four
-rounds (one RFID pole with the plate camera and the Face ID tablet before the barrier, no gate keeper's post, the
-tangga pengawas with a CCTV, the gate keeper's walks, the exit stop in the gate, plate, driver and company over each
-truck). Left:
+Its own site shipped in v0.0.113 (code `UJBS`, confirmed), its sample SPBE in v0.0.115 (`setup.SITUS`). Left:
 
-- Confirm the cloud's site code of SPBE Ujung Berung (`TATA_SPBE` assumes `UJBS`; a name holding "Ujung Berung" also
-  matches).
-- Test in Desk (`/desk/spbe-live?plant_floor=PT%20Chunur&tata=ujb`, `node tools/spbe_live_desk.mjs`): the bench's
-  `apps/bpt` points at another session's worktree, so repoint it only with Abel's OK.
-- Commit, PR (assignee marcoabelz, reviewer supportusahaai), release and deploy to the cloud and the demo.
-- Open questions: the driver's side on the way out (the gate keeper hands the papers on the cab's near, south side, as
-  Abel asked); the backoffice yard south of it is still wide (it follows the building's fence).
+- The driver's side on the way out (the gate keeper hands the papers on the cab's near, south side, as Abel asked);
+  the backoffice yard south of it is still wide (it follows the building's fence).
 - Not built: pipes and a pump house at the tanks; the trucks' companies are sample names (SIMULASI).
+- `tools/spbe_live_desk.mjs` covers CNR's standard site only, and expects one `master-spbe` sidebar link where main has
+  three (fails on main since the Master SPBE menu).
 
 ## One PT, a BPT and an SPBE: v0.0.106, Abel 2026-12-17
 

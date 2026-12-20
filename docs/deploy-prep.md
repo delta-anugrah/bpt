@@ -115,10 +115,10 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
 
 ## Data and users
 
-- `seed_demo` is DATA CONTOH: 121 sample BPTs (four per MOR, six in MOR 3, plus every other registered MOR 3 BPT with a location under its registered name; demo users only on SMD and MBD), one sample SPBE (CNR) and demo users without passwords (a dev site may give them one shared password with its own site
+- `seed_demo` is DATA CONTOH: 121 sample BPTs (four per MOR, six in MOR 3, plus every other registered MOR 3 BPT with a location under its registered name; demo users only on SMD and MBD), two sample SPBEs (CNR, and UJBS, SPBE Ujung Berung, no demo users) and demo users without passwords (a dev site may give them one shared password with its own site
   config key `bpt_demo_sandi`, never a deployed site; on the demo server `deploy/droplet/akun_demo.py` recreates them as
   `@example.test` with the passwords in `akun-demo.txt`: random, or chosen with `atur-sandi.sh`). Don't run it on a real site, or
-  delete the sample sites (the 121 BPTs and PT Chunur; a real bengkel registered under a registered BPT's name before the seed would get sample records) and the `*.test` users before go-live.
+  delete the sample sites (the 121 BPTs, PT Chunur and SPBE Ujung Berung; a real bengkel registered under a registered BPT's name before the seed would get sample records) and the `*.test` users before go-live.
 - `seed_demo` (and `seed_panjang.py`) also writes sample allocations (`alokasi.contoh`, DATA CONTOH) onto every
   Alokasi Tabung row, including the 106 real BPTs of Pertamina's registered list (`bpt/terdaftar.json`), whose rows
   `alokasi.sinkron` creates on every migrate of every site. On a seeded site, reset `alokasi_harian` and `annealing`
