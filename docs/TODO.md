@@ -10,8 +10,8 @@ Open work that is agreed but not scheduled. Newest first. Remove an item when it
 - Local bench: `bpt-bench/apps/bpt` and `bpt.pth` point at the worktree `bpt-mysap` (branch `feat/spbe-mysap`,
   merged as PR #215; another session also works there). Point them back at `bpt` once `bpt` is on current main, then
   remove the worktree and the merged branch.
-- PR #213 (site PC updates from the cloud) is held: placeholder `rilis.KUNCI_PUBLIK`, nginx, token and key setup,
-  `bengkel._check` and `replikasi.auth._check` not run. Handled in its own session.
+- Site PC updates (PR #213, merged as v0.0.116): release, deploy to the cloud, paste `bpt_github_rilis_token`
+  (Kunci API), then the first signed spbe-gate release cloud -> VM -> installed.
 
 ## SPBE Live: "Nonaktif" badge in the twin, Abel 2026-12-18
 

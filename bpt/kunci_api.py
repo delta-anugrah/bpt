@@ -60,7 +60,7 @@ KUNCI = {
 	"bpt_github_rilis_token": (
 		"Pembaruan PC",
 		"Token GitHub rilis",
-		"Mengambil rilis spbe-gate yang ditandatangani untuk PC SPBE. Fine-grained token GitHub, hanya baca (Contents: Read) dan hanya repo rilisnya (bpt_rilis_repo; diawali github_pat_).",
+		"Mengambil rilis spbe-gate yang ditandatangani untuk PC SPBE. Fine-grained token GitHub, hanya baca (Contents: Read) dan hanya repo rilis (bawaan delta-anugrah/perta-pas-rilis, bpt_rilis_repo menimpanya; diawali github_pat_).",
 		RAHASIA,
 	),
 }
