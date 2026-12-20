@@ -6,7 +6,7 @@ body.bpt-fiori .laporan-spbe .fio-filter .form-control { width: 100%; }
 body.bpt-fiori .laporan-spbe .fio-kepala .fio-subjudul { max-width: 46rem; }
 body.bpt-fiori .laporan-spbe .ls-grafik { padding: 0.5rem 0.75rem 0; }
 body.bpt-fiori .laporan-spbe .ls-grafik .chart-container { margin: 0; }
-body.bpt-fiori .laporan-spbe .fio-ubin-baris { grid-template-columns: repeat(auto-fill, minmax(10rem, 1fr)); }
+body.bpt-fiori .laporan-spbe .fio-ubin-baris { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
 html:not([data-theme="dark"]) body.bpt-fiori .laporan-spbe .ls-grafik .chart-legend text,
 html:not([data-theme="dark"]) body.bpt-fiori .laporan-spbe .ls-grafik .x.axis text,
 html:not([data-theme="dark"]) body.bpt-fiori .laporan-spbe .ls-grafik .y.axis text {

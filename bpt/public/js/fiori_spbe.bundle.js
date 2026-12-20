@@ -88,6 +88,8 @@ function buka(sel) {
 	el.innerHTML = '<input class="fio-pilihan-cari" type="text" placeholder="Cari..." aria-label="Cari pilihan"><ul role="listbox"></ul>';
 	const cari = el.firstChild;
 	const ul = el.lastChild;
+	// a short list shows no search box (Abel 2026-12-20); the box stays, unseen, to take the keys
+	el.classList.toggle("sedikit", sel.options.length <= 7);
 	let baris = [];
 	let aktif = -1;
 
@@ -177,6 +179,12 @@ document.addEventListener(
 document.addEventListener(
 	"keydown",
 	(e) => {
+		// Escape closes the open list and nothing under it (Frappe's and Bootstrap's own handlers close the dialog)
+		if (terbuka && e.key === "Escape") {
+			e.preventDefault();
+			e.stopPropagation();
+			return tutup(true);
+		}
 		if (!terbuka && bisa(e.target) && [" ", "Enter", "ArrowDown", "ArrowUp"].includes(e.key) && !e.ctrlKey && !e.metaKey) {
 			e.preventDefault();
 			buka(e.target);

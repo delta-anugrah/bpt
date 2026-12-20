@@ -295,6 +295,14 @@ body.bpt-fiori .fio-pilihan-cari {
 	color: var(--fio-text);
 	outline: none;
 }
+body.bpt-fiori .fio-pilihan.sedikit .fio-pilihan-cari {
+	position: absolute;
+	height: 0;
+	margin: 0;
+	padding: 0;
+	opacity: 0;
+	pointer-events: none;
+}
 body.bpt-fiori .fio-pilihan-cari:focus {
 	box-shadow: inset 0 0 0 1px var(--fio-brand), 0 0 0 2px var(--fio-selected);
 }
@@ -347,7 +355,15 @@ body.bpt-fiori .fio-filter label:has(> input[type="checkbox"]:checked) {
 	font-weight: 600;
 }
 
-/* ---------- dialogs ---------- */
+/* ---------- dialogs: centred in the window (Bootstrap's modal-dialog-centered; a tall one still scrolls) ---------- */
+body.bpt-fiori .modal-dialog {
+	display: flex;
+	align-items: center;
+	min-height: calc(100% - 3.5rem);
+}
+body.bpt-fiori .modal-dialog > .modal-content {
+	width: 100%;
+}
 body.bpt-fiori .modal-content {
 	border-radius: var(--fio-radius-card);
 	font-family: var(--fio-font);
@@ -614,7 +630,7 @@ body.bpt-fiori .fio-tab > .aktif::after {
 /* KPI tiles (Fiori launchpad / My Home "Insights Tiles") */
 body.bpt-fiori .fio-ubin-baris {
 	display: grid;
-	grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+	grid-template-columns: repeat(auto-fit, minmax(11rem, 1fr)); /* auto-fit: the tiles fill the row */
 	gap: 0.75rem;
 	margin: 0 0 1rem;
 }

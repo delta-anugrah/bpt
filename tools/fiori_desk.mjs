@@ -137,28 +137,45 @@ for (const [nama, user, path, fiori] of LAYAR) {
       if (w === 1440 && TAB[nama]) {
         const aktif = await page.$$eval('.body-sidebar .active-sidebar .sidebar-item-label', (l) => l.map((e) => e.textContent.trim()));
         if (aktif.join('|') !== TAB[nama]) gagal.push(`${tanda}: sidebar aktif ${JSON.stringify(aktif)}, harus "${TAB[nama]}"`);
+        // the suggested company code (master_spbe.bundle.js)
+        const kd = await page.evaluate(() => [
+          bpt.master.kode_dari('PT Mitra Tangki Nusantara', 'TRANSPORTER'), bpt.master.kode_dari('PT Pasundan Trans', 'TRANSPORTER'),
+          bpt.master.kode_dari('TES ADS', 'AGENT'), bpt.master.kode_dari('PT Pertamina', 'AGENT', new Set(['AGN-PRT'])),
+          bpt.master.kode_dari('  PT  ', 'AGENT')]);
+        if (JSON.stringify(kd) !== JSON.stringify(['TRP-MTN', 'TRP-PTR', 'AGN-TAD', 'AGN-PRT-2', '']))
+          gagal.push(`${tanda}: kode_dari ${JSON.stringify(kd)}`);
       }
       if (w === 1440 && nama === 'dokumen') {
         // a filter opens the list with its search box; picking by search sets the value and turns the filter blue
         const warna = () => page.$eval('.f-status', (s) => getComputedStyle(s).backgroundColor);
         const polos = await warna();
         await page.click('.f-status');
-        await page.waitForSelector('.fio-pilihan .fio-pilihan-cari');
+        await page.waitForSelector('.fio-pilihan .fio-pilihan-cari:focus', {state: 'attached'});
+        // Status has 5 options: no search box shown, but typing still narrows the list
+        if (!(await page.$('.fio-pilihan.sedikit'))) gagal.push(`${tanda}: kotak cari tampil di daftar pendek`);
         await page.keyboard.type('terbuka');
         await page.keyboard.press('Enter');
         const st = await page.$eval('.f-status', (s) => [s.value, !!document.querySelector('.fio-pilihan')]);
         if (st[0] !== 'OPEN' || st[1]) gagal.push(`${tanda}: dropdown filter ${JSON.stringify(st)}`);
         if ((await warna()) === polos) gagal.push(`${tanda}: filter aktif tidak berwarna`);
         await page.screenshot({path: `${OUT}${nama}-filter-${w}.png`, clip: {x: 0, y: 0, width: w, height: 320}});
-        await page.click('.page-actions button:visible:has-text("Buat")');
+        await page.click('.bpt-dokumen .fio-toolbar .buat');
         await page.waitForSelector('.modal.show [data-fieldname="number"] input');
+        // the dialog sits in the middle of the window
+        const tengah = await page.$eval('.modal.show .modal-content', (m) => {
+          const r = m.getBoundingClientRect();
+          return Math.abs(r.top - (innerHeight - r.bottom)) < 40 || r.height > innerHeight - 80;
+        });
+        if (!tengah) gagal.push(`${tanda}: dialog tidak di tengah`);
         const ph = await page.evaluate(() => [
           document.querySelector('.modal.show [data-fieldname="spbe"] .placeholder')?.textContent.trim(),
           document.querySelector('.modal.show [data-fieldname="number"] input')?.placeholder]);
         if (ph[0] !== 'Pilih SPBE' || ph[1] !== 'Ketik nomor dokumen') gagal.push(`${tanda}: placeholder dialog ${JSON.stringify(ph)}`);
-        // in a dialog the list opens inside it; Escape closes the list only
+        // in a dialog the list opens inside it; Escape closes the list only. Wait out the dialog's fade first: Frappe
+        // focuses its first field when shown, which closed a list opened sooner (no person clicks that fast)
+        await page.waitForTimeout(800);
         await page.click('.modal.show [data-fieldname="type"] select');
-        await page.waitForSelector('.modal.show .fio-pilihan .fio-pilihan-cari:focus');
+        await page.waitForSelector('.modal.show .fio-pilihan .fio-pilihan-cari:focus', {state: 'attached'});
         await page.screenshot({path: `${OUT}${nama}-dropdown-${w}.png`});
         await page.keyboard.press('Escape');
         const sisa = await page.evaluate(() => [!!document.querySelector('.fio-pilihan'), !!document.querySelector('.modal.show')]);

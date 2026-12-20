@@ -91,7 +91,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		</div>
 		<div class="galat fio-galat"></div>
 		<div class="fio-kartu">
-			<div class="fio-toolbar"><h2 class="fio-toolbar-judul jumlah">Dokumen</h2></div>
+			<div class="fio-toolbar"><h2 class="fio-toolbar-judul jumlah">Dokumen</h2><div class="fio-aksi"></div></div>
 			<div class="fio-gulir bungkus"></div>
 			<div class="lagi"></div>
 		</div></div>`).appendTo(page.main);
@@ -166,6 +166,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			const dok = el("div");
 			// the number may break after a "/" only (<wbr>: nothing extra when it is copied), never inside its digits
 			const nomor = el("div", "nomor fio-utama");
+			nomor.dataset.nomor = b.number || ""; // the whole number for tests: <wbr> splits its text
 			(b.number || "–").split("/").forEach((s, i) => {
 				if (i) nomor.append("/", document.createElement("wbr"));
 				nomor.append(s);
@@ -216,10 +217,11 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				if (nomor !== giliran) return;
 				tampil("");
 				bisaEdit = !!r.bisa_edit;
+				// the create action sits emphasized in the table toolbar, where the eye already is (Abel 2026-12-20)
 				if (r.bisa_ubah !== bisaBuat) {
 					bisaBuat = r.bisa_ubah;
-					if (bisaBuat) page.set_primary_action("Buat", buat, "add");
-					else page.clear_primary_action();
+					const alat = isi.find(".fio-toolbar .fio-aksi").empty();
+					if (bisaBuat) $('<button class="fio-tombol utama buat"></button>').text("+ Buat SPA/LO").on("click", buat).appendTo(alat);
 				}
 				gambar(r.baris, tambah);
 				mulai += r.baris.length;

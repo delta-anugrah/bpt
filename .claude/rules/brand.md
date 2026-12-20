@@ -80,10 +80,15 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   every `select.form-control` on these screens, page filters and dialogs alike: a drawn chevron (Frappe's `.select-icon`
   hidden), pale grey placeholders (`--fio-placeholder`), rounded fields, cards and dialogs (the `--fio-radius-*`
   tokens, rounder than Horizon's own). The open list is `fiori_spbe.bundle.js`'s `.fio-pilihan` (Abel 2026-12-20): a
-  rounded popover with a search box on top, opened by mouse or Space/Enter/arrows, the native select keeping its value
+  rounded popover with a search box on top when it has more than 7 options (a shorter list keeps the box unseen, still
+  taking the keys), opened by mouse or Space/Enter/arrows, Escape closing the list only, the native select keeping its value
   and change event (plus Frappe's `select-change`); placed inside a `.modal` when in one (Bootstrap's focus trap), and
   touch screens (`hover: none`) keep the native list. A `.fio-filter` select whose first option is the empty "Semua"
-  turns blue while it holds another value, a ticked filter checkbox too (CSS `:has`). `fiori_spbe.bundle.js` also patches
+  turns blue while it holds another value, a ticked filter checkbox too (CSS `:has`). Dialogs sit in the middle of the
+  window; KPI tiles (`.fio-ubin-baris`, `auto-fit`) fill their row. A list's create action is an emphasized "+ …"
+  button in its table toolbar (Dokumen SPA/LO's "+ Buat SPA/LO", `.buat`, no longer Frappe's page primary action;
+  Master SPBE's "+ Tambah …", `.tambah`), and a new company's Kode is suggested from its name and kind
+  (`bpt.master.kode_dari`: TRP-/AGN- plus initials, -2 on a clash) until the user types one. `fiori_spbe.bundle.js` also patches
   `frappe.ui.FieldGroup.prototype.make`: a dialog field on a Fiori screen without a `placeholder` gets one from its label
   (`bpt.fiori.placeholder`: "Pilih …" Select, "Cari …" Link, "Tulis …" text, "Ketik …" typed, fixed texts for dates;
   a "(…)" note dropped; read-only fields left alone). `brand.bundle.js` also patches `Sidebar.is_route_in_sidebar`

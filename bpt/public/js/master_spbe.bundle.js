@@ -23,6 +23,19 @@ function pil(k) {
 // Select options reach Frappe's `.html()`: company names and plates are typed by people, so escape them
 const opsi = (daftar) => daftar.map(([value, label]) => ({ value, label: frappe.utils.escape_html(label) }));
 const kode = (daftar) => opsi(daftar.map((k) => [k, LABEL[k]]));
+// a company code from its name: TRP- or AGN- by kind, then the initials of the name without PT/CV (the last word's
+// consonants fill it to 3 letters), numbered -2, -3 when the MOR already has it. "PT Mitra Tangki Nusantara" → TRP-MTN.
+bpt.master.kode_dari = function (nama, jenis, ada = new Set()) {
+	const kata = String(nama || "").toUpperCase().replace(/[^A-Z0-9]+/g, " ").split(" ")
+		.filter((k) => k && !["PT", "CV", "TBK", "UD", "PD", "PERSERO"].includes(k));
+	if (!kata.length) return "";
+	const akhir = kata[kata.length - 1].slice(1);
+	const inti = (kata.map((k) => k[0]).join("") + akhir.replace(/[AIUEO]/g, "") + akhir).slice(0, 3);
+	const dasar = `${jenis === "AGENT" ? "AGN" : "TRP"}-${inti}`;
+	let k = dasar;
+	for (let n = 2; ada.has(k); n++) k = `${dasar}-${n}`;
+	return k;
+};
 const waktu = (s) => (s ? frappe.datetime.str_to_user(s).replace(/:\d\d$/, "") : "");
 const tanggal = (s) => (s ? frappe.datetime.str_to_user(String(s).slice(0, 10)) : "");
 // an empty field is left out: the server stores None for it (a cleared capacity, no truck, no consent date)
@@ -130,7 +143,7 @@ bpt.master.pasang = function (page, wrapper) {
 		// Tambah sits in the table toolbar (Fiori: a list's create action), only for a writer (the server refuses anyway)
 		const alat = isi.find(".fio-toolbar .fio-aksi").empty();
 		if (data.bisa_ubah)
-			$('<button class="fio-tombol transparan tambah"></button>').text(`Tambah ${t.nama}`).on("click", t.tambah).appendTo(alat);
+			$('<button class="fio-tombol utama tambah"></button>').text(`+ Tambah ${t.nama}`).on("click", t.tambah).appendTo(alat);
 		const tempat = isi.find(".bungkus").empty();
 		if (!data.mor) return tempat.append(kosong("Tidak ada MOR yang bisa Anda lihat."));
 		if (!baris.length) return tempat.append(kosong(`Belum ada ${t.nama} di ${data.mor}.`));
@@ -249,12 +262,26 @@ bpt.master.pasang = function (page, wrapper) {
 		opsi(data.perusahaan.filter((p) => p.status === "ACTIVE" || p.name === sekarang).map((p) => [p.name, `${p.nama} (${p.code})`]));
 
 	function formPerusahaan(b) {
-		dialog(
+		// a new company's code is suggested from its name and kind, like the existing ones (TRP-MTN for PT Mitra Tangki
+		// Nusantara), until the user types a code of their own (Abel 2026-12-20). The server still checks it is unique.
+		let d;
+		let saran = "";
+		const isiKode = () => {
+			if (b || !d) return;
+			const sekarang = d.get_value("code") || "";
+			if (sekarang && sekarang !== saran) return; // typed by hand: keep it
+			saran = bpt.master.kode_dari(d.get_value("nama"), d.get_value("kind"), new Set(data.perusahaan.map((p) => p.code)));
+			d.set_value("code", saran);
+		};
+		d = dialog(
 			b ? `Ubah perusahaan ${b.nama}` : `Tambah perusahaan di ${data.mor}`,
 			[
-				{ fieldname: "nama", fieldtype: "Data", label: "Nama perusahaan", reqd: 1, default: b?.nama },
-				{ fieldname: "code", fieldtype: "Data", label: "Kode", reqd: 1, default: b?.code, description: "Unik di MOR ini, misal kode transportir." },
-				{ fieldname: "kind", fieldtype: "Select", label: "Jenis", reqd: 1, options: kode(["TRANSPORTER", "AGENT"]), default: b?.kind || "TRANSPORTER" },
+				{ fieldname: "nama", fieldtype: "Data", label: "Nama perusahaan", reqd: 1, default: b?.nama, onchange: isiKode },
+				{
+					fieldname: "code", fieldtype: "Data", label: "Kode", reqd: 1, default: b?.code,
+					description: b ? "Unik di MOR ini, misal kode transportir." : "Terisi otomatis dari nama, boleh diganti. Unik di MOR ini.",
+				},
+				{ fieldname: "kind", fieldtype: "Select", label: "Jenis", reqd: 1, options: kode(["TRANSPORTER", "AGENT"]), default: b?.kind || "TRANSPORTER", onchange: isiKode },
 				{ fieldname: "status", fieldtype: "Select", label: "Status", reqd: 1, options: kode(["ACTIVE", "INACTIVE"]), default: b?.status || "ACTIVE" },
 			],
 			"bpt.master_spbe.simpan_perusahaan",
