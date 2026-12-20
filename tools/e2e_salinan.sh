@@ -1150,8 +1150,8 @@ KODE10B="$E/kode10b"
 SEED10=$(date +%s)
 export E2E_DEV10=$DEV10 E2E_PEMILIK10=$PEMILIK10 E2E_OP10=$OP10 E2E_ADMIN10=$ADMIN10
 export E2E_PC10=$PC10 E2E_KODE10=$KODE10 E2E_SEED10=$SEED10 E2E_REPO=$REPO E2E_GERBANG="$PER/gerbang_perangkat"
-# what the run made, by the names it stored in e2e.json (bengkel10). Only a bengkel this check registered (not a
-# sample BPT, not a seed company) is touched. The copy first: it is fenced (flag bpt_replikasi) and deletes, not
+# what the run made, by the names it stored in e2e.json (bengkel10). Only a bengkel this check registered (its
+# stored name, company == pf, and not a sample BPT: bpt_data_contoh 0) is touched. The copy first: it is fenced (flag bpt_replikasi) and deletes, not
 # archives: 19 Workstations of ~160 would trip the archive brake (arsip.BATAS_PERSEN) and stop the puller; the
 # cloud's change log then names rows the copy no longer holds, which the next page skips.
 HAPUS_BENGKEL='
@@ -1159,7 +1159,9 @@ from bpt import peran, setup
 b = keadaan().get("bengkel10") or {}
 pf, company = b.get("pf"), b.get("company")
 if pf:
-	cek(company == pf and company not in {s["company"] for s in setup.SITUS}, f"refused: {pf} is not a bengkel of check 10")
+	# not `setup.SITUS`: since 2026-12-09 every registered BPT with a location is a SITUS entry too, so the PT this
+	# check registers always is one; a sample site is told by bpt_data_contoh (next line, 0 for a Bengkel page site)
+	cek(company == pf, f"refused: {pf} is not a bengkel of check 10")
 	cek(not frappe.db.get_value("Plant Floor", pf, "bpt_data_contoh"), f"refused: {pf} is a sample BPT")
 	lama_flag = frappe.flags.bpt_replikasi
 	frappe.flags.bpt_replikasi = True  # the copy fence (kunci.tolak_tulis); the cloud logs the deletes as usual
