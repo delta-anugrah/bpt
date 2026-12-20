@@ -197,7 +197,9 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   Reset items), then 14 hidden screens (User list, another user, Comment, Version, User Permission, Workspace, ...) must
   land on the Desk home, two typed as a URL and the rest through Desk's router, and the search bar's option builders offer
   none (judged after the bar's own `deduplicate`, where `blokir.bundle.js` drops blocked screens); Administrator keeps
-  the full form. Env `CRAWL_SITE`, `BPT_BENCH`, `PROFIL_MS` (every wait, default 90 s; 300000 on a busy dev server). Stills
+  the full form. Needs a tunggal site (port 8001 fixed), `bench start` and seed_demo's users (`pertamina@contoh.test`,
+  `mor3@contoh.test`, `pemilik@sumedang.test`, `operator@sumedang.test`, `operator@chunur.test`); `BPT_CHROME` picks the
+  browser. Env `CRAWL_SITE` (default bpt.localhost), `BPT_BENCH`, `PROFIL_MS` (every wait, default 90 s; 300000 on a busy dev server). Stills
   `out/profil_*.jpg`; last line `profil_desk: lulus`.
 - `node developer_desk.mjs`: the Developer menu in real Desk (Abel 2026-11-19), on a site of any mode (its `HARAP`
   table): tunggal with seed_demo's users, `cloud.localhost` (sumber) or `onprem.localhost` (salinan); env `CRAWL_SITE`

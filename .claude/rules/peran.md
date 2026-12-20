@@ -248,7 +248,8 @@ on the diff.
     A report call with no top-level `report_name` (export_query's `form_params`) is a 403, not Frappe's 500.
   - Accepted, low: every Desk user can list User and Item names (Frappe's Desk User select), and Connections counts
     on the shared Item/Customer count every company. The User list is "not found" for non-System-Managers (search bar
-    too); only their own User form opens.
+    too); only their own User form opens, as the short profile (`user.js` `ringkas`, cosmetic, Abel 2026-12-20), and
+    another user's form typed as a URL goes to the Desk home (`blokir.bundle.js` `diblok`). Server permissions are unchanged.
   - A permission check that may say no without throwing goes through `peran.boleh`: `frappe.has_permission` with a
     doc shows the user Frappe's reason in a dialog even when nobody throws (permissions.py asks again for the
     doctype with print_logs on).
