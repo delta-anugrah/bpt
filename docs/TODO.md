@@ -247,12 +247,14 @@ three match score bands, and whether phase 2's colour flash is built or bought.
 
 ## Site PC updates from the cloud: the first signed release (Abel 2026-12-20)
 
-Built and merged (bpt #213 and #218, v0.0.116 live on the cloud with `bpt_github_rilis_token` set; agen-lokasi v1.1.0;
-spbe-gate #116 and #117 on `dev`). Left:
+Built and merged (bpt #213, #218 and #221, v0.0.118 with the Ambil rilis dropdown; agen-lokasi v1.1.1;
+spbe-gate #116, #117, #118 and #119 on `dev`). Left:
 
-- spbe-gate tag v0.1.7 failed in `make models` (unpinned torch refuses the legacy `.pth`); after its fix PR #118 is
-  merged to `dev`, tag v0.1.8, then the first signed release: draft from `rilis.yml`, Abel signs the manifest, upload
-  to `perta-pas-rilis`, the cloud's "Ambil rilis", a VM, then pc-spbe-01.
+- v0.1.8 is published in `perta-pas-rilis` but fails on a PC: `spbe-tls` exits after the first swap (spbe-gate #119)
+  and the rollback's database restore was refused (agen-lokasi #25). Never use it as a target. v0.1.9 (agen-lokasi
+  1.1.1) is signed and published (2026-12-21). Next: the cloud's "Ambil rilis" v0.1.9, a VM on v0.1.9 by hand, a
+  signed v0.1.10 pushed from the cloud, then pc-spbe-01 (v0.1.6, no updater: the v0.1.9 bundle once by hand over its
+  current install, no wipe).
 - Until then a PC SPBE is updated by hand: `sudo spbe-gate update <file.run>` over the LAN or the Headscale VPN, with
   a manual semver tag before each installer build (spbe-gate's `setup-pc-spbe` skill). No public GitHub release: the
   installer bundles the private agen-lokasi code.
