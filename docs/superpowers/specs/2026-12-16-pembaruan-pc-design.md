@@ -15,8 +15,8 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
 
 ## Decisions (Abel 2026-12-16)
 
-1. Signing: Abel signs each release offline with `tools/tanda.py` (raw Ed25519 from `cryptography`); the private key
-   is on no server and not in CI. The public key is pinned in agen-lokasi (a tuple, so it can rotate) and in
+1. Signing: Abel signs each release offline with `tools/tanda.py` (raw Ed25519 signature from `cryptography`; the key is a
+   password-encrypted PEM, `~/.perta-pas/rilis-ed25519.pem`); the private key is on no server and not in CI. The public key is pinned in agen-lokasi (a tuple, so it can rotate) and in
    `bpt/rilis.py`.
 2. A new PC has `update_otomatis` on; the default target moves only after the pilot PC has passed 48 h on a release.
 3. Window: 02:00-04:45 WIB by default, retried every 15 min while a lane is busy, else the next night. "Update
@@ -65,8 +65,8 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
   "Update sekarang", and every result `lapor` brings back; also lines in the existing audit log.
 - `bpt/rilis.py`, POST, mode sumber only, `bengkel._jaga` (System Manager by own Has Role rows, OTP), rate limited:
   `tarik(produk, tag)` fetches the GitHub Release asset and its signature with a read-only token kept only on the
-  cloud, from the product's release repo (site config `bpt_rilis_repo`, `{"spbe-gate": "owner/repo"}`, default
-  `delta-anugrah/spbe-gate`; spbe-gate is public and its bundle holds the private agen-lokasi, so its CI makes only
+  cloud, from the product's release repo (default the private `delta-anugrah/perta-pas-rilis`, `rilis.REPO`; site
+  config `bpt_rilis_repo`, `{"spbe-gate": "owner/repo"}`, overrides it; spbe-gate is public and its bundle holds the private agen-lokasi, so its CI makes only
   draft releases, which a read-only token cannot read: the published release lives in a private release repo), verifies the Ed25519 signature against the pinned key and the manifest (`cabang` dev, `produk`, sha256,
   size), makes the row Uji and queues the bundle's download (long queue job, size and SHA-256 checked); `atur(pc,
   versi, otomatis)`, `sekarang(pc)`, `jeda(on)`, `bawaan(produk, versi, semua)`, `status(rilis, status)` (Uji -> Siap only with
@@ -99,7 +99,7 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
   tag in; agen-lokasi gets real tags, `__version__` is 1.0.0 today), write `manifest.json` (format and fields:
   `2026-12-16-kontrak-pembaruan-v1.md` section 1), attach bundle and manifest unsigned to a draft GitHub Release
   (the signed set, `setup-pc-spbe-X.Y.Z.tar.gz`, `manifest.json`, `manifest.json.sig`, is then published in the private
-  release repo that `bpt_rilis_repo` names).
+  `delta-anugrah/perta-pas-rilis`, `rilis.REPO`; `bpt_rilis_repo` can override it).
   spbe-gate has no tags yet (`.versi` is a `git describe` hash), so PCs installed before the first release report
   `versi_app` null.
 - Abel signs `manifest.json` offline with `tools/tanda.py` and uploads the `.sig`.

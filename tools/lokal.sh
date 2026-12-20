@@ -395,7 +395,7 @@ KUNCI_API_KET=("Asisten PERTA PAS (Claude). Workspace key from platform.claude.c
 	"Pembaca kedua kamera lewat OpenRouter (model berawalan vendor/ di Setelan Kamera). Key dari openrouter.ai dengan batas kredit"
 	"Bot Telegram pembaca kamera. Token dari @BotFather (/newbot)"
 	"ID grup Telegram tim pembaca kamera, angka negatif seperti -1001234567890"
-	"Rilis spbe-gate untuk PC SPBE (bpt/rilis.py). Fine-grained token GitHub, Contents: Read, hanya repo rilisnya (bpt_rilis_repo)")
+	"Rilis spbe-gate untuk PC SPBE (bpt/rilis.py). Fine-grained token GitHub, Contents: Read, hanya repo rilis (bawaan delta-anugrah/perta-pas-rilis; bpt_rilis_repo menimpanya)")
 
 # The Python on stdin, from sites/, with the environment variables named in $@ (`-e NAME` hands over this shell's
 # value, never on a command line). In the running backend when the stack is up (about a second); otherwise a plain
