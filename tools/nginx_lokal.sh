@@ -34,8 +34,8 @@ GAMBAR=nginx:$NGINX_VERSI-alpine
 PORT=${PORT:-8443}
 PORT_UTAMA=${PORT_UTAMA:-8444}
 PORT_PERANGKAT=${PORT_PERANGKAT:-8445}
-HULU=http://host.docker.internal:8001
-SITUS=cloud.localhost
+HULU=${HULU:-http://host.docker.internal:8001}  # another bench: HULU=http://host.docker.internal:<its port>
+SITUS=${SITUS:-cloud.localhost}
 DIR_WADAH=/etc/nginx/bpt
 GEMA=http://127.0.0.1:8099
 GERBANG_KOSONG=0
