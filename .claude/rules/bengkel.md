@@ -246,7 +246,8 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   relative times and stale marks without a call. Check: `perangkat._check_umur` asserts lapor's event.
 - **Site PC updates** (2026-12-20, `bpt/rilis.py`, `replikasi.md` Site PC updates): `muat` also calls
   `bpt.rilis.daftar`; a refusal there only hides the update parts. The PT list starts with a "Rilis PC SPBE" panel
-  (Ambil rilis by tag, Jeda semua / Lanjutkan, per release Jadikan Siap, Jadikan bawaan, Terapkan ke semua, Tarik) and
+  (Ambil rilis, a dropdown of the signed GitHub releases from `bpt.rilis.daftar_tag`, not yet pulled first, typed by
+  hand when that list fails or is empty; Jeda semua / Lanjutkan, per release Jadikan Siap, Jadikan bawaan, Terapkan ke semua, Tarik) and
   each PC SPBE that is not Dicabut has an update line (versi now, target with "(bawaan)" when it follows the default,
   otomatis, the last result, a "menunggu update" chip, Atur and Update sekarang). Those buttons call `bpt.rilis.*`
   (guarded by this page's own `_jaga`), never a method here; a PC BPT gets no update line.

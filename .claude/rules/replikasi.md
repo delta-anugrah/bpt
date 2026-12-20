@@ -313,7 +313,9 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
     HH:MM WIB, 30 min to 23 h, may cross midnight) and Riwayat Pembaruan PC (uuid7: every order and every reported
     result, `pemicu` included); System Manager read only, not replicated, each refuses a write without `rilis`'s flag
     (`frappe.flags.bpt_rilis`, `doc.flags.bpt_riwayat`). Methods (mode sumber, `bengkel._jaga`, `perangkat._batas`
-    30 a minute per user, a Riwayat row and an audit line `rilis:<aksi>` each): `daftar` (GET), `tarik(produk, tag)`
+    30 a minute per user, a Riwayat row and an audit line `rilis:<aksi>` each): `daftar` (GET), `daftar_tag(produk)`
+    (POST, 30 an hour, no Riwayat row: the published, non-pre-release GitHub releases carrying both manifest assets,
+    `[{tag, sudah}]` for the Ambil rilis dropdown; only tag names leave GitHub's answer), `tarik(produk, tag)`
     (10 an hour: GitHub Release `manifest.json` + `manifest.json.sig` with the read-only `bpt_github_rilis_token`,
     from `rilis.repo(produk)`: site config `bpt_rilis_repo` `{"spbe-gate": "owner/repo"}` (a private release repo:
     spbe-gate is public and its bundle holds the private agen-lokasi, so its CI makes only draft releases), unset

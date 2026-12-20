@@ -461,12 +461,24 @@ bpt.bengkel.pasang = function (page) {
 		else jalan();
 	}
 
-	function ambilRilis() {
+	// the signed releases on GitHub as a dropdown (`rilis.daftar_tag`); typed by hand when the list fails or is empty
+	async function ambilRilis() {
+		const tag = await panggil("bpt.rilis.daftar_tag", { produk: PRODUK_SPBE }).catch(() => null);
+		const ketik = "Contoh v1.4.0. Rilis harus sudah ditandatangani (manifest.json.sig).";
+		const kolom = tag?.length
+			? {
+					fieldname: "tag",
+					label: "Tag",
+					fieldtype: "Select",
+					reqd: 1,
+					options: tag.map((t) => ({ value: t.tag, label: t.sudah ? `${t.tag} (sudah diambil)` : t.tag })),
+					default: tag[0].tag,
+					description: "Rilis yang sudah ditandatangani di GitHub, terbaru dulu.",
+			  }
+			: { fieldname: "tag", label: "Tag", fieldtype: "Data", reqd: 1, description: tag ? `Belum ada rilis bertanda tangan di GitHub. ${ketik}` : ketik };
 		const d = dialog({
 			title: "Ambil rilis dari GitHub",
-			fields: [
-				{ fieldname: "tag", label: "Tag", fieldtype: "Data", reqd: 1, description: "Contoh v1.4.0. Rilis harus sudah ditandatangani (manifest.json.sig)." },
-			],
+			fields: [kolom],
 			primary_action_label: "Ambil",
 			primary_action: (v) =>
 				d
