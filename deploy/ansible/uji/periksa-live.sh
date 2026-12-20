@@ -1,12 +1,14 @@
 #!/bin/bash
-# Read-only checks of role live (the gate CCTV relay) on a host: MediaMTX's listeners and unit over SSH, the live vhost
-# from outside (curl --resolve, so no DNS is needed), and that its access log keeps neither the session nor the token.
+# Checks of role live (the gate CCTV relay) on a host: MediaMTX's listeners and unit over SSH, the live vhost from
+# outside (curl --resolve, so no DNS is needed), and that nginx's logs keep neither the session nor the token. Not
+# read-only: it stops MediaMTX for one request (the 502 path), and ends with a burst that leaves the caller's address
+# throttled for a few seconds.
 # Usage: deploy/ansible/uji/periksa-live.sh <ip> <ssh key> <live domain> <desk origin> [sudo password file, - for none] [user, default deploy]
 # Certificates are not verified (-k): the test VM's are self-signed. One line per check (ok / GAGAL); exit 1 on any failure.
 # shellcheck disable=SC2319,SC2181 # `cek <what> $?` reads the [ ] test just before it, by design
 set -uo pipefail
 export LC_ALL=C
-[ $# -ge 4 ] || { sed -n '4p' "$0" | sed 's/^# //'; exit 2; }
+[ $# -ge 4 ] || { sed -n '6p' "$0" | sed 's/^# //'; exit 2; }
 IP=$1 KUNCI=$2 LIVE=$3 ASAL=$4 SANDI=${5:--} USR=${6:-deploy}
 OPS=(-o BatchMode=yes -o ConnectTimeout=10 -o StrictHostKeyChecking=accept-new -o UserKnownHostsFile="$(dirname "$KUNCI")/known_hosts")
 GAGAL=0
@@ -89,8 +91,41 @@ grep -q '/spbe/UJBS/gate/index.m3u8' <<<"$log"
 cek "access log mencatat path" $?
 ! grep -q "$tanda" <<<"$log"
 cek "access log tanpa session dan Authorization" $?
-! sudo_ grep -q "$tanda" /var/log/nginx/error.log
-cek "error log tanpa session dan Authorization" $?
+
+# the vhost's error log at crit: an upstream failure (MediaMTX stopped for a moment) logs no request line
+conf=$(jalan cat /etc/nginx/sites-available/live.conf)
+grep -Eq '^ *error_log /var/log/nginx/bpt-live\.error\.log crit;' <<<"$conf"
+cek "error_log live di level crit" $?
+sudo_ systemctl stop mediamtx
+kode=$(c -o /dev/null -w '%{http_code}' -H "Authorization: Bearer rahasia$tanda" "$URL?session=sesi$tanda")
+sudo_ systemctl start mediamtx
+[ "$kode" = 502 ]
+cek "MediaMTX mati: 502 (dapat: $kode)" $?
+! sudo_ grep -rqs "$tanda" /var/log/nginx/
+cek "log nginx (access dan error) tanpa session dan Authorization, juga saat 502" $?
+
+# bpt-pantau (role dasar) watches the live certificate; one run on a host that has it raises no alert
+grep -Eq '^sertifikat sertifikat-live /.+/fullchain\.pem 21$' <<<"$(sudo_ cat /etc/bpt/pantau.d/live.conf)"
+cek "pantau.d/live.conf: sertifikat-live, batas 21 hari" $?
+if jalan test -x /usr/local/bin/bpt-pantau; then
+	mulai=$(jalan date +%s)
+	sudo_ rm -f /var/lib/bpt-pantau/sertifikat-live
+	sudo_ /usr/local/bin/bpt-pantau
+	! sudo_ journalctl -t bpt-pantau --since "@$mulai" --no-pager -o cat | grep -q sertifikat-live
+	cek "bpt-pantau: sertifikat live terbaca, jauh dari kedaluwarsa" $?
+else
+	echo "lewat  bpt-pantau tidak terpasang (role dasar belum jalan di host ini)"
+fi
+
+# last, it leaves this address throttled for a few seconds: a burst past limit_req, from the Desk origin; nginx's own
+# 429 must carry exactly one Access-Control-Allow-Origin, the Desk origin
+# one line per answer: status, then the header's values (curl joins repeated headers with ", ")
+c --parallel --parallel-max 40 -o /dev/null -w '%{http_code} %header{access-control-allow-origin}\n' \
+	-H "Origin: $ASAL" "$URL?n=[1-200]" >"$TMP/banjir"
+grep -q '^429 ' "$TMP/banjir"
+cek "limit_req menjawab 429 setelah burst ($(grep -c '^429 ' "$TMP/banjir") dari 200)" $?
+grep -q '^429 ' "$TMP/banjir" && ! grep '^429 ' "$TMP/banjir" | grep -vqx "429 $ASAL"
+cek "429: tepat satu Access-Control-Allow-Origin, $ASAL" $?
 
 [ "$GAGAL" = 0 ] && echo "periksa-live: lulus" || echo "periksa-live: $GAGAL gagal"
 [ "$GAGAL" = 0 ]

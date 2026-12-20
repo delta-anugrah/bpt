@@ -16,7 +16,7 @@
       - live_mediamtx_sha256[live_arch] is match('^[0-9a-f]{64}$')
       - app_sertifikat in ['letsencrypt', 'sendiri']
       - app_sertifikat == 'sendiri' or (app_le_email | default('') | length > 0 and vault_cloudflare_dns_token | default('') | length > 0)
-      - not live_tailscale | bool or (live_headscale_url is match('^https://') and vault_live_tailscale_authkey | length > 0)
+      - not live_tailscale | bool or live_headscale_url is match('^https://')
     fail_msg: "Variabel live belum lengkap atau tidak sah (lihat deploy/ansible/README.md, CCTV relay)"
     quiet: true
 
@@ -78,13 +78,41 @@
       changed_when: false
       failed_when: false
 
-    # the relay only dials out: --shields-up refuses every connection a tailnet peer opens to it
-    - name: tailscale up (once; the key is one-time)
+    # Running: joined. Stopped: joined, brought down by hand (up again, no key). Anything else (NeedsLogin on a fresh
+    # node or after Headscale expired it): join with the one-time key.
+    - name: Tailscale state name
+      ansible.builtin.set_fact:
+        live_ts_state: "{{ (live_ts.stdout | default('{}', true) | from_json).BackendState | default('') }}"
+        # the relay only dials out: --shields-up refuses every connection a tailnet peer opens to it
+        live_ts_flags: ["--login-server={{ live_headscale_url }}", "--hostname={{ inventory_hostname }}-relay",
+                        --accept-dns=false, --accept-routes=false, --shields-up, --timeout=60s]
+
+    - name: tailscale up (joined, was stopped)
       ansible.builtin.command:
-        argv: [tailscale, up, "--login-server={{ live_headscale_url }}", "--auth-key={{ vault_live_tailscale_authkey }}",
-               "--hostname={{ inventory_hostname }}-relay", --accept-dns=false, --accept-routes=false, --shields-up]
-      when: (live_ts.stdout | default('{}', true) | from_json).BackendState | default('') != 'Running'
-      no_log: true
+        argv: "{{ ['tailscale', 'up'] + live_ts_flags }}"
+      when: live_ts_state == 'Stopped'
+
+    - name: Join with the key
+      when: live_ts_state not in ['Running', 'Stopped']
+      block:
+        - name: A key is needed to join
+          ansible.builtin.assert:
+            that: vault_live_tailscale_authkey | length > 0
+            fail_msg: "Relay belum tergabung ke Headscale ({{ live_ts_state }}): isi vault_live_tailscale_authkey (kunci pre-auth sekali pakai user relay, lihat deploy/vpn/README.md)"
+            quiet: true
+
+        - name: tailscale up with the one-time key
+          ansible.builtin.command:
+            argv: "{{ ['tailscale', 'up', '--auth-key=' ~ vault_live_tailscale_authkey] + live_ts_flags }}"
+          register: live_ts_up
+          failed_when: false
+          no_log: true
+
+        - name: Joined?
+          ansible.builtin.assert:
+            that: live_ts_up.rc == 0
+            fail_msg: "tailscale up gagal: kunci pre-auth sudah dipakai atau kedaluwarsa, atau Headscale tidak terjangkau: buat kunci baru (deploy/vpn/README.md)"
+            quiet: true
 
     - name: The relay's tailnet address (each PC's pc.yml.j2 relay_ip)
       ansible.builtin.command: tailscale ip -4
@@ -206,6 +234,22 @@
                --dns-cloudflare-credentials, /etc/letsencrypt/bpt-cloudflare.ini, --dns-cloudflare-propagation-seconds, "30",
                --cert-name, "{{ live_domain }}", -d, "{{ live_domain }}", --deploy-hook, "nginx -t && systemctl reload nginx"]
         creates: /etc/letsencrypt/live/{{ live_domain }}/fullchain.pem
+
+# bpt-pantau (role dasar) reads it, like role app's app.conf; Let's Encrypt renews at 30 days left, so 21 means
+# renewals have failed for 9 days
+- name: pantau.d folder
+  ansible.builtin.file:
+    path: /etc/bpt/pantau.d
+    state: directory
+    mode: "0700"
+
+- name: What bpt-pantau watches for the relay
+  ansible.builtin.copy:
+    content: |
+      # Managed by Ansible (role live); read by bpt-pantau (role dasar). <jenis> <key> <file> <limit>
+      sertifikat sertifikat-live {{ live_sertifikat_dir }}/fullchain.pem 21
+    dest: /etc/bpt/pantau.d/live.conf
+    mode: "0600"
 
 # applied as one unit: on a failed `nginx -t` the previous file comes back and nothing is reloaded
 - name: Apply the live vhost (rolled back on failure)

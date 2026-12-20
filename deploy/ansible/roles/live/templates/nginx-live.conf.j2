@@ -15,8 +15,13 @@ server {
     server_tokens off;
     access_log /var/log/nginx/bpt-live.access.log bpt_live;
     add_header Strict-Transport-Security "max-age=31536000" always;
-    # a refusal's error line would carry the request line, query included; error_log stays at Ubuntu's "error"
+    # crit: nginx's error lines carry the request line, ?session= included (an upstream failure, a refusal);
+    # MediaMTX's journal keeps the upstream diagnostics
+    error_log /var/log/nginx/bpt-live.error.log crit;
     limit_req_log_level info;
+    # nginx's own 429 (limit_req) never reaches MediaMTX, so it gets the Desk origin's CORS header here, else the
+    # player sees a CORS error instead of the 429; MediaMTX's own answers never pass through this (no intercept)
+    error_page 429 @bpt_live_429;
 
     # quoted: nginx reads an unquoted { as a block
     location ~ "^/spbe/[A-Z0-9-]{1,32}/[a-z0-9_-]{1,32}/" {
@@ -43,6 +48,14 @@ server {
             add_header Cache-Control "no-store" always;
             add_header Strict-Transport-Security "max-age=31536000" always;
         }
+    }
+
+    location @bpt_live_429 {
+        add_header Access-Control-Allow-Origin {{ live_desk_origin | to_json }} always;
+        add_header Vary Origin always;
+        add_header Cache-Control "no-store" always;
+        add_header Strict-Transport-Security "max-age=31536000" always;
+        return 429;
     }
 
     location / {

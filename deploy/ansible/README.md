@@ -178,8 +178,10 @@ only while someone watches.
   (`pc_ip` the PC's tailnet address in 100.64.0.0/10). shortcut: a static list; generate it from Perangkat Lokasi past a
   handful of sites. bpt's `bpt_cctv_kamera` site config must list the same cameras.
 - Vault (`ansible-vault edit`; `isi-vault.sh` does not ask for them): `vault_live_tailscale_authkey`, a one-time
-  Headscale key of user `relay` (`headscale preauthkeys create --user relay --expiration 1h`; only the first run uses
-  it: a rerun skips `tailscale up` while the node is logged in), and `live_kamera_pass`, `{KODE: password}`, the read
+  Headscale key of user `relay` (`headscale preauthkeys create --user relay --expiration 1h`; needed only
+  while the node is not joined: a rerun does nothing while Tailscale is Running, runs `tailscale up` without a key
+  when it is Stopped, and otherwise (NeedsLogin: new, or expired by Headscale) joins with the key, failing with
+  "kunci pre-auth sudah dipakai atau kedaluwarsa" when it is used or expired: make a new one), and `live_kamera_pass`, `{KODE: password}`, the read
   password each PC's `pc.yml.j2` holds as an argon2id hash (16-128 letters or digits). They land only in
   `/etc/mediamtx/relay.yml` (0600, user `mediamtx`); every task that holds them is `no_log`.
 - The play prints the relay's tailnet address: that is each PC's `relay_ip`.
@@ -187,7 +189,11 @@ only while someone watches.
   IP (`live_rate` 20 r/s, `live_burst` 60), `Cache-Control: no-store` on playlists, HSTS, TLS 1.3. CORS comes from
   MediaMTX alone (`hlsAllowOrigins` = `live_desk_origin`, preflight included); nginx adds no Access-Control-* header
   (two would break the browser). Its access log (`/var/log/nginx/bpt-live.access.log`) keeps `$uri` only: the HLS
-  session secret travels as `?session=` and the token as Authorization, neither is logged.
+  session secret travels as `?session=` and the token as Authorization, neither is logged. Its error log
+  (`bpt-live.error.log`) is at `crit`: nginx's error lines carry the request line, query included, so upstream
+  failures are read in MediaMTX's journal (`journalctl -u mediamtx`). nginx's own 429 (limit_req) carries the Desk
+  origin's Access-Control-Allow-Origin (`error_page 429`), so the player sees the 429, not a CORS error.
+- `/etc/bpt/pantau.d/live.conf`: bpt-pantau (role `dasar`) alerts when the live certificate is within 21 days of expiry.
 - Local test: `uji/periksa-live.sh` (below).
 
 ## Local test (Multipass)
@@ -246,7 +252,9 @@ uji/periksa-live.sh <ip> <key> live.uji.test https://bpt.uji.test - ubuntu   # "
 It checks MediaMTX listens on `127.0.0.1:8888` only, the unit's hardening and user, `relay.yml` 0600, 404 for other
 paths, 403 for POST, 401 for a playlist without or with a forged token, the preflight (one Access-Control-Allow-Origin,
 Authorization allowed, none for another origin), HSTS, `server_tokens off`, one `Cache-Control: no-store`, and that
-neither log holds a request's `?session=` or Authorization. Not covered: Tailscale joining Headscale, Let's Encrypt,
+neither log holds a request's `?session=` or Authorization, also on a 502 (it stops MediaMTX for one request), the
+error log at `crit`, `pantau.d/live.conf` (and a clean `bpt-pantau` run where role `dasar` installed it), and last a
+burst that must get 429s with exactly one Access-Control-Allow-Origin. Not covered: Tailscale joining Headscale, Let's Encrypt,
 and a real token (the JWKS fetch needs the Desk name; `tools/cctv_lokal.sh` with `tools/cctv_desk.mjs --lokal` covers
 the token path on the laptop).
 The broken-nginx rollback: `-e app_uji_rusak=true` must fail the play with nginx still passing `nginx -t` and
