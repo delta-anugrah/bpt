@@ -119,6 +119,8 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
   config key `bpt_demo_sandi`, never a deployed site; on the demo server `deploy/droplet/akun_demo.py` recreates them as
   `@example.test` with the passwords in `akun-demo.txt`: random, or chosen with `atur-sandi.sh`). Don't run it on a real site, or
   delete the sample sites (the 121 BPTs, PT Chunur and SPBE Ujung Berung; a real bengkel registered under a registered BPT's name before the seed would get sample records) and the `*.test` users before go-live.
+- After its trial, empty UJBS's test data with `/bersihkan-spbe UJBS` (cloud and its PC SPBE together; keeps setup,
+  accounts, masters, RFID tags and faces; with an on-prem copy connected expect a `batas-arsip` stop on the copy).
 - Simulasi mySAP (`dokumen_spbe.SIMULASI_SPBE`, now `("UJBS",)`): a simulated SPA/LO is a real pass at the gate.
   Empty the tuple before go-live and cancel any Simulasi mySAP rows left on the real cloud (Dokumen SPA/LO, filter
   Sumber "Simulasi mySAP"). Remove the feature once mySAP is connected.

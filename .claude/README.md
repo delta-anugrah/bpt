@@ -42,6 +42,7 @@ the same checks and know the same traps. Personal settings stay out of git.
 | `/blokir-access` | A screen, report or method must become reachable or blocked for a role |
 | `/setup-bench` | A machine with no bench yet (runs only when you type it) |
 | `/ansible-bptauto [uji \| <inventory name>]` | Building or updating a bptauto cloud server with the Ansible playbook, or running its local Multipass test (runs only when you type it) |
+| `/bersihkan-spbe <code>` | After an SPBE's trial: empties its gate test data on the cloud and its PC SPBE together, keeping its setup, accounts, masters, RFID tags and driver faces (deletes data; runs only when you type it) |
 | `/reseed-layout [days]` | After a release changed a BPT's station layout: moves the sample data onto it, keeping accounts, Alokasi and SPK (deletes data; runs only when you type it) |
 
 ### Agents
