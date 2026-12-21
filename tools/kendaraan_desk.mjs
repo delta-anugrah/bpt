@@ -9,6 +9,8 @@
 //   mor3: the select lists MOR 3's SPBEs only; bpt.spbe.data for SPBE-UJI1 answers empty lists.
 //   Operator CNR (SPBE User, Task 7 2026-11-24): the icon; the select lists only the gate row linked to its SPBE site
 //     (SPBE-UJI-CNR, linked here when no gate row is), its visits show; bpt.spbe.data for SPBE-UJI3 answers empty lists.
+//   Gate photo (2026-12-21): the newest visit of CNR's gate row gets a sample photo and `simulasi` 1 (committed); mor3
+//     sees the Foto masuk thumbnail (loaded, a /private/files URL) and the "Simulasi" pill, CNR's owner the pill only.
 //   Pemilik MBD (a BPT-only owner): no Data Kendaraan icon, /desk/data-kendaraan goes back to the Desk home.
 //   cloud.localhost as Administrator (extra 9 of Task 3): /desk/bengkel, "Tambah PC SPBE" opens the dialog with the SPBE
 //     field; a bengkel row's "Tambah PC" with jenis SPBE shows it too. Nothing is created (the dialog is closed).
@@ -131,6 +133,38 @@ print(k)`);
   check(asing && !asing.kunjungan.length && !asing.kendaraan.length && asing.pilih === null, 'operator CNR reads SPBE-UJI3: ' + JSON.stringify(asing).slice(0, 200));
   await page.screenshot({path: OUT + 'kendaraan_operator_cnr.jpg', type: 'jpeg', quality: 85});
   await tutup(page, 'operator CNR');
+
+  // the gate CCTV photo (2026-12-21): the newest visit of CNR's gate row gets a sample photo and the simulation mark
+  // (committed, rows stay); mor3 (CCTV rule) sees the thumbnail, CNR's owner (outside it) none, both the "Simulasi" pill
+  const fotoPlat = py(SITE, `frappe.set_user("Administrator")
+from bpt.spbe_live import _foto
+v = frappe.get_all("Kunjungan SPBE", filters={"spbe": ${JSON.stringify(milik)}}, fields=["name", "plate"], order_by="creation desc", limit=1)[0]
+url = _foto(v.name, "foto_masuk")
+frappe.db.set_value("Kunjungan SPBE", v.name, {"foto_masuk": url, "simulasi": 1}, update_modified=False)
+frappe.db.commit(); print(v.plate)`);
+  const barisFoto = (page) => page.waitForFunction((p) => {
+    const r = [...document.querySelectorAll('.bpt-kendaraan .kunjungan tr')].find(x => x.cells[0]?.textContent === p);
+    return r && {status: r.cells[4].textContent, img: !!r.cells[8].querySelector('a.dk-foto img'),
+      muat: r.cells[8].querySelector('img')?.naturalWidth || 0, keluar: !!r.cells[9].querySelector('img'), href: r.cells[8].querySelector('a')?.getAttribute('href') || ''};
+  }, fotoPlat, {timeout: 15000}).then(h => h.jsonValue(), () => null);
+  const kepalaFoto = (page) => page.$$eval('.bpt-kendaraan .kunjungan tr:first-child th', t => t.map(x => x.textContent));
+  page = await open(SITE, 'mor3@contoh.test', '/desk/data-kendaraan');
+  await page.waitForSelector('.bpt-kendaraan .pilih-spbe option', {state: 'attached', timeout: 30000});
+  await page.selectOption('.bpt-kendaraan .pilih-spbe', milik);
+  const kf = await kepalaFoto(page);
+  check(kf[8] === 'Foto masuk' && kf[9] === 'Foto keluar', 'the photo columns: ' + kf);
+  await page.waitForFunction(() => [...document.querySelectorAll('.bpt-kendaraan .kunjungan img')].some(i => i.complete && i.naturalWidth), null, {timeout: 10000}).catch(() => {});
+  const fm = await barisFoto(page);
+  check(fm && fm.img && fm.muat > 0 && /^\/private\/files\//.test(fm.href) && !fm.keluar, 'mor3: no loaded gate photo thumbnail: ' + JSON.stringify(fm));
+  check(fm && /Simulasi/.test(fm.status), 'mor3: no Simulasi pill: ' + JSON.stringify(fm));
+  await page.screenshot({path: OUT + 'kendaraan_foto_mor3.jpg', type: 'jpeg', quality: 85});
+  await tutup(page, 'mor3 (foto)');
+  page = await open(SITE, 'pemilik@sumedang.test', '/desk/data-kendaraan');
+  await page.waitForSelector('.bpt-kendaraan .pilih-spbe option', {state: 'attached', timeout: 30000});
+  const fp = await barisFoto(page);
+  check(fp && !fp.img && /Simulasi/.test(fp.status), 'owner CNR: a photo shown or no Simulasi pill: ' + JSON.stringify(fp));
+  await page.screenshot({path: OUT + 'kendaraan_foto_pemilik.jpg', type: 'jpeg', quality: 85});
+  await tutup(page, 'owner CNR (foto)');
 
   // a BPT-only owner: no icon, the page sends it back to the Desk home (Abel 2026-12-01: no "not found" page)
   page = await open(SITE, 'pemilik@mebidangro.test', '/desk', {izin4xx: true});
