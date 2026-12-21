@@ -1,0 +1,583 @@
+"""Gate CCTV live view (spec docs/superpowers/specs/2026-12-20-gate-cctv-live-design.md, "bpt app").
+
+The cloud relay (MediaMTX) plays an SPBE gate camera only for a request carrying a short-lived ES256 JWT that this
+module signs and the relay verifies against `jwks`. A token allows `read` on exactly one camera path
+`spbe/<KODE>/<kamera>`. The video shows drivers' faces (UU PDP): only System Manager, Pertamina and Pertamina MOR
+(its own MOR's SPBEs), Setelan Akses `cctv` on, and every token issue is logged, never the token itself.
+"""
+
+import hashlib
+import json
+import logging
+import re
+import time
+
+import frappe
+import jwt
+from cryptography.hazmat.primitives import serialization
+from cryptography.hazmat.primitives.asymmetric import ec
+from frappe.installer import update_site_config
+from jwt.algorithms import ECAlgorithm
+
+from bpt import akses, peran, replikasi
+
+KUNCI = "bpt_cctv_kunci"  # site config: the EC P-256 private key, PEM (made by `pastikan`)
+BERLAKU = 600  # seconds a token lives; the page renews it before then
+TOLAK = "Kamera tidak tersedia untuk Anda."  # one text for every refusal: no hint which SPBE or camera exists
+PERAN = ("System Manager", peran.PERTAMINA, peran.PERTAMINA_MOR)
+BATAS = 60  # tiket calls per user per 60 s (the page renews once per ~10 min); a loop would flood the audit log
+SERING = "Terlalu sering meminta akses kamera. Coba lagi sebentar lagi."
+POLA_KODE = re.compile(r"[A-Z0-9-]{1,32}")  # fullmatch: an SPBE gate code in the relay path
+POLA_KAMERA = re.compile(r"[a-z0-9_-]{1,32}")  # fullmatch: a camera name in the relay path
+
+
+def pastikan() -> None:
+	"""Make the signing key once (migrate): an EC P-256 private key, PEM, in site config. Rotation is by hand: add a
+	second key and keep the old one in `jwks` until its tokens expire (not built: one key today)."""
+	if frappe.conf.get(KUNCI) or replikasi.salinan_atau_asing():  # the copy never serves the live view
+		return
+	pem = ec.generate_private_key(ec.SECP256R1()).private_bytes(
+		serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption()
+	).decode()
+	update_site_config(KUNCI, pem)
+	frappe.local.conf[KUNCI] = pem
+
+
+GALAT = "bpt_cctv_kunci_galat"  # cache key: the missing-key error line, at most once a minute
+
+
+def _kunci() -> ec.EllipticCurvePrivateKey | None:
+	"""The signing key, or None when it is missing or unreadable: `jwks` then answers no keys and `tiket` refuses,
+	never a 500. One error line (no key material) at most once a minute: `jwks` is Guest's and unthrottled, so a loop
+	must not flush the log."""
+	try:
+		kunci = serialization.load_pem_private_key(str(replikasi.konfig(KUNCI) or "").encode(), password=None)
+		if not isinstance(kunci, ec.EllipticCurvePrivateKey):
+			raise TypeError("not an EC key")
+		return kunci
+	except Exception as e:
+		k = frappe.cache.make_key(GALAT)
+		n = frappe.cache.incrby(k, 1)
+		if n == 1 or frappe.cache.ttl(k) == -1:  # INCRBY makes a missing key without a TTL
+			frappe.cache.expire(k, 60)
+		if n == 1:
+			_log().error(json.dumps({"galat": f"{KUNCI} tidak terbaca", "jenis": type(e).__name__}))
+		return None
+
+
+def _batas(user: str) -> bool:
+	"""At most BATAS `tiket` calls per user per minute (refused ones count too). Frappe's `rate_limit` counts per IP,
+	which a Pertamina office behind one NAT would share, and does nothing outside a request."""
+	k = frappe.cache.make_key(f"bpt_cctv_tiket:{user}")
+	n = frappe.cache.incrby(k, 1)
+	if n == 1 or frappe.cache.ttl(k) == -1:  # INCRBY makes a missing key without a TTL
+		frappe.cache.expire(k, 60)
+	return n <= BATAS
+
+
+def _kid(publik) -> str:
+	der = publik.public_bytes(serialization.Encoding.DER, serialization.PublicFormat.SubjectPublicKeyInfo)
+	return hashlib.sha256(der).hexdigest()[:16]
+
+
+def _berlaku() -> int:
+	"""BERLAKU; on a dev `*.localhost` site only, site config `bpt_cctv_berlaku_uji` (int, 30..600 s) instead, so
+	tools/cctv_desk.mjs --lokal can cross a token's expiry within a test. Anything else, or another site: BERLAKU."""
+	if not str(frappe.local.site).endswith(".localhost"):
+		return BERLAKU
+	n = replikasi.konfig("bpt_cctv_berlaku_uji")
+	return n if type(n) is int and 30 <= n <= 600 else BERLAKU
+
+
+def _log() -> logging.Logger:
+	log = frappe.logger("bpt.cctv", max_size=10_000_000, file_count=10)
+	log.setLevel(logging.INFO)  # Frappe's default is ERROR outside the dev server
+	return log
+
+
+def _url() -> str:
+	u = replikasi.konfig("bpt_cctv_url")
+	return u.rstrip("/") if isinstance(u, str) else ""
+
+
+def _terbuka() -> bool:
+	"""The site serves the live view: the cloud, or a dev standalone `*.localhost` site pointed at a local relay (never
+	the demo droplet, which is tunggal too). Needs a relay URL."""
+	m = replikasi.mode()
+	dev = m == "tunggal" and str(frappe.local.site).endswith(".localhost")
+	return bool(_url()) and (m == "sumber" or dev)
+
+
+@frappe.whitelist(methods=["GET"])
+def daftar() -> list[dict]:
+	"""The SPBEs with a camera the session's user may watch: `[{kode, nama, kamera}]`; empty when refused."""
+	user = frappe.session.user
+	if not _terbuka() or user == "Guest":
+		return []
+	if user != "Administrator" and not set(frappe.get_roles(user)) & set(PERAN):
+		return []
+	if not akses.boleh("cctv", user):
+		return []
+	# shortcut: cameras are a site-config list ({"UJBS": ["gate"]}) in step with the relay; a field on the SPBE gate
+	# row once a second site has one
+	kamera = replikasi.konfig("bpt_cctv_kamera")
+	if not isinstance(kamera, dict) or not kamera:
+		return []
+	filters = {"name": ("in", list(kamera))}
+	lingkup = peran.lingkup_spbe(user)
+	if lingkup is not None:
+		if not isinstance(lingkup, str) or not lingkup:  # an SPBE owner's codes, or nothing: not this screen's
+			return []
+		filters["mor"] = lingkup
+	rows = frappe.get_all("SPBE", filters=filters, fields=["kode", "nama_spbe"], order_by="kode asc")
+	# the code and camera become the relay path `spbe/<kode>/<kamera>`: a shape that could leave that path is left out
+	return [
+		{"kode": r.kode, "nama": r.nama_spbe, "kamera": [k for k in kamera[r.kode] if isinstance(k, str) and POLA_KAMERA.fullmatch(k)]}
+		for r in rows
+		if isinstance(r.kode, str) and POLA_KODE.fullmatch(r.kode) and isinstance(kamera.get(r.kode), list)
+	]
+
+
+def _terbit(user: str, kode: str, kamera: str, berlaku: int) -> str | None:
+	kunci = _kunci()
+	if kunci is None:
+		return None
+	iat = int(time.time())
+	klaim = {
+		"iss": "bpt",
+		"sub": user,
+		"iat": iat,
+		"exp": iat + berlaku,
+		"mediamtx_permissions": [{"action": "read", "path": f"spbe/{kode}/{kamera}"}],
+	}
+	# the audit line first: a logging error then raises before any token exists (none in the frame's locals)
+	_log().info(json.dumps({"user": user, "spbe": kode, "kamera": kamera, "exp": klaim["exp"]}, separators=(",", ":")))
+	return jwt.encode(klaim, kunci, algorithm="ES256", headers={"kid": _kid(kunci.public_key())})
+
+
+@frappe.whitelist(methods=["POST"])
+def tiket(spbe: str, kamera: str = "gate") -> dict:
+	"""A token to watch one camera of one SPBE: `{token, url, berlaku}`, or `{pesan}` (never an error dialog)."""
+	if not _batas(frappe.session.user):
+		return {"pesan": SERING}
+	pilih = next((r for r in daftar() if r["kode"] == spbe), None) if isinstance(spbe, str) and spbe else None
+	if not pilih or not isinstance(kamera, str) or kamera not in pilih["kamera"]:
+		return {"pesan": TOLAK}
+	kode = pilih["kode"]
+	berlaku = _berlaku()
+	token = _terbit(frappe.session.user, kode, kamera, berlaku)
+	if not token:
+		return {"pesan": TOLAK}
+	return {
+		"token": token,
+		"url": f"{_url()}/spbe/{kode}/{kamera}/index.m3u8",
+		"berlaku": berlaku,
+	}
+
+
+@frappe.whitelist(allow_guest=True, methods=["GET"])
+def jwks() -> None:
+	"""The relay's key set, public parts only; the body is a bare JWKS (no `message` wrapper)."""
+	keys = []
+	kunci = _kunci()
+	if kunci:
+		publik = kunci.public_key()
+		jwk = ECAlgorithm.to_jwk(publik, as_dict=True)
+		keys.append({**jwk, "kid": _kid(publik), "alg": "ES256", "use": "sig"})
+	frappe.response.update({"keys": keys})
+
+
+def _tiket_uji(user: str, spbe: str, kamera: str = "gate", berlaku: int = 1) -> str:
+	"""Bench only, dev `*.localhost` sites: a token with a short lifetime for a local relay test (same key and claims;
+	no role or scope check)."""
+	if not str(frappe.local.site).endswith(".localhost"):
+		frappe.throw("Hanya untuk situs pengembangan (*.localhost).")
+	return _terbit(user, spbe, kamera, int(berlaku))
+
+
+DESK_SM, DESK_SPBE = "cek-cctv-desk-sm@contoh.test", "cek-cctv-desk-spbe@contoh.test"
+DESK_KODE, DESK_NAMA = "UJBS", "SPBE Uji CCTV Desk"  # the SPBE row it made carries this name, so cleanup finds it
+
+
+def _uji_akun() -> str:
+	"""Bench only, dev `*.localhost` sites: tools/cctv_desk.mjs's accounts, committed: a System Manager (a viewer) and an
+	SPBE User on the site's first SPBE Plant Floor (refused), plus the SPBE gate row UJBS when missing. `_uji_hapus`
+	removes them. No password: the test signs in with a bench session."""
+	if not str(frappe.local.site).endswith(".localhost"):
+		frappe.throw("Hanya untuk situs pengembangan (*.localhost).")
+	_uji_hapus()
+	pf = frappe.get_all("Plant Floor", filters={"bpt_jenis": "SPBE"}, fields=["name", "company"], limit=1)
+	assert pf, "no SPBE Plant Floor on this site"
+	for email, peran_ in ((DESK_SM, "System Manager"), (DESK_SPBE, peran.OPERATOR_SPBE)):
+		frappe.get_doc(
+			{"doctype": "User", "email": email, "first_name": "Cek CCTV", "send_welcome_email": 0, "roles": [{"role": peran_}]}
+		).insert(ignore_permissions=True)
+	peran.atur(DESK_SPBE, pf[0].company, pf[0].name)
+	if not frappe.db.exists("SPBE", DESK_KODE):
+		d = frappe.get_doc({"doctype": "SPBE", "kode": DESK_KODE, "nama_spbe": DESK_NAMA, "mor": "MOR 3"})
+		d.flags.tanpa_lokasi = True
+		d.insert(ignore_permissions=True)
+	frappe.db.commit()
+	return "ok"
+
+
+def _uji_hapus() -> str:
+	"""Bench only: removes what `_uji_akun` made (its users, and UJBS only when it carries `DESK_NAMA`)."""
+	if not str(frappe.local.site).endswith(".localhost"):
+		frappe.throw("Hanya untuk situs pengembangan (*.localhost).")
+	for email in (DESK_SM, DESK_SPBE):
+		if frappe.db.exists("User", email):
+			frappe.delete_doc("User", email, ignore_permissions=True, force=True)
+	if frappe.db.get_value("SPBE", DESK_KODE, "nama_spbe") == DESK_NAMA:
+		frappe.delete_doc("SPBE", DESK_KODE, ignore_permissions=True, force=True)
+	frappe.db.commit()
+	return "ok"
+
+
+def _check() -> str:
+	"""`bench --site cloud2.localhost execute bpt.cctv._check`: roles allowed and refused, MOR scope, Setelan Akses
+	off, other modes, token claims (path bound, expiry), the JWKS, no token in the log. Throwaway users and SPBE gate
+	rows, rolled back (`frappe.db.commit` a no-op inside); config overrides in memory only (`replikasi.konfig_uji`)."""
+	from bpt import perangkat
+
+	perangkat._boleh_cek(frappe.local.site, frappe.conf)
+	assert replikasi.konfig(KUNCI), f"no {KUNCI} in site config: run migrate (cctv.pastikan)"
+	akses.lupa()
+	try:
+		# no on-prem copy connected (else the cloud refuses Pertamina's accounts), in memory only
+		with perangkat._tanpa_commit(), replikasi.konfig_uji(bpt_replikasi_klien=None):
+			_uji()
+	finally:
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+		akses.lupa()
+		frappe.local.message_log = []
+	return "ok"
+
+
+def _uji() -> None:
+	frappe.set_user("Administrator")
+	akses._tulis(akses.BAWAAN)  # Setelan Akses as the defaults, whatever the site stored
+	a ="UJBS" if not frappe.db.exists("SPBE", "UJBS") else "CEK-CCTV-A"
+	b = "CEK-CCTV-B"
+	for kode, mor in ((a, "MOR 3"), (b, "MOR 1")):
+		assert not frappe.db.exists("SPBE", kode), f"SPBE {kode} exists: delete the leftover test row"
+		d = frappe.get_doc({"doctype": "SPBE", "kode": kode, "nama_spbe": f"SPBE Uji {kode}", "mor": mor})
+		d.flags.tanpa_lokasi = True
+		d.insert(ignore_permissions=True)
+
+	def akun(nama, roles, mor=None):
+		email = f"cek-cctv-{nama}@contoh.test"
+		assert not frappe.db.exists("User", email), f"{email} exists: delete the leftover test user"
+		u = frappe.get_doc({"doctype": "User", "email": email, "first_name": f"Cek {nama}", "send_welcome_email": 0})
+		if mor:
+			u.bpt_mor = mor
+		for r in roles:
+			u.append("roles", {"role": r})
+		u.insert(ignore_permissions=True)
+		return email
+
+	pert = akun("pertamina", [peran.PERTAMINA])
+	mor3 = akun("mor3", [peran.PERTAMINA_MOR], "MOR 3")
+	mor1 = akun("mor1", [peran.PERTAMINA_MOR], "MOR 1")
+	op_spbe = akun("operator-spbe", [peran.OPERATOR_SPBE])
+	pemilik = akun("pemilik-bpt", [peran.PEMILIK])
+
+	def sebagai(user, fn, *a, **k):
+		frappe.set_user(user)
+		akses.lupa()
+		try:
+			return fn(*a, **k)
+		finally:
+			frappe.set_user("Administrator")
+			akses.lupa()
+
+	def ditolak(user, *a, **k):
+		hasil = sebagai(user, tiket, *a, **k)
+		assert hasil == {"pesan": TOLAK}, f"{user}: tiket{a}{k} not refused: {hasil}"
+
+	# a capture of the bpt.cctv log lines
+	baris = []
+	tangkap = logging.Handler()
+	tangkap.emit = lambda r: baris.append(r.getMessage())
+	_log().addHandler(tangkap)
+	url = "https://live.contoh.test"
+	kamera = {a: ["gate"], b: ["gate"], "TIDAK-ADA": ["gate"]}
+	try:
+		with replikasi.konfig_uji(bpt_mode="sumber", bpt_cctv_url=url, bpt_cctv_kamera=kamera, bpt_cctv_berlaku_uji=None):
+			frappe.local.response = frappe._dict()
+			assert jwks() is None
+			kunci = frappe.local.response.get("keys")
+			assert isinstance(kunci, list) and len(kunci) == 1, kunci
+			jwk = kunci[0]
+			assert "d" not in jwk and jwk.get("kty") == "EC" and jwk.get("crv") == "P-256", jwk
+			assert len(jwk.get("kid", "")) == 16 and jwk.get("alg") == "ES256", jwk
+			publik = ECAlgorithm.from_jwk(json.dumps(jwk))
+
+			def baca(token):
+				assert jwt.get_unverified_header(token)["kid"] == jwk["kid"]
+				return jwt.decode(token, publik, algorithms=["ES256"], issuer="bpt")
+
+			# Pertamina: every SPBE with a camera that has a gate row
+			assert [r["kode"] for r in sebagai(pert, daftar)] == sorted([a, b]), sebagai(pert, daftar)
+			assert sebagai(pert, daftar)[0]["kamera"] == ["gate"]
+			t = sebagai(pert, tiket, a)
+			assert set(t) == {"token", "url", "berlaku"} and t["berlaku"] == BERLAKU, t
+			assert t["url"] == f"{url}/spbe/{a}/gate/index.m3u8", t
+			c = baca(t["token"])
+			assert c["sub"] == pert and c["exp"] - c["iat"] == BERLAKU, c
+			assert c["mediamtx_permissions"] == [{"action": "read", "path": f"spbe/{a}/gate"}], c
+			# the log line: user, SPBE, kamera, exp; no part of the token
+			assert len(baris) == 1, baris
+			isi = json.loads(baris[-1])
+			assert isi == {"user": pert, "spbe": a, "kamera": "gate", "exp": c["exp"]}, isi
+			for bagian in t["token"].split("."):
+				assert bagian not in baris[-1], "a token part reached the log"
+			# a forged signature fails
+			try:
+				baca(t["token"][:-4] + ("AAAA" if not t["token"].endswith("AAAA") else "BBBB"))
+				raise AssertionError("a tampered token verified")
+			except jwt.InvalidTokenError:
+				pass
+			# Administrator too
+			assert "token" in sebagai("Administrator", tiket, b)
+			# MOR 3: its own MOR's SPBE only; MOR 1 the other
+			assert [r["kode"] for r in sebagai(mor3, daftar)] == [a]
+			assert baca(sebagai(mor3, tiket, a)["token"])["mediamtx_permissions"][0]["path"] == f"spbe/{a}/gate"
+			ditolak(mor3, b)
+			ditolak(mor1, a)
+			assert "token" in sebagai(mor1, tiket, b)
+			# refused roles and Guest: nothing listed, no token
+			for u in (op_spbe, pemilik, "Guest"):
+				assert sebagai(u, daftar) == [], u
+				ditolak(u, a)
+			# unknown SPBE, a configured code with no gate row, unknown camera, odd types: the same text
+			for args in (("NOPE",), ("TIDAK-ADA",), (a, "belakang"), (a, ["gate"]), ({"x": 1},), ("",)):
+				ditolak(pert, *args)
+			n = len(baris)
+			# Setelan Akses `cctv` off for Pertamina: refused; MOR keeps it
+			frappe.set_user("Administrator")
+			akses._tulis({**akses.BAWAAN, peran.PERTAMINA: akses.BAWAAN[peran.PERTAMINA] - {"cctv"}})
+			ditolak(pert, a)
+			assert sebagai(pert, daftar) == []
+			assert "token" in sebagai(mor3, tiket, a)
+			frappe.set_user("Administrator")
+			akses._tulis(akses.BAWAAN)
+			assert len(baris) == n + 1, "a refusal wrote a token line"
+			# owners and operators: `cctv` forced on in the stored rows still counts for nothing (TANPA_CAKUPAN), and
+			# Setelan Akses refuses switching it on
+			frappe.set_user("Administrator")
+			akses._tulis({**akses.BAWAAN, **{r: akses.BAWAAN[r] | {"cctv"} for r in (peran.OPERATOR_SPBE, peran.PEMILIK)}})
+			akses.terapkan()
+			for u in (op_spbe, pemilik):
+				assert not sebagai(u, akses.boleh, "cctv"), u
+				assert sebagai(u, daftar) == [], u
+				ditolak(u, a)
+				bi = sebagai(u, peran._boot)
+				items = [i.get("link_to") for s in bi.workspace_sidebar_item.values() for i in (s or {}).get("items") or []]
+				assert "cctv-gate" not in bi.page_info and "cctv-gate" not in items, (u, "offered cctv-gate")
+			akses._tulis(akses.BAWAAN)
+			for r in (peran.OPERATOR_SPBE, peran.PEMILIK):
+				try:
+					akses.simpan(json.dumps({r: sorted(akses.BAWAAN[r] | {"cctv"})}))
+					raise AssertionError(f"akses.simpan switched cctv on for {r}")
+				except frappe.ValidationError as e:
+					assert "hanya Pertamina dan MOR" in str(e), e
+			frappe.local.message_log = []
+			akses._tulis(akses.BAWAAN)
+			akses.terapkan()
+			# the relay path's shape: a gate code with "/" and a camera "../x" are left out, silently
+			miring = "CEK/CCTV"
+			d = frappe.get_doc({"doctype": "SPBE", "kode": miring, "nama_spbe": "SPBE Uji Miring", "mor": "MOR 3"})
+			d.flags.tanpa_lokasi = True
+			d.insert(ignore_permissions=True)
+			assert frappe.db.exists("SPBE", {"kode": miring}), "the slashed gate row was not stored: the test proves nothing"
+			with replikasi.konfig_uji(bpt_cctv_kamera={**kamera, miring: ["gate"], a: ["gate", "../x", "Gate"]}):
+				hasil = sebagai(pert, daftar)
+				assert miring not in [r["kode"] for r in hasil], hasil
+				assert next(r for r in hasil if r["kode"] == a)["kamera"] == ["gate"], hasil
+				ditolak(pert, miring)
+				ditolak(pert, a, "../x")
+			# a camera list that is not a dict lists nothing
+			with replikasi.konfig_uji(bpt_cctv_kamera="UJBS"):
+				assert sebagai(pert, daftar) == []
+			# other modes: the copy, a typo, and tunggal without a relay URL
+			for m in ("salinan", "sumbr"):
+				with replikasi.konfig_uji(bpt_mode=m):
+					ditolak(pert, a)
+					assert sebagai(pert, daftar) == []
+			with replikasi.konfig_uji(bpt_mode="tunggal", bpt_cctv_url=None):
+				ditolak(pert, a)
+			with replikasi.konfig_uji(bpt_mode="sumber", bpt_cctv_url=None):
+				ditolak(pert, a)
+			with replikasi.konfig_uji(bpt_mode="tunggal"):  # dev: tunggal with a relay URL
+				assert "token" in sebagai(pert, tiket, a)
+			# the dev-only short lifetime: honoured on a *.localhost site within 30..600 s, never elsewhere
+			situs = frappe.local.site
+			assert str(situs).endswith(".localhost"), situs
+			with replikasi.konfig_uji(bpt_cctv_berlaku_uji=75):
+				t = sebagai(pert, tiket, a)
+				assert t["berlaku"] == 75 and baca(t["token"])["exp"] - baca(t["token"])["iat"] == 75, t
+				try:
+					frappe.local.site = "bptauto.contoh.test"
+					assert _berlaku() == BERLAKU, "bpt_cctv_berlaku_uji honoured outside *.localhost"
+				finally:
+					frappe.local.site = situs
+			for salah in (29, 601, "75", 75.0, True, None):
+				with replikasi.konfig_uji(bpt_cctv_berlaku_uji=salah):
+					assert _berlaku() == BERLAKU, salah
+			# the bench helper: same key and claims, its own lifetime
+			c = baca(_tiket_uji(pert, a, berlaku=1))
+			assert c["exp"] - c["iat"] == 1 and c["mediamtx_permissions"][0]["path"] == f"spbe/{a}/gate", c
+			for line in baris:
+				assert "eyJ" not in line, "a JWT reached the log"
+			# a missing or broken key: jwks answers no keys, tiket refuses, one error line a minute without key material
+			# (jwks is Guest's and unthrottled: 20 calls still write one line)
+			for rusak in (None, "rusak-bukan-pem", "-----BEGIN PRIVATE KEY-----\nAAAA\n-----END PRIVATE KEY-----\n"):
+				frappe.cache.delete(frappe.cache.make_key(GALAT))
+				with replikasi.konfig_uji(bpt_cctv_kunci=rusak):
+					n = len(baris)
+					for _ in range(20):
+						frappe.local.response = frappe._dict()
+						assert jwks() is None and frappe.local.response.get("keys") == [], frappe.local.response
+					assert len(baris) == n + 1 and "tidak terbaca" in baris[-1], baris[n:]
+					assert 0 < frappe.cache.ttl(frappe.cache.make_key(GALAT)) <= 60, "the error line's window has no TTL"
+					assert sebagai(pert, tiket, a) == {"pesan": TOLAK}, rusak
+					assert len(baris) == n + 1, baris[n:]
+					for line in baris[n:]:
+						assert "rusak" not in line and "AAAA" not in line and "BEGIN" not in line, line
+			frappe.cache.delete(frappe.cache.make_key(GALAT))
+			# a relay URL that is not a string: nothing listed, refused, no exception
+			for salah in (123, ["x"], {"u": 1}):
+				with replikasi.konfig_uji(bpt_cctv_url=salah):
+					assert not _terbuka() and sebagai(pert, daftar) == [], salah
+					ditolak(pert, a)
+			# a MOR user that also holds Pemilik SPBE: its MOR only; a MOR user without a valid MOR: nothing
+			mor_pemilik = akun("mor-pemilik", [peran.PERTAMINA_MOR, peran.PEMILIK_SPBE], "MOR 1")
+			assert [r["kode"] for r in sebagai(mor_pemilik, daftar)] == [b], sebagai(mor_pemilik, daftar)
+			ditolak(mor_pemilik, a)
+			for nama, mor in (("mor-kosong", None), ("mor-salah", "MOR 99")):
+				u = akun(nama, [peran.PERTAMINA_MOR])
+				if mor:
+					frappe.db.set_value("User", u, "bpt_mor", mor, update_modified=False)
+				assert sebagai(u, daftar) == [], (nama, sebagai(u, daftar))
+				ditolak(u, a)
+				ditolak(u, b)
+			# tunggal serves the live view only on a dev `*.localhost` site: the demo droplet (tunggal) never
+			try:
+				frappe.local.site = "demo-bpt.contoh.test"
+				with replikasi.konfig_uji(bpt_mode="tunggal"):
+					assert not _terbuka(), "tunggal outside *.localhost serves the live view"
+					assert sebagai(pert, daftar) == []
+					ditolak(pert, a)
+				assert _terbuka(), "sumber outside *.localhost refused"
+			finally:
+				frappe.local.site = situs
+			# the per-user cap: call BATAS + 1 in the window is refused, another user is not
+			frappe.cache.delete(frappe.cache.make_key(f"bpt_cctv_tiket:{mor3}"))
+			k = frappe.cache.make_key(f"bpt_cctv_tiket:{pert}")
+			frappe.cache.set(k, BATAS)
+			frappe.cache.expire(k, 60)
+			assert sebagai(pert, tiket, a) == {"pesan": SERING}
+			assert "token" in sebagai(mor3, tiket, a)
+			assert 0 < frappe.cache.ttl(k) <= 60, "the cap's key has no TTL"
+	finally:
+		_log().removeHandler(tangkap)
+		for u in (pert, mor3, mor1, op_spbe, pemilik, "Guest", "Administrator"):
+			frappe.cache.delete(frappe.cache.make_key(f"bpt_cctv_tiket:{u}"))
+
+
+def _check_halaman() -> str:
+	"""`bench --site cloud2.localhost execute bpt.cctv._check_halaman`: the page `cctv-gate` and its navigation. Setelan
+	Akses `cctv` (page, methods), Pertamina's SPBE sidebar and boot (`peran.boot`), an SPBE operator never offered it,
+	the page per mode (`blokir.HALAMAN_MODE`). Needs no seed: throwaway users, rolled back like `_check`."""
+	from bpt import perangkat
+
+	perangkat._boleh_cek(frappe.local.site, frappe.conf)
+	assert frappe.db.exists("Page", "cctv-gate"), "no Page cctv-gate: run migrate"
+	akses.lupa()
+	try:
+		with perangkat._tanpa_commit(), replikasi.konfig_uji(bpt_replikasi_klien=None, bpt_mode="sumber"):
+			_uji_halaman()
+	finally:
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+		akses.lupa()
+		frappe.local.message_log = []
+	return "ok"
+
+
+def _uji_halaman() -> None:
+	from bpt import blokir
+
+	assert akses.HALAMAN_FITUR.get("cctv-gate") == {"cctv"}, akses.HALAMAN_FITUR.get("cctv-gate")
+	assert peran.METODE_FITUR.get("bpt.cctv.") == "cctv", peran.METODE_FITUR.get("bpt.cctv.")
+	assert blokir.HALAMAN_MODE.get("cctv-gate") == ("sumber", "tunggal"), blokir.HALAMAN_MODE.get("cctv-gate")
+	frappe.set_user("Administrator")
+	akses._tulis(akses.BAWAAN)
+	akses.terapkan()
+
+	def akun(nama, roles):
+		email = f"cek-cctv-hal-{nama}@contoh.test"
+		assert not frappe.db.exists("User", email), f"{email} exists: delete the leftover test user"
+		u = frappe.get_doc({"doctype": "User", "email": email, "first_name": f"Cek {nama}", "send_welcome_email": 0})
+		for r in roles:
+			u.append("roles", {"role": r})
+		u.insert(ignore_permissions=True)
+		return email
+
+	pert = akun("pertamina", [peran.PERTAMINA])
+	op_spbe = akun("operator-spbe", [peran.OPERATOR_SPBE])
+
+	def boot_dari(user):
+		frappe.set_user(user)
+		akses.lupa()
+		try:
+			bi = peran._boot()
+			items = (bi.workspace_sidebar_item.get("spbe") or {}).get("items") or []
+			boot_dari.terbuka = bi.get("bpt_cctv")
+			return [i.get("link_to") for i in items if i.get("type") == "Link"], set(bi.page_info)
+		finally:
+			frappe.set_user("Administrator")
+			akses.lupa()
+
+	def metode_ditolak(user):
+		frappe.set_user(user)
+		akses.lupa()
+		try:
+			peran._fitur_metode("bpt.cctv.tiket", frappe._dict())
+			return False
+		except frappe.PermissionError:
+			return True
+		finally:
+			frappe.set_user("Administrator")
+			akses.lupa()
+
+	links, pages = boot_dari(pert)
+	harap = ["spbe-live", "dokumen-spa-lo", "cctv-gate"] + ["master-spbe"] * 3
+	assert links == harap, f"Pertamina's SPBE sidebar: {links}"
+	assert "cctv-gate" in pages, "Pertamina's boot lacks the page"
+	assert not metode_ditolak(pert), "Pertamina refused bpt.cctv.tiket with cctv on"
+	links, pages = boot_dari(op_spbe)
+	assert "cctv-gate" not in links and "cctv-gate" not in pages, f"an SPBE operator is offered the page: {links}"
+	assert metode_ditolak(op_spbe), "an SPBE operator passes bpt.cctv.tiket's switch"
+	assert "cctv-gate" in boot_dari("Administrator")[1]
+	# `cctv` off for Pertamina: no link, no page, the methods refused
+	akses._tulis({**akses.BAWAAN, peran.PERTAMINA: akses.BAWAAN[peran.PERTAMINA] - {"cctv"}})
+	akses.terapkan()
+	links, pages = boot_dari(pert)
+	assert "cctv-gate" not in links and "cctv-gate" not in pages, f"cctv off, still offered: {links}"
+	assert metode_ditolak(pert), "cctv off, bpt.cctv.tiket not refused"
+	akses._tulis(akses.BAWAAN)
+	akses.terapkan()
+	# boot's `bpt_cctv`: the page's "only on the cloud" line, whether a relay URL is set (`_terbuka`)
+	for url, buka in ((None, False), ("http://127.0.0.1:18888", True)):
+		with replikasi.konfig_uji(bpt_cctv_url=url):
+			boot_dari(pert)
+			assert boot_dari.terbuka is buka, (url, boot_dari.terbuka)
+	# per mode: open on the cloud and a dev tunggal site, blocked on the copy and a typo'd mode
+	for m, buka in (("sumber", True), ("tunggal", True), ("salinan", False), ("sumbr", False)):
+		with replikasi.konfig_uji(bpt_mode=m):
+			assert ("cctv-gate" not in blokir.blokir()["page"]) == buka, (m, "cctv-gate")
+			if not buka:
+				assert "cctv-gate" not in boot_dari(pert)[1], (m, "the page in Pertamina's boot")

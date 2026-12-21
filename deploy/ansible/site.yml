@@ -9,3 +9,7 @@
       tags: [dasar]
     - role: app
       tags: [app]
+    # the gate CCTV relay, only on a server that serves it
+    - role: live
+      tags: [live]
+      when: live_aktif | default(false) | bool

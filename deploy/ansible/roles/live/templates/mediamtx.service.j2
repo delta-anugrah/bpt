@@ -1,0 +1,26 @@
+# Managed by Ansible (role live): the gate CCTV relay
+[Unit]
+Description=MediaMTX gate CCTV relay
+After=network-online.target tailscaled.service
+Wants=network-online.target
+
+[Service]
+User=mediamtx
+Group=mediamtx
+ExecStart=/opt/mediamtx/{{ live_mediamtx_versi }}/mediamtx /etc/mediamtx/relay.yml
+Restart=always
+RestartSec=5
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+CapabilityBoundingSet=
+LockPersonality=true
+
+[Install]
+WantedBy=multi-user.target

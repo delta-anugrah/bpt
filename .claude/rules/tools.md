@@ -150,6 +150,94 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   since `<wbr>` splits the number's text), Ubah with a reason (a too-short one stays open), the Riwayat dialog, Ubah of the
   vehicle, Batalkan with a reason; no raw code on the page or Desk's `dokumen-spbe` list and form; mor3 is offered no MOR 1
   SPBE. First (2026-12-17) as mor3 the three Master SPBE sidebar items: each opens `master-spbe?tab=`, titles the browser tab and is the one active item; the Desk tile reads "Master SPBE". Fails on a dialog, JS error or 4xx/5xx. Stills `out/dokumen_*.jpg`; last line `dokumen_desk: lulus`.
+- `node cctv_desk.mjs`: the page `cctv-gate` in real Desk (2026-12-20) on a mode sumber dev site (`CRAWL_SITE`, default
+  cloud2.localhost, served on `CRAWL_PORT`, default 8037, e.g. `bench serve --port 8037`; `BPT_BENCH` its bench), no seed:
+  `bpt.cctv._uji_akun` commits a System Manager, an SPBE User on the site's SPBE Plant Floor and the gate row UJBS, `_uji_hapus`
+  removes them at the end; bench sessions, no OTP. Needs site config `bpt_cctv_url` pointing where nothing listens (e.g.
+  `http://127.0.0.1:18888`) and `bpt_cctv_kamera` `{"UJBS": ["gate"]}`. The viewer sees UJBS, "Pilih SPBE", then on a pick
+  "Menghubungkan..." and "Kamera tidak terjangkau" with "Coba lagi"; the SPBE User's `/desk/cctv-gate` goes back to `/desk`.
+  Ignores 4xx on `/assets/frappe|erpnext/dist/*.css` (a bench sharing another bench's frappe) and `bpt.halo.daftar` (no voice
+  key). Stills `out/cctv_*.jpg`; last line `cctv_desk: lulus`.
+  `node cctv_desk.mjs --url-saja` (2026-12-21) only prints the page's address with a bench session of the System Manager `_uji_akun` made (for the real-camera test below; no browser, no cleanup). `node cctv_desk.mjs --lokal` (2026-12-21) runs against `cctv_lokal.sh naik`'s chain (`bpt_cctv_url` then names a live
+  relay, the same `http://127.0.0.1:18888`) and first checks, by curl and ffprobe: the relay answers 401 to no token, a token
+  for another camera or SPBE, an expired one (1 s, `cctv._tiket_uji`), a valid one in `?jwt=` or `?token=`, a valid Bearer
+  on a media playlist without its HLS session, and a live session once its token's `exp` passed; a session secret on another path gets 401; the PC refuses a read without or with a wrong password and serves the relay user. Then in Chromium and
+  Playwright's WebKit (`npx playwright-core install webkit` once) the video plays (currentTime grows) and the camera has no
+  reader within `CCTV_LEPAS_S` (default 75: MediaMTX v1.22.1 keeps an HLS session 30-40 s after its last request, then the
+  10 s close-afters; ~65 s measured). During playback the test sets site config `bpt_cctv_berlaku_uji` 75 (removed in a
+  `finally`): for 105 s the shown video plays at least 3 s in every 5 s (its currentTime growth summed across the page's
+  player swaps, at least two; each new HLS session restarts its own timeline), no "Kamera tidak terjangkau". In Chromium
+  the first renewal's warm-up player is refused (a routed 401 on its playlist, and every playlist for 3 s after): the page
+  must ask again 8-13 s later (its 10 s retry; without it the next try is the regular renewal, 15 s here). Last it stops the fake camera (`cctv_lokal.sh kamera-mati`) and the page shows
+  "Kamera tidak terjangkau"; the base cases follow. Run `turun` and `naik` before running it again.
+- `tools/cctv_lokal.sh naik|turun|kamera-mati|status` (2026-12-21, LOCAL TEST ONLY): the gate CCTV chain on this machine, in one
+  `mktemp -d` folder (its path in `$TMPDIR/bpt-cctv-lokal.dir`): downloads MediaMTX v1.22.1 and checks its SHA-256, renders
+  `deploy/live/pc.yml.j2` and `relay.yml.j2` (jinja2 with Ansible's `trim_blocks` and `to_json`, through `uv`; the relay's
+  password as an argon2id hash, `argon2-cffi`), and starts a fake camera (ffmpeg `testsrc2` in HEVC published into a "camera"
+  MediaMTX on 127.0.0.1:18554 with a user and password, its API on 127.0.0.1:19997 to count readers), the "PC" on
+  127.0.0.1:8554 (transcode to H.264) and the "relay" (HLS on 127.0.0.1:18888, JWT against `CCTV_JWKS`, default
+  `http://127.0.0.1:8037/api/method/bpt.cctv.jwks`; CORS for `CCTV_ORIGIN`, default `http://cloud2.localhost:8037`). MediaMTX
+  sends no Host header, so serve the bench with its site pinned: `bench --site cloud2.localhost serve --port 8037`. `turun`
+  stops exactly the recorded PIDs (checked to still be MediaMTX) and keeps the folder; `kamera-mati` stops only the camera.
+  Needs ffmpeg (libx265, libx264), curl, uv, nc.
+  `naik --kamera-asli` (2026-12-21, manual, never in `/run-checks`): the REAL gate camera instead of the fake one, for a first look at the
+  whole chain from the Mac. No fake camera: the camera is reached through an SSH tunnel the person opens in another terminal
+  (`ssh -o ExitOnForwardFailure=yes -N -L 18554:10.43.0.10:554 pc-spbe-01`; the script never runs ssh). `naik` checks that 127.0.0.1:18554 listens (else a
+  message with that exact command), asks for the camera's admin code with a hidden prompt (bash `read -s`, from the terminal or
+  stdin, never argv, env or a log), builds `kamera_url` = `rtsp://admin:<code, percent-encoded>@127.0.0.1:18554/Streaming/Channels/102`
+  and renders it into the PC config (`pc.yml`, 0600 in the 0700 work folder); MediaMTX pulls the camera itself, its info log never
+  prints the URL (also not on a 401, checked) and ffmpeg reads the PC's own path without it. After start it pulls the camera once
+  through the PC (`ffprobe rtsp://127.0.0.1:8554/kamera`) and warns on no answer (tunnel, camera off), but a 401 (wrong code) ends the chain. `turun` stops the
+  PC and the relay and deletes `pc.yml` (the only file holding the code). `kamera-mati` and `cctv_desk.mjs --lokal` are for the fake camera.
+  A wrong code stops everything at the first 401 in the PC's log (the probe is killed, the chain taken down, `pc.yml` deleted, an
+  Indonesian message says not to retry repeatedly: a camera may lock its account after a few wrong codes; MediaMTX itself would
+  retry an on-demand source about every 5 s while a reader waits). A failure or Ctrl-C after `pc.yml` exists does the same (an EXIT
+  trap in `naik`); closing the terminal window may leave `pc.yml` until `turun`. While the chain runs, any local process can read the
+  raw camera at `rtsp://127.0.0.1:8554/kamera` with no password (the PC template's `any` user, from `listen_ip` 127.0.0.1): fine
+  on a personal Mac for a short test, then `turun`. The first pull through VPN, tunnel and camera may exceed the PC's 10 s
+  `sourceOnDemandStartTimeout`: "Kamera tidak terjangkau" once, then "Coba lagi".
+  Copy-paste sequence, read against `bpt-bench-pembaruan` on Abel's Mac (2026-12-21, the bench prep and the login not run; the paths are that bench's and this
+  worktree's; the Mac must be on the Headscale VPN, `pc-spbe-01` is `100.64.0.1` in `~/.ssh/config`). One-time bench prep, first
+  terminal (that bench's `apps/bpt` symlink and `env/lib/python3.14/site-packages/bpt.pth` both point at a worktree that no longer
+  exists, so every `bench` command fails until both name this one; point them back at the pembaruan worktree afterwards; the site
+  already holds `bpt_mode` sumber, `bpt_cctv_url`, `bpt_cctv_kamera` and `bpt_cctv_kunci`, so the two `set-config` lines `naik`
+  prints are a no-op there):
+  ```
+  B=~/Desktop/Projects/pertamina/bpt-bench-pembaruan
+  R=~/Desktop/Projects/pertamina/bpt-cctv
+  ln -sfn $R $B/apps/bpt
+  echo $R > $B/env/lib/python3.14/site-packages/bpt.pth
+  cd $B
+  redis-server config/redis_cache.conf --daemonize yes     # port 13021
+  redis-server config/redis_queue.conf --daemonize yes     # port 11021
+  bench --site cloud2.localhost migrate
+  FRAPPE_BENCH_ROOT=$B bench build --app bpt               # apps/frappe there is another bench's symlink
+  bench --site cloud2.localhost execute bpt.cctv._uji_akun # the System Manager cek-cctv-desk-sm@contoh.test and the gate row UJBS
+  ```
+  Then, each in its own terminal, in this order:
+  ```
+  ssh -o ExitOnForwardFailure=yes -N -L 18554:10.43.0.10:554 pc-spbe-01
+  ```
+  ```
+  cd ~/Desktop/Projects/pertamina/bpt-bench-pembaruan && bench --site cloud2.localhost serve --port 8037
+  ```
+  ```
+  cd ~/Desktop/Projects/pertamina/bpt-cctv && tools/cctv_lokal.sh naik --kamera-asli
+  ```
+  (a real terminal tab, not a `!` command: the prompt is hidden; type the code from the camera's sticker; wait for `kamera: OK`; on
+  the 401 message check the code before running it again) and then, from the repo, the page's address signed in as that System
+  Manager (a bench session, no OTP; the bench is named by `BPT_BENCH`):
+  ```
+  BPT_BENCH=~/Desktop/Projects/pertamina/bpt-bench-pembaruan node tools/cctv_desk.mjs --url-saja
+  ```
+  Open the printed `http://cloud2.localhost:8037/desk/cctv-gate?sid=...` in Chrome (it signs that browser in as the viewer), pick
+  UJBS and wait up to about 25 s ("Menghubungkan..."); "Coba lagi" once if the camera was slow. When done:
+  ```
+  cd ~/Desktop/Projects/pertamina/bpt-cctv && tools/cctv_lokal.sh turun
+  cd ~/Desktop/Projects/pertamina/bpt-bench-pembaruan && bench --site cloud2.localhost execute bpt.cctv._uji_hapus
+  redis-cli -p 13021 shutdown nosave; redis-cli -p 11021 shutdown nosave
+  ```
+  then Ctrl-C the ssh tunnel and the `bench serve`. Not covered by any automatic check: the bench prep, the real camera, the tunnel.
 - `node master_desk.mjs`: the page `master-spbe` in real Desk (2026-12-17; needs `bench start` and seed_demo's users). As mor3:
   each list opened by its sidebar item (one active `.active-sidebar` item); Tambah a company, a vehicle and two active crews of that company through the dialogs (no truck field), the truck's
   empty Riwayat tag; as pertamina: MOR 3 listed with no Tambah or Ubah. No raw code on the page; deletes its rows at
@@ -169,7 +257,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   SPBE", "Ketik nomor dokumen"), and Jenis opens its list inside the dialog, Escape closing the list only. Stills
   `out/fiori/<screen>-<width>.png` (plus `dokumen-filter-1440.png`, `dokumen-dropdown-1440.png`); last line `fiori_desk: lulus`.
 - `node spbe_live_desk.mjs`: SPBE Live in real Desk (Abel 2026-11-30; needs `bench start` and seed_demo's users, CNR
-  seeded; env `BPT_BENCH`, `CRAWL_SITE`): Pertamina has the SPBE icon, its SPBE sidebar holds SPBE Live, Dokumen SPA/LO and Master SPBE's three tab links, the page opens on the map ("Pengawasan SPBE"), a show with `route_options` null keeps it, a MOR 3 pin dives into the twin under the PERTA PAS mark and the mark lifts, and
+  seeded; env `BPT_BENCH`, `CRAWL_SITE`): Pertamina has the SPBE icon, its SPBE sidebar holds SPBE Live, Dokumen SPA/LO, CCTV Gate and Master SPBE's three tab links, the page opens on the map ("Pengawasan SPBE"), a show with `route_options` null keeps it, a MOR 3 pin dives into the twin under the PERTA PAS mark and the mark lifts, and
   `?plant_floor=` opens the twin with CNR's name, its pins G1, G2, 1-7, T with no name until a hover (station 3 shows Pengisian); 30 simulated
   minutes through the twin's `_langkah` must keep the loaded count growing every 5 minutes (no deadlock) and pass 600, with no unsealed cylinder on a load line (`_uji().tanpaSegel`) at most 1 % empties past filling (`stat.kosongLewat`, the held empty's release valve) and the fill operators turning under 20 rad per loaded cylinder (`stat.putarIsi`: no spinning; `SPBE_JEJAK=1` prints the state every 5 minutes);
   at least 5 trucks through the gate with in and out within 2; the 7 KPI cards (the last the tank in kg), the Gate panel and the scale panel show figures; three fast Kembali presses on the twin leave SPBE Live; Pertamina's Desk home is grouped BPT (BPT, Laporan, Alokasi) and SPBE
