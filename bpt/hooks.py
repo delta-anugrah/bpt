@@ -282,6 +282,7 @@ scheduler_events = {
 			"bpt.replikasi.salinan.putaran_terjadwal",
 			"bpt.retest_demo.jalan",
 			"bpt.spbe_demo.jalan",
+			"bpt.spbe_live.tutup_simulasi",
 			# the camera's second reader: enqueues `jaga` (reminders, BATAS) (bpt/baca_manual.py; no-op unless configured)
 			"bpt.baca_manual.tutup",
 		],
