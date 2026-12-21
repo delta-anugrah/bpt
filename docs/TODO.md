@@ -286,6 +286,15 @@ spbe-gate #116 and #117 on `dev`). Left:
   minutes. v0.1.11 is withdrawn (Ditarik); the next real release is v0.1.12.
 - Done 2026-12-21: the Bengkel page's PC update line tidied (labelled facts, real buttons, "terbaru" chip,
   "memeriksa gate", Ambil rilis field "Versi"; Frappe had translated the label "Tag" to "Menandai").
+- **Show an update's progress on the Bengkel page (Abel 2026-12-21).** After "Update sekarang" the PC row only
+  shows the chip "menunggu update" and the button disappears, so nobody can tell whether the PC has picked up the
+  order, is waiting for an empty lane, is downloading, installing or checking health, or is stuck (pc-spbe-01,
+  0.1.10 -> 0.1.12, 11:20 WIB). Wanted: one line per stage with its time (ordered, received at lapor, waiting for an
+  empty lane and why, e.g. an open visit, downloading with size, installing, health check, done / rolled back with
+  its kode), and a hint when a stage takes longer than expected. Needs the PC to report its stage in `lapor`
+  (kontrak-pembaruan-v1 addendum, agen-lokasi `perbarui.py`) and the cloud to keep it on Perangkat Lokasi; the
+  page already refreshes live from `perangkat.kabar`. Also: say why "Update sekarang" is gone ("sudah dijadwalkan")
+  and offer a way to cancel the order.
 
 ## Bengkel page: PC list per card and a PC's own name (Abel 2026-12-16)
 
