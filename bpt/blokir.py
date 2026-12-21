@@ -183,7 +183,8 @@ TULIS_TOLAK = (
 	# file bytes by File name past the File permission hooks (cctv.boleh_foto, BerkasKunci): zip_files checks only the
 	# attached record's read, email.make attaches any File to a mail. BPT uses neither (leak hunt 2026-12-21, gate photos)
 	# (by `kanonik` name: frappe.core.api.file.zip_files is file.py's function imported)
-	"frappe.core.doctype.file.file.zip_files", "frappe.core.doctype.communication.email.make",
+	"frappe.core.doctype.file.file.zip_files", "frappe.core.api.file.zip_files",
+	"frappe.core.doctype.communication.email.make",
 )
 
 # endpoints the gate checks: exact method names, or a module when it ends in "."

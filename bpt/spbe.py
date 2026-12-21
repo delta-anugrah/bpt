@@ -1239,7 +1239,8 @@ def form_info(doc=None, doctype=None, name=None):
 
 def _saring_docinfo() -> None:
 	info = frappe.response.get("docinfo")
-	if not info or info.get("doctype") != INDUK:
+	# folded: MariaDB matches "kunjungan spbe" as typed (leak hunt 2026-12-21)
+	if not info or str(info.get("doctype") or "").casefold() != INDUK.casefold():
 		return
 	from bpt import cctv
 
@@ -2990,6 +2991,8 @@ def _check_foto_lihat() -> str:
 		).insert(ignore_permissions=True)
 		jalur = frappe.get_site_path("private", "files", f.file_url.rsplit("/", 1)[-1])
 		frappe.db.set_value(INDUK, nama, "foto_masuk", f.file_url, update_modified=False)
+		# no "Attachment" comment: it carries the URL to the visit's doc room (kunci.BerkasKunci)
+		assert not frappe.db.exists("Comment", {"reference_doctype": INDUK, "reference_name": nama}), "comment"
 
 		def akun(tag, roles, mor=None):
 			email = f"cek-foto-{tag}@contoh.test"
