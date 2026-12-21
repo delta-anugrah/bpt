@@ -176,7 +176,7 @@ def metode() -> tuple:
 
 
 def metode_perangkat() -> tuple:
-	"""The thirteen dotted device method names from perangkat_gerbang.py, refused unless exactly METODE_PERANGKAT_SAH."""
+	"""The fourteen dotted device method names from perangkat_gerbang.py, refused unless exactly METODE_PERANGKAT_SAH."""
 	nama = tuple("bpt." + n for n in _metode_dari(PERANGKAT_PY, "bpt."))
 	if sorted(nama) != sorted(METODE_PERANGKAT_SAH) or len(set(nama)) != len(nama):
 		raise Tolak(f"METODE di {PERANGKAT_PY} bukan tepat {METODE_PERANGKAT_SAH}: {nama}")

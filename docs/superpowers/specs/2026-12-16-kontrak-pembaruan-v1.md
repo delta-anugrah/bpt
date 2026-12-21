@@ -148,7 +148,7 @@ lifts the block.
 
 ## 4. `POST bpt.perangkat.unduh`
 
-Device method on `perangkat.<domain>` (device contract 1.1; `perangkat_gerbang.METODE` holds thirteen with it). Client cert and token, roles `Gate SPBE` and
+Device method on `perangkat.<domain>` (device contract 1.1; `perangkat_gerbang.METODE` holds fourteen with it (thirteen before 2026-12-21)). Client cert and token, roles `Gate SPBE` and
 `PC BPT` (1.4 step 2), `perangkat.jaga()` first (1.4 step 3).
 
 Request: `{"versi": "1.4.0"}` (1 MB body cap as every door). Optional header `Range: bytes=<start>-` to resume.

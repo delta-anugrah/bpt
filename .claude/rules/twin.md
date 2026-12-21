@@ -239,7 +239,7 @@ live figure and the pin's number) flies to a station like its pin; the stations 
 `STASIUN_STD` order (`no`; the standard site's pins are G1, G2, 1-7, T; Ujung Berung's `STASIUN_UJB` are P, K, TP, G1, 1-7, T, B, AC, with no G2: its bullet below; the gate's G1 Gate SPBE (one gate for in and out since 2026-12-08) and G2 Pos Gate Keeper (standard site only) in blue, T Tangki Timbun green), green auto and yellow manual, the name only on hover or while the station is chosen (Abel 2026-12-01); it and the scale panel fold to their heading (the viewer's choice kept in
 browser storage), and the cards are slightly see-through (Abel 2026-11-30).
 
-- **What is real.** Only the SPBE's name, code and city (its Plant Floor, listed by `bpt.spbe_laporan.situs`, a
+- **What is real.** Except an SPBE in `spbe_live.DATA_ASLI` (its gate trucks, see Real trucks), only the SPBE's name, code and city (its Plant Floor, listed by `bpt.spbe_laporan.situs`, a
   `frappe.get_list` with the user's own permissions) and whether it is deactivated (`nonaktif`, `Plant Floor.bpt_nonaktif`,
   Abel 2026-12-18: its pin greyed with a "Nonaktif" tag, as on BPT Live). Every cylinder, scale reading, KPI, the gate's plates, drivers and HOLDs and the tank's kg is a simulation (seed from the name), shown with a SIMULASI badge.
   The SPBE's 8 Workstations (`KUNCI_SPBE`) are not read yet.
