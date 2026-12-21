@@ -92,7 +92,7 @@ The Gate CCTV relay (a cloud server) joins the same way, once, as user `relay`:
 
 ```bash
 sudo headscale users list                                         # the id of user relay
-sudo headscale preauthkeys create --user <id> --expiration 30m    # single-use: never reused, never committed
+sudo headscale preauthkeys create --user <id> --expiration 1h     # single-use, never committed; 1h: it goes into the cloud's vault first
 ```
 
 On the relay server:
@@ -102,8 +102,8 @@ sudo tailscale up --login-server https://vpn.<domain> --authkey <key> --hostname
 ```
 
 It needs no re-authentication later, since node keys never expire (`node.expiry: 0`). The cloud's Ansible role `live`
-(`deploy/ansible/roles/live` in the bpt repo, being built) runs this `tailscale up` with the key from its vault
-variable `vault_live_tailscale_authkey`.
+(`deploy/ansible/roles/live`; `deploy/ansible/README.md`, CCTV relay) runs this `tailscale up` with the key from its
+vault variable `vault_live_tailscale_authkey`, only while the node is not joined (NeedsLogin).
 
 A developer laptop joins the same way, with a key made for that developer's own user. Add a new developer to
 `headscale_developer` and run the playbook. When a developer leaves, delete that developer's nodes and remove the

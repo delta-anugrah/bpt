@@ -73,7 +73,8 @@ pathDefaults:
   record: false
 
 # One path per camera; any other path does not exist (no all_others).
-paths:
+paths:{% if not kamera %} {}{% endif %}
+
 {% for k in kamera %}
   {{ k.path | to_json }}:
     source: {{ k.source | to_json }}

@@ -185,6 +185,11 @@ only while someone watches.
   password each PC's `pc.yml.j2` holds as an argon2id hash (16-128 letters or digits). They land only in
   `/etc/mediamtx/relay.yml` (0600, user `mediamtx`); every task that holds them is `no_log`.
 - The play prints the relay's tailnet address: that is each PC's `relay_ip`.
+- Order on a new server, two runs. Run 1 with `live_kamera: []` (the default) and only `vault_live_tailscale_authkey`
+  set: the relay joins Headscale, MediaMTX (no paths) and nginx start, and the play prints `relay_ip`. Then the PC
+  SPBE's `cctv.sh` takes that `relay_ip` and prints the PC's read password. Run 2 (`--tags live`) after adding
+  `{kode, kamera, pc_ip}` to `live_kamera` and that password to `live_kamera_pass`; no key is needed while Tailscale
+  is Running.
 - nginx proxies only `^/spbe/[A-Z0-9-]{1,32}/[a-z0-9_-]{1,32}/` (GET and OPTIONS), 404 for the rest, `limit_req` per
   IP, CORS preflights (OPTIONS) not counted (`live_rate` 60 r/s, `live_burst` 200: one viewer is ~10 r/s, ~20 while
   the page swaps in a renewed player, several share an office NAT), `Cache-Control: no-store` on playlists, HSTS, TLS 1.3. CORS comes from

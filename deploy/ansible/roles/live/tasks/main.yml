@@ -98,7 +98,7 @@
         - name: A key is needed to join
           ansible.builtin.assert:
             that: vault_live_tailscale_authkey | length > 0
-            fail_msg: "Relay belum tergabung ke Headscale ({{ live_ts_state }}): isi vault_live_tailscale_authkey (kunci pre-auth sekali pakai user relay, lihat README Headscale: deploy/vpn, branch feat/vpn-headscale)"
+            fail_msg: "Relay belum tergabung ke Headscale ({{ live_ts_state }}): isi vault_live_tailscale_authkey (kunci pre-auth sekali pakai user relay, lihat README Headscale: deploy/vpn)"
             quiet: true
 
         - name: tailscale up with the one-time key
@@ -111,7 +111,7 @@
         - name: Joined?
           ansible.builtin.assert:
             that: live_ts_up.rc == 0
-            fail_msg: "tailscale up gagal: kunci pre-auth sudah dipakai atau kedaluwarsa, atau Headscale tidak terjangkau: buat kunci baru (README Headscale: deploy/vpn, branch feat/vpn-headscale)"
+            fail_msg: "tailscale up gagal: kunci pre-auth sudah dipakai atau kedaluwarsa, atau Headscale tidak terjangkau: buat kunci baru (README Headscale: deploy/vpn)"
             quiet: true
 
     - name: The relay's tailnet address (each PC's pc.yml.j2 relay_ip)
