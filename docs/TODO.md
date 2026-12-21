@@ -19,6 +19,12 @@ switched off (Nonaktifkan) first to make the new owner Pemilik SPBE only. System
    "Pakai akun pemilik yang sudah ada".
 4. Whether `mor3@pertamina.com` is a real Pertamina mailbox; if not, swap in the real staff e-mail when Pertamina gives it.
 
+## Docs sync for v0.0.120 (Abel 2026-12-21, later)
+
+Run the `docs-sync` agent once over what PRs #220-#223 changed (OTP per role, short profile, `bengkel.py`, `akses.py`,
+`dokumen_spbe.py`, patch `bentrok_lepas`, the bengkel, pengguna, setelan_akses and blokir bundles, `user.js`,
+`replikasi/akun.py`, `akun_pemilik.py`) and fix what it reports in CLAUDE.md and `.claude/rules/`.
+
 ## Gate CCTV (EZVIZ CS-C8C) snapshots for SPBE Live, triggered by RFID (Abel 2026-12-18)
 
 Goal (revised by Abel the same day): SPBE Live's truck animation, with the right plate, is driven by the gate's
@@ -194,6 +200,14 @@ Risks: more misreads than an AI reader (crumpled paper, stamps, a tilted shot), 
 0.5-1 GB RAM and an estimated 1-3 s per page on the mini PC (not measured). A forged paper still passes until
 mySAP data can be matched. Next step: try PaddleOCR on Abel's Tab A11 test photo on the Mac to measure accuracy and
 speed, then write the spbe-gate spec.
+
+Simulated mySAP button (Abel 2026-12-21, wanted): the target flow is mySAP → BPT Auto cloud → spbe-gate pulls
+(`spbe.tarik_dokumen`). Until mySAP is connected, one button on Dokumen SPA/LO makes SPA/LO documents as if mySAP sent
+them, so nobody types them on the cloud. To decide before building: who may press it (System Manager only, or the
+MOR too), for which SPBE and truck (the MOR's own SPBEs and Master SPBE's trucks), how many at a time, and a visible
+"Simulasi mySAP" origin (a new `sumber` value) that the gate also shows. Risk: on the real cloud a simulated document
+is a real pass at the gate, so either limit it to test SPBEs or switch it off before go-live, and remove it once
+mySAP is connected.
 
 ## Face ID enrolment online, from any device, through a queue (Abel 2026-12-18)
 
