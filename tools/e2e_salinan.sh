@@ -61,7 +61,7 @@
 #      it, lands back on the Desk home from /desk/bengkel (and 403 from bengkel.daftar) and makes an operator on pengguna-bengkel.
 #      Then "+ Tambah PC" on its site section of the PT view (/desk/bengkel?pt=; jenis BPT, the default, "Buat kode"): the code is read from the secret dialog (and
 #      its QR seen) into a 0600 file and is gone from the DOM, frappe.last_response and last_request after Tutup;
-#      tools/pc_tiruan.py activates the PC with it (the section: Aktif, "lapor belum pernah") and reports (the section's
+#      tools/pc_tiruan.py activates the PC with it (the section: Aktif, "Lapor terakhir belum pernah") and reports (the section's
 #      heartbeat shows); "Cabut" (confirmed): the PC reads Dicabut and its next `lapor` is refused (still
 #      e2e_bengkel_pc.png). putaran -> the copy holds the Plant Floor and its Workstations. A second, live PC
 #      (_uji_tambah, <folder>/pc10b) activates and reports.
@@ -1549,11 +1549,11 @@ try {
   };
   let t = await pcTeks();
   console.log('PC after aktivasi:', JSON.stringify(t));
-  if (!t.includes('Aktif') || !t.includes('lapor belum pernah')) gagal('the PC is not Aktif with "lapor belum pernah"');
+  if (!t.includes('Aktif') || !t.includes('Lapor terakhir belum pernah')) gagal('the PC is not Aktif with "Lapor terakhir belum pernah"');
   console.log('pc_tiruan lapor:', pcTiruan('lapor', '--dir', process.env.E2E_PC10));
   t = await pcTeks();
   console.log('PC after lapor:', JSON.stringify(t));
-  if (!t.includes('antrian 0') || t.includes('lapor belum pernah')) gagal('the PC shows no heartbeat');
+  if (!t.includes('Antrian 0') || t.includes('Lapor terakhir belum pernah')) gagal('the PC shows no heartbeat');
 
   // Cabut from the section: confirmed, the PC reads Dicabut, its next heartbeat is refused
   await (await bukaBengkel(dev)).locator(`button[data-a="cabut"][data-pc="${nama}"]`).click();
