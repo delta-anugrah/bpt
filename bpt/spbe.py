@@ -1507,6 +1507,12 @@ def isi_uji(kode: str, mor: str, n: int = 1, perbarui: int = 0) -> dict:
 			flags=[p for p in (v.penanda or "").split(",") if p],
 		)
 		data = {k: x for k, x in data.items() if x not in (None, "")}  # Frappe stores an empty Select as ""
+		for k, (jenis_nilai, wajib) in SPEK["visit"].items():
+			# the stored row holds 0 for an unset optional number and a float for a decimal the contract sends as text
+			if k in data and not wajib and not data[k]:
+				del data[k]
+			elif k in data and jenis_nilai[0] == "desimal":
+				data[k] = f"{data[k]:.3f}"
 		kejadian.append({"event_id": uid(), "seq": seq, "jenis": "visit", "data": data})
 		pelat.append(v.plate)
 	for i in range(int(n) if not int(perbarui) else 0):

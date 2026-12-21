@@ -206,6 +206,19 @@ page script. The page script resets `frappe.route_options` to `{}`, never `null`
 
 ## SPBE Live (Abel 2026-11-30)
 
+**Real trucks (Abel 2026-12-21, spec `docs/superpowers/specs/2026-12-21-spbe-foto-gate-twin-design.md`).** For an SPBE in
+`spbe_live.DATA_ASLI` (UJBS; `kunjungan`'s `data_asli`) the gate draws no made-up truck: the bundle reads
+`bpt.spbe_live.kunjungan` every 30 s and on `bpt_spbe` (cursor `<modified>|<name>`, a failed call only logged), and each
+visit queues a truck (`antreAsli`) that drives in from off-site, never appearing mid-road, parks, and leaves once its
+visit is closed (`kunjSelesai`); the logbook shows the real plates, no fake HOLD. With `bisa_simulasi` (System Manager,
+the SPBE's own Pertamina MOR) the twin shows "Simulasi truk" (Truk bongkar or Truk muat: `simulasi`, a visit marked
+`simulasi` with a sample CCTV photo, closed after about 3 minutes by cron `tutup_simulasi`) and "Hapus data simulasi"
+(asks first, shows the count). Every other SPBE keeps the simulation. Data Kendaraan shows Foto masuk / Foto keluar
+thumbnails (links to `/files` or `/private/files` only) for who may see them and an orange "Simulasi" pill.
+Lesson: twin_spbe.js and the bundles are one scope per file; a new top-level `const` twice clashed with an existing name
+(`antre`, `selesai`): run `bench build --app bpt` or `node --check` right after the edit. Test `node tools/spbe_live_desk.mjs`
+(the UJBS steps: bongkar in, survives a reload, `tutup_simulasi(now+200 s)` out, muat, Hapus, an SPBE operator sees no bar).
+
 Samuel's request (2026-11-29): the digital twin of an SPBE after PERTA PAS's proposal film "SPBE CHUNUR COMPANY", scales
 only, no identification ("timbangan doang, gaada id; cuman before and after kg"; the cylinders and scales stay anonymous, while the gate, added 2026-12-07, identifies trucks by a made-up plate and driver), plus the seal crew who tap the caps
 ("org ketok-ketok") and a water basin on the conveyor for the leak test, like the BPT's. Page `spbe-live`

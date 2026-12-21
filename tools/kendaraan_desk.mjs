@@ -151,6 +151,8 @@ frappe.db.commit(); print(v.plate)`);
   page = await open(SITE, 'mor3@contoh.test', '/desk/data-kendaraan');
   await page.waitForSelector('.bpt-kendaraan .pilih-spbe option', {state: 'attached', timeout: 30000});
   await page.selectOption('.bpt-kendaraan .pilih-spbe', milik);
+  // the table is redrawn after spbe.data answers; reading it at once raced that call
+  await page.waitForFunction(() => document.querySelectorAll('.bpt-kendaraan .kunjungan tr:first-child th').length > 9, null, {timeout: 15000}).catch(() => {});
   const kf = await kepalaFoto(page);
   check(kf[8] === 'Foto masuk' && kf[9] === 'Foto keluar', 'the photo columns: ' + kf);
   await page.waitForFunction(() => [...document.querySelectorAll('.bpt-kendaraan .kunjungan img')].some(i => i.complete && i.naturalWidth), null, {timeout: 10000}).catch(() => {});
@@ -179,10 +181,9 @@ frappe.db.commit(); print(v.plate)`);
 
   // cloud: the Bengkel page's PC SPBE section and dialog (extra 9)
   page = await open('cloud.localhost', 'Administrator', '/desk/bengkel');
-  await page.waitForSelector('[data-tab="spbe"]', {timeout: 30000});
-  await page.click('[data-tab="spbe"]');  // Bengkel and SPBE are tabs since 2026-11-23
-  await page.waitForSelector('.bagian [data-a="pcspbe"]', {timeout: 30000});
-  await page.click('.bagian [data-a="pcspbe"]');
+  // the PT list's toolbar holds both buttons since the page's PT list and PT view (2026-12-18)
+  await page.waitForSelector('.alat [data-a="pcspbe"]', {timeout: 30000});
+  await page.click('.alat [data-a="pcspbe"]');
   const dlg = '.modal.show [data-fieldname="lokasi"]';
   await page.waitForSelector(dlg, {timeout: 10000}).catch(() => fails.push('Tambah PC SPBE: no SPBE field'));
   check(await page.isVisible(dlg), 'Tambah PC SPBE: the SPBE field is hidden');
@@ -194,26 +195,14 @@ frappe.db.commit(); print(v.plate)`);
   };
   await tutupDialog();
   // Daftar SPBE (Task 7): its SPBE (lokasi) pick; closed, nothing registered
-  await page.click('.bagian [data-a="spbebaru"]');
+  await page.click('.alat [data-a="spbebaru"]');
   await page.waitForSelector('.modal.show [data-fieldname="plant_floor"] select', {timeout: 10000})
     .catch(() => fails.push('Daftar SPBE: no SPBE (lokasi) field'));
   await page.screenshot({path: OUT + 'kendaraan_daftar_spbe.jpg', type: 'jpeg', quality: 85});
   await page.click('.modal.show .btn-modal-close');  // this dialog has no Batal
   await page.waitForSelector('.modal.show', {state: 'detached', timeout: 5000}).catch(() => {});
   await page.waitForTimeout(500);
-  await page.click('[data-tab="bengkel"]');
-  await page.waitForTimeout(300);
-  const pc = await page.$('[data-a="pc"]');
-  if (pc) {
-    await pc.click();
-    await page.waitForSelector('.modal.show [data-fieldname="jenis"] select', {timeout: 10000});
-    check(!(await page.isVisible(dlg)), 'Tambah PC (BPT): the SPBE field shows');
-    await page.selectOption('.modal.show [data-fieldname="jenis"] select', 'SPBE');
-    await page.waitForTimeout(500);
-    check(await page.isVisible(dlg), 'Tambah PC with jenis SPBE: no SPBE field');
-    await page.screenshot({path: OUT + 'kendaraan_bengkel_pc.jpg', type: 'jpeg', quality: 85});
-    await tutupDialog();
-  } else console.log('cloud.localhost has no bengkel row: only the PC SPBE button was checked');
+  // a BPT's own Tambah PC lives in its PT view now; bengkel_dua_desk.mjs walks that view
   await tutup(page, 'cloud Administrator');
 } finally {
   await browser.close();
