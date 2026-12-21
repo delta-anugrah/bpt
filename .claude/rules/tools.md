@@ -157,7 +157,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   `http://127.0.0.1:18888`) and `bpt_cctv_kamera` `{"UJBS": ["gate"]}`. The viewer sees UJBS, "Pilih SPBE", then on a pick
   "Menghubungkan..." and "Kamera tidak terjangkau" with "Coba lagi"; the SPBE User's `/desk/cctv-gate` goes back to `/desk`.
   Ignores 4xx on `/assets/frappe|erpnext/dist/*.css` (a bench sharing another bench's frappe) and `bpt.halo.daftar` (no voice
-  key). Stills `out/cctv_*.jpg`; last line `cctv_desk: lulus`.
+  key). The Fiori look's extras (the Langsung status, the Memperbarui badge, Layar penuh) are not checked here; they were
+  checked by hand against a local HLS stream (2026-12-21). Stills `out/cctv_*.jpg`; last line `cctv_desk: lulus`.
   `node cctv_desk.mjs --url-saja` (2026-12-21) only prints the page's address with a bench session of the System Manager `_uji_akun` made (for the real-camera test below; no browser, no cleanup). `node cctv_desk.mjs --lokal` (2026-12-21) runs against `cctv_lokal.sh naik`'s chain (`bpt_cctv_url` then names a live
   relay, the same `http://127.0.0.1:18888`) and first checks, by curl and ffprobe: the relay answers 401 to no token, a token
   for another camera or SPBE, an expired one (1 s, `cctv._tiket_uji`), a valid one in `?jwt=` or `?token=`, a valid Bearer
@@ -250,7 +251,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   Twenty-three screens (master-spbe's three lists, dokumen-spa-lo as mor3 and as pertamina, data-kendaraan,
   laporan-spbe, spbe-live, SPBE's Plant Floor, Workstation and Downtime lists; BPT's dasbor-proses, Rekap Harian,
   Status Stasiun, Retest Tabung's list and a form, Alokasi's report grid, SPK, Workstation, Stock Entry and DO lists;
-  BPT Live and Desk home as the controls) at 1440, 1024, 768 and 390 px. Fails on
+  BPT Live and Desk home as the controls) at 1440, 1024, 768 and 390 px. `cctv-gate` is not among them (it needs a mode
+  sumber site): `cctv_desk` covers it, with no layout check. Fails on
   `body.bpt-fiori` missing (or present on BPT Live or Desk home), a page wider than the window outside a `.fio-gulir` box,
   overlapping visible text, text cut off by its own box (both judged on the part of a box its overflow-clipping ancestors leave visible; Frappe's placeholder over an empty Select and list cells scrolling under Frappe's sticky right column don't count), a control spilling out of its card, a Frappe dialog, a JS
   error (a TypeError, ReferenceError or SyntaxError Frappe only logged counts too) or a 5xx. At 1440 also: each Master
