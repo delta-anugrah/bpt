@@ -18,3 +18,6 @@ deploy/ansible/**/*.vault.yml
 # real inventories (IPs, chat ids, host names) stay on the operator's machine; only the example is tracked
 deploy/ansible/inventories/*
 !deploy/ansible/inventories/contoh/
+deploy/vpn/**/*.vault.yml
+deploy/vpn/inventories/*
+!deploy/vpn/inventories/contoh/

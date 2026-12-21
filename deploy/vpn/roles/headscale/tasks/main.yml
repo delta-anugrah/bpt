@@ -1,0 +1,97 @@
+# Headscale: the VPN's control server and its own relay (DERP + STUN). Devices run the official Tailscale client
+# pointed at https://{{ headscale_domain }} with a pre-auth key (README.md).
+- name: Check the inputs
+  ansible.builtin.assert:
+    that:
+      - headscale_domain is match('^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$')
+      - headscale_ipv4 is match('^((25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(25[0-5]|2[0-4]\d|1?\d?\d)$')
+      - headscale_sertifikat in ['letsencrypt', 'sendiri']
+      - headscale_sertifikat == 'sendiri' or headscale_le_email is match('^[^@\s]+@[^@\s]+$')
+      - headscale_developer | length > 0
+      - headscale_developer | reject('match', '^[a-z][a-z0-9_-]{0,31}$') | list | length == 0
+      - headscale_user_pc is match('^[a-z][a-z0-9_-]{0,31}$')
+      - headscale_user_pc not in headscale_developer
+      - headscale_user_relay is match('^[a-z][a-z0-9_-]{0,31}$')
+      - headscale_user_relay not in headscale_developer + [headscale_user_pc]
+      - headscale_port_video | int in range(1, 65536)
+    fail_msg: headscale_domain, headscale_ipv4, headscale_sertifikat, headscale_le_email, headscale_developer, headscale_user_pc, headscale_user_relay dan headscale_port_video wajib benar
+    quiet: true
+
+- name: Headscale package (pinned checksum)
+  ansible.builtin.get_url:
+    url: "https://github.com/juanfont/headscale/releases/download/v{{ headscale_versi }}/headscale_{{ headscale_versi }}_linux_{{ headscale_arsitektur }}.deb"
+    dest: "/var/cache/headscale_{{ headscale_versi }}_linux_{{ headscale_arsitektur }}.deb"
+    checksum: "sha256:{{ headscale_sha256[headscale_arsitektur] }}"
+    mode: "0644"
+  vars:
+    headscale_arsitektur: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}"
+  register: headscale_deb
+
+- name: Headscale installed
+  ansible.builtin.apt:
+    deb: "{{ headscale_deb.dest }}"
+    lock_timeout: 600
+  notify: Restart headscale
+
+- name: Self-signed certificate (VM test only)
+  when: headscale_sertifikat == 'sendiri'
+  ansible.builtin.command:
+    argv: [openssl, req, -x509, -newkey, "ec", -pkeyopt, "ec_paramgen_curve:prime256v1", -nodes, -days, "30",
+           -subj, "/CN={{ headscale_domain }}", -addext, "subjectAltName=DNS:{{ headscale_domain }}",
+           -keyout, /etc/headscale/sendiri.key, -out, /etc/headscale/sendiri.crt]
+    creates: /etc/headscale/sendiri.crt
+  notify: Restart headscale
+
+- name: Self-signed key readable by headscale only
+  when: headscale_sertifikat == 'sendiri'
+  ansible.builtin.file:
+    path: /etc/headscale/sendiri.key
+    owner: headscale
+    group: headscale
+    mode: "0600"
+
+- name: Config and policy
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/headscale/{{ item }}"
+    owner: root
+    group: headscale
+    mode: "0640"
+  loop: [config.yaml, policy.hujson]
+  notify: Restart headscale
+
+- name: Config passes Headscale's own check
+  ansible.builtin.command: runuser -u headscale -- headscale configtest
+  changed_when: false
+
+# HTTPS (443) for devices, 80 for Let's Encrypt's HTTP-01 and the redirect, 3478/udp for STUN
+- name: ufw opens Headscale's ports
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.port }}"
+    proto: "{{ item.proto }}"
+  loop:
+    - {port: "80", proto: tcp}
+    - {port: "443", proto: tcp}
+    - {port: "3478", proto: udp}
+
+- name: Headscale running
+  ansible.builtin.systemd_service:
+    name: headscale
+    state: started
+    enabled: true
+
+- name: Apply a changed config now (before the users are made)
+  ansible.builtin.meta: flush_handlers
+
+- name: Headscale users present
+  ansible.builtin.shell: |
+    set -eu
+    u={{ item | quote }}
+    for i in $(seq 30); do headscale users list -o json >/dev/null 2>&1 && break; sleep 1; done
+    if headscale users list -o json | jq -e --arg u "$u" 'any(.[]; .name == $u)' >/dev/null; then exit 0; fi
+    headscale users create "$u" >/dev/null
+    echo dibuat
+  loop: "{{ headscale_developer + [headscale_user_pc, headscale_user_relay] }}"
+  register: headscale_users
+  changed_when: "'dibuat' in headscale_users.stdout"

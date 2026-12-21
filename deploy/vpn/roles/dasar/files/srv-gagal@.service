@@ -1,0 +1,8 @@
+[Unit]
+Description=server alert: unit %i failed
+
+# OnFailure=srv-gagal@%N.service in a unit: covers what the unit's own alert cannot (a timeout, an OOM kill, SIGKILL)
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/srv-pantau --kirim gagal-%i "Unit %i gagal (journalctl -u %i)."
+TimeoutStartSec=2min

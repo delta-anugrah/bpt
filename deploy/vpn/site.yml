@@ -1,0 +1,13 @@
+# The VPN server (Headscale): the base host, then Headscale. No role web (Headscale serves its own HTTPS on a
+# DNS-only name) and, for now, no role cadangan (Abel 2026-12-16: no backups yet; losing the server means
+# registering every device again).
+- name: server
+  hosts: all
+  become: true
+  # a failed task still applies notified handlers (sshd reload): a rerun would find the config unchanged and never reload
+  force_handlers: true
+  roles:
+    - role: dasar
+      tags: [dasar]
+    - role: headscale
+      tags: [headscale]

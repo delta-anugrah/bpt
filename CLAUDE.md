@@ -7,10 +7,10 @@ It runs on a clean AutoERP (our ERPNext fork, branch `main`) in its own bench an
 This file is the brief. Each area's detail is a rule in `.claude/rules/`, which loads when you open a file it covers;
 read it before changing that area. Workflows: `/run-checks` (before calling a change done), `/port-twin`,
 `/blokir-access`, `/setup-bench`, `/reseed-layout` (sample data onto new station layouts; deletes data, so only when asked), `/bersihkan-spbe` (one SPBE's gate test data on the cloud and its PC, setup, faces and tags kept; deletes data, so only when asked), `/ansible-bptauto` (a bptauto cloud
-server; only when asked). Reviewers: the `docs-sync` agent after any change, `leak-hunter` after touching
+server; only when asked), `/vpn-headscale` (the VPN server and its devices; only when asked). Reviewers: the `docs-sync` agent after any change, `leak-hunter` after touching
 permissions, APIs, Asisten or reports. How the team uses all this: `.claude/README.md`. Going to a server: `docs/deploy-prep.md`;
 the image and the temporary demo stack: `deploy/droplet/README.md`; a new bptauto cloud server (Ansible roles `dasar` and
-`app`, plus `live` for the gate CCTV relay, restic backups, tested in a local Multipass VM): `deploy/ansible/README.md` (`/ansible-bptauto`).
+`app`, plus `live` for the gate CCTV relay, restic backups, tested in a local Multipass VM): `deploy/ansible/README.md` (`/ansible-bptauto`); the Headscale VPN server for developers' remote access to site PCs: `deploy/vpn/README.md` (`/vpn-headscale`).
 
 ## Where things are
 

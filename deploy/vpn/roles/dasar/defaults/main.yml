@@ -1,0 +1,21 @@
+# One account per person (never a shared one): [{nama: abel, kunci: ["ssh-ed25519 ..."]}]. The first one is the
+# operator account later runs use (`-K`). Key only; sudo asks for that account's own password. An emergency account
+# (break-glass) is one more entry whose key is kept offline: SKILL.md, Accounts.
+dasar_users: []
+# sha512 crypt (`openssl passwd -6`) of the sudo password, from the vault: one per account
+# ({abel: "$6$...", darurat: "$6$..."}), or one string for every account (only while one person runs the server)
+dasar_sandi_hash: ""
+# Accounts to retire (someone left, or a cloud image's default account such as ubuntu): locked for good, home kept
+dasar_users_keluar: []
+# Where SSH (22) may come from. Ports 80 and 443 belong to role web.
+dasar_ssh_izin: ["0.0.0.0/0", "::/0"]
+# Monitor (srv-pantau, every 5 minutes): alerts to a Telegram group through a bot (token from the vault; empty: the
+# journal only), and the limits
+pantau_telegram_token: ""
+pantau_telegram_chat: ""
+# Containers srv-pantau ignores when not running (an awk regex on the name, e.g. "configurator|migrate"; empty: none)
+pantau_kontainer_abaikan: ""
+# Swapfile size in MB (0: none). Droplets ship without swap
+dasar_swap_mb: 2048
+pantau_disk_persen: 85
+pantau_ram_mb: 300

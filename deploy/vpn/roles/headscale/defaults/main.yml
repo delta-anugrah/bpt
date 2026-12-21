@@ -1,0 +1,22 @@
+# Headscale (the VPN's control server) from the project's own .deb, pinned with its checksum (checksums.txt of the
+# GitHub release). A new version: change all three, test in the VM first.
+headscale_versi: 0.29.8
+headscale_sha256:
+  amd64: 11033dcbf681ff0d143fa1f4f9360ac69fe87d52e09228d4bd51c5d68577be50
+  arm64: 9b81f14bd06486b2dc4b9eb3ef05e6df693cb6c0cbcf052fa09a1e05fd458b3d
+
+# The public name devices connect to (DNS only at Cloudflare: the proxy cannot carry Tailscale's protocol or STUN)
+headscale_domain: vpn.example.com
+# The server's public IPv4, announced by the embedded DERP relay
+headscale_ipv4: 203.0.113.10
+# letsencrypt (HTTP-01 on port 80, Headscale renews it itself) or sendiri (a self-signed one, the VM test only)
+headscale_sertifikat: letsencrypt
+headscale_le_email: ""
+
+# Headscale users: people (developers) and the site PCs. Policy: a developer reaches every device; a PC reaches no
+# other device (its own traffic to the cloud does not go through the VPN).
+headscale_developer: [abel]
+headscale_user_pc: pc
+# The Gate CCTV live view relay (a cloud server): it reaches every PC on tcp headscale_port_video only (the PC's RTSP port)
+headscale_user_relay: relay
+headscale_port_video: 8554

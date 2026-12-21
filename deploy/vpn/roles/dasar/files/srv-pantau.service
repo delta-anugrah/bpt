@@ -1,0 +1,7 @@
+[Unit]
+Description=server host monitor (disk, RAM, containers, pantau.d checks)
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/srv-pantau
+TimeoutStartSec=4min

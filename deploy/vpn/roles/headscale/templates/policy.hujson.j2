@@ -1,0 +1,13 @@
+// Managed by Ansible (deploy/vpn, role headscale). Default deny: only what is listed here may connect.
+{
+  "groups": {
+    "group:developer": [{% for u in headscale_developer %}"{{ u }}@"{{ "," if not loop.last }}{% endfor %}]
+  },
+  "acls": [
+    // a developer reaches every device (SSH to a site PC, RustDesk through it to its tablet)
+    {"action": "accept", "src": ["group:developer"], "dst": ["*:*"]},
+    // the Gate CCTV relay pulls a site PC's video (RTSP) and nothing else on it
+    {"action": "accept", "src": ["{{ headscale_user_relay }}@"], "proto": "tcp", "dst": ["{{ headscale_user_pc }}@:{{ headscale_port_video }}"]}
+    // nothing for user {{ headscale_user_pc }}: a site PC reaches no other PC, no developer and not the relay
+  ]
+}

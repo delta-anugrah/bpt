@@ -381,7 +381,7 @@ Replaces the cancelled machine path (2026-11-17) and the demo shortcut `kamera.t
     The nexio team already reaches PC AI over ZeroTier (nexio `deploy/setup-host.sh`); one VPN for both is worth
     deciding then. Tell Pertamina in the system's security description (`docs/questions.md` C6).
     Update: `vpn.smagri.id` is live since 2026-12-16 (droplet `bptauto-vpn`, playbook `deploy/vpn/README.md` on branch
-    `feat/vpn-headscale`, no PR yet); pc-spbe-01 and Abel's Mac are joined. Not done yet: joining the PCs from
+    `feat/vpn-headscale`, PR #227); pc-spbe-01 and Abel's Mac are joined. Not done yet: joining the PCs from
     `install.sh`, the Bengkel page's PC info and SSH-command copy button (option A, agreed 2026-12-16), and RustDesk on
     the tablet (try adb appops on the Tab A11 first, Knox if the permission does not survive a reboot).
   - nexio-pro-vision on many PC BPTs (it is a shared product, not only BPT Auto; agree with nexio's owner): keep it
