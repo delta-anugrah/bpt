@@ -204,7 +204,7 @@ const STASIUN_STD = [
 // SPBE Ujung Berung's own site (Abel 2026-12-20, from his sketch and the satellite photo; `tata: 'ujb'`): the filling
 // floor, the gate and its lane stay, and the site around them follows the real one. The 2-way lane runs from the public
 // road (a road across its end, X_JALAN) through PINTU MASUK & KELUAR, past the security post and the tangga pengawas
-// (a raised platform to look into a truck's bed), to the gate; the backoffice beside the entrance; the two bullet
+// (a raised platform to look into a truck's bed), to the gate; the office beside the entrance; the two bullet
 // storage tanks across the lane from the building, in their own fenced compound. Built in the standard frame, then
 // mirrored east-west in mount (coming in, the building is on the left as in the photo): the world's -x is its north.
 const X_JALAN = -51.5, X_PINTU = -46, BELOK = 6;  // the public road's centre; the site's front fence and its entrance
@@ -237,7 +237,7 @@ for (const daftar of [STASIUN_STD, STASIUN_UJB]) { let no = 0; for (const st of 
 export function mount(host, opt = {}) {
   const {assetBase = '/assets/bpt/images/', nama = 'SPBE', kode = '', kota = '', seed = 1, situs = [], onPilih, tata = ''} = opt;
   // Ujung Berung's site is the standard one mirrored east-west (scene.scale.x = -1 below): coming in from the road the
-  // building and the backoffice are on the left and the tanks on the right, as in the photo, while the gate, the trucks
+  // building and the office are on the left and the tanks on the right, as in the photo, while the gate, the trucks
   // and the floor keep their tested geometry (trucks still drive on the left, the driver beside the post). The scene is
   // built in its own frame; the pins and the camera live in the world, so their x is mirrored here
   const ujb = tata === 'ujb', cermin = (p) => p && [-p[0], p[1], p[2]];
@@ -537,7 +537,7 @@ export function mount(host, opt = {}) {
     bidang(10, 170, aspalM, X_JALAN, 0, -25);
     for (let z = -108; z < 58; z += 6) box(0.15, 0.02, 3, cat, X_JALAN, 0.005, z);
     for (const [z0, z1] of [[GERBANG.z1, J + 8], [J - 8, GERBANG.z0]]) bidang(MULUT - (X_JALAN + 5), z1 - z0, aspalM, (MULUT + X_JALAN + 5) / 2, 0, (z0 + z1) / 2);
-    // the yards: outside the gate on the building's side (backoffice, security post, tangga) and across the lane (tanks)
+    // the yards: outside the gate on the building's side (office, security post, tangga) and across the lane (tanks)
     bidang(GERBANG.x - MULUT, 12 - GERBANG.z1, halaman, (GERBANG.x + MULUT) / 2, 0, (12 + GERBANG.z1) / 2);
     bidang(MULUT - (X_JALAN + 5), 12 - (J + 8), halaman, (MULUT + X_JALAN + 5) / 2, 0, (12 + J + 8) / 2);
     bidang(26 - MULUT, GERBANG.z0 + 62, halaman, (26 + MULUT) / 2, 0, (GERBANG.z0 - 62) / 2);
@@ -571,7 +571,7 @@ export function mount(host, opt = {}) {
     box(0.08, 0.5, 0.08, besi, tx + 1.5, 3.85, tz - 0.7);
     box(0.42, 0.2, 0.22, mat(0xf5f6f8, {roughness: 0.4}), tx + 1.62, 4.1, tz - 0.7).rotation.z = -0.2;
     alat.cctv = lampuAlat(tx + 1.62, 4.26, tz - 0.7);
-    // the backoffice: a long low office, its windows toward the lane
+    // the office: a long low office, its windows toward the lane
     const [kx, kz] = UJB.kantor;
     box(9, 3.2, 5, mat(0xe9ecf1, {roughness: 0.8}), kx, 1.6, kz);
     for (let i = 0; i < 3; i++) box(1.6, 1.1, 0.04, mat(0x9cc3e8, {roughness: 0.1}), kx - 2.8 + i * 2.8, 1.8, kz - 2.52);
@@ -1019,7 +1019,7 @@ export function mount(host, opt = {}) {
     scene.traverse((o) => { if (o.isSprite && o.material.map) { o.material.map.repeat.x = 1; o.material.map.offset.x = 0; } });
   }
   const sopir = orang(PINTU_X, GERBANG.jalur + 1.6, 0, 'kuning'); sopir.g.visible = false;
-  // Ujung Berung's gate keeper (Abel 2026-12-20): orange helmet and vest, not the driver. Waits at the backoffice; a truck
+  // Ujung Berung's gate keeper (Abel 2026-12-20): orange helmet and vest, not the driver. Waits at the office; a truck
   // coming in: walks to the tablet on the RFID pole and meets its driver there (Face ID, APD), then back. A truck going
   // out: up the tangga pengawas to look into the truck stopped in the gate (with the tangga's CCTV), down, to the cab's
   // near (south) side with the papers, out of the lane, and the truck goes
