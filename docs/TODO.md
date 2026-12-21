@@ -201,6 +201,14 @@ Risks: more misreads than an AI reader (crumpled paper, stamps, a tilted shot), 
 mySAP data can be matched. Next step: try PaddleOCR on Abel's Tab A11 test photo on the Mac to measure accuracy and
 speed, then write the spbe-gate spec.
 
+Simulated mySAP button (Abel 2026-12-21, wanted): the target flow is mySAP → BPT Auto cloud → spbe-gate pulls
+(`spbe.tarik_dokumen`). Until mySAP is connected, one button on Dokumen SPA/LO makes SPA/LO documents as if mySAP sent
+them, so nobody types them on the cloud. To decide before building: who may press it (System Manager only, or the
+MOR too), for which SPBE and truck (the MOR's own SPBEs and Master SPBE's trucks), how many at a time, and a visible
+"Simulasi mySAP" origin (a new `sumber` value) that the gate also shows. Risk: on the real cloud a simulated document
+is a real pass at the gate, so either limit it to test SPBEs or switch it off before go-live, and remove it once
+mySAP is connected.
+
 ## Face ID enrolment online, from any device, through a queue (Abel 2026-12-18)
 
 A driver registers their face from a web page on any phone or laptop, not only the spbe-gate tablet. The cloud
