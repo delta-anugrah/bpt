@@ -38,21 +38,41 @@ function panggil(method, args, type) {
 }
 
 bpt.cctv.pasang = function (page, wrapper) {
-	const isi = $(`<div class="bpt-cctv" style="padding: 16px 0; max-width: 960px">
-		<select class="form-control c-spbe" style="max-width: 360px; margin-bottom: 12px"></select>
-		<div class="c-status text-muted" style="margin-bottom: 8px"></div>
-		<button class="btn btn-default btn-sm c-ulang" style="display: none; margin-bottom: 12px">Coba lagi</button>
-	</div>`).appendTo(page.body);
+	// SAP Fiori look (fiori_cctv.bundle.css, body.bpt-fiori): header with the SPBE pick on its right, then one card whose stage holds the
+	// video full width, the plain state line over it, the P mark while connecting, and a small badge while a renewed
+	// player warms up behind the one playing
+	const isi = $(`<div class="bpt-cctv fio-halaman">
+		<div class="fio-kepala"><div><h2 class="fio-judul">CCTV Gate</h2>
+			<div class="fio-subjudul">Kamera gate SPBE, langsung dari lokasi.</div></div>
+			<div class="fio-filter c-filter" style="display: none"><label>SPBE<select class="form-control c-spbe"></select></label></div></div>
+		<div class="fio-kartu c-kartu">
+			<div class="fio-toolbar"><h3 class="fio-toolbar-judul c-judul">Kamera</h3>
+				<div class="fio-aksi"><span class="fio-status positif c-langsung" style="display: none">Langsung</span>
+				<button type="button" class="fio-tombol c-penuh" disabled>Layar penuh</button></div></div>
+			<div class="c-panggung">
+				<div class="c-muat" style="display: none"></div>
+				<div class="c-pesan"><div class="c-status"></div>
+					<button type="button" class="fio-tombol c-ulang" style="display: none">Coba lagi</button></div>
+				<div class="c-segar" style="display: none">Memperbarui sambungan…</div>
+			</div></div></div>`).appendTo(page.body);
 	const pilihan = isi.find(".c-spbe"), status = isi.find(".c-status"), ulang = isi.find(".c-ulang");
-	const GAYA = "width: 100%; background: #000; border-radius: 6px";
+	const kartu = isi.find(".c-kartu")[0], panggung = isi.find(".c-panggung")[0], muat = isi.find(".c-muat"), segar = isi.find(".c-segar");
+	const langsung = isi.find(".c-langsung"), penuh = isi.find(".c-penuh"), judul = isi.find(".c-judul");
 	// MediaMTX reads the token once, on the playlist that opens an HLS session, and ends that session at the token's
 	// exp: a renewed token needs a new player. The new one warms up off screen and takes over once it plays.
-	let video = $(`<video class="c-video" muted playsinline style="display: none; ${GAYA}"></video>`).appendTo(isi)[0];
+	const videoBaru = (cadangan) =>
+		$(`<video class="c-video${cadangan ? " c-cadangan" : ""}" muted playsinline style="display: none"></video>`).appendTo(panggung)[0];
+	let video = videoBaru();
 	let daftar = [], dimuat = false, pilih = null, hls = null, cadangan = null, tunggu = null, perbarui = null, giliran = 0, tampak = true;
 
-	const tulis = (teks, bisaUlang) => {
+	// one state: a line (with "Coba lagi" when it can be retried), or the P mark while connecting, or nothing (playing)
+	const tulis = (teks, bisaUlang, memuat) => {
 		status.text(teks || "").toggle(!!teks);
 		ulang.toggle(!!bisaUlang);
+		muat.toggle(!!memuat);
+		isi.find(".c-pesan").toggle(!!teks || !!bisaUlang);
+		panggung.classList.toggle("c-tayang", !teks && !memuat);
+		langsung.toggle(!teks && !memuat && video.style.display !== "none");
 	};
 	const buang = (p) => {
 		if (!p) return;
@@ -67,6 +87,10 @@ bpt.cctv.pasang = function (page, wrapper) {
 		buang(cadangan);
 		hls = cadangan = null;
 		video.style.display = "none";
+		video.removeAttribute("controls");
+		segar.hide();
+		langsung.hide();
+		penuh.prop("disabled", true);
 	};
 	const gagal = () => {
 		berhenti();
@@ -78,7 +102,12 @@ bpt.cctv.pasang = function (page, wrapper) {
 		const h = new Hls({ xhrSetup: (xhr) => xhr.setRequestHeader("Authorization", "Bearer " + token) });
 		h.loadSource(url);
 		h.attachMedia(el);
-		el.play().catch(() => {}); // muted autoplay; a refusal only leaves the play button
+		// muted autoplay; a refusal (a power-saving browser) gives the video its own controls to start it by hand
+		el.play().catch((e) => {
+			if (e?.name !== "NotAllowedError" || el !== video) return;
+			el.controls = true;
+			if (hls) tulis("");
+		});
 		return h;
 	};
 
@@ -90,7 +119,7 @@ bpt.cctv.pasang = function (page, wrapper) {
 		const kam = kamera()[0];
 		if (!kam) return tulis(TEKS.tanpaKamera);
 		const nomor = giliran;
-		tulis(TEKS.sambung);
+		tulis(TEKS.sambung, false, true);
 		let t;
 		try {
 			t = await panggil("bpt.cctv.tiket", { spbe: pilih, kamera: kam }, "POST");
@@ -100,13 +129,14 @@ bpt.cctv.pasang = function (page, wrapper) {
 		}
 		if (nomor !== giliran) return;
 		if (!t || t.pesan || !t.token) return tulis(t?.pesan || TEKS.gagal, true);
-		const h = (hls = pemutar(t.url, t.token, video));
-		h.on(Hls.Events.FRAG_LOADED, () => {
-			clearTimeout(tunggu);
-			tulis("");
-		});
-		h.on(Hls.Events.ERROR, (_e, d) => d.fatal && nomor === giliran && h === hls && gagal());
+		const el = video;
+		// the P mark stays until the first frame plays; a fragment in only stops the "unreachable" timer
+		el.addEventListener("playing", () => nomor === giliran && el === video && tulis(""), { once: true });
 		video.style.display = "";
+		const h = (hls = pemutar(t.url, t.token, video));
+		h.on(Hls.Events.FRAG_LOADED, () => clearTimeout(tunggu));
+		h.on(Hls.Events.ERROR, (_e, d) => d.fatal && nomor === giliran && h === hls && gagal());
+		penuh.prop("disabled", !bisaPenuh());
 		tunggu = setTimeout(() => nomor === giliran && gagal(), TUNGGU_MS);
 		jadwal(t.berlaku, nomor, kam);
 	}
@@ -115,13 +145,16 @@ bpt.cctv.pasang = function (page, wrapper) {
 	// (a second failure in a row: the error line with "Coba lagi").
 	function ganti(t, nomor, kam) {
 		buang(cadangan);
-		const el = $(`<video class="c-video" muted playsinline style="position: absolute; left: -10000px; ${GAYA}"></video>`).appendTo(isi)[0];
+		const el = videoBaru(true);
+		el.style.display = "";
+		segar.show();
 		const p = (cadangan = { el, h: pemutar(t.url, t.token, el) });
 		p.h.on(Hls.Events.ERROR, (_e, d) => {
 			if (!d.fatal) return;
 			if (cadangan === p) {
 				buang(p);
 				cadangan = null;
+				segar.hide();
 				if (nomor !== giliran) return;
 				clearTimeout(perbarui);
 				jadwal(t.berlaku, nomor, kam, 1);
@@ -135,7 +168,8 @@ bpt.cctv.pasang = function (page, wrapper) {
 				hls = p.h;
 				video = el;
 				cadangan = null;
-				el.style.position = el.style.left = "";
+				el.classList.remove("c-cadangan");
+				segar.hide();
 				buang(lama);
 			},
 			{ once: true }
@@ -159,7 +193,26 @@ bpt.cctv.pasang = function (page, wrapper) {
 		}, detik * 1000);
 	}
 
+	// full screen: the card, so its toolbar's button still leaves it (the player inside is swapped every few minutes),
+	// else iOS's own video full screen
+	const layarPenuh = () => document.fullscreenElement || document.webkitFullscreenElement;
+	const bisaPenuh = () => !!(kartu.requestFullscreen || kartu.webkitRequestFullscreen || video.webkitEnterFullscreen);
+	const tukarPenuh = () => {
+		if (video.style.display === "none") return;
+		if (layarPenuh()) return (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+		const minta = kartu.requestFullscreen || kartu.webkitRequestFullscreen;
+		const jalan = minta ? minta.call(kartu) : video.webkitEnterFullscreen?.();
+		jalan?.catch?.(() => {}); // refused (an iframe without allowfullscreen): the button simply does nothing
+	};
+	const ikutPenuh = () => penuh.text(layarPenuh() === kartu ? "Keluar layar penuh" : "Layar penuh");
+	document.addEventListener("fullscreenchange", ikutPenuh);
+	document.addEventListener("webkitfullscreenchange", ikutPenuh);
+	penuh.on("click", tukarPenuh);
+	$(panggung).on("dblclick", tukarPenuh);
+
 	pilihan.on("change", () => {
+		const d = daftar.find((x) => x.kode === pilihan.val());
+		judul.text(d ? `${d.nama || d.kode} · ${(d.kamera || [])[0] || "Kamera"}` : "Kamera");
 		pilih = pilihan.val() || null;
 		mulai();
 	});
@@ -178,7 +231,6 @@ bpt.cctv.pasang = function (page, wrapper) {
 		if (pilih) mulai();
 	});
 
-	pilihan.hide();
 	if (!frappe.boot.bpt_cctv) {
 		tulis(TEKS.bukanCloud);
 		return { berhenti };
@@ -186,7 +238,7 @@ bpt.cctv.pasang = function (page, wrapper) {
 	// a server or network error is not "nothing for you": the error line with "Coba lagi", which loads the list again
 	const muatDaftar = () => {
 		dimuat = false;
-		tulis(TEKS.sambung);
+		tulis(TEKS.sambung, false, true);
 		panggil("bpt.cctv.daftar", {}, "GET")
 			.then((r) => {
 				dimuat = true;
@@ -194,7 +246,7 @@ bpt.cctv.pasang = function (page, wrapper) {
 				if (!daftar.length) return tulis(TEKS.kosong);
 				pilihan.empty().append($("<option>").val("").text(TEKS.pilih));
 				for (const d of daftar) pilihan.append($("<option>").val(d.kode).text(`${d.nama || d.kode} (${d.kode})`));
-				pilihan.show();
+				isi.find(".c-filter").show();
 				tulis(TEKS.pilih);
 			})
 			.catch((m) => tulis(m, true));
