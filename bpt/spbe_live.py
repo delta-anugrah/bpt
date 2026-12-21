@@ -18,7 +18,7 @@ from datetime import timedelta
 import frappe
 from frappe.utils import now_datetime
 
-from bpt import akses, replikasi, utils
+from bpt import akses, replikasi, retest, utils
 from bpt import spbe as gerbang  # the methods take an `spbe` argument (the gate code, as the page sends it)
 
 # the SPBEs whose twin shows only real visits (Abel 2026-12-21; one list, like dokumen_spbe.SIMULASI_SPBE)
@@ -253,7 +253,19 @@ def simulasi(spbe: str, flow: str = "") -> dict:
 	_jaga(kode)
 	if flow not in ("", *FLOW):
 		frappe.throw("Jenis truk tidak dikenal.")
-	# shortcut: two presses at the same instant may open a sixth; fine for a test button, a lock if it ever matters
+	# the cap is counted and the visit written under the SPBE's gate lock (spbe.kirim's), so two presses at once
+	# never both count four open; committed first, so the count sees what the last holder committed
+	kunci = retest.nama_kunci("spbe:" + kode)
+	frappe.db.commit()
+	if not retest._ambil_kunci(kunci):
+		frappe.throw("Simulasi sedang diproses, coba lagi sebentar.")
+	try:
+		return _simulasi(kode, flow)
+	finally:
+		retest._lepas_kunci(kunci)  # after _simulasi's commit: the next holder sees this visit
+
+
+def _simulasi(kode: str, flow: str) -> dict:
 	terbuka = frappe.db.count(INDUK, {"spbe": kode, "simulasi": 1, "state": "IN_SITE", **gerbang.HIDUP})
 	if terbuka >= TERBUKA_MAKS:
 		frappe.throw(f"Maksimal {TERBUKA_MAKS} truk simulasi di dalam.")
@@ -378,6 +390,7 @@ def _check():
 	(the UJBS gate row, demo users `pertamina@contoh.test`, `mor3@contoh.test`). Commits are no-ops inside; sample
 	master files a run created on disk are removed again."""
 	from bpt import peran, perangkat, setup
+	from bpt.replikasi import log
 
 	assert peran.METODE_FITUR.get("bpt.spbe_live.") == "spbe_live", (
 		"peran.METODE_FITUR lacks 'bpt.spbe_live.'"
@@ -451,6 +464,21 @@ def _check():
 				"gate_out_at",
 				"simulasi",
 			}, "the feed sends no photo, vehicle id or SOP field"
+			# the cap is counted under the SPBE's gate lock (the one spbe.kirim takes): while another connection
+			# holds it a press writes nothing and says so, so two presses at once never both count four open
+			db2 = log._koneksi_kedua()
+			try:
+				assert db2.sql("select get_lock(%s, 0)", retest.nama_kunci("spbe:" + kode))[0][0] == 1
+				n = frappe.db.count(INDUK, {"spbe": kode, "simulasi": 1})
+				try:
+					simulasi(kode)
+					raise AssertionError("a press while the SPBE's lock is held must be refused")
+				except frappe.ValidationError as e:
+					assert "sedang diproses" in str(e), e
+				assert frappe.db.count(INDUK, {"spbe": kode, "simulasi": 1}) == n, "a refused press wrote a visit"
+			finally:
+				db2.sql("select release_all_locks()")
+				db2.close()
 			# alternation, then the cap of TERBUKA_MAKS open ones
 			assert frappe.db.get_value(INDUK, simulasi(kode)["id"], "flow") == "DISPATCH", (
 				"'' takes the other flow"
