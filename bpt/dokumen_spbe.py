@@ -10,10 +10,12 @@ Creating and cancelling are refused on the read-only copy (mode salinan); the ro
 refused, when it comes from a gate (`spbe.tandai_bentrok`, decision 6)."""
 
 import json
+import random
 import uuid
 from decimal import Decimal, InvalidOperation
 
 import frappe
+from frappe.rate_limiter import rate_limit
 from frappe.utils import add_days, get_datetime, getdate, now_datetime
 
 from bpt import akses, peran, replikasi, retest
@@ -23,7 +25,12 @@ DT = "Dokumen SPBE"
 HALAMAN = 100
 JENIS = ("SPA", "LO")
 STATUS = ("OPEN", "IN_USE", "CONSUMED", "CANCELLED")
-SUMBER = ("Cloud", "Manual gate")
+SIMULASI = "Simulasi mySAP"  # a cloud-made origin: the gate gets it as CLOUD (spbe._item)
+SUMBER = ("Cloud", "Manual gate", SIMULASI)
+# the SPBEs Simulasi mySAP may fill: a simulated SPA/LO is a real pass at the gate, so test SPBEs only; empty it before
+# go-live and remove the feature once mySAP is connected (Abel 2026-12-21)
+SIMULASI_SPBE = ("UJBS",)
+SIMULASI_MAKS = 10  # per type, per press
 PRODUK = ("LPG_BULK", "LPG_3KG", "LPG_5_5KG", "LPG_12KG", "LPG_50KG")
 HIDUP = {"deleted_at": ("is", "not set")}
 KOLOM = (
@@ -214,7 +221,7 @@ def daftar(spbe=None, jenis=None, status=None, sumber=None, bentrok=0, dari=None
 	cloud = replikasi.mode() in ("tunggal", "sumber")
 	return {
 		"baris": baris, "ada_lagi": ada_lagi, "bisa_ubah": bool(cloud and akses._lolos("dokumen_spbe_ubah")),
-		"bisa_edit": bool(cloud and akses._lolos("dokumen_spbe_edit")),
+		"bisa_edit": bool(cloud and akses._lolos("dokumen_spbe_edit")), "bisa_simulasi": _simulasi_spbe(),
 	}
 
 
@@ -262,6 +269,17 @@ def buat(spbe, type, number, company_id, product, valid_from, valid_to, qty=None
 		if not kend:
 			frappe.throw("Kendaraan tidak ada di MOR dan perusahaan ini.")
 		plat = kend
+	nama_dok = _simpan_baru(spbe, type, number, company_id, pt, vehicle_id, plat, product, qty, uom, dari, sampai, "Cloud", _oleh())
+	spbe_mod.audit(hasil="ok", aksi="buat-cloud", user=frappe.session.user, spbe=spbe, jenis=type, dokumen=nama_dok)
+	return {"name": nama_dok}
+
+
+def _oleh() -> str:
+	return frappe.db.get_value("User", frappe.session.user, "full_name") or frappe.session.user
+
+
+def _simpan_baru(spbe, type, number, company_id, pt, vehicle_id, plat, product, qty, uom, dari, sampai, sumber, oleh) -> str:
+	"""Insert one checked OPEN SPA/LO under its number's lock and commit; a number live anywhere is refused."""
 	kunci = spbe_mod.nomor_kunci(type, number)
 	kini = now_datetime()
 	nama_dok = str(uuid.uuid7())
@@ -282,17 +300,83 @@ def buat(spbe, type, number, company_id, product, valid_from, valid_to, qty=None
 					"doctype": DT, "spbe": spbe, "seq": 0, "created_at": kini, "updated_at": kini, "type": type,
 					"number": number, "company_id": company_id, "company_code": pt.code, "company_name": pt.nama,
 					"vehicle_id": vehicle_id or None, "plate": plat, "product": product, "qty": qty, "uom": uom,
-					"valid_from": dari, "valid_to": sampai, "status": "OPEN", "sumber": "Cloud",
-					"cek_cloud": "Sudah dicek", "dibuat_oleh": frappe.db.get_value("User", frappe.session.user, "full_name")
-					or frappe.session.user,
+					"valid_from": dari, "valid_to": sampai, "status": "OPEN", "sumber": sumber,
+					"cek_cloud": "Sudah dicek", "dibuat_oleh": oleh,
 				}
 			).insert(ignore_permissions=True, set_name=nama_dok)
 			frappe.db.commit()
 	except frappe.QueryDeadlockError:
 		frappe.clear_messages()
 		frappe.throw("Nomor ini sedang dibuat oleh pengguna lain. Coba lagi sebentar.")
-	spbe_mod.audit(hasil="ok", aksi="buat-cloud", user=frappe.session.user, spbe=spbe, jenis=type, dokumen=nama_dok)
-	return {"name": nama_dok}
+	return nama_dok
+
+
+def _simulasi_spbe() -> list:
+	"""The allowed SPBEs (`SIMULASI_SPBE`) the session user may write at, as `{name, nama}`; [] off the cloud."""
+	if replikasi.mode() not in ("tunggal", "sumber") or not akses._lolos("dokumen_spbe_ubah"):
+		return []
+	return [
+		{"name": k, "nama": frappe.db.get_value("SPBE", k, "nama_spbe") or k} for k in SIMULASI_SPBE if _boleh_tulis(k)
+	]
+
+
+@frappe.whitelist(methods=["POST"])
+@rate_limit(limit=30, seconds=3600)
+def simulasi(spbe, jumlah) -> dict:
+	"""Simulasi mySAP (Abel 2026-12-21): make SPA/LO as if Pertamina's mySAP sent them, until mySAP is connected.
+	`jumlah` is `{"SPA": n, "LO": m}` (JSON), each 0..SIMULASI_MAKS. Company and truck come from the SPBE's MOR's
+	Master SPBE, the rest is made up. The gate pulls them like any cloud SPA/LO and lets a truck through on them, so
+	only the SPBEs in `SIMULASI_SPBE` take them."""
+	akses.wajib("dokumen_spbe_ubah")
+	_jaga_mode()
+	_wajib_spbe(spbe, tulis=True)
+	if spbe not in SIMULASI_SPBE:
+		frappe.throw("Simulasi mySAP tidak dibuka untuk SPBE ini.")
+	if isinstance(jumlah, str):
+		try:
+			jumlah = json.loads(jumlah)
+		except ValueError:
+			jumlah = None
+	if (
+		not isinstance(jumlah, dict) or not set(jumlah) <= set(JENIS)
+		or any(type(n) is not int or not 0 <= n <= SIMULASI_MAKS for n in jumlah.values()) or not sum(jumlah.values())
+	):
+		frappe.throw(f"Jumlah per jenis harus 0-{SIMULASI_MAKS}, paling sedikit satu dokumen.")
+	mor = _mor(spbe)
+	pt = {
+		p.name: p for p in frappe.get_all(
+			"Perusahaan SPBE", filters={"mor": mor, "status": ("!=", "INACTIVE"), **HIDUP}, fields=["name", "nama", "code"],
+		)
+	}
+	truk = frappe.get_all(
+		"Kendaraan SPBE", filters={"mor": mor, "status": ("!=", "BLOCKED"), "company_id": ("in", list(pt) or [""]), **HIDUP},
+		fields=["name", "plate_display", "company_id"],
+	)
+	if jumlah.get("SPA") and not truk:
+		frappe.throw("Belum ada kendaraan aktif di Master SPBE MOR ini. SPA butuh kendaraan.")
+	if not pt:
+		frappe.throw("Belum ada perusahaan aktif di Master SPBE MOR ini.")
+	acak = random.SystemRandom()
+	oleh = f"{SIMULASI} ({_oleh()})"[:140]
+	dari = now_datetime()
+	sampai = add_days(dari, 3)
+	dibuat = []
+	for jenis in JENIS:
+		for _ in range(jumlah.get(jenis, 0)):
+			k = acak.choice(truk) if truk else None
+			pid = k.company_id if k else acak.choice(list(pt))
+			if jenis == "SPA":
+				produk, qty, uom = "LPG_BULK", float(acak.randint(5, 20) * 1000), "KG"
+			else:
+				produk, qty, uom = acak.choice(PRODUK[1:]), float(acak.randint(5, 56) * 10), "CYL"
+			# shortcut: a random number may clash once in a million and stop the batch there; fine for a simulator
+			nomor = f"SIM/{jenis}/{dari:%y%m%d}/{acak.randrange(10**6):06d}"
+			dibuat.append(_simpan_baru(
+				spbe, jenis, nomor, pid, pt[pid], k.name if k else None, k.plate_display if k else None, produk, qty, uom,
+				dari, sampai, SIMULASI, oleh,
+			))
+	spbe_mod.audit(hasil="ok", aksi="simulasi-mysap", user=frappe.session.user, spbe=spbe, jumlah=len(dibuat))
+	return {"dibuat": len(dibuat)}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -312,7 +396,7 @@ def batal(name, alasan) -> dict:
 	_wajib_spbe(ada.spbe, tulis=True)
 	if ada.type in JENIS:
 		_tolak_status(ada)
-	if ada.sumber != "Cloud" or ada.status != "OPEN" or ada.type not in JENIS:
+	if ada.sumber not in ("Cloud", SIMULASI) or ada.status != "OPEN" or ada.type not in JENIS:
 		frappe.throw("Hanya dokumen buatan cloud yang masih Terbuka yang bisa dibatalkan.")
 	alasan = _teks("Alasan pembatalan", alasan, ALASAN_EDIT_MIN, 300)
 	doc = frappe.get_doc(DT, name)
@@ -608,6 +692,7 @@ def _uji(tpm, setup):
 	assert set(sebagai(pert, pilihan, a)) == {"perusahaan", "kendaraan"}
 	ditolak(mor, pilihan, b, jenis=frappe.PermissionError)
 	_uji_ubah(a, b, isi, sebagai, ditolak, adm, mor, pemilik, operator, master, spbe_mod, pert)
+	_uji_simulasi(a, b, sebagai, ditolak, adm, mor, pert, pemilik, operator)
 	# Setelan Akses: the MOR's creating switched off; a stored "on" for Pertamina pusat is refused anyway
 	baris = akses.baris()
 	akses._tulis({
@@ -623,6 +708,66 @@ def _uji(tpm, setup):
 		akses.lupa()
 	with contextlib.suppress(Exception):
 		frappe.clear_messages()
+
+
+def _uji_simulasi(a, b, sebagai, ditolak, adm, mor, pert, pemilik, operator):
+	"""Simulasi mySAP: who, which SPBE, the counts, what it stores and what the gate is sent."""
+	global SIMULASI_SPBE
+	sim = simulasi.__wrapped__  # past rate_limit (it keys on a request's IP)
+	asli = SIMULASI_SPBE
+	assert asli == ("UJBS",), asli  # the shipped list: widen it only on purpose
+	SIMULASI_SPBE = ()
+	try:
+		assert not sebagai(adm, daftar)["bisa_simulasi"]
+		assert "tidak dibuka" in ditolak(adm, sim, a, {"LO": 1})
+		SIMULASI_SPBE = (a, b)
+		assert [x["name"] for x in sebagai(mor, daftar)["bisa_simulasi"]] == [a], "mor3 is offered only its own MOR's"
+		assert [x["name"] for x in sebagai(adm, daftar)["bisa_simulasi"]] == [a, b]
+		for u in (pert, pemilik, operator):
+			assert not sebagai(u, daftar)["bisa_simulasi"], u
+			ditolak(u, sim, a, {"LO": 1}, jenis=frappe.PermissionError)
+		ditolak(mor, sim, b, {"LO": 1}, jenis=frappe.PermissionError)  # another MOR's SPBE
+		for salah in ({}, {"LO": 0, "SPA": 0}, {"LO": SIMULASI_MAKS + 1}, {"DO": 1}, {"LO": True}, {"LO": -1}, {"LO": "2"}, "x", [1]):
+			assert "paling sedikit" in ditolak(adm, sim, a, salah), salah
+		sebelum = set(frappe.get_all(DT, {"spbe": a}, pluck="name"))
+		assert sebagai(mor, sim, a, json.dumps({"SPA": 2, "LO": 3})) == {"dibuat": 5}
+		baru = frappe.get_all(
+			DT, {"spbe": a, "name": ("not in", list(sebelum))},
+			["name", "type", "number", "sumber", "status", "uom", "qty", "vehicle_id", "plate", "dibuat_oleh", "product", "company_id"],
+		)
+		assert sorted(x.type for x in baru) == ["LO", "LO", "LO", "SPA", "SPA"], baru
+		for x in baru:
+			assert x.sumber == SIMULASI and x.status == "OPEN" and x.number.startswith(f"SIM/{x.type}/"), x
+			assert x.dibuat_oleh.startswith(f"{SIMULASI} (") and x.company_id, x
+			assert frappe.db.get_value("Perusahaan SPBE", x.company_id, "mor") == "MOR 3", x
+			if x.type == "SPA":
+				assert x.uom == "KG" and x.product == "LPG_BULK" and x.vehicle_id and x.plate, x
+			else:
+				assert x.uom == "CYL" and x.product != "LPG_BULK" and x.qty == int(x.qty) > 0, x
+		# the gate gets a cloud document, its maker saying it is simulated
+		d = frappe.db.get_value(DT, baru[0].name, list(spbe_mod.KOLOM_TARIK), as_dict=True)
+		w = spbe_mod._item(d, {})
+		assert w["source"] == "CLOUD" and w["created_by_name"].startswith(SIMULASI) and w["reason"] is None, w
+		assert {x.name for x in sebagai(pert, daftar, sumber=SIMULASI)["baris"]} >= {x.name for x in baru}
+		# cancelled like a cloud one
+		sebagai(mor, batal, baru[0].name, "simulasi selesai")
+		assert frappe.db.get_value(DT, baru[0].name, "status") == "CANCELLED"
+		# no master vehicle at MOR 1's b: an SPA is refused, nothing made
+		for k in frappe.get_all("Kendaraan SPBE", {"mor": "MOR 1"}, pluck="name"):
+			kd = frappe.get_doc("Kendaraan SPBE", k)
+			kd.status = "BLOCKED"
+			kd.save(ignore_permissions=True)
+		n = frappe.db.count(DT)
+		assert "butuh kendaraan" in ditolak(adm, sim, b, {"SPA": 1})
+		assert frappe.db.count(DT) == n
+		assert sebagai(adm, sim, b, {"LO": 1}) == {"dibuat": 1}  # an LO goes without a vehicle
+		assert not frappe.db.get_value(DT, {"spbe": b, "sumber": SIMULASI}, "vehicle_id")
+		from bpt.replikasi import konfig_uji
+
+		with konfig_uji(bpt_mode="salinan"):
+			ditolak(adm, sim, a, {"LO": 1}, jenis=Exception)
+	finally:
+		SIMULASI_SPBE = asli
 
 
 def _uji_aturan_gate(a, master, isi, sebagai, ditolak, pert):

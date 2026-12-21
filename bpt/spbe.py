@@ -868,6 +868,9 @@ POLA_KURSOR = re.compile(
 )
 ASAL_KODE = {"Cloud": "CLOUD", "Gate": "GATE"}  # Riwayat Dokumen SPBE.asal -> wire
 SUMBER_KODE = {v: k for k, v in SPEK["dokumen"]["source"][0][1].items()}  # stored label -> wire
+# a simulated mySAP document is a cloud one to the gate (its source CHECK takes CLOUD and GATE only); the gate tells it
+# apart by `created_by_name` "Simulasi mySAP (...)" (dokumen_spbe.simulasi)
+SUMBER_KODE["Simulasi mySAP"] = "CLOUD"
 
 
 def _tolak_parameter(jaga: frappe._dict, aksi: str) -> None:
