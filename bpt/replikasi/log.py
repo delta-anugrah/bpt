@@ -557,6 +557,14 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		1,
 		"a release's status: Rilis Perangkat is not replicated (skema)",
 	),
+	("bpt/cctv.py", "frappe.db.delete(perangkat.DOCTYPE,"): (
+		2,
+		"cctv's PC-state test helpers (dev *.localhost only): throwaway PCs; Perangkat Lokasi is not replicated (skema)",
+	),
+	("bpt/cctv.py", "frappe.db.set_value(perangkat.DOCTYPE,"): (
+		2,
+		"cctv's PC-state test helpers: a throwaway PC's terakhir_lapor; Perangkat Lokasi is not replicated (skema)",
+	),
 }
 # --- allowlist end
 
