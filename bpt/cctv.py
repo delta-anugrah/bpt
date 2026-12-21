@@ -11,12 +11,14 @@ import json
 import logging
 import re
 import time
+from datetime import timedelta
 
 import frappe
 import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from frappe.installer import update_site_config
+from frappe.utils import now_datetime
 from jwt.algorithms import ECAlgorithm
 
 from bpt import akses, peran, replikasi
@@ -194,11 +196,44 @@ def daftar() -> list[dict]:
 		filters["mor"] = lingkup
 	rows = frappe.get_all("SPBE", filters=filters, fields=["kode", "nama_spbe"], order_by="kode asc")
 	# the code and camera become the relay path `spbe/<kode>/<kamera>`: a shape that could leave that path is left out
+	rows = [r for r in rows if isinstance(r.kode, str) and POLA_KODE.fullmatch(r.kode) and isinstance(kamera.get(r.kode), list)]
+	pc = _pc([r.kode for r in rows])
 	return [
-		{"kode": r.kode, "nama": r.nama_spbe, "kamera": [k for k in kamera[r.kode] if isinstance(k, str) and POLA_KAMERA.fullmatch(k)]}
+		{
+			"kode": r.kode,
+			"nama": r.nama_spbe,
+			"kamera": [k for k in kamera[r.kode] if isinstance(k, str) and POLA_KAMERA.fullmatch(k)],
+			"pc": pc.get(r.kode, {"status": "tidak-ada", "terakhir": None}),
+		}
 		for r in rows
-		if isinstance(r.kode, str) and POLA_KODE.fullmatch(r.kode) and isinstance(kamera.get(r.kode), list)
 	]
+
+
+def _pc(kode: list[str]) -> dict:
+	"""Each listed SPBE's PC SPBE, so the page can say why the video does not come (Abel 2026-12-21): `{"status":
+	"online"|"offline", "terakhir": "YYYY-MM-DD HH:MM:SS"|None}`. Online: a row Aktif whose last `lapor` is newer than
+	perangkat.MENIT_BASI, the Bengkel page's and the alarm's "Tidak lapor" rule; any other row but Dicabut is offline
+	(waiting for activation, never reported, gone quiet). `terakhir` is the newest report of those rows."""
+	from bpt import perangkat
+
+	if not kode:
+		return {}
+	basi = now_datetime() - timedelta(minutes=perangkat.MENIT_BASI)
+	hasil = {}
+	for p in frappe.get_all(
+		perangkat.DOCTYPE,
+		filters={"jenis": "SPBE", "spbe": ("in", kode), "status": ("!=", perangkat.STATUS[2])},
+		fields=["spbe", "status", "terakhir_lapor"],
+	):
+		h = hasil.setdefault(p.spbe, {"status": "offline", "terakhir": None})
+		t = p.terakhir_lapor
+		if t and (h["terakhir"] is None or t > h["terakhir"]):
+			h["terakhir"] = t
+		if p.status == "Aktif" and t and t > basi:
+			h["status"] = "online"
+	for h in hasil.values():
+		h["terakhir"] = str(h["terakhir"].replace(microsecond=0)) if h["terakhir"] else None
+	return hasil
 
 
 def _terbit(user: str, kode: str, kamera: str, berlaku: int) -> str | None:
@@ -281,13 +316,31 @@ def _uji_akun() -> str:
 		d.flags.tanpa_lokasi = True
 		d.insert(ignore_permissions=True)
 	frappe.db.commit()
+	_uji_pc_desk("online")
+	return "ok"
+
+
+def _uji_pc_desk(keadaan: str) -> str:
+	"""Bench only, dev `*.localhost` sites: UJBS's test PC SPBE for tools/cctv_desk.mjs, committed: "online" (reported
+	just now), "offline" (last report 10 minutes ago, past perangkat.MENIT_BASI) or "tidak-ada" (none). The test's row is
+	an Aktif row without an account, which a real activated PC never is."""
+	from bpt import perangkat
+
+	if not str(frappe.local.site).endswith(".localhost"):
+		frappe.throw("Hanya untuk situs pengembangan (*.localhost).")
+	frappe.db.delete(perangkat.DOCTYPE, {"spbe": DESK_KODE, "status": "Aktif", "user": ("is", "not set")})
+	if keadaan != "tidak-ada":
+		lalu = timedelta(minutes=10) if keadaan == "offline" else timedelta(0)
+		_pc_uji(DESK_KODE, "Aktif", now_datetime() - lalu)
+	frappe.db.commit()
 	return "ok"
 
 
 def _uji_hapus() -> str:
-	"""Bench only: removes what `_uji_akun` made (its users, and UJBS only when it carries `DESK_NAMA`)."""
+	"""Bench only: removes what `_uji_akun` made (its users, its test PC, and UJBS only when it carries `DESK_NAMA`)."""
 	if not str(frappe.local.site).endswith(".localhost"):
 		frappe.throw("Hanya untuk situs pengembangan (*.localhost).")
+	_uji_pc_desk("tidak-ada")
 	for email in (DESK_SM, DESK_SPBE):
 		if frappe.db.exists("User", email):
 			frappe.delete_doc("User", email, ignore_permissions=True, force=True)
@@ -384,6 +437,7 @@ def _uji() -> None:
 			# Pertamina: every SPBE with a camera that has a gate row
 			assert [r["kode"] for r in sebagai(pert, daftar)] == sorted([a, b]), sebagai(pert, daftar)
 			assert sebagai(pert, daftar)[0]["kamera"] == ["gate"]
+			_uji_pc(a, b, pert, mor3, sebagai)
 			t = sebagai(pert, tiket, a)
 			assert set(t) == {"token", "url", "berlaku"} and t["berlaku"] == BERLAKU, t
 			assert t["url"] == f"{url}/spbe/{a}/gate/index.m3u8", t
@@ -548,6 +602,50 @@ def _uji() -> None:
 		_log().removeHandler(tangkap)
 		for u in (pert, mor3, mor1, op_spbe, pemilik, "Guest", "Administrator"):
 			frappe.cache.delete(frappe.cache.make_key(f"bpt_cctv_tiket:{u}"))
+
+
+def _pc_uji(spbe: str, status: str = "Aktif", terakhir=None) -> str:
+	"""A Perangkat Lokasi row of jenis SPBE for `spbe`, through the DocType's own flag (the checks and `_uji_akun`)."""
+	from bpt import perangkat
+
+	asal = frappe.flags.bpt_perangkat
+	frappe.flags.bpt_perangkat = True
+	try:
+		doc = frappe.get_doc({"doctype": perangkat.DOCTYPE, "jenis": "SPBE", "spbe": spbe, "status": status})
+		doc.insert(ignore_permissions=True)
+	finally:
+		frappe.flags.bpt_perangkat = asal
+	if terakhir:  # not replicated: a plain write is the row's whole change
+		frappe.db.set_value(perangkat.DOCTYPE, doc.name, "terakhir_lapor", terakhir, update_modified=False)
+	return doc.name
+
+
+def _uji_pc(a: str, b: str, pert: str, mor3: str, sebagai) -> None:
+	"""`daftar`'s `pc`: none, online, offline past perangkat.MENIT_BASI, never reported, waiting, revoked; scoped."""
+	from bpt import perangkat
+
+	def pc(user, kode):
+		return next(r for r in sebagai(user, daftar) if r["kode"] == kode)["pc"]
+
+	kini = now_datetime().replace(microsecond=0)
+	assert pc(pert, a) == {"status": "tidak-ada", "terakhir": None}, pc(pert, a)
+	_pc_uji(b, perangkat.STATUS[2], kini)  # a revoked PC (Dicabut) is no PC, however fresh its report
+	assert pc(pert, b) == {"status": "tidak-ada", "terakhir": None}, pc(pert, b)
+	_pc_uji(b, perangkat.STATUS[0])  # waiting for activation: a PC, offline, never connected
+	assert pc(pert, b) == {"status": "offline", "terakhir": None}, pc(pert, b)
+	baru = _pc_uji(a, "Aktif", kini - timedelta(minutes=1))
+	assert pc(pert, a) == {"status": "online", "terakhir": str(kini - timedelta(minutes=1))}, pc(pert, a)
+	assert pc(mor3, a)["status"] == "online" and [r["kode"] for r in sebagai(mor3, daftar)] == [a], "MOR scope"
+	# the Bengkel page's "Tidak lapor": silent for MENIT_BASI minutes
+	lama = kini - timedelta(minutes=perangkat.MENIT_BASI, seconds=1)
+	frappe.db.set_value(perangkat.DOCTYPE, baru, "terakhir_lapor", lama, update_modified=False)
+	assert pc(pert, a) == {"status": "offline", "terakhir": str(lama)}, pc(pert, a)
+	# a second PC still reporting makes the SPBE online, its report the newest
+	_pc_uji(a, "Aktif", kini)
+	assert pc(pert, a) == {"status": "online", "terakhir": str(kini)}, pc(pert, a)
+	_pc_uji(b, "Aktif")  # activated, never reported ("Belum lapor")
+	assert pc(pert, b) == {"status": "offline", "terakhir": None}, pc(pert, b)
+	frappe.db.delete(perangkat.DOCTYPE, {"spbe": ("in", [a, b])})  # not replicated; the rest of _uji wants none
 
 
 def _check_halaman() -> str:

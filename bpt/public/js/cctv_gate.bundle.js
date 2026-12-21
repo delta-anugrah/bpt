@@ -14,7 +14,16 @@ const TEKS = {
 	tanpaKamera: "Tidak ada kamera di SPBE ini",
 	bukanCloud: "Fitur ini hanya ada di BPT Auto cloud.",
 	browser: "Browser ini tidak didukung. Pakai Chrome, Edge, atau Safari terbaru.",
+	tanpaPc: "PC SPBE belum terpasang di SPBE ini.",
 };
+// the SPBE's PC SPBE as `daftar` reports it (cctv._pc): without it the relay has nothing to play, so the page says so
+// instead of an endless "Menghubungkan..." and asks again every CEK_MS, resuming the video once the PC is back
+const CEK_MS = 30000;
+const teksPc = (pc) =>
+	pc.status === "tidak-ada"
+		? TEKS.tanpaPc
+		: "PC SPBE sedang offline. " +
+		  (pc.terakhir ? `Terakhir terhubung ${frappe.datetime.str_to_user(pc.terakhir)}.` : "Belum pernah terhubung.");
 // no fragment by then: unreachable. Above the relay's 20 s sourceOnDemandStartTimeout (deploy/live/relay.yml.j2),
 // itself above the PC's 15 s camera start: a slow camera start reads as slow, not as down
 const TUNGGU_MS = 25000;
@@ -64,6 +73,7 @@ bpt.cctv.pasang = function (page, wrapper) {
 		$(`<video class="c-video${cadangan ? " c-cadangan" : ""}" muted playsinline style="display: none"></video>`).appendTo(panggung)[0];
 	let video = videoBaru();
 	let daftar = [], dimuat = false, pilih = null, hls = null, cadangan = null, tunggu = null, perbarui = null, giliran = 0, tampak = true;
+	let mati = false; // the line shown is the PC notice (teksPc), not a stream state
 
 	// one state: a line (with "Coba lagi" when it can be retried), or the P mark while connecting, or nothing (playing)
 	const tulis = (teks, bisaUlang, memuat) => {
@@ -92,11 +102,20 @@ bpt.cctv.pasang = function (page, wrapper) {
 		langsung.hide();
 		penuh.prop("disabled", true);
 	};
+	const kamera = () => (daftar.find((d) => d.kode === pilih) || {}).kamera || [];
+	// an older server sends no `pc`: counted online, the stream states alone as before
+	const pcSaya = () => (daftar.find((d) => d.kode === pilih) || {}).pc || { status: "online" };
+	const tulisPc = () => {
+		berhenti();
+		mati = true;
+		tulis(teksPc(pcSaya()));
+	};
+	// a stream that fails while the PC is offline is the PC notice; while it is online, "Coba lagi" as before
 	const gagal = () => {
+		if (pcSaya().status !== "online") return tulisPc();
 		berhenti();
 		tulis(TEKS.gagal, true);
 	};
-	const kamera = () => (daftar.find((d) => d.kode === pilih) || {}).kamera || [];
 	// one player: its own token, sent as a Bearer header on every request (never in a URL)
 	const pemutar = (url, token, el) => {
 		const h = new Hls({ xhrSetup: (xhr) => xhr.setRequestHeader("Authorization", "Bearer " + token) });
@@ -113,7 +132,9 @@ bpt.cctv.pasang = function (page, wrapper) {
 
 	async function mulai() {
 		berhenti();
+		mati = false;
 		if (!pilih) return tulis(TEKS.pilih);
+		if (pcSaya().status !== "online") return tulisPc();
 		if (!Hls.isSupported()) return tulis(TEKS.browser);
 		// shortcut: the first camera only; a select of cameras once an SPBE has a second one
 		const kam = kamera()[0];
@@ -251,6 +272,22 @@ bpt.cctv.pasang = function (page, wrapper) {
 			})
 			.catch((m) => tulis(m, true));
 	};
+	// the PC's state again every CEK_MS while the page shows: back online resumes the video, gone offline shows the
+	// notice unless the video still plays (the PC's report can lag its stream); a failed call changes nothing
+	const periksa = () => {
+		if (document.hidden || !tampak || !dimuat) return;
+		panggil("bpt.cctv.daftar", {}, "GET")
+			.then((r) => {
+				if (!Array.isArray(r) || !r.length) return;
+				daftar = r;
+				if (!pilih) return;
+				if (pcSaya().status === "online") {
+					if (mati) mulai();
+				} else if (mati ? status.text() !== teksPc(pcSaya()) : !panggung.classList.contains("c-tayang")) tulisPc();
+			})
+			.catch(() => {});
+	};
+	setInterval(periksa, CEK_MS);
 	muatDaftar();
 	return { berhenti };
 };

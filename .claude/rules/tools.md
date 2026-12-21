@@ -155,7 +155,11 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   `bpt.cctv._uji_akun` commits a System Manager, an SPBE User on the site's SPBE Plant Floor and the gate row UJBS, `_uji_hapus`
   removes them at the end; bench sessions, no OTP. Needs site config `bpt_cctv_url` pointing where nothing listens (e.g.
   `http://127.0.0.1:18888`) and `bpt_cctv_kamera` `{"UJBS": ["gate"]}`. The viewer sees UJBS, "Pilih SPBE", then on a pick
-  "Menghubungkan..." and "Kamera tidak terjangkau" with "Coba lagi"; the SPBE User's `/desk/cctv-gate` goes back to `/desk`.
+  "Menghubungkan..." and "Kamera tidak terjangkau" with "Coba lagi" (UJBS's test PC SPBE online, `cctv._uji_pc_desk`); with
+  that PC offline "PC SPBE sedang offline. Terakhir terhubung ..." with no connecting and no "Coba lagi", then online again
+  the page's 30 s re-check connects by itself (up to 45 s waited); with no PC "PC SPBE belum terpasang di SPBE ini."; the
+  SPBE User's `/desk/cctv-gate` goes back to `/desk`. Serve the bench with `--noreload` while other work edits `.py` files
+  (the reloader dropped the test's first request, 2026-12-21).
   Ignores 4xx on `/assets/frappe|erpnext/dist/*.css` (a bench sharing another bench's frappe) and `bpt.halo.daftar` (no voice
   key). The Fiori look's extras (the Langsung status, the Memperbarui badge, Layar penuh) are not checked here; they were
   checked by hand against a local HLS stream (2026-12-21). Stills `out/cctv_*.jpg`; last line `cctv_desk: lulus`.
