@@ -43,12 +43,31 @@ card sized for the agreed retention (it overwrites the oldest). SPBE Live driven
    RTSP switch on this firmware), auto firmware update off. Steps and scripts: the global skill `kamera-onvif`. On
    10.43.0.x the camera has no internet, so the app shows it offline; a temporary ufw route + NAT opened it
    2026-12-20 for aiming after the bracket fix (Monday 2026-12-21), then close it (command in the skill and in
-   memory). Open: keep the app permanently (video also goes to EZVIZ's cloud) or close it.
+   memory). Still open on 2026-12-21 by Abel's choice, to be closed after the live view work (below).
+   **Close the camera's internet (Abel 2026-12-21, do after the CCTV rollout):** today the PC forwards and NATs
+   10.43.0.10 to the internet (nft table `kamera_sementara` + a ufw route on pc-spbe-01), so the camera talks to EZVIZ's
+   cloud (video may leave the site, and auto firmware updates can change its RTSP/ONVIF settings). Plan:
+   - Remove the forward + NAT (command in the `kamera-onvif` skill and memory `pc-spbe-01-operasi`; sudo, Abel),
+     then check from the PC that 10.43.0.10 reaches nothing outside 10.43.0.0/24 and the CCTV Gate page still plays.
+   - Serve time from the PC: chrony on pc-spbe-01 answering 10.43.0.0/24, the camera's NTP pointed at 10.43.0.1
+     (ONVIF `SetNTP`), so its clock (on the picture and the SD-card recording) stays right without internet.
+   - Aiming and checks from now on through the CCTV Gate page in the cloud, not the EZVIZ app. If the app is ever needed
+     again: open the route for that visit only, then close it.
+   - Firmware: auto update off (app), updates only by hand with a re-test of RTSP/ONVIF.
+   - Later: the camera's own 2.4 GHz Wi-Fi off; the camera's admin code changed from the sticker's and kept in the
+     password manager (then the relay and PC need nothing: the code lives only on the PC).
+   - When the installer puts the camera on its own VLAN or port, ufw `deny` forward from 10.43.0.0/24 to the internet
+     as a standing rule, so a future temporary route cannot be forgotten open.
 3. spbe-gate: on an RFID in/out event, take one ONVIF snapshot, store it with the visit id and queue it for the cloud
    (agen-lokasi). A camera that is off or unreachable never blocks the gate.
 4. bpt: a door for the picture per visit (like `kamera.unggah`: size cap, daily budget, private File); SPBE Live's
    truck animation from real visits (plate from the visit), the snapshot as an extra.
-5. Live view in BPT Auto cloud for SPBE Ujung Berung (Abel 2026-12-20): on demand only, while someone watches, the
+5. Live view: built (bpt PR #224 merged, v0.0.123; spbe-gate PR #121, agen-lokasi PR #26, VPN rule in PR #227). The
+   real camera played in the CCTV Gate page on 2026-12-21 through the local chain from the Mac (picture rotated 90°:
+   the camera is to be remounted). Cloud only: Pertamina, Pertamina MOR, System Manager / our team (Abel 2026-12-21;
+   never the spbe-gate tablet, never the SPBE's owner or operator). Left: the >10 min token renewal with the real
+   camera, then the deploy (plan `docs/superpowers/plans/2026-12-20-gate-cctv-live.md` Task 8). The original idea:
+   Live view in BPT Auto cloud for SPBE Ujung Berung (Abel 2026-12-20): on demand only, while someone watches, the
    sub stream (`/102`, about 0.5-1 Mbps; the site's upload is about 9 Mbps) pulled over the Headscale VPN or pushed
    by the PC, played in the browser through a relay (e.g. HLS/WebRTC). Readers: the PT's owner, MOR 3, Pertamina
    (Setelan Akses switch); leak-hunter review. Path proven 2026-12-20: Mac over Headscale, `ssh -L 8554:10.43.0.10:554
