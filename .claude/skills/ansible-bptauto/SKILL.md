@@ -1,6 +1,6 @@
 ---
 name: ansible-bptauto
-description: Builds or updates a bptauto cloud server with the Ansible playbook in deploy/ansible (roles dasar and app; restic backups), or runs its local test in a Multipass VM. Use when asked to set up, update, back up or restore the bptauto cloud server, or to test the playbook. Also the demo's own droplet (inventories/bptauto-demo). Never for the sawit server (autoerpprod) or the shared smagri droplet.
+description: Builds or updates a bptauto cloud server with the Ansible playbook in deploy/ansible (roles dasar and app, plus live for the gate CCTV relay; restic backups), or runs its local test in a Multipass VM. Use when asked to set up, update, back up or restore the bptauto cloud server, or to test the playbook. Also the demo's own droplet (inventories/bptauto-demo). Never for the sawit server (autoerpprod) or the shared smagri droplet.
 argument-hint: "[uji | <inventory name>]"
 disable-model-invocation: true
 ---
@@ -29,7 +29,9 @@ The runbook is `deploy/ansible/README.md`; read it first. This skill only fixes 
 3. `uji/periksa-dasar.sh`, `uji/periksa-app.sh` (7th argument `$U/klien-desk`, the test client CA standing in for
    Cloudflare's origin-pull CA), `uji/periksa-cadangan.sh`: every line `ok` (`periksa-app.sh` needs a curl built on OpenSSL, `brew install curl`, else it exits 2: the server is TLS 1.3 only; it ends with the rate limits: wait a minute before rerunning it).
 4. The rollback case: `-e app_uji_rusak=true` must fail with `nginx -t` still ok and `bpt.conf` unchanged.
-5. `deploy/ansible/uji/vm.sh turun`. Report each result with its output; a check not run is "not tested".
+5. Role `live` (the gate CCTV relay, off unless `live_aktif`) runs alone in its own small VM, not `bpt-infra-uji`:
+   `--tags live` twice (`changed=0`), then `uji/periksa-live.sh` (README.md, Local test, the role `live` paragraph).
+6. `deploy/ansible/uji/vm.sh turun`. Report each result with its output; a check not run is "not tested".
 
 ## Real server
 

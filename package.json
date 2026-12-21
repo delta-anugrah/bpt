@@ -3,6 +3,7 @@
   "private": true,
   "description": "BPT Live digital twin assets",
   "dependencies": {
+    "hls.js": "1.7.5",
     "three": "0.160.0"
   }
 }

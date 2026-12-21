@@ -119,6 +119,11 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
   config key `bpt_demo_sandi`, never a deployed site; on the demo server `deploy/droplet/akun_demo.py` recreates them as
   `@example.test` with the passwords in `akun-demo.txt`: random, or chosen with `atur-sandi.sh`). Don't run it on a real site, or
   delete the sample sites (the 121 BPTs, PT Chunur and SPBE Ujung Berung; a real bengkel registered under a registered BPT's name before the seed would get sample records) and the `*.test` users before go-live.
+- After its trial, empty UJBS's test data with `/bersihkan-spbe UJBS` (cloud and its PC SPBE together; keeps setup,
+  accounts, masters, RFID tags and faces; with an on-prem copy connected expect a `batas-arsip` stop on the copy).
+- Simulasi mySAP (`dokumen_spbe.SIMULASI_SPBE`, now `("UJBS",)`): a simulated SPA/LO is a real pass at the gate.
+  Empty the tuple before go-live and cancel any Simulasi mySAP rows left on the real cloud (Dokumen SPA/LO, filter
+  Sumber "Simulasi mySAP"). Remove the feature once mySAP is connected.
 - `seed_demo` (and `seed_panjang.py`) also writes sample allocations (`alokasi.contoh`, DATA CONTOH) onto every
   Alokasi Tabung row, including the 106 real BPTs of Pertamina's registered list (`bpt/terdaftar.json`), whose rows
   `alokasi.sinkron` creates on every migrate of every site. On a seeded site, reset `alokasi_harian` and `annealing`
@@ -226,6 +231,25 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
   confirms that gate (a Guest `register_client` creates nothing; a non-admin token request is refused; a System
   Manager's key works in tunggal and sumber and is refused on the copy). Migrate also sets
   `allow_error_traceback` 0 and `enable_telemetry` 0 (`bpt.replikasi.auth._check` asserts both).
+
+## CCTV Gate (live view of an SPBE gate camera)
+
+- Site config: `bpt_cctv_url`, the relay (MediaMTX) the browser plays HLS from, and `bpt_cctv_kamera`, the cameras
+  per SPBE code, e.g. `{"UJBS": ["gate"]}`. Without both the page lists no camera.
+- `bpt_cctv_kunci`, the ES256 signing key, is made once on migrate by `cctv.pastikan`; it is not in Kunci API
+  (`KUNCI_API`). Keep it with the site config backups; a new key logs every viewer out of the stream at the next renewal.
+- The relay checks each token against `/api/method/bpt.cctv.jwks` (Guest, public key only); it must reach the cloud.
+  The relay is `deploy/ansible` role `live` (`live_aktif: true`; `deploy/ansible/README.md`, CCTV relay): it fetches
+  the JWKS from Desk's public name, through Cloudflare, as `Go-http-client`. Before its first run add a Cloudflare
+  WAF custom rule (Security > WAF > Custom rules), action Skip, for `http.request.uri.path eq
+  "/api/method/bpt.cctv.jwks"`, skipping the managed rules, Bot Fight Mode / Super Bot Fight Mode, Browser Integrity Check and rate limiting:
+  a challenge there makes every token answer 401 (on the Free plan a rule cannot skip Bot Fight Mode: keep it off). Also before its first run: a DNS-only record for `live_domain`, the Headscale user `relay` and its one-time key in the
+  vault, each PC SPBE's read password in the vault's `live_kamera_pass`, and the PC's tailnet IP in `live_kamera`.
+  Set `bpt_cctv_url` to `https://<live_domain>` and give each PC the relay's tailnet IP the play prints (`relay_ip`).
+- UU PDP: the stream shows drivers' faces (personal data). Only System Manager and Pertamina's three roles may open it (owners and
+  operators are locked in Setelan Akses; on the demo, mode tunggal, the server serves no live view), and every token issued is a line (user, SPBE, camera, expiry; never the token) in `logs/bpt.cctv.log`; keep that
+  log under the same retention as the other audit logs.
+- The page needs hls.js from `package.json`: `bench setup requirements --node` (yarn), then `bench build --app bpt`.
 
 ## Site PCs (PC BPT, PC SPBE)
 

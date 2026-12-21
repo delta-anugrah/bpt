@@ -1,0 +1,32 @@
+# Gate CCTV relay (spec docs/superpowers/specs/2026-12-20-gate-cctv-live-design.md). site.yml runs this role only
+# when live_aktif is true.
+live_aktif: false
+# The relay's public name (DNS only at Cloudflare, grey cloud), e.g. live.bptauto.example
+live_domain: ""
+# The Desk origin, the only one CORS allows, and bpt's public key method the relay checks every token against
+live_desk_origin: "https://{{ bpt_situs }}"
+live_jwks_url: "https://{{ bpt_situs }}/api/method/bpt.cctv.jwks"
+# One entry per camera: {kode: SPBE code, kamera: the PC's path, pc_ip: the PC's tailnet IPv4}. The relay reads
+# rtsp://<live_relay_user>:<live_kamera_pass[kode]>@<pc_ip>:8554/<kamera>.
+# shortcut: static per site here; generate it from Perangkat Lokasi past a handful of sites.
+live_kamera: []
+live_relay_user: relay
+# MediaMTX's HLS listener: nginx in front, never a public address
+live_hls_listen: 127.0.0.1:8888
+# Pinned MediaMTX, the release's checksums.sha256 (same values as deploy/live/*.j2's header)
+live_mediamtx_versi: v1.22.1
+live_mediamtx_sha256:
+  amd64: 654fefeaefacec7af6b439ab918cddef24189111a50a6df23ee29aa0c0c31d13
+  arm64: 8e87db9faa4f875a1edbae708cfc817ded30ea24a0a249a7f30ae46015d53bf7
+# Tailscale client joined to Headscale as user relay. false only in the VM test (no Headscale there): the package is
+# still installed, `tailscale up` is skipped.
+live_tailscale: true
+live_headscale_url: ""
+# per IP, CORS preflights (OPTIONS) not counted: low-latency HLS (200 ms parts) asks a playlist and a part about 5
+# times a second each per stream, so one viewer is ~10 r/s and ~20 while the page swaps in a renewed player; 60 r/s
+# leaves room for several viewers behind one office NAT
+live_rate: 60r/s
+live_burst: 200
+# Secrets (vault)
+vault_live_tailscale_authkey: ""  # Headscale pre-auth key of user relay: one-time, not reusable
+live_kamera_pass: {}              # {KODE: the relay's read password on that PC, the one its argon2id hash is made from}

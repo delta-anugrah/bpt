@@ -1,0 +1,299 @@
+# The gate CCTV relay: Tailscale into Headscale as user relay, MediaMTX (HLS only, JWT against bpt's JWKS, on demand
+# from each PC SPBE over the tailnet), and nginx on live_domain in front of it. README.md, CCTV relay.
+- name: Architecture
+  ansible.builtin.set_fact:
+    live_arch: "{{ 'arm64' if ansible_architecture == 'aarch64' else 'amd64' }}"
+
+- name: Check the inputs
+  ansible.builtin.assert:
+    that:
+      - live_domain is match('^[a-z0-9][a-z0-9.-]*[a-z0-9]$')
+      - live_desk_origin is match('^https://[a-z0-9][a-z0-9.-]*[a-z0-9]$')
+      - live_jwks_url is match('^https://[a-z0-9][a-z0-9.-]*[a-z0-9]/api/method/bpt\.cctv\.jwks$')
+      - live_hls_listen == '127.0.0.1:8888'
+      - live_relay_user is match('^[a-z0-9_-]{1,32}$')
+      - live_mediamtx_versi is match('^v[0-9]+\.[0-9]+\.[0-9]+$')
+      - live_mediamtx_sha256[live_arch] is match('^[0-9a-f]{64}$')
+      - app_sertifikat in ['letsencrypt', 'sendiri']
+      - app_sertifikat == 'sendiri' or (app_le_email | default('') | length > 0 and vault_cloudflare_dns_token | default('') | length > 0)
+      - not live_tailscale | bool or live_headscale_url is match('^https://')
+    fail_msg: "Variabel live belum lengkap atau tidak sah (lihat deploy/ansible/README.md, CCTV relay)"
+    quiet: true
+
+# each camera becomes a MediaMTX path and an RTSP URL: nothing in them may need escaping
+- name: Check each camera
+  ansible.builtin.assert:
+    that:
+      - item.kode is match('^[A-Z0-9-]{1,32}$')
+      - item.kamera is match('^[a-z0-9_-]{1,32}$')
+      - item.pc_ip is match('^100\.(6[4-9]|[7-9][0-9]|1[01][0-9]|12[0-7])(\.(25[0-5]|2[0-4][0-9]|1[0-9][0-9]|[1-9]?[0-9])){2}$')
+      - live_kamera_pass[item.kode] | default('') is match('^[A-Za-z0-9]{16,128}$')
+    fail_msg: "live_kamera tidak sah: kode A-Z0-9-, kamera a-z0-9_-, pc_ip di 100.64.0.0/10, live_kamera_pass[kode] 16-128 huruf/angka"
+    quiet: true
+  loop: "{{ live_kamera }}"
+  loop_control:
+    label: "{{ item.kode | default('?') }}/{{ item.kamera | default('?') }}"
+
+- name: One entry per path
+  ansible.builtin.assert:
+    that: live_kamera | map(attribute='kode') | zip(live_kamera | map(attribute='kamera')) | map('join', '/') | unique | length == live_kamera | length
+    fail_msg: "live_kamera: kode/kamera ganda"
+    quiet: true
+
+# --- Tailscale (Headscale user relay) ---
+- name: Tailscale apt key
+  ansible.builtin.get_url:
+    url: https://pkgs.tailscale.com/stable/ubuntu/{{ ansible_distribution_release }}.noarmor.gpg
+    dest: /etc/apt/keyrings/tailscale.gpg
+    mode: "0644"
+
+- name: Tailscale apt repo
+  ansible.builtin.deb822_repository:
+    name: tailscale
+    types: deb
+    uris: https://pkgs.tailscale.com/stable/ubuntu
+    suites: "{{ ansible_distribution_release }}"
+    components: main
+    signed_by: /etc/apt/keyrings/tailscale.gpg
+
+- name: Tailscale, nginx, certbot
+  ansible.builtin.apt:
+    name: [tailscale, nginx, certbot, python3-certbot-dns-cloudflare]
+    state: present
+    update_cache: true
+    lock_timeout: 600
+
+- name: tailscaled running
+  ansible.builtin.service:
+    name: tailscaled
+    state: started
+    enabled: true
+
+- name: Join Headscale
+  when: live_tailscale | bool
+  block:
+    - name: Tailscale state
+      ansible.builtin.command: tailscale status --json
+      register: live_ts
+      changed_when: false
+      failed_when: false
+
+    # Running: joined. Stopped: joined, brought down by hand (up again, no key). Anything else (NeedsLogin on a fresh
+    # node or after Headscale expired it): join with the one-time key.
+    - name: Tailscale state name
+      ansible.builtin.set_fact:
+        live_ts_state: "{{ (live_ts.stdout | default('{}', true) | from_json).BackendState | default('') }}"
+        # the relay only dials out: --shields-up refuses every connection a tailnet peer opens to it
+        live_ts_flags: ["--login-server={{ live_headscale_url }}", "--hostname={{ inventory_hostname }}-relay",
+                        --accept-dns=false, --accept-routes=false, --shields-up, --timeout=60s]
+
+    - name: tailscale up (joined, was stopped)
+      ansible.builtin.command:
+        argv: "{{ ['tailscale', 'up'] + live_ts_flags }}"
+      when: live_ts_state == 'Stopped'
+
+    - name: Join with the key
+      when: live_ts_state not in ['Running', 'Stopped']
+      block:
+        - name: A key is needed to join
+          ansible.builtin.assert:
+            that: vault_live_tailscale_authkey | length > 0
+            fail_msg: "Relay belum tergabung ke Headscale ({{ live_ts_state }}): isi vault_live_tailscale_authkey (kunci pre-auth sekali pakai user relay, lihat README Headscale: deploy/vpn, branch feat/vpn-headscale)"
+            quiet: true
+
+        - name: tailscale up with the one-time key
+          ansible.builtin.command:
+            argv: "{{ ['tailscale', 'up', '--auth-key=' ~ vault_live_tailscale_authkey] + live_ts_flags }}"
+          register: live_ts_up
+          failed_when: false
+          no_log: true
+
+        - name: Joined?
+          ansible.builtin.assert:
+            that: live_ts_up.rc == 0
+            fail_msg: "tailscale up gagal: kunci pre-auth sudah dipakai atau kedaluwarsa, atau Headscale tidak terjangkau: buat kunci baru (README Headscale: deploy/vpn, branch feat/vpn-headscale)"
+            quiet: true
+
+    - name: The relay's tailnet address (each PC's pc.yml.j2 relay_ip)
+      ansible.builtin.command: tailscale ip -4
+      register: live_ts_ip
+      changed_when: false
+
+    - name: Show it
+      ansible.builtin.debug:
+        msg: "relay_ip untuk PC SPBE: {{ live_ts_ip.stdout }}"
+
+# --- MediaMTX ---
+- name: MediaMTX user (no shell, no home)
+  ansible.builtin.user:
+    name: mediamtx
+    system: true
+    shell: /usr/sbin/nologin
+    home: /nonexistent
+    create_home: false
+
+- name: MediaMTX folders
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: root
+    group: "{{ item.group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - {path: "/opt/mediamtx/{{ live_mediamtx_versi }}", group: root, mode: "0755"}
+    - {path: /var/cache/mediamtx, group: root, mode: "0755"}
+    - {path: /etc/mediamtx, group: mediamtx, mode: "0750"}
+
+- name: MediaMTX release (checksum pinned)
+  ansible.builtin.get_url:
+    url: https://github.com/bluenviron/mediamtx/releases/download/{{ live_mediamtx_versi }}/mediamtx_{{ live_mediamtx_versi }}_linux_{{ live_arch }}.tar.gz
+    dest: /var/cache/mediamtx/mediamtx_{{ live_mediamtx_versi }}_linux_{{ live_arch }}.tar.gz
+    checksum: sha256:{{ live_mediamtx_sha256[live_arch] }}
+    mode: "0644"
+  register: live_tar
+
+- name: MediaMTX binary
+  ansible.builtin.unarchive:
+    src: "{{ live_tar.dest }}"
+    dest: /opt/mediamtx/{{ live_mediamtx_versi }}
+    remote_src: true
+    include: [mediamtx]
+    owner: root
+    group: root
+    creates: /opt/mediamtx/{{ live_mediamtx_versi }}/mediamtx
+  notify: Restart mediamtx
+
+- name: MediaMTX paths
+  ansible.builtin.set_fact:
+    live_jalur: "{{ live_jalur | default([]) + [{'path': 'spbe/' ~ item.kode ~ '/' ~ item.kamera,
+      'source': 'rtsp://' ~ live_relay_user ~ ':' ~ live_kamera_pass[item.kode] ~ '@' ~ item.pc_ip ~ ':8554/' ~ item.kamera}] }}"
+  loop: "{{ live_kamera }}"
+  no_log: true
+
+# holds every PC's read password: 0600, the MediaMTX user's, never shown
+- name: MediaMTX config (deploy/live/relay.yml.j2)
+  ansible.builtin.template:
+    src: "{{ playbook_dir }}/../live/relay.yml.j2"
+    dest: /etc/mediamtx/relay.yml
+    owner: mediamtx
+    group: mediamtx
+    mode: "0600"
+  vars:
+    jwks_url: "{{ live_jwks_url }}"
+    hls_listen: "{{ live_hls_listen }}"
+    hls_allow_origins: ["{{ live_desk_origin }}"]
+    kamera: "{{ live_jalur | default([]) }}"
+  no_log: true
+  notify: Restart mediamtx
+
+- name: MediaMTX unit
+  ansible.builtin.template:
+    src: mediamtx.service.j2
+    dest: /etc/systemd/system/mediamtx.service
+    mode: "0644"
+  notify: Restart mediamtx
+
+- name: MediaMTX running
+  ansible.builtin.systemd_service:
+    name: mediamtx
+    state: started
+    enabled: true
+    daemon_reload: true
+
+# --- Certificate and nginx ---
+- name: Certificate folder
+  ansible.builtin.set_fact:
+    live_sertifikat_dir: "{{ ('/etc/letsencrypt/live/' if app_sertifikat == 'letsencrypt' else '/etc/ssl/bpt/') ~ live_domain }}"
+
+- name: Self-signed certificate (test only)
+  when: app_sertifikat == 'sendiri'
+  ansible.builtin.shell: |
+    set -eu
+    umask 077
+    mkdir -p {{ live_sertifikat_dir }}
+    openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 365 -subj "/CN={{ live_domain }}" \
+      -addext "subjectAltName=DNS:{{ live_domain }}" -keyout {{ live_sertifikat_dir }}/privkey.pem \
+      -out {{ live_sertifikat_dir }}/fullchain.pem 2>/dev/null
+  args:
+    creates: "{{ live_sertifikat_dir }}/fullchain.pem"
+
+# the DNS-01 flow of roles/app/tasks/sertifikat.yml (same token file, same renewal hook)
+- name: Let's Encrypt
+  when: app_sertifikat == 'letsencrypt'
+  block:
+    - name: Cloudflare token for DNS-01
+      ansible.builtin.copy:
+        content: "dns_cloudflare_api_token = {{ vault_cloudflare_dns_token }}\n"
+        dest: /etc/letsencrypt/bpt-cloudflare.ini
+        mode: "0600"
+      no_log: true
+
+    - name: Request the certificate once (certbot's timer renews; the hook reloads nginx)
+      ansible.builtin.command:
+        argv: [certbot, certonly, --non-interactive, --agree-tos, -m, "{{ app_le_email }}", --dns-cloudflare,
+               --dns-cloudflare-credentials, /etc/letsencrypt/bpt-cloudflare.ini, --dns-cloudflare-propagation-seconds, "30",
+               --cert-name, "{{ live_domain }}", -d, "{{ live_domain }}", --deploy-hook, "nginx -t && systemctl reload nginx"]
+        creates: /etc/letsencrypt/live/{{ live_domain }}/fullchain.pem
+
+# bpt-pantau (role dasar) reads it, like role app's app.conf; Let's Encrypt renews at 30 days left, so 21 means
+# renewals have failed for 9 days
+- name: pantau.d folder
+  ansible.builtin.file:
+    path: /etc/bpt/pantau.d
+    state: directory
+    mode: "0700"
+
+- name: What bpt-pantau watches for the relay
+  ansible.builtin.copy:
+    content: |
+      # Managed by Ansible (role live); read by bpt-pantau (role dasar). <jenis> <key> <file> <limit>
+      sertifikat sertifikat-live {{ live_sertifikat_dir }}/fullchain.pem 21
+    dest: /etc/bpt/pantau.d/live.conf
+    mode: "0600"
+
+# applied as one unit: on a failed `nginx -t` the previous file comes back and nothing is reloaded
+- name: Apply the live vhost (rolled back on failure)
+  block:
+    - name: Site file
+      ansible.builtin.template:
+        src: nginx-live.conf.j2
+        dest: /etc/nginx/sites-available/live.conf
+        mode: "0644"
+        backup: true
+      register: live_site
+
+    - name: Site enabled
+      ansible.builtin.file:
+        path: /etc/nginx/sites-enabled/live.conf
+        src: /etc/nginx/sites-available/live.conf
+        state: link
+      register: live_enabled
+
+    - name: nginx -t
+      ansible.builtin.command: nginx -t
+      changed_when: false
+
+  rescue:
+    - name: Put the previous file back
+      ansible.builtin.shell: |
+        set -eu
+        if [ -n "{{ live_site.backup_file | default('') }}" ]; then
+          cp -a "{{ live_site.backup_file | default('') }}" /etc/nginx/sites-available/live.conf
+        else
+          rm -f /etc/nginx/sites-available/live.conf /etc/nginx/sites-enabled/live.conf
+        fi
+        nginx -t
+    - name: Stop here
+      ansible.builtin.fail:
+        msg: "nginx -t gagal: berkas live sebelumnya dikembalikan, nginx tidak di-reload"
+
+# every run, not only on a change: a reload that failed once would otherwise never be retried
+- name: Reload nginx (never restart)
+  ansible.builtin.command: systemctl reload nginx
+  changed_when: live_site.changed or live_enabled.changed
+
+- name: nginx running
+  ansible.builtin.service:
+    name: nginx
+    state: started
+    enabled: true

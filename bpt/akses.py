@@ -44,8 +44,9 @@ FITUR = {
 	"spbe": "SPBE + stasiunnya",
 	"data_kendaraan": "Data Kendaraan",
 	"spbe_live": "SPBE Live (3D) + Laporan SPBE",
+	"cctv": "CCTV Gate (live)",
 	"dokumen_spbe": "Dokumen SPA/LO: lihat",
-	"dokumen_spbe_ubah": "Dokumen SPA/LO: buat dan batalkan",
+	"dokumen_spbe_ubah": "Dokumen SPA/LO: buat, batalkan dan simulasi mySAP",
 	"dokumen_spbe_edit": "Dokumen SPA/LO: ubah",
 	"pengguna_bengkel": "Kelola akun operator sendiri",
 	"pengguna_pertamina": "Kelola akun Pertamina",
@@ -80,7 +81,7 @@ _MAKS = PERLU_MAX  # Max beside a BPT role
 # Beranda, stations, stock or DOs; SPBE's sidebar holds SPBE Live alone for Pertamina (peran.boot).
 _PERTAMINA = {
 	"login", "bpt_live", "asisten", "suara", "retest", "dasbor", "rekap", "status_stasiun", "unduh",
-	"alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah", "data_kendaraan", "spbe_live", "dokumen_spbe",
+	"alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah", "data_kendaraan", "spbe_live", "cctv", "dokumen_spbe",
 }  # fmt: skip
 # SPA/LO are made, edited and cancelled by the MOR of the SPBE only (Abel 2026-12-16); everyone else views
 _SPA_TULIS = {"dokumen_spbe_ubah", "dokumen_spbe_edit"}
@@ -116,7 +117,7 @@ GRUP = (
 	("Data BPT", ["retest", "stasiun", "stok", "kirim"]),
 	("Laporan", ["dasbor", "rekap", "status_stasiun", "unduh"]),
 	("Alokasi & SPK", ["alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah"]),
-	("SPBE", ["spbe", "data_kendaraan", "spbe_live", "dokumen_spbe", "dokumen_spbe_ubah", "dokumen_spbe_edit"]),
+	("SPBE", ["spbe", "data_kendaraan", "spbe_live", "cctv", "dokumen_spbe", "dokumen_spbe_ubah", "dokumen_spbe_edit"]),
 	("Kelola akun", ["pengguna_bengkel", "pengguna_pertamina"]),
 )
 # On a cloud with a copy connected (`ada_salinan`) the copy owns Alokasi and SPK and pushes them every minute: a cloud
@@ -136,11 +137,13 @@ _HANYA_MOR = {f: "hanya MOR yang membuat SPA/LO" for f in _SPA_TULIS}
 # Stock and DOs are a BPT's: an SPBE has no gudang, and one PT may own a BPT and an SPBE, whose Company-wide stock, DO and
 # customer rows an SPBE role would otherwise read (the owner of both keeps them through Pemilik BPT)
 _SPBE_TANPA = {"stok": "SPBE tidak pakai gudang", "kirim": "SPBE tidak pakai DO"}
+_CCTV = {"cctv": "hanya Pertamina dan MOR"}
 TANPA_CAKUPAN = {
 	peran.PERTAMINA_MOR: {"stok": "MOR tidak punya cakupan perusahaan", "kirim": "MOR tidak punya cakupan perusahaan"},
 	peran.PERTAMINA: dict(_HANYA_MOR),
 	akun.ADMIN: dict(_HANYA_MOR),
-	**{r: {**_PERTAMINA_SAJA, **_HANYA_MOR, **(_SPBE_TANPA if r in peran.PERAN_SPBE else {})} for r in peran.TERCAKUP},
+	# the gate camera shows drivers' faces (UU PDP): Pertamina's and the MOR's only, never an owner or operator
+	**{r: {**_PERTAMINA_SAJA, **_HANYA_MOR, **_CCTV, **(_SPBE_TANPA if r in peran.PERAN_SPBE else {})} for r in peran.TERCAKUP},
 }
 MODE = ("tunggal", "sumber")  # the copy's roles are managed on the copy's own Pengguna screen
 
@@ -388,6 +391,7 @@ HALAMAN_FITUR = {
 	"bpt-live": {"bpt_live"}, "dasbor-proses": {"dasbor"}, "data-kendaraan": {"data_kendaraan"},
 	"spbe-live": {"spbe_live"}, "laporan-spbe": {"spbe_live"}, "dokumen-spa-lo": {"dokumen_spbe"},  # its sample scale recap rides the same switch
 	"master-spbe": {"dokumen_spbe"},  # the MOR's masters the SPA/LO are written against (2026-12-17)
+	"cctv-gate": {"cctv"},  # the gate camera live view (bpt/cctv.py, 2026-12-20)
 	"pengguna-bengkel": {"pengguna_bengkel"}, "pengguna-pertamina": {"pengguna_pertamina"},
 }  # fmt: skip
 LAPORAN_FITUR = {
@@ -396,7 +400,7 @@ LAPORAN_FITUR = {
 }  # fmt: skip
 IKON_FITUR = {
 	"BPT": {"bpt_live", "beranda"}, "Laporan": {"retest", "dasbor", "rekap", "status_stasiun"},
-	"Alokasi": {"alokasi_lihat", "spk_lihat"}, "SPBE": {"spbe", "spbe_live", "dokumen_spbe"}, "Laporan SPBE": {"spbe_live"}, "Data Kendaraan": {"data_kendaraan"},
+	"Alokasi": {"alokasi_lihat", "spk_lihat"}, "SPBE": {"spbe", "spbe_live", "dokumen_spbe", "cctv"}, "Laporan SPBE": {"spbe_live"}, "Data Kendaraan": {"data_kendaraan"},
 	"Dokumen SPA LO": {"dokumen_spbe"},
 	"Pengguna": {"pengguna_bengkel", "pengguna_pertamina"},
 }  # fmt: skip
@@ -786,7 +790,7 @@ def simpan(aktif=None) -> dict:
 
 def _check() -> None:
 	"""Rolled back. The tables, `baris` (defaults, ignored junk), `boleh` (package, union, PC accounts)."""
-	assert len(FITUR) == 26, len(FITUR)
+	assert len(FITUR) == 27, len(FITUR)
 	# the cloud's OTP is off by default for every ATUR role (Abel 2026-12-20) and gates no screen
 	assert all("otp" not in f for f in (*BAWAAN.values(), *BAWAAN_ONPREM.values())), "otp on by default"
 	assert "otp" not in PERLU_MAX and all("otp" not in f for f in TANPA_CAKUPAN.values())
@@ -995,6 +999,7 @@ _BEDA[peran.PEMILIK_SPBE] += ["page:pengguna-bengkel", "icon:Pengguna"]
 # the SOP gate flow (2026-12-17): nonconformities, barrier events and the stock book, read under Data Kendaraan
 for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR):
 	_BEDA[_r] += [f"dt:{dt}:0:read,report" for dt in ("Ketidaksesuaian SPBE", "Event Palang SPBE", *peran.SPBE_LAIN)]
+	_BEDA[_r].append("page:cctv-gate")  # the gate camera live view (2026-12-20)
 
 
 def _check_terapkan() -> None:
@@ -1153,7 +1158,7 @@ def _check_simpan(uji: dict, beri) -> None:
 
 	# owners and operators never get Alokasi/SPK edits, in any mode (fix round 1): locked, refused, never projected
 	for r in peran.TERCAKUP:
-		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *_SPA_TULIS, *(_SPBE_TANPA if r in peran.PERAN_SPBE else ())}, r
+		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *_SPA_TULIS, *_CCTV, *(_SPBE_TANPA if r in peran.PERAN_SPBE else ())}, r
 	# an SPBE role has no stock or DOs, even when the stored rows say on (a PT with a BPT and an SPBE, 2026-12-17)
 	for r in peran.PERAN_SPBE:
 		assert {"stok", "kirim"} <= set(daftar()["terkunci_peran"][r]) and not {"stok", "kirim"} & BAWAAN[r], r

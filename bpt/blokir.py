@@ -223,6 +223,8 @@ HALAMAN_MODE = {
 	"pengguna-pertamina": ("salinan", "sumber"),
 	"pengguna-bengkel": ("sumber",),
 	"bengkel": ("sumber",),
+	# not a Pengguna page (no HALAMAN_PERAN row): the gate camera live view, the cloud and a dev tunggal site with a relay
+	"cctv-gate": ("sumber", "tunggal"),
 }
 HALAMAN_PENGGUNA = ("pengguna-pertamina", "pengguna-bengkel")
 MODE_PENGGUNA = ("salinan", "sumber")
@@ -751,7 +753,7 @@ def _pangkas(bootinfo, b):
 	tetap = {s.lower() for s in SIDEBAR_TETAP}
 	# on the cloud the Pengguna sidebar keeps only the pages this user may open: an owner its operators' screen,
 	# our team the Bengkel page (both open in mode sumber, so `_salinan` leaves both in)
-	pg = pg | (set(HALAMAN_MODE) - _halaman_pengguna())
+	pg = pg | (set(HALAMAN_PERAN) - _halaman_pengguna())
 	if not _pengguna_terlihat():
 		tetap -= {PENGGUNA.lower()}
 		bootinfo.desktop_icons = [
@@ -940,7 +942,7 @@ def _check(kosong=False):
 			with konfig_uji(bpt_mode=mode_uji):
 				for halaman, buka_di in (
 					("pengguna-pertamina", ("salinan", "sumber")), ("pengguna-bengkel", ("sumber",)),
-					("bengkel", ("sumber",)),
+					("bengkel", ("sumber",)), ("cctv-gate", ("sumber", "tunggal")),
 				):
 					tutup = ditolak(m + "frappe.desk.desk_page.getpage", name=halaman)
 					assert tutup == (mode_uji not in buka_di), (
@@ -948,10 +950,11 @@ def _check(kosong=False):
 					)
 					assert ("bengkel" in blokir()["page"]) == (mode_uji != "sumber"), (mode_uji, "bengkel")
 		assert HALAMAN_MODE == {
-			"pengguna-pertamina": ("salinan", "sumber"), "pengguna-bengkel": ("sumber",), "bengkel": ("sumber",)
+			"pengguna-pertamina": ("salinan", "sumber"), "pengguna-bengkel": ("sumber",), "bengkel": ("sumber",),
+			"cctv-gate": ("sumber", "tunggal"),
 		}, HALAMAN_MODE
-		assert set(MODE_PENGGUNA) == {m_ for ms in HALAMAN_MODE.values() for m_ in ms}
-		assert set(HALAMAN_PERAN) == set(HALAMAN_MODE), "every Pengguna page needs its role in HALAMAN_PERAN"
+		assert set(MODE_PENGGUNA) == {m_ for p in HALAMAN_PERAN for m_ in HALAMAN_MODE[p]}
+		assert set(HALAMAN_PERAN) == set(HALAMAN_MODE) - {"cctv-gate"}, "every Pengguna page needs its role in HALAMAN_PERAN"
 		assert "Pengguna" in SIDEBAR_TETAP and "Pengguna" not in b["sidebar"]
 		assert not set(HALAMAN_MODE) & set(b["page"]), "a Pengguna page is in the cached blocked set"
 		pemilik, operator = "pemilik@sumedang.test", "operator@sumedang.test"
