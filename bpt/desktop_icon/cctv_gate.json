@@ -1,0 +1,30 @@
+{
+ "app": "bpt",
+ "creation": "2026-12-21 12:30:00.000000",
+ "docstatus": 0,
+ "doctype": "Desktop Icon",
+ "hidden": 0,
+ "icon": "cctv",
+ "icon_type": "Link",
+ "idx": 9,
+ "label": "CCTV Gate",
+ "link_to": "CCTV Gate",
+ "link_type": "Workspace Sidebar",
+ "modified": "2026-12-21 12:45:00.000000",
+ "modified_by": "Administrator",
+ "name": "CCTV Gate",
+ "owner": "Administrator",
+ "restrict_removal": 1,
+ "roles": [
+  {
+   "role": "System Manager"
+  },
+  {
+   "role": "Pertamina"
+  },
+  {
+   "role": "Pertamina MOR"
+  }
+ ],
+ "standard": 1
+}

@@ -401,7 +401,7 @@ LAPORAN_FITUR = {
 IKON_FITUR = {
 	"BPT": {"bpt_live", "beranda"}, "Laporan": {"retest", "dasbor", "rekap", "status_stasiun"},
 	"Alokasi": {"alokasi_lihat", "spk_lihat"}, "SPBE": {"spbe", "spbe_live", "dokumen_spbe", "cctv"}, "Laporan SPBE": {"spbe_live"}, "Data Kendaraan": {"data_kendaraan"},
-	"Dokumen SPA LO": {"dokumen_spbe"},
+	"Dokumen SPA LO": {"dokumen_spbe"}, "CCTV Gate": {"cctv"},
 	"Pengguna": {"pengguna_bengkel", "pengguna_pertamina"},
 }  # fmt: skip
 _DOCTYPE_DIATUR = tuple(sorted({t[0] for ts in (*DOCTYPE_FITUR.values(), *DASAR.values()) for t in ts}))
@@ -999,7 +999,7 @@ _BEDA[peran.PEMILIK_SPBE] += ["page:pengguna-bengkel", "icon:Pengguna"]
 # the SOP gate flow (2026-12-17): nonconformities, barrier events and the stock book, read under Data Kendaraan
 for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR):
 	_BEDA[_r] += [f"dt:{dt}:0:read,report" for dt in ("Ketidaksesuaian SPBE", "Event Palang SPBE", *peran.SPBE_LAIN)]
-	_BEDA[_r].append("page:cctv-gate")  # the gate camera live view (2026-12-20)
+	_BEDA[_r] += ["page:cctv-gate", "icon:CCTV Gate"]  # the gate camera live view (2026-12-20); its own icon (2026-12-21): SPBE's opens SPBE Live, which hides the sidebar
 
 
 def _check_terapkan() -> None:

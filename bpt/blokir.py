@@ -42,7 +42,7 @@ MODUL = (
 )
 # sidebars (and their icons) that stay; every other sidebar's doctypes, reports, pages and workspaces are blocked
 SIDEBAR_TETAP = (
-	"BPT", "SPBE", "Laporan", "Laporan SPBE", "Alokasi", "Pengguna", "Data Kendaraan", "Dokumen SPA LO", "Developer", "Manufacturing", "Stock",
+	"BPT", "SPBE", "Laporan", "Laporan SPBE", "Alokasi", "Pengguna", "Data Kendaraan", "Dokumen SPA LO", "CCTV Gate", "Developer", "Manufacturing", "Stock",
 	"System", "Users",
 )
 # The Developer menu (Abel 2026-11-19): our team's tools in one icon and sidebar, System Manager only. A link listed
@@ -209,7 +209,7 @@ SALINAN_TUTUP = ("Delivery Note", "Stock Entry", "Warehouse", "Customer", "Item"
 # and the stock reports, which read only Bin/Stock Ledger Entry (never pulled, so always empty there), plus the Stock
 # icon. Frappe's Users icon goes too: it reads "Pengguna" beside Admin Pertamina's own (Abel 2026-10-28)
 SALINAN_LAPORAN = ("Stock Projected Qty", "Stock Ledger")
-SALINAN_IKON = ("Stock", "Users")
+SALINAN_IKON = ("Stock", "Users", "CCTV Gate")  # CCTV Gate: its page is cloud only (`HALAMAN_MODE`)
 # The Pengguna screens, each in its own modes: Admin Pertamina's on the copy (`akun._jaga_admin`), the
 # owner's on the cloud (`akun_pemilik._jaga`, Abel 2026-10-29). A page is blocked in every other mode (a
 # typo too); the "Pengguna" sidebar and icon exist only in `MODE_PENGGUNA` and leave the boot elsewhere
@@ -760,7 +760,7 @@ def _pangkas(bootinfo, b):
 			i for i in bootinfo.get("desktop_icons") or [] if i.get("label") != PENGGUNA
 		]
 	if salinan_atau_asing():  # an unknown mode drops them too (fail closed, like `_salinan`)
-		tetap -= {"stock"}
+		tetap -= {"stock", "cctv gate"}
 		bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") not in SALINAN_IKON]
 	if "System Manager" not in frappe.get_roles():  # their User list would lead to "Tidak ada izin untuk Pengguna"
 		tetap -= {"system", "users", DEVELOPER.lower()}  # Frappe sends Developer (module BPT) to any BPT reader
@@ -1058,6 +1058,14 @@ def _check(kosong=False):
 				assert boot_uji.workspace_sidebar_item["bpt"]["items"] == ikut, (mode_uji, boot_uji.workspace_sidebar_item)
 				assert ("stock" in boot_uji.workspace_sidebar_item) == (mode_uji == "tunggal"), mode_uji
 				assert ditolak(m + "frappe.desk.query_report.run", report_name="Stock Ledger") == (mode_uji != "tunggal"), mode_uji
+		# CCTV Gate's tile and sidebar (2026-12-21): cloud and tunggal only, like its page (leak hunt: the copy showed an empty one)
+		for mode_uji, ada_cctv in (("tunggal", True), ("sumber", True), ("salinan", False), ("Salinan", False)):
+			with konfig_uji(bpt_mode=mode_uji):
+				boot_uji = frappe._dict(desktop_icons=[{"label": "CCTV Gate"}],
+					workspace_sidebar_item={"cctv gate": {"label": "CCTV Gate", "items": [tautan("Page", "cctv-gate")]}})
+				_pangkas(boot_uji, blokir())
+				assert ("cctv gate" in boot_uji.workspace_sidebar_item) == ada_cctv, (mode_uji, boot_uji.workspace_sidebar_item)
+				assert any(i["label"] == "CCTV Gate" for i in boot_uji.desktop_icons) == ada_cctv, (mode_uji, boot_uji.desktop_icons)
 		# the Developer menu (Abel 2026-11-19): each link in its modes only, an empty section dropped, the icon with the
 		# last link; the sidebar as shipped (its JSON), so a link added there without a mode fails here
 		with open(frappe.get_app_path("bpt", "workspace_sidebar", "developer.json")) as f:

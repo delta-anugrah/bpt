@@ -37,7 +37,7 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
 - `bpt/brand.py`: `extend_bootinfo` (sidebar titles and logo) and `welcome_email`. `public/js/brand.bundle.js` drops
   About/Frappe Support from every menu (the Desktop page hard-codes them) and the docs help links, and makes
   `frappe.utils.get_desktop_icon` look in bpt first: `public/icons/desktop_icons/{solid,subtle}/<label>.svg` are
-  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System, Users, Laporan, Alokasi, SPBE, Laporan SPBE, Dokumen SPA LO (glyph `file-text`) and Data Kendaraan are PERTA blue like BPT (SPBE's glyph: `fuel`, in `MAP`).
+  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System, Users, Laporan, Alokasi, SPBE, Laporan SPBE, Dokumen SPA LO (glyph `file-text`), CCTV Gate (glyph `cctv`) and Data Kendaraan are PERTA blue like BPT (SPBE's glyph: `fuel`, in `MAP`).
   Data Kendaraan (labelled "Vehicle Data" with an `id.csv` row until 2026-11-16) was a greyed "Segera Hadir" placeholder from 2026-11-09 until Phase 4 Task 3
   (2026-11-14) released it: now an ordinary Link icon to the Data Kendaraan sidebar (`replikasi.md`, Data Kendaraan page); the
   `SEGERA` wrappers, its CSS and the "Coming Soon" row are gone. An icon's label must equal its sidebar's name: Frappe
@@ -56,7 +56,7 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   Desk's home is grouped under the headings BPT, SPBE and Lainnya (`SEKSI_BERANDA`, on Frappe's `desktop_screen` event:
   its one grid of tiles split into one grid per group, `.bpt-seksi-beranda`/`.bpt-seksi-grid` in the theme CSS; Abel
   2026-11-30), only when the user has a tile in both BPT (BPT, Laporan, Alokasi)
-  and SPBE (SPBE, Laporan SPBE, Dokumen SPA LO, Data Kendaraan): Pertamina, Pertamina MOR, an owner of both, a System
+  and SPBE (SPBE, Laporan SPBE, Dokumen SPA LO, Data Kendaraan, CCTV Gate): Pertamina, Pertamina MOR, an owner of both, a System
   Manager; every other tile goes under Lainnya. Manufacturing and Stock (Stasiun, Persediaan) sit in the BPT group but
   don't count as a BPT tile (`BERSAMA`: Paket Max gives them on either side; an SPBE-only Max owner saw them under "BPT",
   Abel 2026-12-09). Not in Edit Layout. A new desktop icon belongs in `SEKSI_BERANDA` (by label)
@@ -78,7 +78,7 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
 - SPBE and BPT screens in the SAP Fiori Horizon look (Abel 2026-12-19 for SPBE: Pertamina's staff use mySAP every
   day; BPT's since 2026-12-20): `public/js/fiori_spbe.bundle.js` (app_include_js, last; file name kept) sets
   `body.bpt-fiori` on the pages `spbe-live`, `dokumen-spa-lo`, `master-spbe`, `data-kendaraan`, `laporan-spbe`,
-  `dasbor-proses` and on any route under the SPBE, Master SPBE, Laporan SPBE, Data Kendaraan, Dokumen SPA LO, BPT,
+  `dasbor-proses` and on any route under the SPBE, Master SPBE, Laporan SPBE, Data Kendaraan, Dokumen SPA LO, CCTV Gate, BPT,
   Laporan, Alokasi, Manufacturing (Stasiun) or Stock (Persediaan) sidebar (`bpt.fiori.aktif`, checked again at 150 and
   600 ms because the sidebar settles after the route), never on Desk home, BPT Live (its own dark 3D look; its panels
   are not in a shadow root, so the Fiori rules would reach them), Pengguna or Developer. BPT's query reports' summary
