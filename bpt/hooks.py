@@ -122,6 +122,9 @@ override_whitelisted_methods = {
 	"frappe.desk.search.search_link": "bpt.blokir.cari_tautan",
 	# Beranda without the shortcuts to the doctypes a copy shuts (stock, DOs): their count call is refused by the gate
 	"frappe.desk.desktop.get_desktop_page": "bpt.blokir.beranda",
+	# a gate visit's form without its CCTV photos' File rows for who may not see them (cctv.boleh_lihat)
+	"frappe.desk.form.load.getdoc": "bpt.spbe.form_muat",
+	"frappe.desk.form.load.get_docinfo": "bpt.spbe.form_info",
 	# the DO form's customer details: its addresses without ERPNext's Address read check, once saring checked the call
 	"erpnext.accounts.party.get_party_details": "bpt.pengiriman.detail_pihak",
 	"frappe.client.validate_link_and_fetch": "bpt.pengiriman.cek_tautan",

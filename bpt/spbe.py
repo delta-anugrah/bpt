@@ -1217,6 +1217,38 @@ def _foto_sah(isi: bytes) -> str | None:
 	return None
 
 
+# Frappe's form load lists a record's attachments with get_all (no File hook): an SPBE's owner and operator, who read
+# the visit, got the gate photo's File name and URL (leak hunt 2026-12-21). hooks.py override_whitelisted_methods.
+@frappe.whitelist()
+def form_muat(doctype, name):
+	"""`frappe.desk.form.load.getdoc`, then the visit's photos out of its docinfo for who may not see them."""
+	from frappe.desk.form import load
+
+	load.getdoc(doctype, name)
+	_saring_docinfo()
+
+
+@frappe.whitelist()
+def form_info(doc=None, doctype=None, name=None):
+	"""`frappe.desk.form.load.get_docinfo`, with `form_muat`'s cut."""
+	from frappe.desk.form import load
+
+	load.get_docinfo(doc, doctype, name)
+	_saring_docinfo()
+
+
+def _saring_docinfo() -> None:
+	info = frappe.response.get("docinfo")
+	if not info or info.get("doctype") != INDUK:
+		return
+	from bpt import cctv
+
+	if not cctv.boleh_lihat(frappe.db.get_value(INDUK, info.get("name"), "spbe")):
+		# a visit's only attachments are its gate photos (unggah_foto, spbe_live)
+		info["attachments"] = []
+		info["attachment_logs"] = []
+
+
 def _unggah_foto(visit_id, jenis, sha256) -> dict:
 	jaga = _jaga("foto")
 
@@ -1254,15 +1286,15 @@ def _unggah_foto(visit_id, jenis, sha256) -> dict:
 	frappe.db.commit()
 	try:
 		v = frappe.db.sql(
-			f"select name, spbe, `{field}` as foto from `tabKunjungan SPBE` where name = %s for update",
+			f"select name, spbe, deleted_at, `{field}` as foto from `tabKunjungan SPBE` where name = %s for update",
 			visit_id,
 			as_dict=True,
 		)
 	except frappe.QueryTimeoutError, frappe.QueryDeadlockError:
 		frappe.db.rollback()
 		return jawab("tunda", "sibuk")
-	if not v:
-		return jawab("tunda", "visit-tidak-ada")  # the visit may still be in the PC's outbox
+	if not v or v[0].deleted_at:  # not here yet (still in the PC's outbox), or deleted: no live data (HIDUP)
+		return jawab("tunda", "visit-tidak-ada")
 	if v[0].spbe != jaga.spbe:
 		return jawab("tolak", "spbe-lain")
 	if v[0].foto:
@@ -2994,13 +3026,70 @@ def _check_foto_lihat() -> str:
 				frappe.set_user("Administrator")
 				akses.lupa()
 
+		def jalur_lain(user):
+			"""The side doors of the 2026-12-21 leak hunt, as `user`: (zip_files and email.make refused by blokir,
+			the File names in the form's docinfo, the photo field in getdoc's doc and in frappe.client.get_value)."""
+			from frappe.client import get_value
+			from werkzeug.test import EnvironBuilder
+			from werkzeug.wrappers import Request
+
+			from bpt import blokir
+
+			def ditolak(metode, **form):
+				frappe.local.request = Request(EnvironBuilder(path="/api/method/" + metode, method="POST").get_environ())
+				frappe.local.form_dict = frappe._dict(form)
+				try:
+					blokir.tolak()
+					return False
+				except frappe.PermissionError:
+					frappe.clear_messages()
+					return True
+				finally:
+					frappe.local.request = None
+					frappe.local.form_dict = frappe._dict()
+
+			frappe.set_user(user)
+			akses.lupa()
+			try:
+				tolak = (
+					ditolak("frappe.core.api.file.zip_files", files=frappe.as_json([f.name])),
+					ditolak("frappe.core.doctype.communication.email.make", doctype=INDUK, name=nama, attachments=f.name),
+				)
+				# the overrides hooks.py names, as Frappe would call them for these two paths
+				over = frappe.get_hooks("override_whitelisted_methods")
+				frappe.local.response = frappe._dict(docs=[])
+				frappe.get_attr(over["frappe.desk.form.load.getdoc"][-1])(INDUK, nama)
+				lampiran = {a.name for a in frappe.response.docinfo.attachments}
+				dok = frappe.response.docs[0].get("foto_masuk")
+				frappe.local.response = frappe._dict(docs=[])
+				frappe.get_attr(over["frappe.desk.form.load.get_docinfo"][-1])(doctype=INDUK, name=nama)
+				lampiran |= {a.name for a in frappe.response.docinfo.attachments}
+				nilai = (get_value(INDUK, "foto_masuk", {"name": nama}) or {}).get("foto_masuk")
+				frappe.clear_messages()
+				return tolak, f.name in lampiran, dok, nilai
+			finally:
+				frappe.local.response = frappe._dict(docs=[])
+				frappe.set_user("Administrator")
+				akses.lupa()
+
 		for user in ("Administrator", setup.PERTAMINA_USER, setup.MOR_USER):
 			assert lihat(user) == (True, f.file_url, True, True, True), (user, lihat(user))
 			assert cctv.boleh_lihat("UJBS", user), user
+			assert jalur_lain(user) == ((True, True), True, f.file_url, f.file_url), (user, jalur_lain(user))
 		# an SPBE's owner and operator read the visit, never its photo
 		for user in (op_ujb, pemilik_ujb):
 			assert lihat(user) == (True, None, False, False, False), (user, lihat(user))
 			assert not cctv.boleh_lihat("UJBS", user), user
+			assert jalur_lain(user) == ((True, True), False, None, None), (user, jalur_lain(user))
+		# the Asisten never reads the photo fields: they would go to Anthropic or Google
+		from bpt import asisten
+
+		for kolom in FOTO:
+			try:
+				asisten._pribadi(INDUK, kolom)
+				raise AssertionError(f"asisten reads {kolom}")
+			except ValueError:
+				pass
 		# others read neither (CNR's operator, SMD's owner, another MOR)
 		for user in (cnr["operator"], smd, mor1):
 			if frappe.db.exists("User", user):
@@ -3166,6 +3255,11 @@ def _check_foto() -> str:
 					("no file part", (va, "keluar", None, "0" * 64), ("tolak", "parameter")),
 				):
 					assert kode(kirim(*args)) == harap, (apa, kirim(*args))
+				# a visit the PC deleted is no live data: no photo lands on it (leak hunt 2026-12-21)
+				frappe.db.set_value(INDUK, va, "deleted_at", frappe.utils.now_datetime(), update_modified=False)
+				assert kode(kirim(va, "keluar", asli)) == ("tunda", "visit-tidak-ada")
+				assert not frappe.db.get_value(INDUK, va, "foto_keluar")
+				frappe.db.set_value(INDUK, va, "deleted_at", None, update_modified=False)
 				assert kode(kirim(va, "keluar", asli, bagian="foto")) == ("tolak", "parameter"), "another part name"
 				assert berkas_dari(va) == urls and not berkas_dari(vb), "a refused photo was stored"
 				assert not frappe.db.get_value(INDUK, va, "foto_keluar"), "a refused photo set foto_keluar"
