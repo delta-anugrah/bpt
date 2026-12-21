@@ -78,6 +78,10 @@ card sized for the agreed retention (it overwrites the oldest). SPBE Live driven
    04:58-07:53 UTC; GetReplayUri `rtsp://<ip>:554/Streaming/Tracks/101`; DESCRIBE with `?starttime=20261220T053000Z`
    answered 200). Not yet played to the end in a player (no ffmpeg on the PC). Same relay and readers as 5, opened
    from a visit's time.
+7. Field test of 3 and 4 (Abel 2026-12-21): pc-spbe-01 runs spbe-gate v0.1.16 (agen-lokasi 1.3.0, database 0026)
+   since 2026-12-21 17:02 WIB, its photo outbox polled without error, no truck through yet. Drive one truck in and out
+   at UJBS: each gate pass shows its photo in Data Kendaraan on the cloud (as Pertamina MOR 3), and the truck drives
+   in and out in SPBE Live. A camera that is off must still let the truck through, with no photo.
 
 Found 2026-12-18 on pc-spbe-01: the C8C (firmware V5.3.8 build 250612) sits on the cable at 192.168.1.64, a fixed
 address that clashes with the plate camera ANPR-001's, so it was moved by ONVIF `SetNetworkInterfaces` to a fixed
