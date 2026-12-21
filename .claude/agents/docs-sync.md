@@ -42,6 +42,7 @@ Input: the changed files and, if given, a summary. With none, take `git status -
 | `deploy/ansible/**` (and `deploy/droplet/docker-compose.yml`, `deploy/nginx/**`, which its `app` role reads) | `deploy/ansible/README.md`, `.claude/skills/ansible-bptauto/SKILL.md`, `/run-checks` |
 | DocType, workspace, sidebar, icon and number card JSON | CLAUDE.md App map (DocTypes, Navigation), `.claude/rules/frappe-json.md`; a field on a replicated DocType also `bpt/replikasi/skema.py` (`REPLIKA`), `.claude/rules/replikasi.md` and the design spec §5 table |
 | `bpt/public/js/bpt_live*`, `bpt/bpt/page/bpt_live/`, `tools/port_twin*.py`, `tools/spanduk.py`, `tools/papan_truk.py`, `tools/bpt_live_14.html`, `tools/bpt_live_cym.html`, `tools/bpt_live_ujb.html` | `.claude/rules/twin.md`, `/port-twin` |
+| `bpt/cctv.py`, page `cctv_gate`, `public/js/cctv_gate.bundle.js`, patches `cctv_kunci`/`akses_cctv`, `deploy/live/*.j2`, `deploy/ansible/roles/live/`, `tools/cctv_desk.mjs`, `tools/cctv_lokal.sh` | CLAUDE.md App map and Commands, `.claude/rules/peran.md` (CCTV Gate), `.claude/rules/blokir.md`, `.claude/rules/tools.md`, `deploy/ansible/README.md` (CCTV relay), `docs/deploy-prep.md` (CCTV Gate), `/run-checks`, `leak-hunter` (item 29) |
 | `tools/` | `.claude/rules/tools.md`, `/run-checks` |
 | a new or renamed `_check` | CLAUDE.md Commands, `/run-checks` |
 | `pyproject.toml`, `package.json`, install steps | `README.md`, `/setup-bench` |

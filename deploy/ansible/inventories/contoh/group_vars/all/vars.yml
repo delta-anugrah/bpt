@@ -23,3 +23,9 @@ app_perangkat_crl: "{{ lookup('env', 'HOME') }}/bpt-ca-perangkat/perangkat-crl.p
 cadangan_repo: s3:https://ACCOUNT_ID.r2.cloudflarestorage.com/BUCKET/bptauto
 # Telegram group for server alerts (chat id, e.g. -100...); the bot token is the vault's pantau_telegram_token
 pantau_telegram_chat: ""
+# Gate CCTV relay (role live, README.md, CCTV relay); the read passwords per SPBE are the vault's live_kamera_pass
+live_aktif: false
+live_domain: live.bptauto.example
+live_headscale_url: https://vpn.example
+live_kamera:
+  - {kode: UJBS, kamera: gate, pc_ip: 100.64.0.1}

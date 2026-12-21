@@ -12,6 +12,7 @@ data, seeded again if the droplet is lost). `demo-bpt.smagri.id` moves to it onl
 |---|---|
 | `dasar` | The host: ufw (22 from `dasar_ssh_izin`, 80, 443, nothing else), SSH by key only (no root, no password), fail2ban (sshd), Docker from Docker's repo (log rotation 20m × 3), a 2 GB swapfile (`dasar_swap_mb`), the operator account (`deploy`, sudo with a password, not in the `docker` group: that group is root without a password, so Docker runs through `sudo`), security updates, and `bpt-pantau` (every 5 min: disk > 85 %, available RAM < 300 MB, a container not running, a pending reboot, plus the checks other roles drop in `/etc/bpt/pantau.d/`; alerts to a Telegram group through a bot, `pantau_telegram_token` and `pantau_telegram_chat`). `bpt-gagal@<unit>` alerts when a unit with `OnFailure=` fails, times out or is killed. |
 | `app` | `/opt/bpt` (the `deploy/droplet/docker-compose.yml` stack, project `bpt`, `127.0.0.1:8090`), the site (erpnext + bpt, Indonesian wizard, scheduler, `host_name`, the Pintu Device secret and CA), certificates (Let's Encrypt by Cloudflare DNS-01), bpt's own nginx file `/etc/nginx/sites-available/bpt.conf` (the main vhost and the Pintu Device host from `deploy/nginx/render.py`) with its includes in `/etc/nginx/bpt/` (among them `pemeliharaan.html`, Desk's page for 502/503/504), the backups (restic, daily, plus a monthly restore test), the frontend guard (`bpt-frontend-pulih`, below), and `pantau.d/app.conf`: alerts on a backup older than 26 h, a certificate within 21 days of expiry, the device CA within 90, its CRL within 30, and Desk's client CA within 180. |
+| `live` | Only with `live_aktif: true` (off by default): the gate CCTV relay (CCTV relay, below). Tailscale joined to Headscale as user `relay`, MediaMTX (pinned, checksum, its own user, HLS on `127.0.0.1:8888` only, `deploy/live/relay.yml.j2`), and nginx's `/etc/nginx/sites-available/live.conf` on `live_domain`. |
 
 What it never does: set Administrator's or the developer's password, or `bpt_mode`. After the first run, Abel runs
 `pasang_server.sh cloud` on the server (step 6; `make setup-cloud` where the repo is), which asks for those passwords at the end. The
@@ -165,6 +166,37 @@ fix, the frontend's nginx resolving per request, would change Frappe's image tem
 4. `bench --site <site> migrate`, restart the stack.
 5. After a cloud restore: delete the Redis keys `bpt_replikasi_kursor:*` (`docs/deploy-prep.md`, Replication).
 
+## CCTV relay
+
+Spec: `docs/superpowers/specs/2026-12-20-gate-cctv-live-design.md`. The browser plays a gate camera as HLS from
+`https://<live_domain>/spbe/<KODE>/<kamera>/index.m3u8`; MediaMTX checks bpt's ES256 token (Authorization header) against
+`live_jwks_url` (default `https://<bpt_situs>/api/method/bpt.cctv.jwks`), then pulls the PC SPBE's RTSP over the tailnet
+only while someone watches.
+
+- Inventory (`vars.yml`): `live_aktif: true`, `live_domain` (DNS only at Cloudflare, grey cloud: Let's Encrypt by the
+  same DNS-01 flow as role `app`), `live_headscale_url`, and `live_kamera`, one `{kode, kamera, pc_ip}` per camera
+  (`pc_ip` the PC's tailnet address in 100.64.0.0/10). shortcut: a static list; generate it from Perangkat Lokasi past a
+  handful of sites. bpt's `bpt_cctv_kamera` site config must list the same cameras.
+- Vault (`ansible-vault edit`; `isi-vault.sh` does not ask for them): `vault_live_tailscale_authkey`, a one-time
+  Headscale key of user `relay` (`headscale preauthkeys create --user relay --expiration 1h`; needed only
+  while the node is not joined: a rerun does nothing while Tailscale is Running, runs `tailscale up` without a key
+  when it is Stopped, and otherwise (NeedsLogin: new, or expired by Headscale) joins with the key, failing with
+  "kunci pre-auth sudah dipakai atau kedaluwarsa" when it is used or expired: make a new one), and `live_kamera_pass`, `{KODE: password}`, the read
+  password each PC's `pc.yml.j2` holds as an argon2id hash (16-128 letters or digits). They land only in
+  `/etc/mediamtx/relay.yml` (0600, user `mediamtx`); every task that holds them is `no_log`.
+- The play prints the relay's tailnet address: that is each PC's `relay_ip`.
+- nginx proxies only `^/spbe/[A-Z0-9-]{1,32}/[a-z0-9_-]{1,32}/` (GET and OPTIONS), 404 for the rest, `limit_req` per
+  IP, CORS preflights (OPTIONS) not counted (`live_rate` 60 r/s, `live_burst` 200: one viewer is ~10 r/s, ~20 while
+  the page swaps in a renewed player, several share an office NAT), `Cache-Control: no-store` on playlists, HSTS, TLS 1.3. CORS comes from
+  MediaMTX alone (`hlsAllowOrigins` = `live_desk_origin`, preflight included); nginx adds no Access-Control-* header
+  (two would break the browser). Its access log (`/var/log/nginx/bpt-live.access.log`) keeps `$uri` only: the HLS
+  session secret travels as `?session=` and the token as Authorization, neither is logged. Its error log
+  (`bpt-live.error.log`) is at `crit`: nginx's error lines carry the request line, query included, so upstream
+  failures are read in MediaMTX's journal (`journalctl -u mediamtx`). nginx's own 429 (limit_req) carries the Desk
+  origin's Access-Control-Allow-Origin (`error_page 429`), so the player sees the 429, not a CORS error.
+- `/etc/bpt/pantau.d/live.conf`: bpt-pantau (role `dasar`) alerts when the live certificate is within 21 days of expiry.
+- Local test: `uji/periksa-live.sh` (below).
+
 ## Local test (Multipass)
 
 Everything is tested in a throwaway Multipass VM on the laptop, never on a server. The VM is 2 CPU / 4 GB / 40 GB,
@@ -207,5 +239,24 @@ certificates (`app_sertifikat: sendiri`), a test client CA (`$U/klien-desk`, for
 local restic folder stand in for Let's Encrypt, Cloudflare and R2. The upgrade path: rerun with `-e bpt_image=<another
 local tag>` (for example `docker tag bpt:local bpt:local2` and its tar as `app_image_arsip`). Not covered by
 the local test: the image pull from GHCR, Let's Encrypt, R2, and the Telegram alert.
+Role `live` needs neither the stack nor role `dasar`, so its test runs alone in its own small VM (2026-12-21, VM
+`cctv-live-uji`: `multipass launch 24.04 --name cctv-live-uji --cpus 1 --memory 1G --disk 8G --cloud-init <a key>`),
+with an inventory holding `bpt_situs: bpt.uji.test`, `app_sertifikat: sendiri`, `live_aktif: true`,
+`live_tailscale: false` (no Headscale in the test: the package is installed, `tailscale up` skipped),
+`live_domain: live.uji.test`, one `live_kamera` entry and its `live_kamera_pass`:
+
+```bash
+ansible-playbook -i <inventory> site.yml --tags live   # twice: the second run changed=0
+uji/periksa-live.sh <ip> <key> live.uji.test https://bpt.uji.test - ubuntu   # "-": the VM's ubuntu has passwordless sudo
+```
+
+It checks MediaMTX listens on `127.0.0.1:8888` only, the unit's hardening and user, `relay.yml` 0600, 404 for other
+paths, 403 for POST, 401 for a playlist without or with a forged token, the preflight (one Access-Control-Allow-Origin,
+Authorization allowed, none for another origin), HSTS, `server_tokens off`, one `Cache-Control: no-store`, and that
+neither log holds a request's `?session=` or Authorization, also on a 502 (it stops MediaMTX for one request), the
+error log at `crit`, `pantau.d/live.conf` (and a clean `bpt-pantau` run where role `dasar` installed it), and last a
+burst that must get 429s with exactly one Access-Control-Allow-Origin. Not covered: Tailscale joining Headscale, Let's Encrypt,
+and a real token (the JWKS fetch needs the Desk name; `tools/cctv_lokal.sh` with `tools/cctv_desk.mjs --lokal` covers
+the token path on the laptop).
 The broken-nginx rollback: `-e app_uji_rusak=true` must fail the play with nginx still passing `nginx -t` and
 `bpt.conf` unchanged.
