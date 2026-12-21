@@ -19,6 +19,12 @@ switched off (Nonaktifkan) first to make the new owner Pemilik SPBE only. System
    "Pakai akun pemilik yang sudah ada".
 4. Whether `mor3@pertamina.com` is a real Pertamina mailbox; if not, swap in the real staff e-mail when Pertamina gives it.
 
+## Docs sync for v0.0.120 (Abel 2026-12-21, later)
+
+Run the `docs-sync` agent once over what PRs #220-#223 changed (OTP per role, short profile, `bengkel.py`, `akses.py`,
+`dokumen_spbe.py`, patch `bentrok_lepas`, the bengkel, pengguna, setelan_akses and blokir bundles, `user.js`,
+`replikasi/akun.py`, `akun_pemilik.py`) and fix what it reports in CLAUDE.md and `.claude/rules/`.
+
 ## Gate CCTV (EZVIZ CS-C8C) snapshots for SPBE Live, triggered by RFID (Abel 2026-12-18)
 
 Goal (revised by Abel the same day): SPBE Live's truck animation, with the right plate, is driven by the gate's
