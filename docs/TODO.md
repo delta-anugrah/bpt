@@ -263,6 +263,8 @@ spbe-gate #116 and #117 on `dev`). Left:
   broken signed v0.1.11 (v0.1.10 with spbe-edge exiting at start) on the VM PL-00014 swapped in at 07:50:56, failed
   the health check and came back to 0.1.9 by itself ("dikembalikan", kode `layanan`); the gate was down about 2.5
   minutes. v0.1.11 is withdrawn (Ditarik); the next real release is v0.1.12.
+- Done 2026-12-21: the Bengkel page's new PC update facts and buttons (PR #228) are live on the cloud as v0.0.122
+  (08:50 WIB, playbook `failed=0`, checked in Desk by Abel). PL-00014 follows the default again after the test.
 - Done 2026-12-21: the Bengkel page's PC update line tidied (labelled facts, real buttons, "terbaru" chip,
   "memeriksa gate", Ambil rilis field "Versi"; Frappe had translated the label "Tag" to "Menandai").
 
