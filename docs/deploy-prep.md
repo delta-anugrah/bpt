@@ -243,9 +243,10 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
   the JWKS from Desk's public name, through Cloudflare, as `Go-http-client`. Before its first run add a Cloudflare
   WAF custom rule (Security > WAF > Custom rules), action Skip, for `http.request.uri.path eq
   "/api/method/bpt.cctv.jwks"`, skipping the managed rules, Bot Fight Mode / Super Bot Fight Mode, Browser Integrity Check and rate limiting:
-  a challenge there makes every token answer 401 (on the Free plan a rule cannot skip Bot Fight Mode: keep it off). Also before its first run: a DNS-only record for `live_domain`, the Headscale user `relay` and its one-time key in the
-  vault, each PC SPBE's read password in the vault's `live_kamera_pass`, and the PC's tailnet IP in `live_kamera`.
-  Set `bpt_cctv_url` to `https://<live_domain>` and give each PC the relay's tailnet IP the play prints (`relay_ip`).
+  a challenge there makes every token answer 401 (on the Free plan a rule cannot skip Bot Fight Mode: keep it off). Also before its first run: a DNS-only record for `live_domain`, and the Headscale user `relay`'s one-time key in the
+  vault. The cameras come in a second run, once each PC SPBE has the relay's tailnet IP the first run prints
+  (`relay_ip`): then each PC's read password goes in the vault's `live_kamera_pass` and its tailnet IP in
+  `live_kamera` (`deploy/ansible/README.md`, CCTV relay, Order). Set `bpt_cctv_url` to `https://<live_domain>`.
 - UU PDP: the stream shows drivers' faces (personal data). Only System Manager and Pertamina's three roles may open it (owners and
   operators are locked in Setelan Akses; on the demo, mode tunggal, the server serves no live view), and every token issued is a line (user, SPBE, camera, expiry; never the token) in `logs/bpt.cctv.log`; keep that
   log under the same retention as the other audit logs.
