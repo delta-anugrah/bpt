@@ -303,8 +303,8 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   (local: `/desk/spbe-live?plant_floor=PT%20Chunur&tata=ujb`). The filling floor and the gate are the
   standard ones; around them `UJB`/`STASIUN_UJB`: the public road across the lane's end (`X_JALAN`), PINTU MASUK &
   KELUAR in the front fence (`X_PINTU`, a flared mouth, no road paint), the security post (K), the tangga pengawas (TP,
-  a 2,6 m platform with a CCTV looking into the site) beside the gate's one RFID pole and the small backoffice (B) on
-  the building's side. No gate keeper's post (G2) and no exit plate camera (Abel 2026-12-20): one pole just before the
+  a 2,6 m platform with a CCTV looking into the site) beside the gate's one RFID pole, the small office (B, Kantor; Backoffice
+  until 2026-12-21) on the building's side and two air compressors (AC, `UJB.kompresor`) between the building and the office. No gate keeper's post (G2) and no exit plate camera (Abel 2026-12-20): one pole just before the
   barrier's south post (`TIANG`, `tiangUjb`) carries the IN reader (toward the entrance), the OUT reader (toward the gate), the plate camera (aimed at
   the entrance, read on the way in only) and the Face ID tablet. The gate keeper (`pj`, orange helmet and vest, not the
   driver) waits at the backoffice: a truck coming in, it walks to the tablet and Face ID waits for it there
@@ -314,7 +314,7 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   it is out of the lane does the truck go (`gerbang.keluar.lepas`). A sign over each truck's cab shows its plate, driver and company
   (`identitas`, sample companies `PT`, SIMULASI), sized to read from the opening view. G1's pin stands across the
   lane from the pole and the tangga. The backoffice stands right behind the tangga, the security post and the entrance
-  close by (a short lane). Also the two bullet tanks (one KPI, loadcells under both, their sign the name only) across the lane in a fenced compound, trees. Trucks leave by a turn onto the road and come back
+  close by (a short lane). Also the two bullet tanks (one KPI, loadcells under both, their sign the name only) across the lane in a fenced compound, level with the gate (Abel 2026-12-21), trees. The cab signs are see-through (Abel 2026-12-21). Through the gate a truck turns across the lane into the truck park (PARKIR TRUK, `UJB.parkir`, one stall per dock's truck, where the tanks stood) by `keParkir`, waits its turn there (`antri`, 8-18 s and a free yard), then drives a U-turn back onto the lane to its dock (`dariParkir`, then `mundur`); the gate panel says so. Trucks leave by a turn onto the road and come back
   along its other side (`jauh`/`datang`, driving on the left). The whole scene is mirrored east-west (`scene.scale.x =
   -1`) so that, coming in from the road, the building and backoffice are on the left and the tanks on the right as in
   the photo, while the tested gate and truck geometry stays: canvas textures are flipped back (`kanvas`; sprites ignore
