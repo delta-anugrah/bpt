@@ -259,8 +259,10 @@ spbe-gate #116 and #117 on `dev`). Left:
 - Risks to watch: a migration that cannot be rolled back (back up the edge DB before each update), a bad release
   reaching every PC at once (roll out to one PC, then the rest).
 - Done 2026-12-21: v0.1.8, v0.1.9 and v0.1.10 signed and published; the VM (PL-00014) and pc-spbe-01 (PL-00012,
-  07:12 WIB, 0.1.9 -> 0.1.10) updated from the cloud. Still owed: a deliberately broken signed release on the VM to
-  test rollback with agen 1.1.1.
+  07:12 WIB, 0.1.9 -> 0.1.10) updated from the cloud. Rollback tested 2026-12-21 07:48-07:53 WIB: a deliberately
+  broken signed v0.1.11 (v0.1.10 with spbe-edge exiting at start) on the VM PL-00014 swapped in at 07:50:56, failed
+  the health check and came back to 0.1.9 by itself ("dikembalikan", kode `layanan`); the gate was down about 2.5
+  minutes. v0.1.11 is withdrawn (Ditarik); the next real release is v0.1.12.
 - Done 2026-12-21: the Bengkel page's PC update line tidied (labelled facts, real buttons, "terbaru" chip,
   "memeriksa gate", Ambil rilis field "Versi"; Frappe had translated the label "Tag" to "Menandai").
 
