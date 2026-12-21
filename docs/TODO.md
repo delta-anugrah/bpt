@@ -2,36 +2,28 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
-## Cloud accounts for SPBE Ujung Berung's people, SPBE only (Abel 2026-12-20)
+## SPBE Ujung Berung accounts: what is left (Abel 2026-12-21)
 
-Abel makes accounts on BPT Auto cloud (bptauto.smagri.id) for the people of SPBE Ujung Berung (UJBS, MOR 3), SPBE
-side only, no BPT screens yet. Planned roles:
+Made on the cloud 2026-12-21 (v0.0.120) and each signed in once: Pertamina MOR `mor3@pertamina.com` (MOR 3; the old
+`mor3@example.test` stays for our team), the PT's new Pemilik SPBE (SPBE only) and an SPBE User on UJBS. Its old owner
+`pemilik.ujungberung@example.test` (Pemilik BPT + SPBE) is disabled by hand. One owner per PT, so the BPT UJB site was
+switched off (Nonaktifkan) first to make the new owner Pemilik SPBE only. System Settings' time zone set to Asia/Jakarta
+(it was Asia/Kolkata; new users took it). Left:
 
-- The person in charge of the SPBE: **Pemilik SPBE** of the PT, made from the Bengkel page (the cloud refuses owner
-  roles on the User form). Not Pemilik BPT: without a BPT role no BPT screen shows, though the PT also owns BPT UJB.
-- Gate staff and admins: **SPBE User** on the UJBS site, made by that owner on its Pengguna screen (or by us on the
-  User form, temporary password + OTP QR at the first sign-in).
-- If they are Pertamina's own staff rather than the PT's: **Pertamina MOR** (MOR 3) instead, but that reads every MOR 3
-  BPT too, and signs in only while its Setelan Akses `login` is on and no on-prem copy is connected.
+1. Restore the replication user "Replikasi BPT", deleted by mistake with a bulk delete on 2026-12-21: Deleted Document
+   → Restore, or `make setup-cloud` makes it again; needed before the on-prem copy connects.
+2. Clean the test SPBEs MOR 3 sees on its map (PT Nexio Testing, PT Perta PAS SPBE, PT UJI PC AI SPBE, SPBE Uji T52)
+   and their test documents and visits, before the MOR account goes to Pertamina; Cabut the test PCs PL-00007,
+   PL-00008, PL-00014 (never PL-00012, pc-spbe-01).
+3. BPT UJB shows grey (Nonaktif) on MOR 3's map: Aktifkan lagi when the BPT is used, then add the same owner with
+   "Pakai akun pemilik yang sudah ada".
+4. Whether `mor3@pertamina.com` is a real Pertamina mailbox; if not, swap in the real staff e-mail when Pertamina gives it.
 
-Decided 2026-12-20: they are the PT's people, so Pemilik SPBE + SPBE User. Cloud Setelan Akses checked 2026-12-20
-(read only): both roles have login, spbe, data_kendaraan, spbe_live, dokumen_spbe (view only; SPA/LO writes are
-Pertamina MOR's alone, patch `akses_spa_hanya_mor`), unduh, and asisten/suara/stasiun (count only with Paket Max).
-Stored `stok`/`kirim` rows are leftovers, locked by `TANPA_CAKUPAN` on main; switch them off on the screen for tidiness.
+## Docs sync for v0.0.120 (Abel 2026-12-21, later)
 
-Left (paused 2026-12-20 night, waiting on Abel):
-
-1. Abel sends the names and e-mails: one Pemilik SPBE (person in charge) and one line per SPBE User (gate staff, admins).
-2. Abel runs this read-only check and pastes the result (the PT behind UJB/UJBS and its `bpt_paket`; empty counts as Max).
-   Suggested: Max, since the Asisten, voice and station screens need it; Pro if they only need SPBE Live, Data
-   Kendaraan and Dokumen SPA/LO. If `cd /opt/bpt` fails, the cloud's app folder differs from the demo's.
-
-   ```bash
-   ssh -t bptautocloud 'cd /opt/bpt && sudo docker compose exec -T backend bench --site all execute frappe.db.get_all --kwargs "{\"doctype\": \"Plant Floor\", \"filters\": {\"bpt_kode\": [\"like\", \"UJB%\"]}, \"fields\": [\"name\", \"bpt_kode\", \"bpt_jenis\", \"company\"]}" && sudo docker compose exec -T backend bench --site all execute frappe.db.get_all --kwargs "{\"doctype\": \"Company\", \"fields\": [\"name\", \"bpt_paket\"]}"'
-   ```
-
-3. Make the accounts (Pemilik SPBE from the Bengkel page, never Pemilik BPT: the PT also owns BPT UJB), then sign in as
-   each once to check they see SPBE only, no BPT screen.
+Run the `docs-sync` agent once over what PRs #220-#223 changed (OTP per role, short profile, `bengkel.py`, `akses.py`,
+`dokumen_spbe.py`, patch `bentrok_lepas`, the bengkel, pengguna, setelan_akses and blokir bundles, `user.js`,
+`replikasi/akun.py`, `akun_pemilik.py`) and fix what it reports in CLAUDE.md and `.claude/rules/`.
 
 ## Gate CCTV (EZVIZ CS-C8C) snapshots for SPBE Live, triggered by RFID (Abel 2026-12-18)
 
@@ -209,6 +201,14 @@ Risks: more misreads than an AI reader (crumpled paper, stamps, a tilted shot), 
 mySAP data can be matched. Next step: try PaddleOCR on Abel's Tab A11 test photo on the Mac to measure accuracy and
 speed, then write the spbe-gate spec.
 
+Simulated mySAP button (Abel 2026-12-21, wanted): the target flow is mySAP → BPT Auto cloud → spbe-gate pulls
+(`spbe.tarik_dokumen`). Until mySAP is connected, one button on Dokumen SPA/LO makes SPA/LO documents as if mySAP sent
+them, so nobody types them on the cloud. To decide before building: who may press it (System Manager only, or the
+MOR too), for which SPBE and truck (the MOR's own SPBEs and Master SPBE's trucks), how many at a time, and a visible
+"Simulasi mySAP" origin (a new `sumber` value) that the gate also shows. Risk: on the real cloud a simulated document
+is a real pass at the gate, so either limit it to test SPBEs or switch it off before go-live, and remove it once
+mySAP is connected.
+
 ## Face ID enrolment online, from any device, through a queue (Abel 2026-12-18)
 
 A driver registers their face from a web page on any phone or laptop, not only the spbe-gate tablet. The cloud
@@ -258,6 +258,13 @@ spbe-gate #116 and #117 on `dev`). Left:
   installer bundles the private agen-lokasi code.
 - Risks to watch: a migration that cannot be rolled back (back up the edge DB before each update), a bad release
   reaching every PC at once (roll out to one PC, then the rest).
+- Done 2026-12-21: v0.1.8, v0.1.9 and v0.1.10 signed and published; the VM (PL-00014) and pc-spbe-01 (PL-00012,
+  07:12 WIB, 0.1.9 -> 0.1.10) updated from the cloud. Rollback tested 2026-12-21 07:48-07:53 WIB: a deliberately
+  broken signed v0.1.11 (v0.1.10 with spbe-edge exiting at start) on the VM PL-00014 swapped in at 07:50:56, failed
+  the health check and came back to 0.1.9 by itself ("dikembalikan", kode `layanan`); the gate was down about 2.5
+  minutes. v0.1.11 is withdrawn (Ditarik); the next real release is v0.1.12.
+- Done 2026-12-21: the Bengkel page's PC update line tidied (labelled facts, real buttons, "terbaru" chip,
+  "memeriksa gate", Ambil rilis field "Versi"; Frappe had translated the label "Tag" to "Menandai").
 
 ## Bengkel page: PC list per card and a PC's own name (Abel 2026-12-16)
 

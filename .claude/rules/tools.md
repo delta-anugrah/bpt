@@ -506,8 +506,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   `_uji_siapkan`) "Tambah PC" on the bengkel's card, jenis BPT (the default), "Buat kode": the code is read from `.bpt-rahasia
   input` with `.bpt-rahasia img.qr` visible, written by the test process to `<folder>/kode10` (0600), and after Tutup
   it is gone from the DOM, `frappe.last_response` and `frappe.last_request`; `pc_tiruan.py aktivasi` (bench mode,
-  `<folder>/pc10`): the card's PC reads Aktif and "lapor belum pernah"; `pc_tiruan.py lapor`: the heartbeat shows
-  ("antrian 0"); "Cabut" confirmed: the PC reads Dicabut (still `e2e_bengkel_pc.png`) and its next
+  `<folder>/pc10`): the card's PC reads Aktif and "Lapor terakhir belum pernah"; `pc_tiruan.py lapor`: the heartbeat shows
+  ("Antrian 0"); "Cabut" confirmed: the PC reads Dicabut (still `e2e_bengkel_pc.png`) and its next
   `pc_tiruan.py lapor` is refused (no retest is posted since 2026-11-17). The cloud holds the Plant Floor
   (`bpt_data_contoh` 0), 19 Workstations and the linked Alokasi row, `putaran`, the copy holds them. A second, live PC
   (`_uji_tambah <abbr> BPT`, `<folder>/pc10b`) activates and reports (`lapor`) with its account enabled;
