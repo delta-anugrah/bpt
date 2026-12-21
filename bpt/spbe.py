@@ -1161,7 +1161,10 @@ HIDUP = {"deleted_at": ("is", "not set")}  # a row the PC deleted (contract 4) i
 KOLOM_KUNJUNGAN = (
 	*("name", "plate", "company_name", "driver_name", "vehicle_type", "state", "gate_in_at", "gate_out_at"),
 	*("document_type", "document_number", "penanda", "in_attempt_id", "out_attempt_id", "document_id"),
+	# the gate CCTV photos, blanked for anyone outside the CCTV Gate rule (`cctv.boleh_lihat`), and SPBE Live's pill
+	*("foto_masuk", "foto_keluar", "simulasi"),
 )
+FOTO = ("foto_masuk", "foto_keluar")
 # a visit's document, shown when its Dokumen cell is clicked (Abel 2026-11-16). Gate data only: no product, quantity
 # or GR/GI. Cylinder figures belong to the SPBE's own system, BPT's to BPT (Samuel 2026-11-16)
 KOLOM_DOKUMEN = ("name", "type", "number", "status", "valid_from", "valid_to", "company_name", "plate")
@@ -1214,7 +1217,12 @@ def data(spbe: str | None = None) -> dict:
 			else []
 		)
 	}
+	from bpt import cctv
+
+	lihat = cctv.boleh_lihat(pilih)
 	for k in kunjungan:
+		if not lihat:
+			k.update(dict.fromkeys(FOTO, None))
 		k["override"] = per_upaya.get(k.pop("in_attempt_id"), []) + per_upaya.get(k.pop("out_attempt_id"), [])
 		d = dokumen.get(k.pop("document_id"))
 		k["dokumen"] = {x: v for x, v in d.items() if x != "name"} if d else None
@@ -2756,6 +2764,114 @@ def _cek_data_spbe(sebagai, kunci: set, pemilik: str):
 		akses.lupa()
 	# an empty scope and a code with a quote are escaped SQL that matches nothing / exactly
 	assert peran._spbe_di("x", []) == "1=0" and peran._spbe_di("x", ["A'B"]) == "x in ('A\\'B')", peran._spbe_di("x", ["A'B"])
+
+
+def _check_foto_lihat() -> str:
+	"""`bench --site bpt.localhost execute bpt.spbe._check_foto_lihat`: who sees a gate CCTV photo (spec
+	2026-12-21-spbe-foto-gate-twin, section 3). A throwaway private File in a UJBS visit's `foto_masuk`: Administrator,
+	Pertamina and mor3 get it in `data`, the File list and the download path (`find_file_by_url`); CNR's operator,
+	SMD's owner, a throwaway UJBS SPBE User and Pemilik SPBE (who read the visit), a MOR 1 user and mor3 with Setelan
+	Akses `cctv` off get an empty `foto_masuk`, no File row and no download. Rolled back; the file removed from disk."""
+	import os
+	import uuid
+
+	from frappe.core.doctype.file.utils import find_file_by_url
+
+	from bpt import akses, cctv, peran, setup
+
+	assert frappe.db.exists("User", setup.MOR_USER), f"no {setup.MOR_USER}: run bpt.setup.seed_demo first"
+	ujb = frappe.db.get_value("SPBE", "UJBS", ["plant_floor", "mor"], as_dict=True)
+	assert ujb and ujb.plant_floor and ujb.mor == "MOR 3", "no UJBS gate row linked to its site: run bpt.setup.seed_demo"
+	assert "bpt.cctv.kondisi_foto" in frappe.get_hooks("permission_query_conditions").get("File", []), (
+		"the cached hooks lack cctv.kondisi_foto: restart bench start, then clear-cache"
+	)
+	cnr = next(s for s in setup.SITUS if s["kode"] == "CNR")
+	smd = next(s["pemilik"] for s in setup.SITUS if s["kode"] == "SMD")
+	perusahaan = frappe.db.get_value("Plant Floor", ujb.plant_floor, "company")
+	jalur = None
+	frappe.set_user("Administrator")
+	akses.lupa()
+	try:
+		akses._tulis(akses.BAWAAN)
+		nama = str(uuid.uuid4())
+		frappe.get_doc(
+			{
+				"doctype": INDUK, "name": nama, "spbe": "UJBS", "flow": "RECEIVING", "state": "IN_SITE", "plate": "D 9 FOTO",
+				"vehicle_type": "SKID_TANK", "gate_in_at": frappe.utils.now_datetime(), "in_attempt_id": str(uuid.uuid4()),
+			}
+		).insert(ignore_permissions=True)
+		f = frappe.get_doc(
+			{
+				"doctype": "File", "file_name": f"cek-foto-{secrets.token_hex(6)}.webp", "is_private": 1,
+				"attached_to_doctype": INDUK, "attached_to_name": nama, "attached_to_field": "foto_masuk",
+				"content": os.urandom(64),
+			}
+		).insert(ignore_permissions=True)
+		jalur = frappe.get_site_path("private", "files", f.file_url.rsplit("/", 1)[-1])
+		frappe.db.set_value(INDUK, nama, "foto_masuk", f.file_url, update_modified=False)
+
+		def akun(tag, roles, mor=None):
+			email = f"cek-foto-{tag}@contoh.test"
+			assert not frappe.db.exists("User", email), f"{email} exists: delete the leftover test user"
+			u = frappe.get_doc({"doctype": "User", "email": email, "first_name": f"Cek {tag}", "send_welcome_email": 0})
+			if mor:
+				u.bpt_mor = mor
+			for r in roles:
+				u.append("roles", {"role": r})
+			u.insert(ignore_permissions=True)
+			return email
+
+		op_ujb = akun("operator", [peran.OPERATOR_SPBE])
+		peran.atur(op_ujb, perusahaan, ujb.plant_floor)
+		pemilik_ujb = akun("pemilik", [peran.PEMILIK_SPBE])
+		peran.atur(pemilik_ujb, perusahaan)
+		mor1 = akun("mor1", [peran.PERTAMINA_MOR], "MOR 1")
+
+		def lihat(user):
+			"""(foto_masuk in data, File listed, downloadable, has_permission) as `user`."""
+			frappe.set_user(user)
+			akses.lupa()
+			try:
+				d = data("UJBS")
+				k = next((x for x in d["kunjungan"] if x.name == nama), None)
+				dibaca = k is not None
+				foto = k.foto_masuk if k else None
+				daftar = bool(frappe.get_list("File", filters={"name": f.name}, pluck="name"))
+				unduh = find_file_by_url(f.file_url) is not None
+				boleh = bool(frappe.has_permission("File", "read", doc=frappe.get_doc("File", f.name), user=user))
+				frappe.clear_messages()
+				return dibaca, foto, daftar, unduh, boleh
+			finally:
+				frappe.set_user("Administrator")
+				akses.lupa()
+
+		for user in ("Administrator", setup.PERTAMINA_USER, setup.MOR_USER):
+			assert lihat(user) == (True, f.file_url, True, True, True), (user, lihat(user))
+			assert cctv.boleh_lihat("UJBS", user), user
+		# an SPBE's owner and operator read the visit, never its photo
+		for user in (op_ujb, pemilik_ujb):
+			assert lihat(user) == (True, None, False, False, False), (user, lihat(user))
+			assert not cctv.boleh_lihat("UJBS", user), user
+		# others read neither (CNR's operator, SMD's owner, another MOR)
+		for user in (cnr["operator"], smd, mor1):
+			if frappe.db.exists("User", user):
+				assert lihat(user)[1:] == (None, False, False, False), (user, lihat(user))
+		# mor3 with `cctv` off: the visit, no photo
+		akses._tulis({**akses.BAWAAN, peran.PERTAMINA_MOR: akses.BAWAAN[peran.PERTAMINA_MOR] - {"cctv"}})
+		assert lihat(setup.MOR_USER) == (True, None, False, False, False), lihat(setup.MOR_USER)
+		akses._tulis(akses.BAWAAN)
+		# never raises: no SPBE, Guest or an unknown SPBE for a MOR user is no
+		assert not cctv.boleh_lihat("TIDAK-ADA", setup.MOR_USER)
+		assert not cctv.boleh_lihat(None, setup.PERTAMINA_USER) and not cctv.boleh_lihat("UJBS", "Guest")
+		assert cctv.kondisi_foto("Guest").startswith("(ifnull("), cctv.kondisi_foto("Guest")
+	finally:
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+		akses.lupa()
+		frappe.local.message_log = []
+		if jalur and os.path.exists(jalur):
+			os.remove(jalur)
+	return "ok"
 
 
 def akun_peran(user: str) -> set:

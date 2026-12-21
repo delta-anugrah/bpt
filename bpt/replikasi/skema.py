@@ -163,9 +163,11 @@ REPLIKA = {
 			*("bast_number", "bast_at", "bast_kg", "bast_manual", "bast_by_name", "verified_by_name", "verified_at"),
 			*("cylinders_in", "cylinders_out", "gi_number", "approver_code", "approver_name", "substitute"),
 			*("substitute_reason", "other_mor", "manual"),
+			"simulasi",  # SPBE Live's "Simulasi truk" (bpt/spbe_live.py): the copy must tell it from a real visit
 		),
 		"anak": {"langkah": "Langkah Kunjungan"},
-		"tidak": ("seq",),
+		# the gate CCTV photos stay on the cloud, like the weighing camera's (spec 2026-12-21-spbe-foto-gate-twin)
+		"tidak": ("seq", "foto_masuk", "foto_keluar"),
 	},
 	"Transaksi SPBE": {
 		"field": (

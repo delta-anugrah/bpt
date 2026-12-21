@@ -89,7 +89,8 @@ permission_query_conditions = {
 	**{dt: [*([_KONDISI[dt]] if dt in _KONDISI else []), "bpt.akses.kondisi"] for dt in _AKSES},
 	# both ANDed with Frappe's own: an SPK's file only for who reads that SPK, a Retest Tabung's (the station 12 camera's
 	# photo) only for who reads that retest (leak hunt 2026-11-15: Frappe checks the attached doctype only)
-	"File": ["bpt.spk.kondisi_berkas", "bpt.kamera.kondisi_file"],
+	# and a gate CCTV photo (Kunjungan SPBE's foto_masuk/foto_keluar) only under the CCTV Gate rule (bpt/cctv.py)
+	"File": ["bpt.spk.kondisi_berkas", "bpt.kamera.kondisi_file", "bpt.cctv.kondisi_foto"],
 	# a child list (parent_doctype given) is gated by the parent's read only, with no row condition of its own
 	"Langkah Kunjungan": "bpt.peran.kondisi_langkah",
 	# RFID tags by MOR (peran.MASTER_MOR): System Manager's DocPerm only, the scope a second layer
@@ -111,6 +112,8 @@ has_permission = {
 	**{dt: [*([_BOLEH[dt]] if dt in _BOLEH else []), "bpt.akses.boleh_doc"] for dt in _AKSES},
 	"Langkah Kunjungan": "bpt.peran.boleh_spbe",
 	"Tag RFID SPBE": "bpt.peran.boleh_spbe",
+	# a gate CCTV photo: the CCTV Gate rule, not the visit's read (an SPBE's owner reads its visits, never their photos)
+	"File": "bpt.cctv.boleh_foto",
 }
 override_whitelisted_methods = {
 	# "Show Links" without the records of blocked modules (bpt/blokir.py)

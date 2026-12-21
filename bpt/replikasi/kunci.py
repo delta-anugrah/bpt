@@ -104,6 +104,13 @@ class BerkasKunci(File):
 			jaga_url(self)
 		super().validate()
 
+	def is_downloadable(self):
+		# Frappe's private-file download calls the controller's own has_permission, never the hooks: the gate CCTV
+		# photos' rule (bpt/cctv.py) must be asked here too
+		from bpt import cctv
+
+		return super().is_downloadable() and cctv.boleh_foto(self, "read")
+
 	def on_trash(self):
 		from bpt import spk
 

@@ -108,15 +108,81 @@ def _terbuka() -> bool:
 	return bool(_url()) and (m == "sumber" or dev)
 
 
+def _lingkup_lihat(user: str) -> None | str | bool:
+	"""Who sees a gate camera's picture, live or a stored gate photo (Abel 2026-12-21): None every SPBE, a MOR ("MOR 3")
+	that MOR's SPBEs, False none. System Manager, Pertamina and Pertamina MOR (its own MOR) with Setelan Akses `cctv`;
+	an SPBE's owner and operator never (`cctv` is in `akses.TANPA_CAKUPAN` for them), whatever visits they read."""
+	if not user or user == "Guest":
+		return False
+	if user != "Administrator" and not set(frappe.get_roles(user)) & set(PERAN):
+		return False
+	if not akses.boleh("cctv", user):
+		return False
+	lingkup = peran.lingkup_spbe(user)
+	if lingkup is None:
+		return None
+	return lingkup if isinstance(lingkup, str) and lingkup else False  # an SPBE owner's codes, or nothing
+
+
+def boleh_lihat(spbe: str, user: str | None = None) -> bool:
+	"""May `user` (the session's by default) see the gate CCTV pictures of SPBE `spbe`? Never raises: any error is no."""
+	try:
+		user = user or frappe.session.user
+		lingkup = _lingkup_lihat(user)
+		if lingkup is False or not isinstance(spbe, str) or not spbe:
+			return False
+		if lingkup is None:
+			return True
+		return frappe.db.get_value("SPBE", spbe, "mor") == lingkup
+	except Exception:
+		return False
+
+
+FOTO_DT = "Kunjungan SPBE"  # the gate photos (`foto_masuk`, `foto_keluar`) are its private Files
+
+
+def kondisi_foto(user: str | None = None, doctype: str | None = None) -> str:
+	"""File permission_query_conditions (hooks.py, ANDed with Frappe's and the others): a File attached to a Kunjungan
+	SPBE (the gate photos) lists only under the CCTV rule, for that visit's SPBE. Frappe's own condition lets any reader
+	of the visit's DocType list it, and an SPBE's owner and operator read their visits."""
+	user = user or frappe.session.user
+	if user == "Administrator":
+		return ""
+	tanpa = f"ifnull(`tabFile`.`attached_to_doctype`, '') != {frappe.db.escape(FOTO_DT)}"
+	try:
+		lingkup = _lingkup_lihat(user)
+	except Exception:
+		lingkup = False
+	if lingkup is None:
+		return ""
+	if lingkup is False:
+		return f"({tanpa})"
+	return (
+		f"({tanpa} or `tabFile`.`attached_to_name` in (select `name` from `tabKunjungan SPBE` where `spbe` in "
+		f"(select `name` from `tabSPBE` where `mor` = {frappe.db.escape(lingkup)})))"
+	)
+
+
+def boleh_foto(doc, ptype=None, user=None, debug=False) -> bool:
+	"""File has_permission (hooks.py) and `kunci.BerkasKunci.is_downloadable`: a gate photo only under the CCTV rule
+	for its visit's SPBE. Any other File: no objection (True; Frappe's own check still decides)."""
+	if doc.get("attached_to_doctype") != FOTO_DT:
+		return True
+	user = user or frappe.session.user
+	if user == "Administrator":
+		return True
+	spbe = frappe.db.get_value(FOTO_DT, doc.get("attached_to_name"), "spbe") if doc.get("attached_to_name") else None
+	return boleh_lihat(spbe, user)
+
+
 @frappe.whitelist(methods=["GET"])
 def daftar() -> list[dict]:
 	"""The SPBEs with a camera the session's user may watch: `[{kode, nama, kamera}]`; empty when refused."""
 	user = frappe.session.user
-	if not _terbuka() or user == "Guest":
+	if not _terbuka():
 		return []
-	if user != "Administrator" and not set(frappe.get_roles(user)) & set(PERAN):
-		return []
-	if not akses.boleh("cctv", user):
+	lingkup = _lingkup_lihat(user)
+	if lingkup is False:
 		return []
 	# shortcut: cameras are a site-config list ({"UJBS": ["gate"]}) in step with the relay; a field on the SPBE gate
 	# row once a second site has one
@@ -124,10 +190,7 @@ def daftar() -> list[dict]:
 	if not isinstance(kamera, dict) or not kamera:
 		return []
 	filters = {"name": ("in", list(kamera))}
-	lingkup = peran.lingkup_spbe(user)
 	if lingkup is not None:
-		if not isinstance(lingkup, str) or not lingkup:  # an SPBE owner's codes, or nothing: not this screen's
-			return []
 		filters["mor"] = lingkup
 	rows = frappe.get_all("SPBE", filters=filters, fields=["kode", "nama_spbe"], order_by="kode asc")
 	# the code and camera become the relay path `spbe/<kode>/<kamera>`: a shape that could leave that path is left out
