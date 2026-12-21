@@ -6,7 +6,7 @@
 // BPT Live, Pengguna and Developer keep their own look.
 frappe.provide("bpt.fiori");
 
-const HALAMAN = ["spbe-live", "dokumen-spa-lo", "master-spbe", "data-kendaraan", "laporan-spbe", "dasbor-proses"];
+const HALAMAN = ["spbe-live", "dokumen-spa-lo", "master-spbe", "data-kendaraan", "laporan-spbe", "dasbor-proses", "cctv-gate"];
 const SIDEBAR = ["SPBE", "Master SPBE", "Laporan SPBE", "Data Kendaraan", "Dokumen SPA LO", "Dokumen SPA/LO",
 	"BPT", "Laporan", "Alokasi", "Manufacturing", "Stock"];
 

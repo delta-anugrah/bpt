@@ -1,0 +1,89 @@
+/* SPBE in the Fiori look: CCTV Gate (cctv_gate.bundle.js). See fiori_dasar.bundle.css for the tokens and shared fio- blocks.
+   The stage is the video's black box: full card width, 16:9 but never taller than the window, the plain state line
+   and the P mark centred over it. The stage's own rules are not under body.bpt-fiori: in full screen it must hold. */
+body.bpt-fiori .bpt-cctv.fio-halaman { padding: 0 15px 1rem; }
+/* the SPBE pick sits in the header's right side: one band less above the video */
+body.bpt-fiori .bpt-cctv .fio-kepala { align-items: center; }
+body.bpt-fiori .bpt-cctv .fio-kepala .fio-filter { background: none; box-shadow: none; padding: 0; margin: 0; flex: 0 1 22rem; }
+body.bpt-fiori .bpt-cctv .fio-filter label { flex: 1 1 auto; }
+body.bpt-fiori .bpt-cctv .fio-filter select { width: 100%; }
+body.bpt-fiori .bpt-cctv .fio-kartu { margin-bottom: 0; }
+.bpt-cctv .c-panggung {
+	position: relative;
+	width: 100%;
+	aspect-ratio: 16 / 9;
+	max-height: calc(100vh - 15rem);
+	min-height: 14rem;
+	background: #0b0f14;
+	overflow: hidden;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+}
+.bpt-cctv .c-video {
+	position: absolute;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	background: #000;
+}
+/* the renewed player warms up off screen (MediaMTX's new HLS session), then takes the first one's place */
+.bpt-cctv .c-video.c-cadangan { left: -10000px; }
+.bpt-cctv .c-pesan,
+.bpt-cctv .c-muat {
+	position: relative;
+	z-index: 1;
+	text-align: center;
+	color: #e5e8eb;
+	padding: 0.5rem 1rem;
+}
+.bpt-cctv .c-status { font-size: 0.9375rem; }
+.bpt-cctv .c-ulang { margin-top: 0.75rem; }
+/* the P mark, breathing (bpt_theme's bpt-denyut), white on the dark stage */
+.bpt-cctv .c-muat::before {
+	content: "";
+	display: block;
+	width: 56px;
+	height: 56px;
+	background: url("/assets/bpt/images/perta-pas-mark.svg") center / contain no-repeat;
+	animation: bpt-denyut 1.2s ease-in-out infinite;
+}
+.bpt-cctv .c-segar {
+	position: absolute;
+	z-index: 2;
+	top: 0.75rem;
+	right: 0.75rem;
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.25rem 0.625rem 0.25rem 0.375rem;
+	border-radius: 999px;
+	background: rgba(0, 0, 0, 0.55);
+	color: #fff;
+	font-size: 0.75rem;
+	pointer-events: none;
+}
+.bpt-cctv .c-segar::before {
+	content: "";
+	width: 18px;
+	height: 18px;
+	background: url("/assets/bpt/images/perta-pas-mark.svg") center / contain no-repeat;
+	animation: bpt-denyut 1.2s ease-in-out infinite;
+}
+/* full screen is the card: the toolbar on top (its button leaves full screen), the stage filling the rest */
+.bpt-cctv .c-kartu:fullscreen { display: flex; flex-direction: column; border-radius: 0; background: #fff; }
+.bpt-cctv .c-kartu:-webkit-full-screen { display: flex; flex-direction: column; border-radius: 0; background: #fff; }
+.bpt-cctv .c-kartu:fullscreen .c-panggung { flex: 1; max-height: none; min-height: 0; aspect-ratio: auto; }
+.bpt-cctv .c-kartu:-webkit-full-screen .c-panggung { flex: 1; max-height: none; min-height: 0; aspect-ratio: auto; }
+.bpt-cctv .c-panggung.c-tayang { cursor: zoom-in; }
+.bpt-cctv .c-kartu:fullscreen .c-panggung.c-tayang { cursor: zoom-out; }
+@media (max-width: 767px) {
+	body.bpt-fiori .bpt-cctv .fio-kepala .fio-filter { flex-basis: 100%; }
+	.bpt-cctv .c-panggung { max-height: none; min-height: 12rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+	.bpt-cctv .c-muat::before,
+	.bpt-cctv .c-segar::before { animation: none; }
+}
