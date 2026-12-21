@@ -380,7 +380,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   until 2026-11-17): the device host's
   nginx checks, echo upstream only in Phase 1 (`naik --gema --perangkat`; Phase 2 extends it for the real flow). Proves:
   `aktivasi` passes without a certificate (fixed upstream path, no certificate header, the secret in
-  `X-BPT-Gerbang-Perangkat`); the other methods it tests (its list `BERSERTIFIKAT`: `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `lapor`, `perpanjang`, `unduh`; not yet the jalur
+  `X-BPT-Gerbang-Perangkat`); the other methods it tests (its list `BERSERTIFIKAT`: `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `spbe.unggah_foto`, `lapor`, `perpanjang`, `unduh`; not yet the jalur
   retest's `retest.kirim` and `kamera.unggah`, whose locations `render.py periksa` covers) are 403 without one and pass with `klien-uji` (header set, `Authorization`
   forwarded); forged `X-BPT-Sertifikat`/`X-BPT-Gerbang-Perangkat`/`X-BPT-IP`/`X-BPT-Gerbang`/`X-Forwarded-For` are overwritten
   or emptied; a certificate of another CA (device CA's `liar` and the replication CA's), expired or revoked is 400 (on

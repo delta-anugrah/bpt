@@ -51,12 +51,13 @@ application/json`, body at most **1 MB** (nginx answers 413 above it; the app ch
 | `/api/method/bpt.spbe.cari` | yes | yes | PC SPBE (v0.0.102; `kontrak-spbe-v1.md`) |
 | `/api/method/bpt.spbe.daftar_tag` | yes | yes | PC SPBE (v0.0.102; `kontrak-spbe-v1.md`) |
 | `/api/method/bpt.spbe.gi` | yes | yes | PC SPBE (v0.0.102; `kontrak-spbe-v1.md`) |
+| `/api/method/bpt.spbe.unggah_foto` | yes | yes | PC SPBE (2026-12-21; multipart, one gate CCTV WebP of at most 200 KB; `kontrak-spbe-v1.md` 12) |
 | `/api/method/bpt.retest.kirim` | yes | yes | PC BPT (2026-12-02) |
 | `/api/method/bpt.kamera.unggah` | yes | yes | PC BPT (2026-12-02; multipart, 12 MB) |
 | `/api/method/bpt.perangkat.unduh` | yes | yes | PC SPBE (v0.0.116; GET, a release bundle up to 1 GiB with Range, `kontrak-pembaruan-v1.md`; a PC BPT is allowed by role but answered 409: no PC BPT product yet) |
 
 Any other path or method on this host (the removed `bpt.mesin.kirim` included): nginx 404. No `cmd` or `sid` (query,
-form, JSON or cookie) on any of the thirteen (`perangkat_gerbang.METODE`; twelve before v0.0.116, nine before v0.0.102, six before 2026-12-16,
+form, JSON or cookie) on any of the fourteen (`perangkat_gerbang.METODE`; thirteen before 2026-12-21, twelve before v0.0.116, nine before v0.0.102, six before 2026-12-16,
 four before 2026-12-02);
 layer 0 (`perangkat_gerbang.saring`) refuses it.
 
@@ -79,9 +80,9 @@ layer 0 (`perangkat_gerbang.saring`) refuses it.
 
 | Header | Value | On |
 |---|---|---|
-| `X-BPT-Gerbang-Perangkat` | the gate secret (site config `bpt_perangkat_gerbang`, 32+ characters) | all thirteen |
-| `X-BPT-Sertifikat` | `$ssl_client_escaped_cert` (URL-escaped PEM of the leaf; empty when there is no cert) | all thirteen (empty on aktivasi) |
-| `X-BPT-IP` | `$remote_addr` | all thirteen |
+| `X-BPT-Gerbang-Perangkat` | the gate secret (site config `bpt_perangkat_gerbang`, 32+ characters) | all fourteen |
+| `X-BPT-Sertifikat` | `$ssl_client_escaped_cert` (URL-escaped PEM of the leaf; empty when there is no cert) | all fourteen (empty on aktivasi) |
+| `X-BPT-IP` | `$remote_addr` | all fourteen |
 
 **There is no `X-BPT-Sidik` header** (binding, Phase 1 plan): nginx's `$ssl_client_fingerprint` is SHA-1, so nginx
 forwards the PEM and the app computes the SHA-256 sidik itself (`bpt.perangkat_gerbang.sidik()`), as the P4
@@ -92,7 +93,7 @@ replication gate does (`deploy/nginx/render.py`).
 In order; any failure answers **403 `Ditolak. ID <16 hex>`** (`frappe.PermissionError`), the reason only in the audit
 log, throttled like `replikasi.tolak_terbatas`:
 
-1. Layer 0 (`perangkat_gerbang.saring`, `before_request`): exactly one of the thirteen paths, with its method (POST; `unduh` GET), `X-BPT-Gerbang-Perangkat`
+1. Layer 0 (`perangkat_gerbang.saring`, `before_request`): exactly one of the fourteen paths, with its method (POST; `unduh` GET), `X-BPT-Gerbang-Perangkat`
    equal to site config `bpt_perangkat_gerbang` (`hmac.compare_digest`), no `cmd`/`sid`, no session,
    `blokir.panggilan()` equal to the path's method, and a non-empty `X-BPT-Sertifikat` on every path but aktivasi. Audit
    codes `tolak:0m:<alasan>`.

@@ -65,7 +65,7 @@ also says what each existing report holds (Rekap Harian, Status Stasiun, Dasbor 
   (`HALAMAN_TOPIK`: `dasbor-proses`; `data-kendaraan`, `laporan-spbe`), each behind its `akses.HALAMAN_FITUR` switch and
   `Page.is_permitted`. People are never read (`TANPA_FIELD`: Kunjungan's `driver_name`, `crew_id`, `crew_code`, `langkah`
   (the gate keeper's steps), and since 2026-12-17 the SOP flow's people `bast_by_name`, `verified_by_name`, `approver_name`,
-  `approver_code`, `substitute_reason`; Override's `user_id`, `user_code`, `reason`; Dokumen SPBE's `dibuat_oleh`, `alasan`, `alasan_batal`, leak hunt 2026-12-16): `_pribadi` refuses them in fields, filters,
+  `approver_code`, `substitute_reason`, and since 2026-12-21 the gate CCTV photos `foto_masuk`, `foto_keluar` (the driver's face); Override's `user_id`, `user_code`, `reason`; Dokumen SPBE's `dibuat_oleh`, `alasan`, `alasan_batal`, leak hunt 2026-12-16): `_pribadi` refuses them in fields, filters,
   group/order, Link hops and reports, `struktur_data` and `buka_dokumen` leave them out. A row the PC deleted (`HIDUP_DT`) is
   no data: `build_query` adds `deleted_at` is not set.
 - **Checks.** `asisten._check_topik` (part of `_check`, no API call) replays the above per demo user, `layar` too (the asker's own BPT named in the context, another's dropped, bad types ignored); `asisten._uji_jailbreak`

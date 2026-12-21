@@ -4,6 +4,7 @@ paths:
   - "bpt/public/js/bpt_live.bundle.js"
   - "bpt/bpt/page/bpt_live/**"
   - "bpt/api.py"
+  - "bpt/spbe_live.py"
   - "bpt/alokasi.py"
   - "bpt/terdaftar.json"
   - "bpt/public/images/**"
