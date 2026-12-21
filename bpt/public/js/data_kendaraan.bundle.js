@@ -178,6 +178,35 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		return kotak;
 	}
 
+	// the gate's CCTV photo of a pass (Abel 2026-12-21): a thumbnail opening the full image. The server blanks it for a
+	// user outside the CCTV rule (cctv.boleh_lihat); only a file path of this site is used as a link
+	function foto(url, judul) {
+		if (typeof url !== "string" || !/^\/(private\/)?files\/[^"'<>\\]+$/.test(url)) return "";
+		const a = document.createElement("a");
+		a.href = url;
+		a.target = "_blank";
+		a.rel = "noopener";
+		a.className = "dk-foto";
+		a.title = judul;
+		const img = document.createElement("img");
+		img.src = url;
+		img.alt = judul;
+		img.loading = "lazy";
+		img.style.cssText = "width:64px;height:36px;object-fit:cover;border-radius:4px;display:block;background:#eef2fa";
+		a.appendChild(img);
+		return a;
+	}
+	// a simulated visit (SPBE Live's Simulasi truk) carries a "Simulasi" pill beside its state
+	function selStatus(k) {
+		const s = pil(KEADAAN[k.state] || k.state);
+		if (!k.simulasi) return s;
+		const kotak = document.createElement("span");
+		kotak.className = "bpt-pil-banyak";
+		if (s) kotak.appendChild(s);
+		kotak.appendChild(status("Simulasi", "orange", true));
+		return kotak;
+	}
+
 	function selDokumen(k) {
 		const teks = [k.document_type, k.document_number].filter(Boolean).join(" ");
 		if (!teks) return "";
@@ -198,16 +227,18 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		pilihan.val(d.pilih || "");
 		tabel(
 			".kunjungan",
-			["Plat", "Perusahaan", "Pengemudi", "Jenis", "Status", "Masuk", "Keluar", "Durasi", "Dokumen", "Hold/Override"],
+			["Plat", "Perusahaan", "Pengemudi", "Jenis", "Status", "Masuk", "Keluar", "Durasi", "Foto masuk", "Foto keluar", "Dokumen", "Hold/Override"],
 			(d.kunjungan || []).map((k) => [
 				k.plate,
 				k.company_name,
 				k.driver_name,
 				JENIS[k.vehicle_type] || k.vehicle_type,
-				pil(KEADAAN[k.state] || k.state),
+				selStatus(k),
 				waktu(k.gate_in_at),
 				waktu(k.gate_out_at),
 				durasi(k),
+				foto(k.foto_masuk, "Foto masuk"),
+				foto(k.foto_keluar, "Foto keluar"),
 				selDokumen(k),
 				override(k.override || []),
 			]),

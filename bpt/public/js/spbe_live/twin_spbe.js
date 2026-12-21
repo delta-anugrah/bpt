@@ -1,7 +1,8 @@
 // SPBE Live: the 3D twin of an SPBE filling floor, after PERTA PAS's proposal film "SPBE CHUNUR COMPANY" (Samuel,
 // 2026-11-29). Hand-written (no standalone, no port), mounted by spbe_live.bundle.js:
-// mount(host, {assetBase, nama, kode, kota, seed, situs, onPilih, tata}) -> {pause, resume, dispose}; tata "ujb" is SPBE
-// Ujung Berung's own site (STASIUN_UJB).
+// mount(host, {assetBase, nama, kode, kota, seed, situs, onPilih, tata}) -> {pause, resume, dispose, dataAsli,
+// kunjungan}; tata "ujb" is SPBE Ujung Berung's own site (STASIUN_UJB). dataAsli(true) stops the made-up trucks and
+// kunjungan(list, penuh) drives the real gate visits in and out (bpt.spbe_live.kunjungan's rows).
 // It renders into a shadow root (no global CSS, no global listeners) and is sized by its host element.
 //
 // The floor: empty cylinders come off the unload truck onto two extension lines, each with a PERTA PAS scale (Timbang
@@ -821,7 +822,7 @@ export function mount(host, opt = {}) {
     for (let l = 0; l < 2; l++) for (let i = 0; i < 7; i++) for (let j = 0; j < 16; j++) titik.push([-1.0 + i * 0.33, 1.08 + l * 0.44, -2.7 + j * 0.34, (i * 7 + j) % 6]);
     const ms = kelompok(titik.length, g, segel);
     for (const m of ms) { m.material = m.material.clone(); m.material.transparent = true; bahan.push(m.material); }
-    return {g, ms, titik, bahan, pudar(a) { if (a === this.a) return; this.a = a; g.visible = a > 0.01; for (const m of bahan) { m.opacity = a; m.depthWrite = a > 0.99; } }, n: -1, keadaan: 'parkir', rute: rute(x), j: null, s: 0, jeda: 0,
+    return {x, g, ms, titik, bahan, pudar(a) { if (a === this.a) return; this.a = a; g.visible = a > 0.01; for (const m of bahan) { m.opacity = a; m.depthWrite = a > 0.99; } }, n: -1, keadaan: 'parkir', rute: rute(x), j: null, s: 0, jeda: 0,
       tampil(f) { const n = Math.round(f * titik.length); if (n !== this.n) { this.n = n; isiStatis(this.ms, titik.slice(0, n)); } }};
   }
   const trukBongkar = truk(-6), trukMuat = truk(6, true), TRUK = [trukBongkar, trukMuat];
@@ -857,7 +858,7 @@ export function mount(host, opt = {}) {
     if (t.s < t.j.len) return;
     t.s = 0; t.v = 0;
     if (t.keadaan === 'pergi') { t.keadaan = 'gerbangKeluar'; gerbang.keluar.mulai(t); }
-    else if (t.keadaan === 'jauh') { t.keadaan = 'luar'; t.jeda = 2 + acak() * 5; t.pudar(0); t.baru(); }
+    else if (t.keadaan === 'jauh') { t.keadaan = 'luar'; t.jeda = 2 + acak() * 5; t.pudar(0); t.baru(); t.kunj = null; }
     else if (t.keadaan === 'datang') { t.keadaan = 'gerbangMasuk'; gerbang.masuk.mulai(t); }
     else if (t.keadaan === 'masuk' || t.keadaan === 'dariParkir') { t.keadaan = 'mundur'; t.j = t.rute.mundur; }
     else if (t.keadaan === 'keParkir') { t.keadaan = 'antri'; t.antri = 8 + acak() * 10; }
@@ -891,7 +892,7 @@ export function mount(host, opt = {}) {
   const jam = () => new Date(mulaiJam + stat.t * 1000).toLocaleTimeString('id-ID', {hour: '2-digit', minute: '2-digit'});
   const gerbang = {
     masuk: {truk: null, langkah: 0, t: 0, hold: -1, holdT: 0, palang,
-      mulai(t) { Object.assign(this, {truk: t, langkah: 0, t: 0, hold: acak() < 0.08 ? (acak() < 0.5 ? 0 : 2) : -1, holdT: 0}); },
+      mulai(t) { Object.assign(this, {truk: t, langkah: 0, t: 0, hold: !asli && acak() < 0.08 ? (acak() < 0.5 ? 0 : 2) : -1, holdT: 0}); },
       langkah1(dt) {
         const t = this.truk;
         if (!t) return;
@@ -929,6 +930,62 @@ export function mount(host, opt = {}) {
       },
       buka() { return (this.truk && this.t >= 1.6) || TRUK.some((x) => x.keadaan === 'jauh' && x.s < 12); }},
   };
+
+  // real trucks (Abel 2026-12-21, spec 2026-12-21-spbe-foto-gate-twin): with dataAsli(true) a truck comes only for a gate
+  // visit (`kunjungan`), RECEIVING the unload truck, DISPATCH the load truck. One visit per truck inside, the rest wait on
+  // the road (`antreAsli`, in the order they came); a truck leaves its dock once its visit is closed or gone, and a visit
+  // closed before its truck got in still drives in first. The first list puts the trucks inside at their docks at once,
+  // so no truck ever appears mid-road. Plates, drivers and companies come from the server: canvas text and textContent only
+  let asli = false, awalAsli = true;
+  const KUNJ = new Map(), antreAsli = {RECEIVING: [], DISPATCH: []};
+  const flowTruk = (t) => (t === trukMuat ? 'DISPATCH' : 'RECEIVING');
+  const flowDari = (v) => (v.flow === 'DISPATCH' ? 'DISPATCH' : 'RECEIVING');
+  const terbuka = (v) => !!v && v.state === 'IN_SITE';
+  const teks = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '');
+  const kunjSelesai = (t) => !!t.kunj && !terbuka(KUNJ.get(t.kunj));
+  const dipakai = (id) => TRUK.some((t) => t.kunj === id) || antreAsli.RECEIVING.includes(id) || antreAsli.DISPATCH.includes(id);
+  function pakai(t, v) { t.kunj = v.id; t.plat = teks(v.plate, 20) || '-'; t.sopir = teks(v.driver_name, 100) || '-'; t.pt = teks(v.company_name, 100); t.papan?.ulang(); }
+  // a truck taken off whatever it was doing: at its dock, or away and unseen
+  function taruh(t, diDok) {
+    if (gerbang.masuk.truk === t) gerbang.masuk.truk = null;
+    if (gerbang.keluar.truk === t) { gerbang.keluar.truk = null; gerbang.keluar.langkah = ''; }
+    Object.assign(t, {tahan: null, s: 0, v: 0, kunj: null});
+    if (diDok) { t.keadaan = 'parkir'; t.g.position.set(t.x, 0, Z_PARKIR); t.g.rotation.y = 0; t.pudar(1); }
+    else { t.keadaan = 'luar'; t.jeda = 0; t.pudar(0); }
+  }
+  function dataAsli(a) {
+    a = !!a;
+    if (a === asli) return;
+    asli = a; awalAsli = true; KUNJ.clear(); antreAsli.RECEIVING.length = 0; antreAsli.DISPATCH.length = 0;
+    for (const t of TRUK) t.kunj = null;
+  }
+  // `penuh`: a full read (no cursor), so a known visit missing from it was deleted (Hapus data simulasi)
+  function kunjungan(daftar, penuh = false) {
+    if (!asli || !Array.isArray(daftar)) return;
+    const baru = daftar.filter((v) => v && typeof v.id === 'string' && typeof v.state === 'string')
+      .sort((a, b) => String(a.gate_in_at || '').localeCompare(String(b.gate_in_at || '')));
+    if (penuh) {
+      const ada = new Set(baru.map((v) => v.id));
+      for (const id of [...KUNJ.keys()]) if (!ada.has(id)) KUNJ.delete(id);
+    }
+    const awal = awalAsli; awalAsli = false;
+    for (const v of baru) {
+      const kenal = KUNJ.has(v.id); KUNJ.set(v.id, v);
+      if (!kenal && !awal && terbuka(v) && !dipakai(v.id)) antreAsli[flowDari(v)].push(v.id);
+    }
+    if (!awal) return;
+    for (const t of TRUK) {
+      const di = baru.filter((v) => terbuka(v) && flowDari(v) === flowTruk(t));
+      taruh(t, di.length > 0);
+      if (di.length) pakai(t, di[0]);
+      antreAsli[flowTruk(t)].push(...di.slice(1).map((v) => v.id));
+    }
+  }
+  // the gate panel's logbook in data mode: the newest real visits
+  const jamIso = (s) => (typeof s === 'string' && s.length >= 16 ? s.slice(11, 16) : '');
+  const logAsli = () => [...KUNJ.values()].filter((v) => v.gate_in_at)
+    .sort((a, b) => String(b.gate_in_at).localeCompare(String(a.gate_in_at)))
+    .map((v) => ({plat: teks(v.plate, 20) || '-', masuk: jamIso(v.gate_in_at), keluar: jamIso(v.gate_out_at) || (v.state === 'CANCELLED' ? 'batal' : '')}));
   // each device's lamp from where its truck is: an RFID pole reads over the last 12 m before the stop line, a plate camera
   // once the truck stands there, the Face ID while the driver is at the tablet
   const sisaJalan = (t) => t.j.len - t.s;
@@ -959,6 +1016,12 @@ export function mount(host, opt = {}) {
     for (const t of TRUK) {
       if (t.keadaan !== 'luar' || (t.jeda -= dt) > 0) continue;
       if (lajurDipakai(t, [...LAJUR_MASUK, ...LAJUR_KELUAR])) continue;
+      if (asli) {  // real trucks: only for the next visit of its flow waiting on the road
+        const q = antreAsli[flowTruk(t)];
+        while (q.length && !KUNJ.has(q[0])) q.shift();
+        if (!q.length) continue;
+        pakai(t, KUNJ.get(q.shift()));
+      }
       trip(t, 'datang');
     }
   }
@@ -1205,8 +1268,9 @@ export function mount(host, opt = {}) {
   function langkah(dt) {
     stat.t += dt;
     // the trucks: an empty unload truck and a full load truck drive off, the next one comes and backs in
-    if (trukBongkar.keadaan === 'parkir' && muatan <= 0.004 && !halamanSibuk(trukBongkar) && !lajurDipakai(trukBongkar, LAJUR_MASUK)) trip(trukBongkar, 'pergi');
-    if (trukMuat.keadaan === 'parkir' && isiTruk >= 1 && !halamanSibuk(trukMuat) && !lajurDipakai(trukMuat, LAJUR_MASUK)) trip(trukMuat, 'pergi');
+    // with real trucks a truck leaves when its visit closes, whatever it carries
+    if (trukBongkar.keadaan === 'parkir' && (asli ? kunjSelesai(trukBongkar) : muatan <= 0.004) && !halamanSibuk(trukBongkar) && !lajurDipakai(trukBongkar, LAJUR_MASUK)) trip(trukBongkar, 'pergi');
+    if (trukMuat.keadaan === 'parkir' && (asli ? kunjSelesai(trukMuat) : isiTruk >= 1) && !halamanSibuk(trukMuat) && !lajurDipakai(trukMuat, LAJUR_MASUK)) trip(trukMuat, 'pergi');
     jalankan(trukBongkar, dt); jalankan(trukMuat, dt);
     langkahGerbang(dt);
     // the storage tank: a skid tank tops it up when it runs low (simulated, not drawn)
@@ -1457,7 +1521,7 @@ export function mount(host, opt = {}) {
       : gkl === 'baca' ? (palang.buka > 0.5 ? 'Palang buka' : 'Baca RFID') : gkl === 'maju' ? 'Maju ke gate'
       : tahapPj === 'lihat' ? 'Cek muatan (CCTV)' : 'Dokumen ke pengemudi'));
     gk.replaceChildren(kk, el('div', 'sub', k ? `${k.plat} · kunjungan ditemukan` : `${angka(stat.keluarGate)} truk keluar sejak dibuka`));
-    lb.replaceChildren(...logbook.slice(0, 5).map((v) => { const r = el('tr'); r.append(el('td', null, v.plat), el('td', null, `${v.masuk} → ${v.keluar || 'di dalam'}`)); return r; }));
+    lb.replaceChildren(...(asli ? logAsli() : logbook).slice(0, 5).map((v) => { const r = el('tr'); r.append(el('td', null, v.plat), el('td', null, `${v.masuk} → ${v.keluar || 'di dalam'}`)); return r; }));
   }
   const tb = $('.tb'), rr = $('.rr');
   const BARIS = [['k0', 'Timbang kosong 1'], ['k1', 'Timbang kosong 2'], ['i0', 'Timbang isi 1'], ['i1', 'Timbang isi 2']];
@@ -1500,6 +1564,10 @@ export function mount(host, opt = {}) {
   raf = requestAnimationFrame(frame);
 
   return {
+    dataAsli, kunjungan,
+    // real trucks, for tests: each truck's trip, how far along it (0..1), its visit and plate, and the road queues
+    _asli: () => ({aktif: asli, antre: {RECEIVING: [...antreAsli.RECEIVING], DISPATCH: [...antreAsli.DISPATCH]},
+      truk: TRUK.map((t) => ({keadaan: t.keadaan, f: t.j ? t.s / t.j.len : 0, kunj: t.kunj || null, plat: t.plat, x: t.g.position.x, z: t.g.position.z, tampak: t.g.visible}))}),
     // for tests (tools/spbe_live_desk.mjs): run the sim n seconds at once, and where the cylinders are
     _langkah(detik) { for (let i = 0; i < detik * 60; i++) langkah(1 / 60); },
     _keadaan: () => ({...stat, truk: TRUK.map((t) => t.keadaan), penjaga: pj?.tahap, keluar: gerbang.keluar.langkah}),

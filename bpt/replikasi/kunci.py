@@ -104,6 +104,20 @@ class BerkasKunci(File):
 			jaga_url(self)
 		super().validate()
 
+	def is_downloadable(self):
+		# Frappe's private-file download calls the controller's own has_permission, never the hooks: the gate CCTV
+		# photos' rule (bpt/cctv.py) must be asked here too
+		from bpt import cctv
+
+		return super().is_downloadable() and cctv.boleh_foto(self, "read")
+
+	def create_attachment_record(self):
+		# Frappe's "Attachment" comment carries the file URL and goes out by realtime to the visit's doc room, which
+		# an SPBE owner or operator may join: a gate photo's URL must not reach them (leak hunt 2026-12-21)
+		if self.attached_to_doctype == "Kunjungan SPBE":
+			return
+		super().create_attachment_record()
+
 	def on_trash(self):
 		from bpt import spk
 

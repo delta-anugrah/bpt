@@ -61,7 +61,7 @@ card sized for the agreed retention (it overwrites the oldest). SPBE Live driven
      as a standing rule, so a future temporary route cannot be forgotten open.
 3. spbe-gate: on an RFID in/out event, take one ONVIF snapshot, store it with the visit id and queue it for the cloud
    (agen-lokasi). A camera that is off or unreachable never blocks the gate.
-4. bpt: a door for the picture per visit (like `kamera.unggah`: size cap, daily budget, private File); SPBE Live's
+4. Done in bpt v0.0.130 (`spbe.unggah_foto`, `bpt/spbe_live.py`): a door for the picture per visit (like `kamera.unggah`: size cap, daily budget, private File); SPBE Live's
    truck animation from real visits (plate from the visit), the snapshot as an extra.
 5. Live view: built (bpt PR #224 merged, v0.0.123; spbe-gate PR #121, agen-lokasi PR #26, VPN rule in PR #227). The
    real camera played in the CCTV Gate page on 2026-12-21 through the local chain from the Mac (picture rotated 90°:

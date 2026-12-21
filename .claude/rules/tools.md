@@ -140,9 +140,10 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   (default bpt.localhost), `KENDARAAN_NAV_MS` raises the 30 s navigation timeout on a loaded machine; mor3 lists MOR 3 only and `spbe.data` for
   SPBE-UJI1 is empty; CNR's operator (`operator@chunur.test`, needs CNR seeded) has the icon and lists only the gate
   row linked to its SPBE site (it fills SPBE-UJI-CNR and links it to PT Chunur when no gate row is; committed,
-  rows stay), and `spbe.data` for SPBE-UJI3 is empty; the MBD owner (BPT only) has no icon and lands back on the Desk home; on
+  rows stay), and `spbe.data` for SPBE-UJI3 is empty; a gate photo on CNR's newest visit (`spbe_live._foto`, 2026-12-21):
+  mor3 sees its Foto masuk thumbnail and the "Simulasi" pill, CNR's owner the pill and no image; the MBD owner (BPT only) has no icon and lands back on the Desk home; on
   cloud.localhost (migrated) as Administrator the Bengkel
-  page's "Tambah PC SPBE" (tab SPBE) and a bengkel card's "Tambah PC" switched to jenis SPBE show the SPBE field (closed with Batal, nothing made), and "+ Daftar SPBE" shows its "SPBE (lokasi)" pick (closed, nothing made).
+  page's toolbar "Tambah PC SPBE" shows the SPBE field (closed with Batal, nothing made) and "+ Daftar SPBE" its "SPBE (lokasi)" pick (closed, nothing made); a BPT's Tambah PC sits in its PT view, `bengkel_dua_desk.mjs`.
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
 - `node dokumen_desk.mjs`: the page `dokumen-spa-lo` in real Desk (2026-12-15/16; needs `bench start`, seed_demo's users and a gate
   row linked to PT Chunur, made once with `bench execute bpt.spbe.isi_uji`, see its header). As pertamina, mor3 and pemilik.smd:
@@ -155,7 +156,11 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   `bpt.cctv._uji_akun` commits a System Manager, an SPBE User on the site's SPBE Plant Floor and the gate row UJBS, `_uji_hapus`
   removes them at the end; bench sessions, no OTP. Needs site config `bpt_cctv_url` pointing where nothing listens (e.g.
   `http://127.0.0.1:18888`) and `bpt_cctv_kamera` `{"UJBS": ["gate"]}`. The viewer sees UJBS, "Pilih SPBE", then on a pick
-  "Menghubungkan..." and "Kamera tidak terjangkau" with "Coba lagi"; the SPBE User's `/desk/cctv-gate` goes back to `/desk`.
+  "Menghubungkan..." and "Kamera tidak terjangkau" with "Coba lagi" (UJBS's test PC SPBE online, `cctv._uji_pc_desk`); with
+  that PC offline "PC SPBE sedang offline. Terakhir terhubung ..." with no connecting and no "Coba lagi", then online again
+  the page's 30 s re-check connects by itself (up to 45 s waited); with no PC "PC SPBE belum terpasang di SPBE ini."; the
+  SPBE User's `/desk/cctv-gate` goes back to `/desk`. Serve the bench with `--noreload` while other work edits `.py` files
+  (the reloader dropped the test's first request, 2026-12-21).
   Ignores 4xx on `/assets/frappe|erpnext/dist/*.css` (a bench sharing another bench's frappe) and `bpt.halo.daftar` (no voice
   key). The Fiori look's extras (the Langsung status, the Memperbarui badge, Layar penuh) are not checked here; they were
   checked by hand against a local HLS stream (2026-12-21). Stills `out/cctv_*.jpg`; last line `cctv_desk: lulus`.
@@ -271,8 +276,10 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   no SPBE icon and lands back on the Desk home; `/desk/laporan-spbe` as Pertamina and CNR's operator (the Laporan SPBE desktop icon and its own sidebar, DATA CONTOH, at least 7 rows, CNR's only for
   the operator, ditimbang = tolak + diisi and dimuat = diisi - bocor on every row, a chart), the MBD owner no Laporan SPBE icon or page and a 403
   on `bpt.spbe_laporan.data`. Fails on a dialog, JS error or 4xx/5xx. Stills `out/spbe_live_*.jpg`, `out/laporan_spbe_*.jpg`; last line
-  `spbe_live_desk: lulus`. It runs CNR's standard site only; SPBE Ujung Berung's `?tata=ujb` site (`twin.md`) has no
-  browser test yet.
+  `spbe_live_desk: lulus`. Its UJBS steps (2026-12-21, real trucks, `twin.md`) as Administrator: "Simulasi truk" Truk
+  bongkar, the truck drives in, parks and survives a reload, `spbe_live.tutup_simulasi(now+200 s)` and it drives out,
+  then Truk muat, "Hapus data simulasi" with its confirm leaves 0 simulated visits; CNR's operator sees no Simulasi bar.
+  SPBE Ujung Berung's `?tata=ujb` site look (`twin.md`) has no layout check yet.
 - `node bengkel_dua_desk.mjs`: the Bengkel page's one-PT-two-sites screens (2026-12-17; needs `bench start` and `cloud.localhost`, mode sumber and
   migrated; env `CRAWL_SITE`, `BPT_PORT`, `BPT_BENCH`; Administrator by `bpt_sesi_bench`, no OTP). Makes a throwaway PT
   (PT Uji Dua Lokasi, UJ2, BPT UJ2B and its owner) through the bench; on `/desk/bengkel` (the PT list, Abel 2026-12-18) its row opens the PT view
@@ -376,7 +383,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   until 2026-11-17): the device host's
   nginx checks, echo upstream only in Phase 1 (`naik --gema --perangkat`; Phase 2 extends it for the real flow). Proves:
   `aktivasi` passes without a certificate (fixed upstream path, no certificate header, the secret in
-  `X-BPT-Gerbang-Perangkat`); the other methods it tests (its list `BERSERTIFIKAT`: `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `lapor`, `perpanjang`, `unduh`; not yet the jalur
+  `X-BPT-Gerbang-Perangkat`); the other methods it tests (its list `BERSERTIFIKAT`: `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `spbe.unggah_foto`, `lapor`, `perpanjang`, `unduh`; not yet the jalur
   retest's `retest.kirim` and `kamera.unggah`, whose locations `render.py periksa` covers) are 403 without one and pass with `klien-uji` (header set, `Authorization`
   forwarded); forged `X-BPT-Sertifikat`/`X-BPT-Gerbang-Perangkat`/`X-BPT-IP`/`X-BPT-Gerbang`/`X-Forwarded-For` are overwritten
   or emptied; a certificate of another CA (device CA's `liar` and the replication CA's), expired or revoked is 400 (on

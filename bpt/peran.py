@@ -674,6 +674,7 @@ METODE_FITUR = {
 	"bpt.spbe.data": "data_kendaraan",
 	"bpt.spbe_laporan.data": "spbe_live",
 	"bpt.spbe_laporan.situs": "spbe_live",
+	"bpt.spbe_live.": "spbe_live",  # the twin's real-visit feed and Simulasi truk (each method checks again)
 	"bpt.dokumen_spbe.": "dokumen_spbe",  # every method of the SPA/LO page; the writes also need the next two
 	"bpt.dokumen_spbe.buat": "dokumen_spbe_ubah",
 	"bpt.dokumen_spbe.batal": "dokumen_spbe_ubah",

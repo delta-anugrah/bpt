@@ -5,7 +5,10 @@
 // (and the gate row UJBS when missing), `_uji_hapus` removes them at the end, also on failure; sign-in is a bench
 // session (no OTP, `frappe.flags.bpt_sesi_bench`). As the System Manager: the page lists UJBS, picking it shows
 // "Menghubungkan..." then "Kamera tidak terjangkau" with "Coba lagi" (no relay); a failing list (a faked 500) shows the
-// error line with "Coba lagi", which loads it again. As the SPBE User: /desk/cctv-gate is not
+// error line with "Coba lagi", which loads it again. The PC SPBE (`_uji_pc_desk`, a test Perangkat Lokasi row; online
+// for the cases above): offline shows "PC SPBE sedang offline. Terakhir terhubung ..." with no connecting and no "Coba
+// lagi", and back online the page's 30 s re-check connects by itself; no PC shows "PC SPBE belum terpasang di SPBE ini.".
+// As the SPBE User: /desk/cctv-gate is not
 // found (sent back to /desk). Fails on any dialog, JS error or HTTP 4xx/5xx. Last line `cctv_desk: lulus`.
 //
 // `--lokal`: against the local chain of tools/cctv_lokal.sh (`naik` first; relay HLS on 127.0.0.1:18888, which is
@@ -249,6 +252,44 @@ try {
   await page.screenshot({path: OUT + 'cctv_viewer.jpg', type: 'jpeg', quality: 85});
   if (LOKAL) page.errs = page.errs.filter(e => !/^http \d+ http:\/\/127\.0\.0\.1:18888\//.test(e));  // camera down
   await tutup(page, 'viewer');
+
+  // the PC SPBE offline (last report past perangkat.MENIT_BASI): the notice with its time, no connecting, no "Coba
+  // lagi"; back online, the page's 30 s re-check connects by itself
+  const pcDesk = keadaan => check(py(SITE, `from bpt import cctv\nprint(cctv._uji_pc_desk(${JSON.stringify(keadaan)}))`) === 'ok', `_uji_pc_desk ${keadaan} failed`);
+  pcDesk('offline');
+  page = await open(SM, '/desk/cctv-gate');
+  await page.waitForSelector('.bpt-cctv .c-spbe option[value="UJBS"]', {state: 'attached', timeout: 30000});
+  await page.evaluate(() => {
+    const el = document.querySelector('.bpt-cctv .c-status');
+    window.__status = [];
+    new MutationObserver(() => window.__status.push(el.textContent)).observe(el, {childList: true, characterData: true, subtree: true});
+  });
+  await page.selectOption('.bpt-cctv .c-spbe', 'UJBS');
+  const mati = await page.waitForFunction(() => /^PC SPBE sedang offline\. Terakhir terhubung \S.+\.$/.test(document.querySelector('.bpt-cctv .c-status')?.textContent || ''), null, {timeout: 15000})
+    .then(() => page.textContent('.bpt-cctv .c-status')).catch(() => null);
+  check(!!mati, 'pc offline: no offline notice: ' + JSON.stringify(await page.textContent('.bpt-cctv .c-status')));
+  check(!(await page.evaluate(() => window.__status)).includes('Menghubungkan...'), 'pc offline: still tried to connect');
+  check(!(await page.isVisible('.bpt-cctv .c-ulang')), 'pc offline: "Coba lagi" shown');
+  check(!(await page.isVisible('.bpt-cctv .c-muat')), 'pc offline: the loading mark shown');
+  await page.screenshot({path: OUT + 'cctv_pc_offline.jpg', type: 'jpeg', quality: 85});
+  pcDesk('online');
+  await page.waitForFunction(() => window.__status.includes('Menghubungkan...'), null, {timeout: 45000})
+    .catch(() => fails.push('pc back online: the page did not reconnect within 45 s'));
+  await page.waitForFunction(() => document.querySelector('.bpt-cctv .c-status')?.textContent === 'Kamera tidak terjangkau', null, {timeout: 40000})
+    .catch(() => fails.push('pc back online: never "Kamera tidak terjangkau" (no relay)'));
+  if (LOKAL) page.errs = page.errs.filter(e => !/^http \d+ http:\/\/127\.0\.0\.1:18888\//.test(e));
+  await tutup(page, 'pc offline');
+
+  // no PC SPBE at the SPBE
+  pcDesk('tidak-ada');
+  page = await open(SM, '/desk/cctv-gate');
+  await page.waitForSelector('.bpt-cctv .c-spbe option[value="UJBS"]', {state: 'attached', timeout: 30000});
+  await page.selectOption('.bpt-cctv .c-spbe', 'UJBS');
+  await page.waitForFunction(() => document.querySelector('.bpt-cctv .c-status')?.textContent === 'PC SPBE belum terpasang di SPBE ini.', null, {timeout: 15000})
+    .catch(() => fails.push('no pc: no "PC SPBE belum terpasang" notice'));
+  check(!(await page.isVisible('.bpt-cctv .c-ulang')), 'no pc: "Coba lagi" shown');
+  await tutup(page, 'no pc');
+  pcDesk('online');
 
   // the list fails (server answers 500): the error line with "Coba lagi", never "no camera"; the retry loads it
   let gagalDaftar = true;

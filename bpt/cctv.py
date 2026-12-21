@@ -11,12 +11,14 @@ import json
 import logging
 import re
 import time
+from datetime import timedelta
 
 import frappe
 import jwt
 from cryptography.hazmat.primitives import serialization
 from cryptography.hazmat.primitives.asymmetric import ec
 from frappe.installer import update_site_config
+from frappe.utils import now_datetime
 from jwt.algorithms import ECAlgorithm
 
 from bpt import akses, peran, replikasi
@@ -108,15 +110,81 @@ def _terbuka() -> bool:
 	return bool(_url()) and (m == "sumber" or dev)
 
 
+def _lingkup_lihat(user: str) -> None | str | bool:
+	"""Who sees a gate camera's picture, live or a stored gate photo (Abel 2026-12-21): None every SPBE, a MOR ("MOR 3")
+	that MOR's SPBEs, False none. System Manager, Pertamina and Pertamina MOR (its own MOR) with Setelan Akses `cctv`;
+	an SPBE's owner and operator never (`cctv` is in `akses.TANPA_CAKUPAN` for them), whatever visits they read."""
+	if not user or user == "Guest":
+		return False
+	if user != "Administrator" and not set(frappe.get_roles(user)) & set(PERAN):
+		return False
+	if not akses.boleh("cctv", user):
+		return False
+	lingkup = peran.lingkup_spbe(user)
+	if lingkup is None:
+		return None
+	return lingkup if isinstance(lingkup, str) and lingkup else False  # an SPBE owner's codes, or nothing
+
+
+def boleh_lihat(spbe: str, user: str | None = None) -> bool:
+	"""May `user` (the session's by default) see the gate CCTV pictures of SPBE `spbe`? Never raises: any error is no."""
+	try:
+		user = user or frappe.session.user
+		lingkup = _lingkup_lihat(user)
+		if lingkup is False or not isinstance(spbe, str) or not spbe:
+			return False
+		if lingkup is None:
+			return True
+		return frappe.db.get_value("SPBE", spbe, "mor") == lingkup
+	except Exception:
+		return False
+
+
+FOTO_DT = "Kunjungan SPBE"  # the gate photos (`foto_masuk`, `foto_keluar`) are its private Files
+
+
+def kondisi_foto(user: str | None = None, doctype: str | None = None) -> str:
+	"""File permission_query_conditions (hooks.py, ANDed with Frappe's and the others): a File attached to a Kunjungan
+	SPBE (the gate photos) lists only under the CCTV rule, for that visit's SPBE. Frappe's own condition lets any reader
+	of the visit's DocType list it, and an SPBE's owner and operator read their visits."""
+	user = user or frappe.session.user
+	if user == "Administrator":
+		return ""
+	tanpa = f"ifnull(`tabFile`.`attached_to_doctype`, '') != {frappe.db.escape(FOTO_DT)}"
+	try:
+		lingkup = _lingkup_lihat(user)
+	except Exception:
+		lingkup = False
+	if lingkup is None:
+		return ""
+	if lingkup is False:
+		return f"({tanpa})"
+	return (
+		f"({tanpa} or `tabFile`.`attached_to_name` in (select `name` from `tabKunjungan SPBE` where `spbe` in "
+		f"(select `name` from `tabSPBE` where `mor` = {frappe.db.escape(lingkup)})))"
+	)
+
+
+def boleh_foto(doc, ptype=None, user=None, debug=False) -> bool:
+	"""File has_permission (hooks.py) and `kunci.BerkasKunci.is_downloadable`: a gate photo only under the CCTV rule
+	for its visit's SPBE. Any other File: no objection (True; Frappe's own check still decides)."""
+	if doc.get("attached_to_doctype") != FOTO_DT:
+		return True
+	user = user or frappe.session.user
+	if user == "Administrator":
+		return True
+	spbe = frappe.db.get_value(FOTO_DT, doc.get("attached_to_name"), "spbe") if doc.get("attached_to_name") else None
+	return boleh_lihat(spbe, user)
+
+
 @frappe.whitelist(methods=["GET"])
 def daftar() -> list[dict]:
 	"""The SPBEs with a camera the session's user may watch: `[{kode, nama, kamera}]`; empty when refused."""
 	user = frappe.session.user
-	if not _terbuka() or user == "Guest":
+	if not _terbuka():
 		return []
-	if user != "Administrator" and not set(frappe.get_roles(user)) & set(PERAN):
-		return []
-	if not akses.boleh("cctv", user):
+	lingkup = _lingkup_lihat(user)
+	if lingkup is False:
 		return []
 	# shortcut: cameras are a site-config list ({"UJBS": ["gate"]}) in step with the relay; a field on the SPBE gate
 	# row once a second site has one
@@ -124,18 +192,48 @@ def daftar() -> list[dict]:
 	if not isinstance(kamera, dict) or not kamera:
 		return []
 	filters = {"name": ("in", list(kamera))}
-	lingkup = peran.lingkup_spbe(user)
 	if lingkup is not None:
-		if not isinstance(lingkup, str) or not lingkup:  # an SPBE owner's codes, or nothing: not this screen's
-			return []
 		filters["mor"] = lingkup
 	rows = frappe.get_all("SPBE", filters=filters, fields=["kode", "nama_spbe"], order_by="kode asc")
 	# the code and camera become the relay path `spbe/<kode>/<kamera>`: a shape that could leave that path is left out
+	rows = [r for r in rows if isinstance(r.kode, str) and POLA_KODE.fullmatch(r.kode) and isinstance(kamera.get(r.kode), list)]
+	pc = _pc([r.kode for r in rows])
 	return [
-		{"kode": r.kode, "nama": r.nama_spbe, "kamera": [k for k in kamera[r.kode] if isinstance(k, str) and POLA_KAMERA.fullmatch(k)]}
+		{
+			"kode": r.kode,
+			"nama": r.nama_spbe,
+			"kamera": [k for k in kamera[r.kode] if isinstance(k, str) and POLA_KAMERA.fullmatch(k)],
+			"pc": pc.get(r.kode, {"status": "tidak-ada", "terakhir": None}),
+		}
 		for r in rows
-		if isinstance(r.kode, str) and POLA_KODE.fullmatch(r.kode) and isinstance(kamera.get(r.kode), list)
 	]
+
+
+def _pc(kode: list[str]) -> dict:
+	"""Each listed SPBE's PC SPBE, so the page can say why the video does not come (Abel 2026-12-21): `{"status":
+	"online"|"offline", "terakhir": "YYYY-MM-DD HH:MM:SS"|None}`. Online: a row Aktif whose last `lapor` is newer than
+	perangkat.MENIT_BASI, the Bengkel page's and the alarm's "Tidak lapor" rule; any other row but Dicabut is offline
+	(waiting for activation, never reported, gone quiet). `terakhir` is the newest report of those rows."""
+	from bpt import perangkat
+
+	if not kode:
+		return {}
+	basi = now_datetime() - timedelta(minutes=perangkat.MENIT_BASI)
+	hasil = {}
+	for p in frappe.get_all(
+		perangkat.DOCTYPE,
+		filters={"jenis": "SPBE", "spbe": ("in", kode), "status": ("!=", perangkat.STATUS[2])},
+		fields=["spbe", "status", "terakhir_lapor"],
+	):
+		h = hasil.setdefault(p.spbe, {"status": "offline", "terakhir": None})
+		t = p.terakhir_lapor
+		if t and (h["terakhir"] is None or t > h["terakhir"]):
+			h["terakhir"] = t
+		if p.status == "Aktif" and t and t > basi:
+			h["status"] = "online"
+	for h in hasil.values():
+		h["terakhir"] = str(h["terakhir"].replace(microsecond=0)) if h["terakhir"] else None
+	return hasil
 
 
 def _terbit(user: str, kode: str, kamera: str, berlaku: int) -> str | None:
@@ -218,13 +316,31 @@ def _uji_akun() -> str:
 		d.flags.tanpa_lokasi = True
 		d.insert(ignore_permissions=True)
 	frappe.db.commit()
+	_uji_pc_desk("online")
+	return "ok"
+
+
+def _uji_pc_desk(keadaan: str) -> str:
+	"""Bench only, dev `*.localhost` sites: UJBS's test PC SPBE for tools/cctv_desk.mjs, committed: "online" (reported
+	just now), "offline" (last report 10 minutes ago, past perangkat.MENIT_BASI) or "tidak-ada" (none). The test's row is
+	an Aktif row without an account, which a real activated PC never is."""
+	from bpt import perangkat
+
+	if not str(frappe.local.site).endswith(".localhost"):
+		frappe.throw("Hanya untuk situs pengembangan (*.localhost).")
+	frappe.db.delete(perangkat.DOCTYPE, {"spbe": DESK_KODE, "status": "Aktif", "user": ("is", "not set")})
+	if keadaan != "tidak-ada":
+		lalu = timedelta(minutes=10) if keadaan == "offline" else timedelta(0)
+		_pc_uji(DESK_KODE, "Aktif", now_datetime() - lalu)
+	frappe.db.commit()
 	return "ok"
 
 
 def _uji_hapus() -> str:
-	"""Bench only: removes what `_uji_akun` made (its users, and UJBS only when it carries `DESK_NAMA`)."""
+	"""Bench only: removes what `_uji_akun` made (its users, its test PC, and UJBS only when it carries `DESK_NAMA`)."""
 	if not str(frappe.local.site).endswith(".localhost"):
 		frappe.throw("Hanya untuk situs pengembangan (*.localhost).")
+	_uji_pc_desk("tidak-ada")
 	for email in (DESK_SM, DESK_SPBE):
 		if frappe.db.exists("User", email):
 			frappe.delete_doc("User", email, ignore_permissions=True, force=True)
@@ -321,6 +437,7 @@ def _uji() -> None:
 			# Pertamina: every SPBE with a camera that has a gate row
 			assert [r["kode"] for r in sebagai(pert, daftar)] == sorted([a, b]), sebagai(pert, daftar)
 			assert sebagai(pert, daftar)[0]["kamera"] == ["gate"]
+			_uji_pc(a, b, pert, mor3, sebagai)
 			t = sebagai(pert, tiket, a)
 			assert set(t) == {"token", "url", "berlaku"} and t["berlaku"] == BERLAKU, t
 			assert t["url"] == f"{url}/spbe/{a}/gate/index.m3u8", t
@@ -485,6 +602,50 @@ def _uji() -> None:
 		_log().removeHandler(tangkap)
 		for u in (pert, mor3, mor1, op_spbe, pemilik, "Guest", "Administrator"):
 			frappe.cache.delete(frappe.cache.make_key(f"bpt_cctv_tiket:{u}"))
+
+
+def _pc_uji(spbe: str, status: str = "Aktif", terakhir=None) -> str:
+	"""A Perangkat Lokasi row of jenis SPBE for `spbe`, through the DocType's own flag (the checks and `_uji_akun`)."""
+	from bpt import perangkat
+
+	asal = frappe.flags.bpt_perangkat
+	frappe.flags.bpt_perangkat = True
+	try:
+		doc = frappe.get_doc({"doctype": perangkat.DOCTYPE, "jenis": "SPBE", "spbe": spbe, "status": status})
+		doc.insert(ignore_permissions=True)
+	finally:
+		frappe.flags.bpt_perangkat = asal
+	if terakhir:  # not replicated: a plain write is the row's whole change
+		frappe.db.set_value(perangkat.DOCTYPE, doc.name, "terakhir_lapor", terakhir, update_modified=False)
+	return doc.name
+
+
+def _uji_pc(a: str, b: str, pert: str, mor3: str, sebagai) -> None:
+	"""`daftar`'s `pc`: none, online, offline past perangkat.MENIT_BASI, never reported, waiting, revoked; scoped."""
+	from bpt import perangkat
+
+	def pc(user, kode):
+		return next(r for r in sebagai(user, daftar) if r["kode"] == kode)["pc"]
+
+	kini = now_datetime().replace(microsecond=0)
+	assert pc(pert, a) == {"status": "tidak-ada", "terakhir": None}, pc(pert, a)
+	_pc_uji(b, perangkat.STATUS[2], kini)  # a revoked PC (Dicabut) is no PC, however fresh its report
+	assert pc(pert, b) == {"status": "tidak-ada", "terakhir": None}, pc(pert, b)
+	_pc_uji(b, perangkat.STATUS[0])  # waiting for activation: a PC, offline, never connected
+	assert pc(pert, b) == {"status": "offline", "terakhir": None}, pc(pert, b)
+	baru = _pc_uji(a, "Aktif", kini - timedelta(minutes=1))
+	assert pc(pert, a) == {"status": "online", "terakhir": str(kini - timedelta(minutes=1))}, pc(pert, a)
+	assert pc(mor3, a)["status"] == "online" and [r["kode"] for r in sebagai(mor3, daftar)] == [a], "MOR scope"
+	# the Bengkel page's "Tidak lapor": silent for MENIT_BASI minutes
+	lama = kini - timedelta(minutes=perangkat.MENIT_BASI, seconds=1)
+	frappe.db.set_value(perangkat.DOCTYPE, baru, "terakhir_lapor", lama, update_modified=False)
+	assert pc(pert, a) == {"status": "offline", "terakhir": str(lama)}, pc(pert, a)
+	# a second PC still reporting makes the SPBE online, its report the newest
+	_pc_uji(a, "Aktif", kini)
+	assert pc(pert, a) == {"status": "online", "terakhir": str(kini)}, pc(pert, a)
+	_pc_uji(b, "Aktif")  # activated, never reported ("Belum lapor")
+	assert pc(pert, b) == {"status": "offline", "terakhir": None}, pc(pert, b)
+	frappe.db.delete(perangkat.DOCTYPE, {"spbe": ("in", [a, b])})  # not replicated; the rest of _uji wants none
 
 
 def _check_halaman() -> str:

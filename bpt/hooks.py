@@ -89,7 +89,8 @@ permission_query_conditions = {
 	**{dt: [*([_KONDISI[dt]] if dt in _KONDISI else []), "bpt.akses.kondisi"] for dt in _AKSES},
 	# both ANDed with Frappe's own: an SPK's file only for who reads that SPK, a Retest Tabung's (the station 12 camera's
 	# photo) only for who reads that retest (leak hunt 2026-11-15: Frappe checks the attached doctype only)
-	"File": ["bpt.spk.kondisi_berkas", "bpt.kamera.kondisi_file"],
+	# and a gate CCTV photo (Kunjungan SPBE's foto_masuk/foto_keluar) only under the CCTV Gate rule (bpt/cctv.py)
+	"File": ["bpt.spk.kondisi_berkas", "bpt.kamera.kondisi_file", "bpt.cctv.kondisi_foto"],
 	# a child list (parent_doctype given) is gated by the parent's read only, with no row condition of its own
 	"Langkah Kunjungan": "bpt.peran.kondisi_langkah",
 	# RFID tags by MOR (peran.MASTER_MOR): System Manager's DocPerm only, the scope a second layer
@@ -111,6 +112,8 @@ has_permission = {
 	**{dt: [*([_BOLEH[dt]] if dt in _BOLEH else []), "bpt.akses.boleh_doc"] for dt in _AKSES},
 	"Langkah Kunjungan": "bpt.peran.boleh_spbe",
 	"Tag RFID SPBE": "bpt.peran.boleh_spbe",
+	# a gate CCTV photo: the CCTV Gate rule, not the visit's read (an SPBE's owner reads its visits, never their photos)
+	"File": "bpt.cctv.boleh_foto",
 }
 override_whitelisted_methods = {
 	# "Show Links" without the records of blocked modules (bpt/blokir.py)
@@ -119,6 +122,9 @@ override_whitelisted_methods = {
 	"frappe.desk.search.search_link": "bpt.blokir.cari_tautan",
 	# Beranda without the shortcuts to the doctypes a copy shuts (stock, DOs): their count call is refused by the gate
 	"frappe.desk.desktop.get_desktop_page": "bpt.blokir.beranda",
+	# a gate visit's form without its CCTV photos' File rows for who may not see them (cctv.boleh_lihat)
+	"frappe.desk.form.load.getdoc": "bpt.spbe.form_muat",
+	"frappe.desk.form.load.get_docinfo": "bpt.spbe.form_info",
 	# the DO form's customer details: its addresses without ERPNext's Address read check, once saring checked the call
 	"erpnext.accounts.party.get_party_details": "bpt.pengiriman.detail_pihak",
 	"frappe.client.validate_link_and_fetch": "bpt.pengiriman.cek_tautan",
@@ -279,6 +285,7 @@ scheduler_events = {
 			"bpt.replikasi.salinan.putaran_terjadwal",
 			"bpt.retest_demo.jalan",
 			"bpt.spbe_demo.jalan",
+			"bpt.spbe_live.tutup_simulasi",
 			# the camera's second reader: enqueues `jaga` (reminders, BATAS) (bpt/baca_manual.py; no-op unless configured)
 			"bpt.baca_manual.tutup",
 		],

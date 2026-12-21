@@ -332,6 +332,11 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		1,
 		"_uji_tarik: ages the check's own rows past SETTLE, inside _check_kirim's rollback",
 	),
+	("bpt/spbe.py", "frappe.db.set_value(INDUK,"): (
+		4,
+		"Kunjungan SPBE's foto_masuk/foto_keluar, `tidak` in skema (never sent), update_modified=False: "
+		"unggah_foto and _check_foto_lihat (rolled back); _check_foto sets and clears deleted_at inside its rollback",
+	),
 	("bpt/master_spbe.py", "update `tab{"): (1, "_uji_tarik: ages the check's own master rows past SETTLE, inside _check's rollback"),
 	("bpt/setup.py", '_bulk("Tabung LPG"'): (1, "seed: _bulk logs its rows"),
 	("bpt/setup.py", '_bulk("Retest Tabung"'): (1, "seed: _bulk logs its rows"),
@@ -551,6 +556,14 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	("bpt/rilis.py", "frappe.db.set_value(DOCTYPE,"): (
 		1,
 		"a release's status: Rilis Perangkat is not replicated (skema)",
+	),
+	("bpt/cctv.py", "frappe.db.delete(perangkat.DOCTYPE,"): (
+		2,
+		"cctv's PC-state test helpers (dev *.localhost only): throwaway PCs; Perangkat Lokasi is not replicated (skema)",
+	),
+	("bpt/cctv.py", "frappe.db.set_value(perangkat.DOCTYPE,"): (
+		2,
+		"cctv's PC-state test helpers: a throwaway PC's terakhir_lapor; Perangkat Lokasi is not replicated (skema)",
 	),
 }
 # --- allowlist end

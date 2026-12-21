@@ -20,6 +20,9 @@ perusahaan, dokumen, override. An old sender's `awak`, `transaksi`, `bongkar` or
 is answered `sudah` with its `data` neither checked nor stored: a PC in the field never has a batch refused or an
 item parked for it, and nothing we decided not to keep lands (data minimisation). Rows stored before stay."""
 
+import hashlib
+import hmac
+import io
 import json
 import logging
 import math
@@ -49,6 +52,8 @@ BATAS_PINTU = {
 	"cari": ("bpt_spbe_batas_cari", 60),
 	"tag": ("bpt_spbe_batas_tag", 30),
 	"gi": ("bpt_spbe_batas_gi", 60),
+	# the gate CCTV photo (unggah_foto): two per visit, a backlog drains at this pace
+	"foto": ("bpt_spbe_batas_foto", 60),
 }
 TARIK_MAKS = 500  # documents per `tarik_dokumen` page
 SETTLE = 60  # seconds before the pull cursors pass a row (`potong_settle`): longer than any write transaction, lock waits included
@@ -1151,6 +1156,183 @@ def daftar_tag(vehicle_id=None, tid=None, epc=None, oleh=None, **kwargs):
 	return perangkat._tanpa_galat(baris, lambda: master_spbe.daftar_tag(_jaga("tag"), vehicle_id, tid, epc, oleh))
 
 
+# ---------- the gate CCTV photo door `bpt.spbe.unggah_foto` (spec 2026-12-21-spbe-foto-gate-twin, section 2) ----------
+
+FOTO_MAKS = 200 * 1024  # bytes of one photo: the gate sends a 960 px WebP of about 50 KB
+FOTO_BADAN_MAKS = FOTO_MAKS + 16 * 1024  # the whole multipart body
+FOTO_SISI = 1920  # pixels at most on either side, read from the WebP header before Pillow opens it
+FOTO_HARIAN = 2000  # photos stored per SPBE per day (site config `bpt_spbe_foto_harian`): two per visit, a busy SPBE
+FOTO_JENIS = {"masuk": "foto_masuk", "keluar": "foto_keluar"}
+POLA_SHA = re.compile(r"[0-9a-f]{64}", re.ASCII)
+
+
+def _kunci_foto(spbe: str) -> str:
+	return frappe.cache.make_key(f"bpt_spbe_foto_harian:{spbe}:{frappe.utils.today()}")
+
+
+def _foto_berkas() -> bytes | None:
+	"""Exactly one file part `berkas`, read up to FOTO_MAKS + 1 bytes; None when the request is not that shape."""
+	req = getattr(frappe.local, "request", None)
+	if req is None or (req.content_length or 0) > FOTO_BADAN_MAKS:
+		return None
+	files = req.files
+	if set(files) != {"berkas"} or len(files.getlist("berkas")) != 1:
+		return None
+	return files["berkas"].stream.read(FOTO_MAKS + 1)
+
+
+def _ukuran_webp(isi: bytes) -> tuple[int, int] | None:
+	"""Width and height from a WebP's first chunk (VP8, VP8L or VP8X), None when it is not one of them. Read before
+	Pillow opens the file: its decoder reserves the canvas in `open`, so a small file declaring a huge one must never
+	reach it (the `kamera._webp_sah` lesson, leak hunt 2026-12-02)."""
+	if len(isi) < 30 or isi[:4] != b"RIFF" or isi[8:12] != b"WEBP":
+		return None
+	jenis = isi[12:16]
+	if jenis == b"VP8 " and isi[23:26] == b"\x9d\x01\x2a":
+		return int.from_bytes(isi[26:28], "little") & 0x3FFF, int.from_bytes(isi[28:30], "little") & 0x3FFF
+	if jenis == b"VP8L" and isi[20] == 0x2F:
+		u = int.from_bytes(isi[21:25], "little")
+		return (u & 0x3FFF) + 1, ((u >> 14) & 0x3FFF) + 1
+	if jenis == b"VP8X":
+		return int.from_bytes(isi[24:27], "little") + 1, int.from_bytes(isi[27:30], "little") + 1
+	return None
+
+
+def _foto_sah(isi: bytes) -> str | None:
+	"""None for a WebP within FOTO_SISI on both sides that decodes, else the refusal code."""
+	from PIL import Image
+
+	ukuran = _ukuran_webp(isi)
+	if ukuran is None:
+		return "foto-format"
+	if max(ukuran) > FOTO_SISI or min(ukuran) < 1:
+		return "foto-piksel"
+	try:
+		img = Image.open(io.BytesIO(isi))
+		if img.format != "WEBP" or (img.width, img.height) != ukuran:
+			return "foto-format"
+		img.load()
+	except Exception:
+		return "foto-format"
+	return None
+
+
+# Frappe's form load lists a record's attachments with get_all (no File hook): an SPBE's owner and operator, who read
+# the visit, got the gate photo's File name and URL (leak hunt 2026-12-21). hooks.py override_whitelisted_methods.
+@frappe.whitelist()
+def form_muat(doctype, name):
+	"""`frappe.desk.form.load.getdoc`, then the visit's photos out of its docinfo for who may not see them."""
+	from frappe.desk.form import load
+
+	load.getdoc(doctype, name)
+	_saring_docinfo()
+
+
+@frappe.whitelist()
+def form_info(doc=None, doctype=None, name=None):
+	"""`frappe.desk.form.load.get_docinfo`, with `form_muat`'s cut."""
+	from frappe.desk.form import load
+
+	load.get_docinfo(doc, doctype, name)
+	_saring_docinfo()
+
+
+def _saring_docinfo() -> None:
+	info = frappe.response.get("docinfo")
+	# folded: MariaDB matches "kunjungan spbe" as typed (leak hunt 2026-12-21)
+	if not info or str(info.get("doctype") or "").casefold() != INDUK.casefold():
+		return
+	from bpt import cctv
+
+	if not cctv.boleh_lihat(frappe.db.get_value(INDUK, info.get("name"), "spbe")):
+		# a visit's only attachments are its gate photos (unggah_foto, spbe_live)
+		info["attachments"] = []
+		info["attachment_logs"] = []
+
+
+def _unggah_foto(visit_id, jenis, sha256) -> dict:
+	jaga = _jaga("foto")
+
+	def jawab(hasil, alasan=None, **lain):
+		audit(hasil=f"foto:{hasil}", alasan=alasan, aksi="foto", id=jaga.id, user=jaga.user, spbe=jaga.spbe, **lain)
+		return {"versi": VERSI, "id": jaga.id, "hasil": hasil, **({"alasan": alasan} if alasan else {})}
+
+	harian = _angka_config("bpt_spbe_foto_harian", FOTO_HARIAN)
+	if harian is None:
+		replikasi.tolak_terbatas("spbe:foto-harian-config", user=jaga.user, path=replikasi.jalur())
+	isi = _foto_berkas()
+	if (
+		type(visit_id) is not str
+		or not POLA_ID.fullmatch(visit_id)
+		or type(jenis) is not str
+		or jenis not in FOTO_JENIS
+		or type(sha256) is not str
+		or not POLA_SHA.fullmatch(sha256)
+		or isi is None
+	):
+		# a permanent answer, not a 417: the agent acks it and logs it, never retries a broken item forever
+		return jawab("tolak", "parameter")
+	if len(isi) > FOTO_MAKS:
+		return jawab("tolak", "foto-besar")
+	if not hmac.compare_digest(hashlib.sha256(isi).hexdigest(), sha256):
+		return jawab("tolak", "foto-sidik")
+	salah = _foto_sah(isi)
+	if salah:
+		return jawab("tolak", salah)
+	kunci = _kunci_foto(jaga.spbe)
+	if int(frappe.cache.get(kunci) or 0) >= harian:
+		return jawab("tunda", "batas-harian")  # temporary: tomorrow's budget takes it
+	field = FOTO_JENIS[jenis]
+	# a fresh snapshot, then the visit locked so two uploads of one photo take turns
+	frappe.db.commit()
+	try:
+		v = frappe.db.sql(
+			f"select name, spbe, deleted_at, `{field}` as foto from `tabKunjungan SPBE` where name = %s for update",
+			visit_id,
+			as_dict=True,
+		)
+	except frappe.QueryTimeoutError, frappe.QueryDeadlockError:
+		frappe.db.rollback()
+		return jawab("tunda", "sibuk")
+	if not v or v[0].deleted_at:  # not here yet (still in the PC's outbox), or deleted: no live data (HIDUP)
+		return jawab("tunda", "visit-tidak-ada")
+	if v[0].spbe != jaga.spbe:
+		return jawab("tolak", "spbe-lain")
+	if v[0].foto:
+		return jawab("sudah", visit=visit_id)
+	f = frappe.get_doc(
+		{
+			"doctype": "File",
+			# a random tail: never a guessable URL (the SPK pattern)
+			"file_name": f"gate-{jenis}-{visit_id}-{secrets.token_hex(6)}.webp",
+			"attached_to_doctype": INDUK,
+			"attached_to_name": visit_id,
+			"attached_to_field": field,
+			"is_private": 1,  # served only to who passes cctv.boleh_foto (BerkasKunci.is_downloadable)
+			"content": isi,
+		}
+	).insert(ignore_permissions=True)
+	# `foto_*` is `tidak` in skema (never sent to the copy) and the visit's own `modified` must not move: no change log
+	frappe.db.set_value(INDUK, visit_id, field, f.file_url, update_modified=False)
+	frappe.db.commit()
+	frappe.cache.incrby(kunci, 1)
+	frappe.cache.expire(kunci, DETIK_HARIAN)
+	utils.publish_spbe(jaga.spbe)
+	return jawab("ok", visit=visit_id, jenis=jenis)
+
+
+# untyped parameters, as kirim: Frappe's type check must never answer first
+@frappe.whitelist(methods=["POST"])
+def unggah_foto(visit_id=None, jenis=None, sha256=None, **kwargs):
+	"""One gate CCTV photo of a visit the PC sent through `kirim` (kontrak-spbe-v1 section 12): multipart, form fields
+	`visit_id`, `jenis` (masuk, keluar), `sha256`, the file part `berkas`. Answer `{versi, id, hasil, alasan?}`."""
+	from bpt import perangkat
+
+	perangkat._kosongkan_form()
+	baris = {"id": secrets.token_hex(8), "ip": perangkat._info()["ip"]}
+	return perangkat._tanpa_galat(baris, _unggah_foto, visit_id, jenis, sha256)
+
+
 # ---------- Data Kendaraan (the page `data-kendaraan`) ----------
 
 # the page's and the icon's roles; an SPBE's owner and operator read their own SPBE's (Task 7, 2026-11-24)
@@ -1161,7 +1343,10 @@ HIDUP = {"deleted_at": ("is", "not set")}  # a row the PC deleted (contract 4) i
 KOLOM_KUNJUNGAN = (
 	*("name", "plate", "company_name", "driver_name", "vehicle_type", "state", "gate_in_at", "gate_out_at"),
 	*("document_type", "document_number", "penanda", "in_attempt_id", "out_attempt_id", "document_id"),
+	# the gate CCTV photos, blanked for anyone outside the CCTV Gate rule (`cctv.boleh_lihat`), and SPBE Live's pill
+	*("foto_masuk", "foto_keluar", "simulasi"),
 )
+FOTO = ("foto_masuk", "foto_keluar")
 # a visit's document, shown when its Dokumen cell is clicked (Abel 2026-11-16). Gate data only: no product, quantity
 # or GR/GI. Cylinder figures belong to the SPBE's own system, BPT's to BPT (Samuel 2026-11-16)
 KOLOM_DOKUMEN = ("name", "type", "number", "status", "valid_from", "valid_to", "company_name", "plate")
@@ -1214,7 +1399,12 @@ def data(spbe: str | None = None) -> dict:
 			else []
 		)
 	}
+	from bpt import cctv
+
+	lihat = cctv.boleh_lihat(pilih)
 	for k in kunjungan:
+		if not lihat:
+			k.update(dict.fromkeys(FOTO, None))
 		k["override"] = per_upaya.get(k.pop("in_attempt_id"), []) + per_upaya.get(k.pop("out_attempt_id"), [])
 		d = dokumen.get(k.pop("document_id"))
 		k["dokumen"] = {x: v for x, v in d.items() if x != "name"} if d else None
@@ -1317,6 +1507,12 @@ def isi_uji(kode: str, mor: str, n: int = 1, perbarui: int = 0) -> dict:
 			flags=[p for p in (v.penanda or "").split(",") if p],
 		)
 		data = {k: x for k, x in data.items() if x not in (None, "")}  # Frappe stores an empty Select as ""
+		for k, (jenis_nilai, wajib) in SPEK["visit"].items():
+			# the stored row holds 0 for an unset optional number and a float for a decimal the contract sends as text
+			if k in data and not wajib and not data[k]:
+				del data[k]
+			elif k in data and jenis_nilai[0] == "desimal":
+				data[k] = f"{data[k]:.3f}"
 		kejadian.append({"event_id": uid(), "seq": seq, "jenis": "visit", "data": data})
 		pelat.append(v.plate)
 	for i in range(int(n) if not int(perbarui) else 0):
@@ -2756,6 +2952,378 @@ def _cek_data_spbe(sebagai, kunci: set, pemilik: str):
 		akses.lupa()
 	# an empty scope and a code with a quote are escaped SQL that matches nothing / exactly
 	assert peran._spbe_di("x", []) == "1=0" and peran._spbe_di("x", ["A'B"]) == "x in ('A\\'B')", peran._spbe_di("x", ["A'B"])
+
+
+def _check_foto_lihat() -> str:
+	"""`bench --site bpt.localhost execute bpt.spbe._check_foto_lihat`: who sees a gate CCTV photo (spec
+	2026-12-21-spbe-foto-gate-twin, section 3). A throwaway private File in a UJBS visit's `foto_masuk`: Administrator,
+	Pertamina and mor3 get it in `data`, the File list and the download path (`find_file_by_url`); CNR's operator,
+	SMD's owner, a throwaway UJBS SPBE User and Pemilik SPBE (who read the visit), a MOR 1 user and mor3 with Setelan
+	Akses `cctv` off get an empty `foto_masuk`, no File row and no download. Rolled back; the file removed from disk."""
+	import os
+	import uuid
+
+	from frappe.core.doctype.file.utils import find_file_by_url
+
+	from bpt import akses, cctv, peran, setup
+
+	assert frappe.db.exists("User", setup.MOR_USER), f"no {setup.MOR_USER}: run bpt.setup.seed_demo first"
+	ujb = frappe.db.get_value("SPBE", "UJBS", ["plant_floor", "mor"], as_dict=True)
+	assert ujb and ujb.plant_floor and ujb.mor == "MOR 3", "no UJBS gate row linked to its site: run bpt.setup.seed_demo"
+	assert "bpt.cctv.kondisi_foto" in frappe.get_hooks("permission_query_conditions").get("File", []), (
+		"the cached hooks lack cctv.kondisi_foto: restart bench start, then clear-cache"
+	)
+	cnr = next(s for s in setup.SITUS if s["kode"] == "CNR")
+	smd = next(s["pemilik"] for s in setup.SITUS if s["kode"] == "SMD")
+	perusahaan = frappe.db.get_value("Plant Floor", ujb.plant_floor, "company")
+	jalur = None
+	frappe.set_user("Administrator")
+	akses.lupa()
+	try:
+		akses._tulis(akses.BAWAAN)
+		nama = str(uuid.uuid4())
+		frappe.get_doc(
+			{
+				"doctype": INDUK, "name": nama, "spbe": "UJBS", "flow": "RECEIVING", "state": "IN_SITE", "plate": "D 9 FOTO",
+				"vehicle_type": "SKID_TANK", "gate_in_at": frappe.utils.now_datetime(), "in_attempt_id": str(uuid.uuid4()),
+			}
+		).insert(ignore_permissions=True)
+		f = frappe.get_doc(
+			{
+				"doctype": "File", "file_name": f"cek-foto-{secrets.token_hex(6)}.webp", "is_private": 1,
+				"attached_to_doctype": INDUK, "attached_to_name": nama, "attached_to_field": "foto_masuk",
+				"content": os.urandom(64),
+			}
+		).insert(ignore_permissions=True)
+		jalur = frappe.get_site_path("private", "files", f.file_url.rsplit("/", 1)[-1])
+		frappe.db.set_value(INDUK, nama, "foto_masuk", f.file_url, update_modified=False)
+		# no "Attachment" comment: it carries the URL to the visit's doc room (kunci.BerkasKunci)
+		assert not frappe.db.exists("Comment", {"reference_doctype": INDUK, "reference_name": nama}), "comment"
+
+		def akun(tag, roles, mor=None):
+			email = f"cek-foto-{tag}@contoh.test"
+			assert not frappe.db.exists("User", email), f"{email} exists: delete the leftover test user"
+			u = frappe.get_doc({"doctype": "User", "email": email, "first_name": f"Cek {tag}", "send_welcome_email": 0})
+			if mor:
+				u.bpt_mor = mor
+			for r in roles:
+				u.append("roles", {"role": r})
+			u.insert(ignore_permissions=True)
+			return email
+
+		op_ujb = akun("operator", [peran.OPERATOR_SPBE])
+		peran.atur(op_ujb, perusahaan, ujb.plant_floor)
+		pemilik_ujb = akun("pemilik", [peran.PEMILIK_SPBE])
+		peran.atur(pemilik_ujb, perusahaan)
+		mor1 = akun("mor1", [peran.PERTAMINA_MOR], "MOR 1")
+
+		def lihat(user):
+			"""(foto_masuk in data, File listed, downloadable, has_permission) as `user`."""
+			frappe.set_user(user)
+			akses.lupa()
+			try:
+				d = data("UJBS")
+				k = next((x for x in d["kunjungan"] if x.name == nama), None)
+				dibaca = k is not None
+				foto = k.foto_masuk if k else None
+				daftar = bool(frappe.get_list("File", filters={"name": f.name}, pluck="name"))
+				unduh = find_file_by_url(f.file_url) is not None
+				boleh = bool(frappe.has_permission("File", "read", doc=frappe.get_doc("File", f.name), user=user))
+				frappe.clear_messages()
+				return dibaca, foto, daftar, unduh, boleh
+			finally:
+				frappe.set_user("Administrator")
+				akses.lupa()
+
+		def jalur_lain(user):
+			"""The side doors of the 2026-12-21 leak hunt, as `user`: (zip_files and email.make refused by blokir,
+			the File names in the form's docinfo, the photo field in getdoc's doc and in frappe.client.get_value)."""
+			from frappe.client import get_value
+			from werkzeug.test import EnvironBuilder
+			from werkzeug.wrappers import Request
+
+			from bpt import blokir
+
+			def ditolak(metode, **form):
+				frappe.local.request = Request(EnvironBuilder(path="/api/method/" + metode, method="POST").get_environ())
+				frappe.local.form_dict = frappe._dict(form)
+				try:
+					blokir.tolak()
+					return False
+				except frappe.PermissionError:
+					frappe.clear_messages()
+					return True
+				finally:
+					frappe.local.request = None
+					frappe.local.form_dict = frappe._dict()
+
+			frappe.set_user(user)
+			akses.lupa()
+			try:
+				tolak = (
+					ditolak("frappe.core.api.file.zip_files", files=frappe.as_json([f.name])),
+					ditolak("frappe.core.doctype.communication.email.make", doctype=INDUK, name=nama, attachments=f.name),
+				)
+				# the overrides hooks.py names, as Frappe would call them for these two paths
+				over = frappe.get_hooks("override_whitelisted_methods")
+				frappe.local.response = frappe._dict(docs=[])
+				frappe.get_attr(over["frappe.desk.form.load.getdoc"][-1])(INDUK, nama)
+				lampiran = {a.name for a in frappe.response.docinfo.attachments}
+				dok = frappe.response.docs[0].get("foto_masuk")
+				frappe.local.response = frappe._dict(docs=[])
+				frappe.get_attr(over["frappe.desk.form.load.get_docinfo"][-1])(doctype=INDUK, name=nama)
+				lampiran |= {a.name for a in frappe.response.docinfo.attachments}
+				nilai = (get_value(INDUK, "foto_masuk", {"name": nama}) or {}).get("foto_masuk")
+				frappe.clear_messages()
+				return tolak, f.name in lampiran, dok, nilai
+			finally:
+				frappe.local.response = frappe._dict(docs=[])
+				frappe.set_user("Administrator")
+				akses.lupa()
+
+		for user in ("Administrator", setup.PERTAMINA_USER, setup.MOR_USER):
+			assert lihat(user) == (True, f.file_url, True, True, True), (user, lihat(user))
+			assert cctv.boleh_lihat("UJBS", user), user
+			assert jalur_lain(user) == ((True, True), True, f.file_url, f.file_url), (user, jalur_lain(user))
+		# an SPBE's owner and operator read the visit, never its photo
+		for user in (op_ujb, pemilik_ujb):
+			assert lihat(user) == (True, None, False, False, False), (user, lihat(user))
+			assert not cctv.boleh_lihat("UJBS", user), user
+			assert jalur_lain(user) == ((True, True), False, None, None), (user, jalur_lain(user))
+		# the Asisten never reads the photo fields: they would go to Anthropic or Google
+		from bpt import asisten
+
+		for kolom in FOTO:
+			try:
+				asisten._pribadi(INDUK, kolom)
+				raise AssertionError(f"asisten reads {kolom}")
+			except ValueError:
+				pass
+		# others read neither (CNR's operator, SMD's owner, another MOR)
+		for user in (cnr["operator"], smd, mor1):
+			if frappe.db.exists("User", user):
+				assert lihat(user)[1:] == (None, False, False, False), (user, lihat(user))
+		# mor3 with `cctv` off: the visit, no photo
+		akses._tulis({**akses.BAWAAN, peran.PERTAMINA_MOR: akses.BAWAAN[peran.PERTAMINA_MOR] - {"cctv"}})
+		assert lihat(setup.MOR_USER) == (True, None, False, False, False), lihat(setup.MOR_USER)
+		akses._tulis(akses.BAWAAN)
+		# never raises: no SPBE, Guest or an unknown SPBE for a MOR user is no
+		assert not cctv.boleh_lihat("TIDAK-ADA", setup.MOR_USER)
+		assert not cctv.boleh_lihat(None, setup.PERTAMINA_USER) and not cctv.boleh_lihat("UJBS", "Guest")
+		assert cctv.kondisi_foto("Guest").startswith("(ifnull("), cctv.kondisi_foto("Guest")
+	finally:
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+		akses.lupa()
+		frappe.local.message_log = []
+		if jalur and os.path.exists(jalur):
+			os.remove(jalur)
+	return "ok"
+
+
+def _check_foto() -> str:
+	"""`bench --site bpt.localhost execute bpt.spbe._check_foto`: the photo door `unggah_foto` on a faked cloud (two
+	throwaway SPBEs, a Gate SPBE account and its PC row, the gate header and sidik faked). ok then `sudah`, the stored
+	bytes the sent bytes; every refusal code; the daily budget; a PC BPT, Administrator and tunggal refused. Rolled
+	back (`frappe.db.commit` a no-op inside), row counts compared, its files removed from disk, its Redis keys deleted."""
+	import os
+	import uuid
+
+	from PIL import Image
+	from werkzeug.test import EnvironBuilder
+	from werkzeug.wrappers import Request
+
+	from bpt import perangkat
+	from bpt.replikasi import konfig_uji
+
+	perangkat._boleh_cek(frappe.local.site, frappe.conf)
+	pf = frappe.db.get_value("Plant Floor", {"bpt_jenis": "BPT", "bpt_data_contoh": 1, "bpt_kode": ("is", "set")}, "name")
+	assert pf, "no sample BPT: run bpt.setup.seed_demo first"
+	for s in ("CEK-FA", "CEK-FB"):
+		assert not frappe.db.exists("SPBE", s), f"SPBE {s} exists: delete the leftover test row"
+	tabel = (INDUK, "File", "User", perangkat.DOCTYPE)
+	sebelum = {t: frappe.db.count(t) for t in tabel}
+	req_asli = getattr(frappe.local, "request", None)
+	akun, berkas = [], []
+	publish_asli = utils.publish_spbe
+	terbit = []
+	replikasi.reset_tolak()
+	try:
+		with perangkat._tanpa_commit():
+			perangkat._spbe_uji("CEK-FA", "MOR 3")
+			perangkat._spbe_uji("CEK-FB", "MOR 1")
+			email = perangkat.siapkan_spbe("CEK-FA", "cek-foto")[0]
+			akun.append(email)
+			sidik = secrets.token_hex(32)
+			frappe.flags.bpt_perangkat = True
+			try:
+				frappe.get_doc(
+					{
+						"doctype": perangkat.DOCTYPE, "jenis": "SPBE", "spbe": "CEK-FA", "plant_floor": None,
+						"status": "Aktif", "user": email, "sidik": sidik,
+					}
+				).insert(ignore_permissions=True)
+			finally:
+				frappe.flags.bpt_perangkat = None
+			pc_bpt, _, sidik_bpt = retest._pc_uji(pf, "cek-foto")
+			akun.append(pc_bpt)
+
+			def kunjungan(spbe):
+				nama = str(uuid.uuid4())
+				frappe.get_doc(
+					{
+						"doctype": INDUK, "name": nama, "spbe": spbe, "flow": "RECEIVING", "state": "IN_SITE",
+						"plate": "D 9 FOTO", "vehicle_type": "SKID_TANK", "gate_in_at": frappe.utils.now_datetime(),
+						"in_attempt_id": str(uuid.uuid4()),
+					}
+				).insert(ignore_permissions=True)
+				return nama
+
+			va, vb = kunjungan("CEK-FA"), kunjungan("CEK-FB")
+
+			def webp(w=160, h=90, lossless=False) -> bytes:
+				# noise: never the same bytes twice, so Frappe's content dedupe never points at an older run's file
+				buf = io.BytesIO()
+				Image.frombytes("RGB", (w, h), os.urandom(w * h * 3)).save(buf, "WEBP", lossless=lossless, quality=40)
+				return buf.getvalue()
+
+			def png() -> bytes:
+				buf = io.BytesIO()
+				Image.new("RGB", (16, 16)).save(buf, "PNG")
+				return buf.getvalue()
+
+			asli = webp()
+			assert _ukuran_webp(asli) == (160, 90), _ukuran_webp(asli)
+			assert _ukuran_webp(webp(lossless=True)) == (160, 90)
+			# headers declaring 1921 px wide, VP8 and VP8L: refused before Pillow opens them
+			lebar = bytearray(webp())
+			lebar[26:28] = (1921).to_bytes(2, "little")
+			lebar_l = bytearray(webp(lossless=True))
+			lebar_l[21:25] = (1920 | 89 << 14).to_bytes(4, "little")
+			besar = b"RIFF" + os.urandom(FOTO_MAKS + 1)
+			sha = lambda b: hashlib.sha256(bytes(b)).hexdigest()  # noqa: E731
+			g = secrets.token_hex(24)
+
+			def kirim(visit, jenis, isi, sha256=None, user=None, bagian="berkas"):
+				data = {bagian: (io.BytesIO(bytes(isi)), "f.webp", "image/webp")} if isi is not None else {}
+				frappe.local.request = Request(
+					EnvironBuilder(
+						path="/api/method/bpt.spbe.unggah_foto",
+						method="POST",
+						headers={"X-BPT-Gerbang-Perangkat": g, "X-BPT-IP": perangkat.IP_UJI},
+						data=data,
+					).get_environ()
+				)
+				frappe.set_user(user or email)
+				try:
+					return unggah_foto(visit_id=visit, jenis=jenis, sha256=sha(isi or b"") if sha256 is None else sha256)
+				finally:
+					frappe.set_user("Administrator")
+					frappe.clear_messages()
+
+			def kode(j):
+				return (j["hasil"], j.get("alasan"))
+
+			def berkas_dari(visit):
+				return frappe.get_all(
+					"File", filters={"attached_to_doctype": INDUK, "attached_to_name": visit}, pluck="file_url"
+				)
+
+			utils.publish_spbe = terbit.append
+			with (
+				konfig_uji(bpt_mode="sumber", bpt_perangkat_gerbang=g),
+				perangkat._gerbang_uji(g),
+				perangkat._sidik_uji(sidik),
+			):
+				j = kirim(va, "masuk", asli)
+				assert kode(j) == ("ok", None) and j["versi"] == 1 and len(j["id"]) == 16, j
+				urls = berkas_dari(va)
+				berkas.extend(urls)
+				assert len(urls) == 1 and urls[0].startswith(f"/private/files/gate-masuk-{va}-"), urls
+				with open(frappe.get_site_path("private", "files", urls[0].rsplit("/", 1)[-1]), "rb") as f:
+					assert f.read() == asli, "the stored photo is not the sent bytes"
+				fr = frappe.db.get_value("File", {"file_url": urls[0]}, ["is_private", "attached_to_field"], as_dict=True)
+				assert fr.is_private == 1 and fr.attached_to_field == "foto_masuk", fr
+				assert frappe.db.get_value(INDUK, va, "foto_masuk") == urls[0]
+				assert terbit == ["CEK-FA"], terbit
+				# idempotent per (visit, jenis): `sudah`, no second File, also for other bytes
+				assert kode(kirim(va, "masuk", asli)) == ("sudah", None)
+				assert kode(kirim(va, "masuk", webp())) == ("sudah", None)
+				assert berkas_dari(va) == urls, "a resend added a File"
+				for apa, args, harap in (
+					("a visit not here yet", (str(uuid.uuid4()), "keluar", asli), ("tunda", "visit-tidak-ada")),
+					("another SPBE's visit", (vb, "masuk", asli), ("tolak", "spbe-lain")),
+					("over 200 KB", (va, "keluar", besar), ("tolak", "foto-besar")),
+					("a VP8 header 1921 px wide", (va, "keluar", lebar), ("tolak", "foto-piksel")),
+					("a VP8L header 1921 px wide", (va, "keluar", lebar_l), ("tolak", "foto-piksel")),
+					("a PNG", (va, "keluar", png()), ("tolak", "foto-format")),
+					("a wrong sha256", (va, "keluar", asli, "0" * 64), ("tolak", "foto-sidik")),
+					("an upper-case sha256", (va, "keluar", asli, sha(asli).upper()), ("tolak", "parameter")),
+					("a bad jenis", (va, "samping", asli), ("tolak", "parameter")),
+					("a bad visit id", ("a b", "keluar", asli), ("tolak", "parameter")),
+					("no file part", (va, "keluar", None, "0" * 64), ("tolak", "parameter")),
+				):
+					assert kode(kirim(*args)) == harap, (apa, kirim(*args))
+				# a visit the PC deleted is no live data: no photo lands on it (leak hunt 2026-12-21)
+				frappe.db.set_value(INDUK, va, "deleted_at", frappe.utils.now_datetime(), update_modified=False)
+				assert kode(kirim(va, "keluar", asli)) == ("tunda", "visit-tidak-ada")
+				assert not frappe.db.get_value(INDUK, va, "foto_keluar")
+				frappe.db.set_value(INDUK, va, "deleted_at", None, update_modified=False)
+				assert kode(kirim(va, "keluar", asli, bagian="foto")) == ("tolak", "parameter"), "another part name"
+				assert berkas_dari(va) == urls and not berkas_dari(vb), "a refused photo was stored"
+				assert not frappe.db.get_value(INDUK, va, "foto_keluar"), "a refused photo set foto_keluar"
+				# the daily budget per SPBE: at it, temporary `batas-harian`; malformed, every call refused
+				hari_ini = int(frappe.cache.get(_kunci_foto("CEK-FA")) or 0)
+				assert hari_ini >= 1, "the stored photo did not count against the SPBE's daily budget"
+				with konfig_uji(bpt_spbe_foto_harian=hari_ini):
+					assert kode(kirim(va, "keluar", webp())) == ("tunda", "batas-harian")
+				with konfig_uji(bpt_spbe_foto_harian="x"):
+					e = perangkat._harus(lambda: kirim(va, "keluar", webp()), frappe.PermissionError, "Ditolak.")
+					assert perangkat._sebab(e) == "tolak:spbe:foto-harian-config", perangkat._sebab(e)
+				# the exit photo of the same visit is its own
+				assert kode(kirim(va, "keluar", webp(lossless=True))) == ("ok", None)
+				berkas.extend(u for u in berkas_dari(va) if u not in berkas)
+				assert frappe.db.get_value(INDUK, va, "foto_keluar").startswith(f"/private/files/gate-keluar-{va}-")
+				# the door's own call limit: 429 over it
+				with konfig_uji(bpt_spbe_batas_foto=1):
+					perangkat._harus(lambda: kirim(va, "keluar", asli), frappe.RateLimitExceededError, "Ditolak.")
+				frappe.cache.delete(_kunci_batas(email, "foto"))
+				# not a Gate SPBE account: a PC BPT (its own certificate) and Administrator
+				replikasi.reset_tolak()
+				with perangkat._sidik_uji(sidik_bpt):
+					e = perangkat._harus(lambda: kirim(va, "keluar", asli, user=pc_bpt), frappe.PermissionError, "Ditolak.")
+				assert perangkat._sebab(e) == "tolak:spbe:bukan-spbe", perangkat._sebab(e)
+				replikasi.reset_tolak()
+				e = perangkat._harus(
+					lambda: kirim(va, "keluar", asli, user="Administrator"), frappe.PermissionError, "Ditolak."
+				)
+				assert perangkat._sebab(e) == "tolak:spbe:bukan-spbe", perangkat._sebab(e)
+				# no tunggal path
+				with konfig_uji(bpt_mode="tunggal"):
+					e = perangkat._harus(lambda: kirim(va, "keluar", asli), frappe.PermissionError, "Ditolak.")
+				assert perangkat._sebab(e) == "tolak:spbe:mode", perangkat._sebab(e)
+			assert terbit == ["CEK-FA", "CEK-FA"], terbit
+	finally:
+		utils.publish_spbe = publish_asli
+		frappe.set_user("Administrator")
+		frappe.local.request = req_asli
+		frappe.db.rollback()
+		frappe.local.form_dict = frappe._dict()
+		frappe.local.response.pop("http_status_code", None)
+		for s in ("CEK-FA", "CEK-FB"):
+			frappe.cache.delete(_kunci_foto(s))
+		for u in akun:
+			for pintu in BATAS_PINTU:
+				frappe.cache.delete(_kunci_batas(u, pintu))
+			frappe.clear_cache(user=u)
+		replikasi.reset_tolak()
+		for u in berkas:
+			jalur = frappe.get_site_path("private", "files", u.rsplit("/", 1)[-1])
+			if os.path.exists(jalur):
+				os.remove(jalur)
+	sesudah = {t: frappe.db.count(t) for t in tabel}
+	assert sesudah == sebelum, f"row counts changed: {sebelum} -> {sesudah}"
+	return "ok"
 
 
 def akun_peran(user: str) -> set:

@@ -1,7 +1,8 @@
 // Loaded on demand by the SPBE Live page (frappe.require("spbe_live.bundle.js")); three.js is bundled from this app's node_modules.
 // The SPBEs are the SPBE Plant Floors the user may read (Frappe's own permissions and User Permissions scope the list:
 // Pertamina every SPBE, a MOR user its MOR's, an SPBE's owner and operator their own). Only the name, code, city and map
-// position reach the page; everything moving in the twin is a simulation of PERTA PAS's proposal (twin_spbe.js).
+// position reach the page; everything moving in the twin is a simulation of PERTA PAS's proposal (twin_spbe.js), except
+// the trucks of an SPBE with real gate data (`umpan`, bpt.spbe_live.DATA_ASLI).
 // Like BPT Live it opens on the map of Indonesia (BPT Live's peta.js, its figures off), always, even with one SPBE (Abel
 // 2026-11-30); a pin dives into that SPBE's twin, Kembali goes back up. Calls are silent: an error is one line on the page,
 // never a dialog (a kept screen).
@@ -26,7 +27,162 @@ const CSS = `.kembali{position:absolute;top:12px;left:16px;width:54px;height:54p
 .kembali.gelap{background:rgb(255 255 255/.45);-webkit-backdrop-filter:blur(18px) saturate(1.6);backdrop-filter:blur(18px) saturate(1.6);
   border-color:transparent;box-shadow:0 10px 30px rgb(2 10 13/.32)}
 .kembali svg{width:22px;height:22px}
-.kembali[hidden]{display:none}`;
+.kembali[hidden]{display:none}
+.sim{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;pointer-events:auto;
+  font:13px var(--font-stack, Inter, system-ui, sans-serif);color:#0f1b33}
+.sim[hidden],.sim .menu[hidden],.sim .ket:empty{display:none}
+.sim button{border:1px solid rgb(15 23 42/.12);border-radius:10px;background:#fff;color:#0455b5;padding:8px 14px;font:600 13px inherit;font-family:inherit;
+  cursor:pointer;box-shadow:0 4px 16px rgb(15 23 42/.12)}
+.sim button:hover{background:#eef3fc}
+.sim button:disabled{opacity:.55;cursor:default}
+.sim .hapus{color:#b42318}
+.sim .grup{position:relative}
+.sim .menu{position:absolute;bottom:calc(100% + 6px);left:0;display:flex;flex-direction:column;gap:4px;min-width:150px}
+.sim .ket{background:rgb(255 255 255/.92);border-radius:8px;padding:6px 10px;box-shadow:0 4px 16px rgb(15 23 42/.12);max-width:320px}`;
+const SIM_HTML = `<div class="sim" hidden><div class="grup"><button type="button" class="buat">Simulasi truk</button>
+  <div class="menu" hidden><button type="button" data-flow="RECEIVING">Truk bongkar</button><button type="button" data-flow="DISPATCH">Truk muat</button></div></div>
+  <button type="button" class="hapus">Hapus data simulasi</button><span class="ket" role="status"></span></div>`;
+
+// one call without Frappe's request layer: an error never becomes a dialog (a kept screen); the refusal's own text
+// (e.g. "Maksimal 5 truk simulasi di dalam.") comes back as the Error's message, shown with textContent
+async function minta(metode, args, post) {
+	const r = await fetch(`/api/method/${metode}` + (post ? "" : "?" + new URLSearchParams(args)), {
+		method: post ? "POST" : "GET",
+		credentials: "same-origin",
+		headers: { Accept: "application/json", "X-Frappe-CSRF-Token": frappe.csrf_token, ...(post ? { "Content-Type": "application/json" } : {}) },
+		body: post ? JSON.stringify(args) : undefined,
+	});
+	const j = await r.json().catch(() => ({}));
+	if (r.ok) return j.message;
+	let teks = "Gagal, coba lagi.";
+	try {
+		const m = JSON.parse(j._server_messages || "[]")[0];
+		if (m) teks = JSON.parse(m).message || teks;
+	} catch (e) {
+		/* the fixed text stays */
+	}
+	throw new Error(teks);
+}
+
+// real trucks (Abel 2026-12-21, spec 2026-12-21-spbe-foto-gate-twin): the twin of an SPBE in spbe_live.DATA_ASLI draws
+// only its gate visits, read from bpt.spbe_live.kunjungan every 30 s and on each `bpt_spbe` event of its gate row's
+// doc room, from the last cursor. Who may (`bisa_simulasi`) gets the Simulasi buttons. Stops for good when the SPBE
+// has no real data.
+function umpan(kode, tw, sim) {
+	let kursor = "", mati = false, sibuk = false, lagi = false, jam = null, coba = null, aktif = false;
+	const simId = new Set();
+	const ket = sim.querySelector(".ket"), menu = sim.querySelector(".menu");
+	const pesan = (t) => (ket.textContent = t || "");
+	async function muat(penuh = false) {
+		if (mati || !aktif) return;
+		if (sibuk) {
+			lagi = lagi === "penuh" || penuh ? "penuh" : true; // once this one is back
+			return;
+		}
+		sibuk = true;
+		try {
+			const pn = penuh || !kursor;
+			const d = await minta("bpt.spbe_live.kunjungan", pn ? { spbe: kode } : { spbe: kode, sejak: kursor });
+			if (mati || !d) return;
+			tw.dataAsli(d.data_asli);
+			if (!d.data_asli) return henti();
+			tw.kunjungan(d.kunjungan, pn);
+			if (pn) simId.clear();
+			for (const v of d.kunjungan) v.simulasi ? simId.add(v.id) : simId.delete(v.id);
+			kursor = d.kursor || "";
+			sim.hidden = !d.bisa_simulasi;
+		} catch (e) {
+			console.warn("SPBE Live (kunjungan):", e.message); // the next poll tries again
+		} finally {
+			sibuk = false;
+			if (lagi && !mati) {
+				const p = lagi === "penuh";
+				lagi = false;
+				muat(p);
+			}
+		}
+	}
+	const segar = (e) => e && e.spbe === kode && muat();
+	// Frappe drops a doc_subscribe within 1 s of the last one, so try again until the room is really joined (Data Kendaraan's)
+	const masuk = () => {
+		clearInterval(coba);
+		const tick = () => {
+			if (mati || !aktif || frappe.realtime.open_docs?.has(`SPBE:${kode}`)) return clearInterval(coba);
+			frappe.realtime.doc_subscribe("SPBE", kode);
+		};
+		coba = setInterval(tick, 1100);
+		tick();
+	};
+	const sambung = () => {
+		frappe.realtime.open_docs?.delete(`SPBE:${kode}`);
+		masuk();
+		muat();
+	};
+	function lanjut() {
+		if (mati || aktif) return; // never a second set of listeners
+		aktif = true;
+		frappe.realtime.on("bpt_spbe", segar);
+		frappe.realtime.on("connect", sambung);
+		masuk();
+		clearInterval(jam);
+		jam = setInterval(() => muat(), 30000);
+		muat();
+	}
+	function jeda() {
+		aktif = false;
+		clearInterval(jam);
+		clearInterval(coba);
+		frappe.realtime.off("bpt_spbe", segar);
+		frappe.realtime.off("connect", sambung);
+		frappe.realtime.doc_unsubscribe("SPBE", kode);
+	}
+	function henti() {
+		if (mati) return;
+		jeda();
+		mati = true;
+		sim.hidden = true;
+		pesan("");
+	}
+	// the buttons: a menu of the two trucks, then the delete with its count
+	const tulis = async (metode, args) => {
+		for (const b of sim.querySelectorAll("button")) b.disabled = true;
+		try {
+			return await minta(metode, args, true);
+		} catch (e) {
+			pesan(e.message);
+			return null;
+		} finally {
+			for (const b of sim.querySelectorAll("button")) b.disabled = false;
+		}
+	};
+	sim.querySelector(".buat").onclick = () => (menu.hidden = !menu.hidden);
+	for (const b of menu.querySelectorAll("button"))
+		b.onclick = async () => {
+			menu.hidden = true;
+			pesan("");
+			const r = await tulis("bpt.spbe_live.simulasi", { spbe: kode, flow: b.dataset.flow });
+			if (r) {
+				pesan(`${b.textContent} simulasi dibuat, menuju gate.`);
+				muat();
+			}
+		};
+	sim.querySelector(".hapus").onclick = () => {
+		menu.hidden = true;
+		const n = simId.size;
+		frappe.confirm(
+			n ? `Hapus ${n} kunjungan simulasi di SPBE ini? Truk simulasi yang masih di dalam akan keluar.` : "Hapus semua data simulasi di SPBE ini?",
+			async () => {
+				const r = await tulis("bpt.spbe_live.hapus_simulasi", { spbe: kode });
+				if (r) {
+					pesan(`${r.dihapus} kunjungan simulasi dihapus.`);
+					muat(true); // a deleted visit is missing from a full read: its truck drives out
+				}
+			}
+		);
+	};
+	lanjut();
+	return { jeda, lanjut, henti };
+}
 
 bpt.spbe_live.halaman = (host) => {
 	const ASSET = "/assets/bpt/images/";
@@ -43,7 +199,8 @@ bpt.spbe_live.halaman = (host) => {
 	ui.style.pointerEvents = "none";
 	const r = ui.attachShadow({ mode: "open" });
 	// the first view loads under BPT Live's PERTA PAS mark: the map is lifted only once its photos are drawn (peta.siap)
-	r.innerHTML = `<style>${AWAN_CSS}${CSS}</style>${AWAN_HTML}`;
+	r.innerHTML = `<style>${AWAN_CSS}${CSS}</style>${AWAN_HTML}${SIM_HTML}`;
+	const simEl = r.querySelector(".sim");
 	const awan = r.querySelector(".awan");
 	const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
 	const buka = async () => {
@@ -74,8 +231,14 @@ bpt.spbe_live.halaman = (host) => {
 	kembali.hidden = true;
 	r.append(kembali);
 
-	let twin = null, peta = null, daftar = null, aktif = null, sibuk = false, siap = null;
+	let twin = null, peta = null, daftar = null, aktif = null, sibuk = false, siap = null, feed = null;
+	const lepasFeed = () => {
+		feed?.henti();
+		feed = null;
+		simEl.hidden = true;
+	};
 	const pesan = (teks) => {
+		lepasFeed();
 		twin?.dispose();
 		twin = bpt.spbe_live.twin = null;
 		petaHost.style.display = "none";
@@ -107,7 +270,8 @@ bpt.spbe_live.halaman = (host) => {
 		peta?.pause();
 		petaHost.style.display = "none";
 		host.style.display = "";
-		if (twin && s.name === aktif) return twin.resume();
+		if (twin && s.name === aktif) return twin.resume(), feed?.lanjut();
+		lepasFeed();
 		twin?.dispose();
 		aktif = s.name;
 		twin = mount(host, {
@@ -122,11 +286,14 @@ bpt.spbe_live.halaman = (host) => {
 		});
 		host.shadowRoot.append(Object.assign(document.createElement("style"), { textContent: ".top{left:78px}" })); // beside Kembali
 		bpt.spbe_live.twin = twin; // the open twin, for tools/spbe_live_desk.mjs
+		// its gate row is named by the site's code (UJBS); the server answers data_asli false for any other SPBE
+		if (s.bpt_kode) feed = umpan(s.bpt_kode, twin, simEl);
 		kembali.classList.remove("gelap");
 		kembali.hidden = false;
 	}
 	function keMap() {
 		const dari = aktif;
+		lepasFeed();
 		twin?.dispose();
 		twin = bpt.spbe_live.twin = null;
 		aktif = null;
@@ -226,6 +393,7 @@ bpt.spbe_live.halaman = (host) => {
 		jeda: () => {
 			twin?.pause();
 			peta?.pause();
+			feed?.jeda();
 		},
 	};
 };

@@ -76,7 +76,9 @@ List) but out of reach, for everyone including Administrator. To make something 
   - It refuses the Desk views, prints, exports and writes of blocked things, and every method that lives under a
     blocked doctype, page or report (`…doctype.kanban_board.…`, `…page.sales_funnel.…`), except `METODE_BOLEH`
     (what kept screens call; add to it when a crawl shows a kept screen getting "Modul ini tidak dipakai").
-    `TULIS_TOLAK` (new number cards, saved reports, list settings), `frappe.automation.*` and
+    `TULIS_TOLAK` (new number cards, saved reports, list settings; since 2026-12-21 `zip_files` by both paths,
+    `frappe.core.doctype.file.file.zip_files` and `frappe.core.api.file.zip_files`, and `communication.email.make`:
+    they hand out file bytes by File name past the File permission hooks, `cctv.boleh_foto`, and BPT uses neither), `frappe.automation.*` and
     `frappe.integrations.oauth2.*` (the OAuth provider: `authorize`, `get_token`, `register_client` are `allow_guest`,
     and BPT is never a provider; the trailing dot spares `oauth2_logins`, the SSO consumer the on-prem copy uses) are
     refused outright. First of all, before the escape hatch and in every mode, a `Frappe-Authorization-Source`

@@ -887,3 +887,43 @@ the gate is kept.
 - 4.12: four new doors, `tarik_master`, `cari`, `daftar_tag`, `gi`.
 - Why still v1: every new key is optional and every new jenis or door is new. The order that matters is again
   **the cloud first**: a PC sending the new keys or jenis to an older cloud gets `field-asing` or `jenis-rentang` (permanent, so the agent parks them).
+
+**2026-12-21, the gate photo (Abel; design `2026-12-21-spbe-foto-gate-twin-design.md`).** A new door, section 12:
+one CCTV photo per visit and direction. Still v1: the door is new and `kirim` is unchanged. **The cloud first**: an
+older cloud answers 404 at nginx for the path, which the agent treats as temporary.
+
+## 12. Gate photo door (`spbe.unggah_foto`)
+
+`POST /api/method/bpt.spbe.unggah_foto` on the device host, `multipart/form-data`, the same token, gate secret and
+certificate as `kirim`. Form fields:
+
+| Field | Rule |
+|---|---|
+| `visit_id` | the visit's `data.id` (section 2 id rule), sent before through `kirim` |
+| `jenis` | `masuk` (gate in) or `keluar` (gate out) |
+| `sha256` | 64 lowercase hex, the SHA-256 of the file's bytes |
+| `berkas` | exactly one file part: a WebP (VP8, VP8L or VP8X), at most 200 KB, at most 1920 px on either side |
+
+Limits: the whole body at most 216 KB; 60 calls per 60 s per account (site config `bpt_spbe_batas_foto`, over it
+429); 2000 photos per SPBE per day (`bpt_spbe_foto_harian`). Guard order: role exactly Gate SPBE, the call limit,
+mode sumber, `perangkat.jaga("SPBE")`, the SPBE row, the daily budget's config. A refusal there is a 403 "Ditolak.
+ID <id>" (`spbe:bukan-spbe`, `spbe:mode`, `spbe:foto-harian-config`, ...).
+
+Answer (200): `{"versi": 1, "id": "<16 hex>", "hasil": "ok" | "sudah" | "tunda" | "tolak", "alasan"?: str}`.
+
+| `hasil` | `alasan` | Meaning, what the agent does |
+|---|---|---|
+| `ok` | | stored as a private File on the visit, field `foto_masuk` or `foto_keluar`, bytes as sent; done |
+| `sudah` | | that field already holds a photo (a resend); done |
+| `tunda` | `visit-tidak-ada` | the visit is not stored yet (still in the outbox); retry later |
+| `tunda` | `batas-harian` | the SPBE's daily budget is spent; retry tomorrow |
+| `tunda` | `sibuk` | the visit's row is locked by another upload; retry |
+| `tolak` | `parameter` | a field or the file part is missing or malformed; drop it |
+| `tolak` | `foto-besar` | over 200 KB |
+| `tolak` | `foto-sidik` | the bytes do not hash to `sha256` |
+| `tolak` | `foto-format` | not a WebP, or it does not decode |
+| `tolak` | `foto-piksel` | wider or taller than 1920 px (read from the header, never decoded) |
+| `tolak` | `spbe-lain` | the visit belongs to another SPBE |
+
+The photo never replicates (`foto_masuk`, `foto_keluar` are `tidak` in skema) and is shown only to who may watch that
+SPBE's CCTV (`cctv.boleh_lihat`: System Manager, Pertamina, the SPBE's Pertamina MOR, with Setelan Akses `cctv`).

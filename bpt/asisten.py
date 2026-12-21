@@ -105,6 +105,7 @@ TANPA_FIELD = {
 	"Kunjungan SPBE": frozenset(
 		{"driver_name", "crew_id", "crew_code", "langkah", "bast_by_name", "verified_by_name", "approver_name", "approver_code"}
 		| {"substitute_reason"}
+		| {"foto_masuk", "foto_keluar"}  # the gate CCTV photos show the driver's face (2026-12-21)
 	),
 	"Override SPBE": frozenset({"user_id", "user_code", "reason"}),
 	# a document's maker and its typed reasons (leak hunt 2026-12-16: free text may hold a name)

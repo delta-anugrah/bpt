@@ -4,7 +4,12 @@
 //   Pertamina: the SPBE desktop icon, its sidebar holding SPBE Live and Dokumen SPA/LO; /desk/spbe-live opens on the map ("Pengawasan
 //     SPBE"), ?plant_floor= opens the twin with the SPBE's name; 30 simulated minutes (`_langkah`) keep cylinders flowing to the trucks (no deadlock: the loaded count grows every 5 minutes) and the
 //     KPI cards and the scale panel show figures.
-//   Operator CNR (SPBE User): the SPBE icon with SPBE Live first; the map, then its own SPBE only (no picker with one SPBE).
+//   Administrator on SPBE Ujung Berung (UJBS, real trucks, 2026-12-21): Simulasi truk shows; a pressed Truk bongkar's
+//     truck starts at the road (first 10 % of its trip), passes the barrier, sits at its dock after a reload;
+//     `bpt.spbe_live.tutup_simulasi` (bench, clock +200 s) closes it and it drives out; Hapus data simulasi asks with a
+//     count, deletes the visits (committed; also run before and after) and a Truk muat still coming leaves.
+//   Operator CNR (SPBE User): the SPBE icon with SPBE Live first; the map, then its own SPBE only (no picker with one SPBE),
+//     no Simulasi bar.
 //   Laporan SPBE (/desk/laporan-spbe, sample figures): DATA CONTOH, rows per day (the operator: CNR's only), sums that
 //     add up, a chart; as Pertamina and Operator CNR.
 //   Pemilik MBD (a BPT-only owner): no SPBE icon, /desk/spbe-live goes back to the Desk home, no Laporan SPBE and its data is a 403.
@@ -16,8 +21,14 @@ import {mkdirSync} from 'fs';
 
 const BENCH = process.env.BPT_BENCH || process.env.HOME + '/Desktop/bpt-bench', OUT = new URL('out/', import.meta.url).pathname;
 const SITE = process.env.CRAWL_SITE || 'bpt.localhost';
-const py = (site, code) => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe\nfrappe.init(site=${JSON.stringify(site)}, sites_path=".")\nfrappe.connect()\n${code}`],
-  {cwd: BENCH + '/sites'}).toString().trim().split('\n').pop();
+const py = (site, code) => {
+  try {
+    return execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe\nfrappe.init(site=${JSON.stringify(site)}, sites_path=".")\nfrappe.connect()\n${code}`],
+      {cwd: BENCH + '/sites', stdio: ['ignore', 'pipe', 'pipe']}).toString().trim().split('\n').pop();
+  } catch (e) {  // the traceback's last lines, not a dump of the buffers
+    throw new Error('bench python failed: ' + String(e.stderr || e.message).trim().split('\n').slice(-3).join(' | '));
+  }
+};
 const login = (site, user) => py(site, `from frappe.auth import CookieManager, LoginManager
 frappe.utils.set_request(path="/"); frappe.local.cookie_manager = CookieManager(); frappe.local.login_manager = LoginManager()
 frappe.flags.bpt_sesi_bench = True
@@ -162,6 +173,72 @@ try {
   await tutup(page, 'Pertamina');
   await laporan('pertamina@contoh.test', 'Pertamina', false);
 
+  // real trucks (2026-12-21): Administrator on SPBE Ujung Berung (UJBS, spbe_live.DATA_ASLI) presses Simulasi truk; the
+  // truck drives in from the road's start, parks; a reload puts it at its dock at once; closed by the cron's
+  // tutup_simulasi it drives out; Hapus data simulasi deletes the visits and a simulated truck still inside leaves
+  const hapusSim = () => py(SITE, `frappe.set_user("Administrator")
+from bpt.spbe_live import hapus_simulasi
+print(hapus_simulasi("UJBS")["dihapus"])`);
+  hapusSim();
+  const UJBS = `http://${SITE}:8001/desk/spbe-live?plant_floor=${encodeURIComponent('SPBE Ujung Berung')}`;
+  const asli = page => page.evaluate(() => bpt.spbe_live.twin?._asli?.());
+  // the Simulasi bar sits in the UI overlay's shadow root: {hidden, ket}
+  const simLihat = page => page.evaluate(() => { const s = [...document.querySelectorAll('.spbe-live-host')].map(h => h.shadowRoot?.querySelector('.hapus')?.closest('.sim')).find(Boolean); return s ? {hidden: s.hidden, ket: s.querySelector('.ket').textContent} : null; });
+  const simTunggu = async (page, cek, ms) => { for (const akhir = Date.now() + ms; Date.now() < akhir; await page.waitForTimeout(250)) { const s = await simLihat(page); if (s && cek(s)) return true; } return false; };
+  const tunggu = async (page, cek, ms, langkah = 0) => {
+    for (const akhir = Date.now() + ms; Date.now() < akhir; await page.waitForTimeout(250)) {
+      if (langkah) await page.evaluate(s => bpt.spbe_live.twin?._langkah(s), langkah);
+      const a = await asli(page);
+      const r = a && cek(a);
+      if (r) return r;
+    }
+    return null;
+  };
+  const tekan = async (page, flow) => {
+    await page.locator('.sim .buat').click();
+    await page.locator(`.sim .menu [data-flow="${flow}"]`).click();
+    if (!(await simTunggu(page, s => /simulasi dibuat/.test(s.ket), 15000))) fails.push(`Simulasi ${flow}: no confirmation: ` + JSON.stringify(await simLihat(page)));
+    return py(SITE, `print(frappe.get_all("Kunjungan SPBE", filters={"spbe": "UJBS", "simulasi": 1, "flow": ${JSON.stringify(flow)}}, pluck="name", order_by="creation desc", limit=1)[0])`);
+  };
+  page = await open('Administrator', '/desk');
+  await page.goto(UJBS);
+  await page.waitForFunction(() => window.frappe?.boot);
+  await page.evaluate(JAGA);
+  await twin(page);
+  check(await simTunggu(page, s => !s.hidden, 20000),
+    'Administrator on UJBS: no Simulasi buttons');
+  check((await asli(page))?.aktif, 'UJBS twin is not in real-data mode: ' + JSON.stringify(await asli(page)));
+  const id = await tekan(page, 'RECEIVING');
+  const datang = await tunggu(page, a => a.truk.find(t => t.kunj === id && t.keadaan === 'datang'), 20000);
+  check(datang && datang.f < 0.1, 'the simulated truck did not start at the road: ' + JSON.stringify(datang));
+  await page.screenshot({path: OUT + 'spbe_live_sim.jpg', type: 'jpeg', quality: 85});
+  const diGerbang = await tunggu(page, a => a.truk.find(t => t.kunj === id && !['luar', 'datang', 'gerbangMasuk'].includes(t.keadaan)), 20000, 5);
+  check(diGerbang, 'the simulated truck did not pass the barrier: ' + JSON.stringify((await asli(page))?.truk));
+  await tunggu(page, a => a.truk.find(t => t.kunj === id && t.keadaan === 'parkir'), 20000, 5);
+  await page.reload();
+  await page.waitForFunction(() => window.frappe?.boot);
+  await page.evaluate(JAGA);
+  await twin(page);
+  const dok = await tunggu(page, a => a.truk.find(t => t.kunj === id), 20000);
+  check(dok && dok.keadaan === 'parkir' && dok.tampak, 'after a reload the simulated truck is not at its dock: ' + JSON.stringify(dok));
+  // the cron closes a simulated visit after 180 s: run it with the clock moved on
+  check(py(SITE, `from frappe.utils import now_datetime, add_to_date
+from bpt.spbe_live import tutup_simulasi
+print(tutup_simulasi(add_to_date(now_datetime(), seconds=200)))`) === '1', 'tutup_simulasi closed no visit');
+  const keluar = await tunggu(page, a => a.truk.find(t => t.kunj === id && ['pergi', 'gerbangKeluar', 'jauh'].includes(t.keadaan)) || !a.truk.some(t => t.kunj === id), 40000, 2);
+  check(keluar, 'the closed visit\'s truck did not leave: ' + JSON.stringify((await asli(page))?.truk));
+  const id2 = await tekan(page, 'DISPATCH');
+  check(await tunggu(page, a => a.truk.some(t => t.kunj === id2) || a.antre.DISPATCH.includes(id2), 20000), 'the second simulated truck never came');
+  await page.locator('.sim .hapus').click();
+  await page.waitForSelector('.modal.show .btn-primary', {timeout: 10000});
+  check(/kunjungan simulasi/.test(await page.textContent('.modal.show .modal-body')), 'Hapus asks without a count: ' + await page.textContent('.modal.show .modal-body'));
+  await page.click('.modal.show .btn-primary');
+  if (!(await simTunggu(page, s => /kunjungan simulasi dihapus/.test(s.ket), 15000))) fails.push('Hapus data simulasi: no confirmation: ' + JSON.stringify(await simLihat(page)));
+  const bersih = await tunggu(page, a => !a.truk.some(t => [id, id2].includes(t.kunj)) && !a.antre.DISPATCH.includes(id2) && a, 40000, 5);
+  check(bersih, 'a simulated truck stayed after Hapus: ' + JSON.stringify((await asli(page))?.truk));
+  check(py(SITE, `print(frappe.db.count("Kunjungan SPBE", {"spbe": "UJBS", "simulasi": 1}))`) === '0', 'simulated visits left after Hapus');
+  await tutup(page, 'Administrator (UJBS)');
+
   // the sample SPBE's operator
   page = await open('operator@chunur.test', '/desk/spbe-live');
   check(await ikon(page), 'Operator CNR has no SPBE icon');
@@ -171,6 +248,8 @@ try {
   await twin(page);
   check((await akar(page, '.nm'))[0] === 'PT Chunur', 'Operator CNR: not its SPBE');
   check(!(await akar(page, 'select')).length, 'Operator CNR sees an SPBE picker');
+  // CNR is not a real-data SPBE and the operator may not simulate: no Simulasi bar
+  check((await simLihat(page))?.hidden !== false, 'Operator CNR sees the Simulasi buttons');
   await page.screenshot({path: OUT + 'spbe_live_operator.jpg', type: 'jpeg', quality: 85});
   await tutup(page, 'Operator CNR');
   await laporan('operator@chunur.test', 'Operator CNR', true);
@@ -195,6 +274,7 @@ try {
   await tutup(page, 'Pemilik MBD');
 } finally {
   await browser.close();
+  try { py(SITE, `frappe.set_user("Administrator")\nfrom bpt.spbe_live import hapus_simulasi\nprint(hapus_simulasi("UJBS")["dihapus"])`); } catch (e) { console.log('cleanup of UJBS simulated visits failed: ' + e.message); }
   for (const sid of sids) py(SITE, `from frappe.sessions import delete_session\ndelete_session(${JSON.stringify(sid)}, reason="spbe_live_desk.mjs")\nfrappe.db.commit(); print("ok")`);
 }
 console.log(fails.length ? 'FAIL\n- ' + fails.join('\n- ') : 'spbe_live_desk: lulus');

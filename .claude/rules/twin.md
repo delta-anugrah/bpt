@@ -4,6 +4,7 @@ paths:
   - "bpt/public/js/bpt_live.bundle.js"
   - "bpt/bpt/page/bpt_live/**"
   - "bpt/api.py"
+  - "bpt/spbe_live.py"
   - "bpt/alokasi.py"
   - "bpt/terdaftar.json"
   - "bpt/public/images/**"
@@ -205,6 +206,19 @@ page script. The page script resets `frappe.route_options` to `{}`, never `null`
 
 ## SPBE Live (Abel 2026-11-30)
 
+**Real trucks (Abel 2026-12-21, spec `docs/superpowers/specs/2026-12-21-spbe-foto-gate-twin-design.md`).** For an SPBE in
+`spbe_live.DATA_ASLI` (UJBS; `kunjungan`'s `data_asli`) the gate draws no made-up truck: the bundle reads
+`bpt.spbe_live.kunjungan` every 30 s and on `bpt_spbe` (cursor `<modified>|<name>`, a failed call only logged), and each
+visit queues a truck (`antreAsli`) that drives in from off-site, never appearing mid-road, parks, and leaves once its
+visit is closed (`kunjSelesai`); the logbook shows the real plates, no fake HOLD. With `bisa_simulasi` (System Manager,
+the SPBE's own Pertamina MOR) the twin shows "Simulasi truk" (Truk bongkar or Truk muat: `simulasi`, a visit marked
+`simulasi` with a sample CCTV photo, closed after about 3 minutes by cron `tutup_simulasi`) and "Hapus data simulasi"
+(asks first, shows the count). Every other SPBE keeps the simulation. Data Kendaraan shows Foto masuk / Foto keluar
+thumbnails (links to `/files` or `/private/files` only) for who may see them and an orange "Simulasi" pill.
+Lesson: twin_spbe.js and the bundles are one scope per file; a new top-level `const` twice clashed with an existing name
+(`antre`, `selesai`): run `bench build --app bpt` or `node --check` right after the edit. Test `node tools/spbe_live_desk.mjs`
+(the UJBS steps: bongkar in, survives a reload, `tutup_simulasi(now+200 s)` out, muat, Hapus, an SPBE operator sees no bar).
+
 Samuel's request (2026-11-29): the digital twin of an SPBE after PERTA PAS's proposal film "SPBE CHUNUR COMPANY", scales
 only, no identification ("timbangan doang, gaada id; cuman before and after kg"; the cylinders and scales stay anonymous, while the gate, added 2026-12-07, identifies trucks by a made-up plate and driver), plus the seal crew who tap the caps
 ("org ketok-ketok") and a water basin on the conveyor for the leak test, like the BPT's. Page `spbe-live`
@@ -225,7 +239,7 @@ live figure and the pin's number) flies to a station like its pin; the stations 
 `STASIUN_STD` order (`no`; the standard site's pins are G1, G2, 1-7, T; Ujung Berung's `STASIUN_UJB` are P, K, TP, G1, 1-7, T, B, AC, with no G2: its bullet below; the gate's G1 Gate SPBE (one gate for in and out since 2026-12-08) and G2 Pos Gate Keeper (standard site only) in blue, T Tangki Timbun green), green auto and yellow manual, the name only on hover or while the station is chosen (Abel 2026-12-01); it and the scale panel fold to their heading (the viewer's choice kept in
 browser storage), and the cards are slightly see-through (Abel 2026-11-30).
 
-- **What is real.** Only the SPBE's name, code and city (its Plant Floor, listed by `bpt.spbe_laporan.situs`, a
+- **What is real.** Except an SPBE in `spbe_live.DATA_ASLI` (its gate trucks, see Real trucks), only the SPBE's name, code and city (its Plant Floor, listed by `bpt.spbe_laporan.situs`, a
   `frappe.get_list` with the user's own permissions) and whether it is deactivated (`nonaktif`, `Plant Floor.bpt_nonaktif`,
   Abel 2026-12-18: its pin greyed with a "Nonaktif" tag, as on BPT Live). Every cylinder, scale reading, KPI, the gate's plates, drivers and HOLDs and the tank's kg is a simulation (seed from the name), shown with a SIMULASI badge.
   The SPBE's 8 Workstations (`KUNCI_SPBE`) are not read yet.

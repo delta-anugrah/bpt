@@ -1312,9 +1312,14 @@ def _check_gerbang():
 	frappe.local.request = Request(EnvironBuilder(path="/").get_environ())
 	frappe.local.request_ip = "127.0.0.1"
 	try:
-		sid = Session(
-			user=AKUN_GERBANG_DESK, resume=False, full_name="Cek Gerbang", user_type="System User"
-		).sid
+		sesi = Session(user=AKUN_GERBANG_DESK, resume=False, full_name="Cek Gerbang", user_type="System User")
+		# OTP-verified, as cek_login marks a real sign-in: a role-less user needs the OTP on the cloud (perlu_otp),
+		# and tolak_sesi would end an unmarked session before the gate is even reached
+		from bpt.replikasi.akun import TANDA_OTP
+
+		sesi.data.data[TANDA_OTP] = 1
+		sesi.update(force=True)
+		sid = sesi.sid
 	finally:
 		frappe.local.request = lama_req
 		frappe.set_user("Administrator")
