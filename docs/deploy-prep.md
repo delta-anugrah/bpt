@@ -119,6 +119,9 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
   config key `bpt_demo_sandi`, never a deployed site; on the demo server `deploy/droplet/akun_demo.py` recreates them as
   `@example.test` with the passwords in `akun-demo.txt`: random, or chosen with `atur-sandi.sh`). Don't run it on a real site, or
   delete the sample sites (the 121 BPTs, PT Chunur and SPBE Ujung Berung; a real bengkel registered under a registered BPT's name before the seed would get sample records) and the `*.test` users before go-live.
+- Simulasi mySAP (`dokumen_spbe.SIMULASI_SPBE`, now `("UJBS",)`): a simulated SPA/LO is a real pass at the gate.
+  Empty the tuple before go-live and cancel any Simulasi mySAP rows left on the real cloud (Dokumen SPA/LO, filter
+  Sumber "Simulasi mySAP"). Remove the feature once mySAP is connected.
 - `seed_demo` (and `seed_panjang.py`) also writes sample allocations (`alokasi.contoh`, DATA CONTOH) onto every
   Alokasi Tabung row, including the 106 real BPTs of Pertamina's registered list (`bpt/terdaftar.json`), whose rows
   `alokasi.sinkron` creates on every migrate of every site. On a seeded site, reset `alokasi_harian` and `annealing`

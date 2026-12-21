@@ -677,6 +677,7 @@ METODE_FITUR = {
 	"bpt.dokumen_spbe.": "dokumen_spbe",  # every method of the SPA/LO page; the writes also need the next two
 	"bpt.dokumen_spbe.buat": "dokumen_spbe_ubah",
 	"bpt.dokumen_spbe.batal": "dokumen_spbe_ubah",
+	"bpt.dokumen_spbe.simulasi": "dokumen_spbe_ubah",
 	"bpt.dokumen_spbe.ubah": "dokumen_spbe_edit",
 	"bpt.master_spbe.": "dokumen_spbe",  # Master SPBE's page; its writes also need Pertamina MOR or System Manager
 	"bpt.replikasi.akun_pemilik.": "pengguna_bengkel",

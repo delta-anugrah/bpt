@@ -15,7 +15,6 @@ import uuid
 from decimal import Decimal, InvalidOperation
 
 import frappe
-from frappe.rate_limiter import rate_limit
 from frappe.utils import add_days, get_datetime, getdate, now_datetime
 
 from bpt import akses, peran, replikasi, retest
@@ -31,6 +30,7 @@ SUMBER = ("Cloud", "Manual gate", SIMULASI)
 # go-live and remove the feature once mySAP is connected (Abel 2026-12-21)
 SIMULASI_SPBE = ("UJBS",)
 SIMULASI_MAKS = 10  # per type, per press
+SIMULASI_PER_JAM = 30  # presses per user per hour
 PRODUK = ("LPG_BULK", "LPG_3KG", "LPG_5_5KG", "LPG_12KG", "LPG_50KG")
 HIDUP = {"deleted_at": ("is", "not set")}
 KOLOM = (
@@ -321,7 +321,6 @@ def _simulasi_spbe() -> list:
 
 
 @frappe.whitelist(methods=["POST"])
-@rate_limit(limit=30, seconds=3600)
 def simulasi(spbe, jumlah) -> dict:
 	"""Simulasi mySAP (Abel 2026-12-21): make SPA/LO as if Pertamina's mySAP sent them, until mySAP is connected.
 	`jumlah` is `{"SPA": n, "LO": m}` (JSON), each 0..SIMULASI_MAKS. Company and truck come from the SPBE's MOR's
@@ -342,6 +341,13 @@ def simulasi(spbe, jumlah) -> dict:
 		or any(type(n) is not int or not 0 <= n <= SIMULASI_MAKS for n in jumlah.values()) or not sum(jumlah.values())
 	):
 		frappe.throw(f"Jumlah per jenis harus 0-{SIMULASI_MAKS}, paling sedikit satu dokumen.")
+	# per user, after the checks (frappe's rate_limit keys by IP: one office's users would share it)
+	hitung = frappe.cache.make_key(f"bpt_simulasi_mysap:{frappe.session.user}")
+	n = frappe.cache.incr(hitung)
+	if n == 1:
+		frappe.cache.expire(hitung, 3600)
+	if n > SIMULASI_PER_JAM:
+		frappe.throw(f"Batas {SIMULASI_PER_JAM} simulasi per jam tercapai, coba lagi nanti.")
 	mor = _mor(spbe)
 	pt = {
 		p.name: p for p in frappe.get_all(
@@ -713,7 +719,8 @@ def _uji(tpm, setup):
 def _uji_simulasi(a, b, sebagai, ditolak, adm, mor, pert, pemilik, operator):
 	"""Simulasi mySAP: who, which SPBE, the counts, what it stores and what the gate is sent."""
 	global SIMULASI_SPBE
-	sim = simulasi.__wrapped__  # past rate_limit (it keys on a request's IP)
+	sim = simulasi
+	frappe.cache.delete_value([frappe.cache.make_key(f"bpt_simulasi_mysap:{u}") for u in (adm, mor)])
 	asli = SIMULASI_SPBE
 	assert asli == ("UJBS",), asli  # the shipped list: widen it only on purpose
 	SIMULASI_SPBE = ()
@@ -766,8 +773,15 @@ def _uji_simulasi(a, b, sebagai, ditolak, adm, mor, pert, pemilik, operator):
 
 		with konfig_uji(bpt_mode="salinan"):
 			ditolak(adm, sim, a, {"LO": 1}, jenis=Exception)
+		# the hourly cap is per user: mor3 at its cap is refused, Administrator still passes
+		kunci = frappe.cache.make_key(f"bpt_simulasi_mysap:{mor}")
+		while frappe.cache.incr(kunci) < SIMULASI_PER_JAM:
+			pass
+		assert "Batas" in ditolak(mor, sim, a, {"LO": 1})
+		assert sebagai(adm, sim, a, {"LO": 1}) == {"dibuat": 1}
 	finally:
 		SIMULASI_SPBE = asli
+		frappe.cache.delete_value([frappe.cache.make_key(f"bpt_simulasi_mysap:{u}") for u in (adm, mor)])
 
 
 def _uji_aturan_gate(a, master, isi, sebagai, ditolak, pert):
