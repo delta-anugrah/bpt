@@ -295,6 +295,11 @@ spbe-gate #116 and #117 on `dev`). Left:
   (kontrak-pembaruan-v1 addendum, agen-lokasi `perbarui.py`) and the cloud to keep it on Perangkat Lokasi; the
   page already refreshes live from `perangkat.kabar`. Also: say why "Update sekarang" is gone ("sudah dijadwalkan")
   and offer a way to cancel the order.
+- **spbe-gate: a cloud update installs no new system packages (Abel 2026-12-21).** `install.sh` runs its apt step
+  only on a full install; `--perbarui-bangun`/`--perbarui-pasang` skip it, so pc-spbe-01 updated to v0.1.12 lacked
+  `python3-argon2` and `cctv.sh` failed. Fix in spbe-gate: install the package list in the build stage too (the
+  gate keeps running), and fail the build, not the swap, when apt fails. Until then: `deploy/ansible/README.md`,
+  CCTV relay, Order.
 
 ## Bengkel page: PC list per card and a PC's own name (Abel 2026-12-16)
 

@@ -189,7 +189,9 @@ only while someone watches.
   set: the relay joins Headscale, MediaMTX (no paths) and nginx start, and the play prints `relay_ip`. Then the PC
   SPBE's `cctv.sh` takes that `relay_ip` and prints the PC's read password. Run 2 (`--tags live`) after adding
   `{kode, kamera, pc_ip}` to `live_kamera` and that password to `live_kamera_pass`; no key is needed while Tailscale
-  is Running.
+  is Running. On a PC SPBE updated from the cloud, first `sudo apt-get install -y ffmpeg python3-jinja2
+  python3-argon2`: only spbe-gate's full install adds them, and `cctv.sh` failed without `python3-argon2`
+  (`ModuleNotFoundError: argon2`, pc-spbe-01 on v0.1.12, 2026-12-21). Drop this once spbe-gate's update installs them.
 - nginx proxies only `^/spbe/[A-Z0-9-]{1,32}/[a-z0-9_-]{1,32}/` (GET and OPTIONS), 404 for the rest, `limit_req` per
   IP, CORS preflights (OPTIONS) not counted (`live_rate` 60 r/s, `live_burst` 200: one viewer is ~10 r/s, ~20 while
   the page swaps in a renewed player, several share an office NAT), `Cache-Control: no-store` on playlists, HSTS, TLS 1.3. CORS comes from
