@@ -125,9 +125,14 @@ const CSS = `
 .bpt-bengkel .pt-detail .judul-pt{font-size:1.25rem}
 .bpt-bengkel .pt-detail .tambah-lain{align-self:flex-start}
 .bpt-bengkel .pesan{color:var(--text-muted);padding:32px 0;text-align:center;background:var(--card-bg);border:1px dashed var(--border-color);border-radius:var(--border-radius-lg)}
-.bpt-bengkel .pc .pembaruan{font-size:var(--text-xs);margin-top:4px;display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
-.bpt-bengkel .pc .pembaruan .gagal{color:var(--red-600,#dc2626);font-weight:500}
-.bpt-bengkel .pc .pembaruan .btn{padding:0 6px;font-size:var(--text-xs)}
+.bpt-bengkel .pc .fakta{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 16px;margin:6px 0 0;font-size:var(--text-xs)}
+.bpt-bengkel .pc .fakta div{min-width:0}
+.bpt-bengkel .pc .fakta dt{color:var(--text-muted);font-weight:400}
+.bpt-bengkel .pc .fakta dd{margin:0;color:var(--text-color);font-weight:500;overflow-wrap:anywhere}
+.bpt-bengkel .pc .fakta .gagal{color:var(--red-600,#dc2626)}
+.bpt-bengkel .pc .fakta .chip{margin-left:4px}
+.bpt-bengkel .pc .aksi-pc{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.bpt-bengkel .pc .aksi-pc .btn{padding:3px 10px;font-size:var(--text-xs)}
 .bpt-bengkel .rilis{margin-bottom:14px}
 .bpt-bengkel .rilis table{width:100%;font-size:var(--text-sm)}
 .bpt-bengkel .rilis td,.bpt-bengkel .rilis th{padding:6px 16px;border-top:1px solid var(--border-color);vertical-align:middle}
@@ -424,22 +429,41 @@ bpt.bengkel.pasang = function (page) {
 			${baris ? `<table><tr><th>Rilis</th><th>Status</th><th>Diambil</th><th></th></tr>${baris}</table>` : '<div class="kosong" style="padding:0 16px 12px">Belum ada rilis. Klik Ambil rilis.</div>'}</div>`;
 	}
 
-	// one PC SPBE's update line: installed, target (own or the default), auto, last result, and its two buttons
+	const urutVersi = (a, b) => {
+		const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);
+		for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+		return 0;
+	};
+	const terbaru = () => siapSpbe().map((r) => r.versi).sort(urutVersi).pop() || "";
+
+	// one PC SPBE's update facts (installed, target, auto, last result) and its buttons; empty for any other PC
 	function pembaruanPc(p) {
-		if (!rilis || p.jenis !== "SPBE" || p.status === "Dicabut") return "";
+		if (!rilis || p.jenis !== "SPBE" || p.status === "Dicabut" || p.status === "Menunggu aktivasi") return { fakta: [], tombol: "" };
 		const sendiri = versiDari(p.versi_tujuan);
 		const tujuan = sendiri || versiDari(rilis.bawaan?.[PRODUK_SPBE]);
+		const baru = terbaru();
+		// pembaruan_pesan is "<langkah>[ <kode>]" (rilis.terima_lapor)
+		const langkah = String(p.pembaruan_pesan || "").split(" ")[0];
+		const jalan = p.pembaruan_hasil === "berjalan";
+		const teks = jalan ? (langkah === "periksa" ? "memeriksa gate" : `memasang (${langkah})`) : p.pembaruan_hasil;
+		const ekor = !jalan && p.pembaruan_pesan && p.pembaruan_pesan !== p.pembaruan_hasil ? ` (${p.pembaruan_pesan})` : "";
 		const hasil = p.pembaruan_hasil
-			? `<span class="${p.pembaruan_hasil === "gagal" || p.pembaruan_hasil === "dikembalikan" ? "gagal" : ""}">${esc(p.pembaruan_hasil)}${
-					p.pembaruan_pesan ? ` (${esc(p.pembaruan_pesan)})` : ""
-			  }</span> ${esc(lalu(p.pembaruan_waktu))}`
-			: "belum ada hasil";
-		const bisaSekarang = tujuan && p.status === "Aktif" && !p.pembaruan_sekarang;
-		return `<div class="pembaruan"><span>versi ${esc(p.versi_app || "?")} → ${tujuan ? esc(tujuan) + (sendiri ? "" : " (bawaan)") : "tanpa tujuan"}</span>
-			<span>otomatis ${p.update_otomatis ? "ya" : "tidak"}</span><span>${hasil}</span>
-			${p.pembaruan_sekarang ? '<span class="chip">menunggu update</span>' : ""}
-			<button class="btn btn-xs tombol" data-a="pc-atur" data-pc="${esc(p.nama)}">Atur</button>
-			${bisaSekarang ? `<button class="btn btn-xs tombol" data-a="pc-sekarang" data-pc="${esc(p.nama)}">Update sekarang</button>` : ""}</div>`;
+			? `<span class="${["gagal", "dikembalikan"].includes(p.pembaruan_hasil) ? "gagal" : ""}">${esc(teks + ekor)}</span>, ${esc(lalu(p.pembaruan_waktu))}`
+			: "belum ada";
+		const versi = p.versi_app ? esc(p.versi_app) + (p.versi_app === baru ? '<span class="chip aktif">terbaru</span>' : "") : "?";
+		// rilis.atur never downgrades: no "Update sekarang" for a PC already on its target or newer
+		const bisaSekarang = tujuan && p.status === "Aktif" && !p.pembaruan_sekarang && (!p.versi_app || urutVersi(p.versi_app, tujuan) < 0);
+		return {
+			fakta: [
+				["Versi", versi],
+				["Tujuan", tujuan ? esc(tujuan) + (sendiri ? "" : " (bawaan)") : "tanpa tujuan"],
+				["Update otomatis", p.update_otomatis ? "ya" : "tidak"],
+				["Hasil update", hasil + (p.pembaruan_sekarang && !jalan ? '<span class="chip">menunggu update</span>' : "")],
+			],
+			tombol: `<div class="aksi-pc"><button class="btn btn-sm tombol" data-a="pc-atur" data-pc="${esc(p.nama)}">Atur</button>${
+				bisaSekarang ? `<button class="btn btn-sm tombol utama" data-a="pc-sekarang" data-pc="${esc(p.nama)}">Update sekarang</button>` : ""
+			}</div>`,
+		};
 	}
 
 	const semuaPcSpbe = () => [...(data.situs_spbe || []).flatMap((b) => b.pc || []), ...(data.pc_spbe || [])];
@@ -468,14 +492,14 @@ bpt.bengkel.pasang = function (page) {
 		const kolom = tag?.length
 			? {
 					fieldname: "tag",
-					label: "Tag",
+					label: "Versi",
 					fieldtype: "Select",
 					reqd: 1,
 					options: tag.map((t) => ({ value: t.tag, label: t.sudah ? `${t.tag} (sudah diambil)` : t.tag })),
 					default: tag[0].tag,
 					description: "Rilis yang sudah ditandatangani di GitHub, terbaru dulu.",
 			  }
-			: { fieldname: "tag", label: "Tag", fieldtype: "Data", reqd: 1, description: tag ? `Belum ada rilis bertanda tangan di GitHub. ${ketik}` : ketik };
+			: { fieldname: "tag", label: "Versi", fieldtype: "Data", reqd: 1, description: tag ? `Belum ada rilis bertanda tangan di GitHub. ${ketik}` : ketik };
 		const d = dialog({
 			title: "Ambil rilis dari GitHub",
 			fields: [kolom],
@@ -627,18 +651,21 @@ bpt.bengkel.pasang = function (page) {
 
 	function pcHtml(p, label) {
 		const s = statusPc(p);
+		const u = pembaruanPc(p);
+		const fakta = [
+			["Lapor terakhir", esc(lalu(p.terakhir_lapor))],
+			["Sertifikat s.d.", p.sertifikat_sampai ? esc(tanggal(p.sertifikat_sampai)) : "-"],
+			["Antrian", esc(p.antrian ?? 0)],
+			p.karantina > 0 ? ["Karantina", esc(p.karantina)] : null,
+			["Agen", p.versi_agen ? esc(p.versi_agen) : "-"],
+			...u.fakta,
+		].filter(Boolean);
 		const rinci =
 			p.status === "Menunggu aktivasi"
-				? [s.catatan]
-				: [
-						`lapor ${lalu(p.terakhir_lapor)}`,
-						p.sertifikat_sampai ? `sertifikat s.d. ${tanggal(p.sertifikat_sampai)}` : "",
-						`antrian ${p.antrian ?? 0}`,
-						p.karantina > 0 ? `karantina ${p.karantina}` : "",
-						p.versi_agen ? `agen ${p.versi_agen}` : "",
-				  ];
+				? `<div class="rinci">${esc(s.catatan)}</div>`
+				: `<dl class="fakta">${fakta.map(([k, v]) => `<div><dt>${k}</dt> <dd>${v}</dd></div>`).join("")}</dl>`;
 		return `<div class="pc${p.status === "Dicabut" ? " dicabut" : ""}"><span class="titik ${s.titik}"></span>
-			<div class="isi"><div class="nama">${esc(label)}${s.chip}</div><div class="rinci">${rinci.filter(Boolean).map(esc).join(" · ")}</div>${pembaruanPc(p)}</div>${
+			<div class="isi"><div class="nama">${esc(label)}${s.chip}</div>${rinci}${u.tombol}</div>${
 			p.status === "Dicabut" ? "" : `<button class="btn btn-xs tombol bahaya-kecil" data-a="cabut" data-pc="${esc(p.nama)}">Cabut</button>`
 		}</div>`;
 	}

@@ -309,14 +309,14 @@ chmod 600 $E/kode
 python3.14 $REPO/tools/pc_tiruan.py aktivasi --jenis BPT --kode-file $E/kode --dir $E/pc --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_perangkat
 ```
 
-9. Within a few seconds (live; reload if not) the PC chip becomes **Aktif**, with "lapor belum pernah · sertifikat s.d. ...".
+9. Within a few seconds (live; reload if not) the PC chip becomes **Aktif**, with "Lapor terakhir: belum pernah" and "Sertifikat s.d. ...".
 10. The PC reports (heartbeat):
 
 ```bash
 python3.14 $REPO/tools/pc_tiruan.py lapor --dir $E/pc --url http://127.0.0.1:8001 --host cloud.localhost --gerbang-file $E/per/gerbang_perangkat
 ```
 
-11. The small text under the PC changes to "lapor baru saja · antrian 0" by itself (live; reload if not).
+11. The facts under the PC change to "Lapor terakhir: baru saja" and "Antrian: 0" by itself (live; reload if not).
 12. (Formerly: send a retest from the PC. Removed 2026-11-17, a PC BPT does not send retests.)
 13. Reuse the same code (the code is already used), a new folder:
 
@@ -476,7 +476,7 @@ cd $AGEN && .venv/bin/python -m agen --rahasia $E/agen-rahasia --data $E/agen-da
 ```
 
 11. On the cloud open `/desk/retest-tabung` (Administrator), sort by newest.
-12. Reload `/desk/bengkel`: the new PC is **Aktif**, "lapor ... antrian 0" (no reload needed).
+12. Reload `/desk/bengkel`: the new PC is **Aktif**, "Lapor terakhir ..." and "Antrian 0" (no reload needed).
 13. Network drop test: switch off nginx, feed 5 more cylinders, check the status, switch nginx on again:
 
 ```bash

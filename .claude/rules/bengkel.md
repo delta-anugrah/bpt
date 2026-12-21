@@ -201,10 +201,10 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
     "Nonaktifkan" (red-outlined) or "Aktifkan lagi", Operator: their e-mails (`operator_email`) or "Belum ada", its
     PCs and "+ Tambah PC" (an SPBE site with no gate row: "gerbang belum terdaftar" and "+ Daftarkan Gerbang").
   The owner dialog has "Pakai akun pemilik yang sudah ada" (`akun_lama`: hides name and password).
-  Per PC a dot and a chip: Aktif (green; yellow before its first report, "lapor
+  Per PC a dot and a chip: Aktif (green; yellow before its first report, "Lapor terakhir
   belum pernah"), Tidak lapor (red: Aktif, reported once, silent `MENIT_BASI` 5 min or more), Menunggu aktivasi ("kode
-  berlaku sampai HH:MM", or "Kode habis, buat PC baru"), Dicabut (greyed, no button); a detail line "lapor N menit lalu
-  · sertifikat s.d. <tanggal> · antrian <n>" plus "karantina <n>" above 0 and "agen <versi>"; "Cabut" (confirm "Cabut
+  berlaku sampai HH:MM", or "Kode habis, buat PC baru"), Dicabut (greyed, no button); a grid of labelled facts (Lapor
+  terakhir, Sertifikat s.d., Antrian, Karantina above 0, Agen; Abel 2026-12-21); "Cabut" (confirm "Cabut
   PC <nama>? Sertifikat dan kuncinya langsung ditolak.", then `bpt.perangkat.cabut`; a refusal goes to the screen's
   error line). Every value through `esc`. The stale or backed-up PC alarm (a Notification Log per System Manager) is
   `perangkat.alarm` (`replikasi.md`, Site PCs); the page's "Tidak lapor" is narrower: a never-reported Aktif PC
@@ -248,9 +248,12 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   `bpt.rilis.daftar`; a refusal there only hides the update parts. The PT list starts with a "Rilis PC SPBE" panel
   (Ambil rilis, a dropdown of the signed GitHub releases from `bpt.rilis.daftar_tag`, not yet pulled first, typed by
   hand when that list fails or is empty; Jeda semua / Lanjutkan, per release Jadikan Siap, Jadikan bawaan, Terapkan ke semua, Tarik) and
-  each PC SPBE that is not Dicabut has an update line (versi now, target with "(bawaan)" when it follows the default,
-  otomatis, the last result, a "menunggu update" chip, Atur and Update sekarang). Those buttons call `bpt.rilis.*`
-  (guarded by this page's own `_jaga`), never a method here; a PC BPT gets no update line.
+  each PC SPBE that is not Dicabut or Menunggu aktivasi adds Versi (a "terbaru" chip when it is the newest Siap release), Tujuan ("(bawaan)" when it follows the
+  default), Update otomatis and Hasil update (the step only when it differs from the result; while `berjalan`
+  "memeriksa gate" in the 180 s post-update check, else "memasang (<langkah>)"; a "menunggu update" chip before the PC
+  picks it up) to that grid, and Atur and Update sekarang as buttons (Update sekarang only for an Aktif PC with no pending order whose version is below its target: `rilis.atur` never downgrades). The Ambil rilis field is labelled "Versi"
+  (Frappe translated "Tag" to "Menandai"). Those buttons call `bpt.rilis.*`
+  (guarded by this page's own `_jaga`), never a method here; a PC BPT gets no update facts or buttons.
 
 ## Checks
 
