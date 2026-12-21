@@ -13,7 +13,8 @@ switched off (Nonaktifkan) first to make the new owner Pemilik SPBE only. System
 1. Restore the replication user "Replikasi BPT", deleted by mistake with a bulk delete on 2026-12-21: Deleted Document
    → Restore, or `make setup-cloud` makes it again; needed before the on-prem copy connects.
 2. Clean the test SPBEs MOR 3 sees on its map (PT Nexio Testing, PT Perta PAS SPBE, PT UJI PC AI SPBE, SPBE Uji T52)
-   and their test documents and visits, before the MOR account goes to Pertamina; Cabut the test PCs PL-00007,
+   and their test documents and visits (`/bersihkan-spbe <KODE>`, cloud and its PC; first UJBS after its trial,
+   tested on a VM PC SPBE before), before the MOR account goes to Pertamina; Cabut the test PCs PL-00007,
    PL-00008, PL-00014 (never PL-00012, pc-spbe-01).
 3. BPT UJB shows grey (Nonaktif) on MOR 3's map: Aktifkan lagi when the BPT is used, then add the same owner with
    "Pakai akun pemilik yang sudah ada".
