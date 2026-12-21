@@ -77,6 +77,7 @@ const isiRingkas = (d, b) => d.get_field("ringkas").$wrapper.empty().append(ring
 bpt.dokumen.pasang = function (page, wrapper) {
 	let bisaBuat = false; // the server's word (`bisa_ubah` in daftar: the switch on, not the read-only copy)
 	let bisaEdit = false; // `bisa_edit`: the edit switch on, not the read-only copy
+	let simulasiSpbe = []; // `bisa_simulasi`: the SPBEs this user may fill with Simulasi mySAP
 	const isi = $(`<div class="bpt-dokumen fio-halaman">
 		<div class="fio-kepala">
 			<div><h1 class="fio-judul">Dokumen SPA/LO</h1>
@@ -104,7 +105,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 	};
 	isiPilih(".f-type", [["SPA", LABEL.SPA], ["LO", LABEL.LO]]);
 	isiPilih(".f-status", ["OPEN", "IN_USE", "CONSUMED", "CANCELLED"].map((k) => [k, LABEL[k]]));
-	isiPilih(".f-sumber", [["Cloud", "Cloud"], ["Manual gate", "Manual gate"]]);
+	isiPilih(".f-sumber", [["Cloud", "Cloud"], ["Manual gate", "Manual gate"], ["Simulasi mySAP", "Simulasi mySAP"]]);
 	let namaSpbe = {};
 	frappe.call({
 		method: "frappe.client.get_list", silent: true,
@@ -124,7 +125,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		{
 			nama: "Batalkan",
 			kelas: "batal bahaya",
-			tampak: (b) => bisaBuat && b.sumber === "Cloud" && b.status === "OPEN",
+			tampak: (b) => bisaBuat && ["Cloud", "Simulasi mySAP"].includes(b.sumber) && b.status === "OPEN",
 			jalan: (b) => batalkan(b),
 		},
 	];
@@ -218,9 +219,12 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				tampil("");
 				bisaEdit = !!r.bisa_edit;
 				// the create action sits emphasized in the table toolbar, where the eye already is (Abel 2026-12-20)
-				if (r.bisa_ubah !== bisaBuat) {
+				const sim = r.bisa_simulasi || [];
+				if (r.bisa_ubah !== bisaBuat || JSON.stringify(sim) !== JSON.stringify(simulasiSpbe)) {
 					bisaBuat = r.bisa_ubah;
+					simulasiSpbe = sim;
 					const alat = isi.find(".fio-toolbar .fio-aksi").empty();
+					if (sim.length) $('<button class="fio-tombol simulasi"></button>').text("Simulasi mySAP").on("click", simulasi).appendTo(alat);
 					if (bisaBuat) $('<button class="fio-tombol utama buat"></button>').text("+ Buat SPA/LO").on("click", buat).appendTo(alat);
 				}
 				gambar(r.baris, tambah);
@@ -425,6 +429,32 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		}
 		d.show();
 		atur();
+	}
+
+	// Simulasi mySAP (Abel 2026-12-21): SPA/LO as if Pertamina's mySAP sent them; the server picks company, truck and
+	// number from Master SPBE and only for the SPBEs it offers (`bisa_simulasi`)
+	function simulasi() {
+		const d = new frappe.ui.Dialog({
+			title: "Simulasi mySAP",
+			fields: [
+				{ fieldname: "spbe", fieldtype: "Select", label: "SPBE", reqd: 1, options: opsi(simulasiSpbe.map((s) => [s.name, s.nama])), default: simulasiSpbe[0]?.name },
+				{ fieldname: "spa", fieldtype: "Int", label: "Jumlah SPA (LPG curah, 0-10)", default: 0 },
+				{ fieldname: "lo", fieldtype: "Int", label: "Jumlah LO (tabung, 0-10)", default: 1 },
+				{
+					fieldname: "catatan", fieldtype: "HTML",
+					options: '<div class="text-muted small">Perusahaan, kendaraan dan nomor diambil acak dari Master SPBE. Dokumen ini berlaku di gate seperti dokumen asli, selama 3 hari.</div>',
+				},
+				{ fieldname: "galat", fieldtype: "HTML" },
+			],
+			primary_action_label: "Kirim dari mySAP",
+			primary_action: (v) =>
+				panggil("bpt.dokumen_spbe.simulasi", { spbe: v.spbe, jumlah: JSON.stringify({ SPA: v.spa || 0, LO: v.lo || 0 }) }).then(
+					(r) => (d.hide(), frappe.show_alert({ message: `${r.dibuat} dokumen dibuat (Simulasi mySAP).`, indicator: "green" }), muat(false)),
+					(m) => galatDlg(d, m)
+				),
+		});
+		d.$wrapper.addClass("bpt-dok-dialog");
+		d.show();
 	}
 
 	muat(false);

@@ -146,6 +146,10 @@ points at.
 
 ## Mistakes already made
 
+- A new `_check` set a replicated row's field with `frappe.db.set_value` (Kendaraan SPBE, 2026-12-21): the write
+  scanner in `spbe._check_kirim` / `replikasi.log._check` fails on it even inside a rolled-back check. Change a
+  replicated row in a check through `doc.save()`; those two checks catch it.
+
 - A check faked a sign-in as `frappe._dict(path="/api/method/login")` with no `method`, and logged out with a GET
   (Frappe's `logout` is POST only). `akun._sandi_lolos` needs POST, so both broke after the OTP-per-role change
   (2026-12-20). Give a faked login request `method="POST"` and send logout as POST; `bengkel._check` and

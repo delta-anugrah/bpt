@@ -46,7 +46,7 @@ FITUR = {
 	"spbe_live": "SPBE Live (3D) + Laporan SPBE",
 	"cctv": "CCTV Gate (live)",
 	"dokumen_spbe": "Dokumen SPA/LO: lihat",
-	"dokumen_spbe_ubah": "Dokumen SPA/LO: buat dan batalkan",
+	"dokumen_spbe_ubah": "Dokumen SPA/LO: buat, batalkan dan simulasi mySAP",
 	"dokumen_spbe_edit": "Dokumen SPA/LO: ubah",
 	"pengguna_bengkel": "Kelola akun operator sendiri",
 	"pengguna_pertamina": "Kelola akun Pertamina",
