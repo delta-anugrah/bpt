@@ -2,36 +2,22 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
-## Cloud accounts for SPBE Ujung Berung's people, SPBE only (Abel 2026-12-20)
+## SPBE Ujung Berung accounts: what is left (Abel 2026-12-21)
 
-Abel makes accounts on BPT Auto cloud (bptauto.smagri.id) for the people of SPBE Ujung Berung (UJBS, MOR 3), SPBE
-side only, no BPT screens yet. Planned roles:
+Made on the cloud 2026-12-21 (v0.0.120) and each signed in once: Pertamina MOR `mor3@pertamina.com` (MOR 3; the old
+`mor3@example.test` stays for our team), the PT's new Pemilik SPBE (SPBE only) and an SPBE User on UJBS. Its old owner
+`pemilik.ujungberung@example.test` (Pemilik BPT + SPBE) is disabled by hand. One owner per PT, so the BPT UJB site was
+switched off (Nonaktifkan) first to make the new owner Pemilik SPBE only. System Settings' time zone set to Asia/Jakarta
+(it was Asia/Kolkata; new users took it). Left:
 
-- The person in charge of the SPBE: **Pemilik SPBE** of the PT, made from the Bengkel page (the cloud refuses owner
-  roles on the User form). Not Pemilik BPT: without a BPT role no BPT screen shows, though the PT also owns BPT UJB.
-- Gate staff and admins: **SPBE User** on the UJBS site, made by that owner on its Pengguna screen (or by us on the
-  User form, temporary password + OTP QR at the first sign-in).
-- If they are Pertamina's own staff rather than the PT's: **Pertamina MOR** (MOR 3) instead, but that reads every MOR 3
-  BPT too, and signs in only while its Setelan Akses `login` is on and no on-prem copy is connected.
-
-Decided 2026-12-20: they are the PT's people, so Pemilik SPBE + SPBE User. Cloud Setelan Akses checked 2026-12-20
-(read only): both roles have login, spbe, data_kendaraan, spbe_live, dokumen_spbe (view only; SPA/LO writes are
-Pertamina MOR's alone, patch `akses_spa_hanya_mor`), unduh, and asisten/suara/stasiun (count only with Paket Max).
-Stored `stok`/`kirim` rows are leftovers, locked by `TANPA_CAKUPAN` on main; switch them off on the screen for tidiness.
-
-Left (paused 2026-12-20 night, waiting on Abel):
-
-1. Abel sends the names and e-mails: one Pemilik SPBE (person in charge) and one line per SPBE User (gate staff, admins).
-2. Abel runs this read-only check and pastes the result (the PT behind UJB/UJBS and its `bpt_paket`; empty counts as Max).
-   Suggested: Max, since the Asisten, voice and station screens need it; Pro if they only need SPBE Live, Data
-   Kendaraan and Dokumen SPA/LO. If `cd /opt/bpt` fails, the cloud's app folder differs from the demo's.
-
-   ```bash
-   ssh -t bptautocloud 'cd /opt/bpt && sudo docker compose exec -T backend bench --site all execute frappe.db.get_all --kwargs "{\"doctype\": \"Plant Floor\", \"filters\": {\"bpt_kode\": [\"like\", \"UJB%\"]}, \"fields\": [\"name\", \"bpt_kode\", \"bpt_jenis\", \"company\"]}" && sudo docker compose exec -T backend bench --site all execute frappe.db.get_all --kwargs "{\"doctype\": \"Company\", \"fields\": [\"name\", \"bpt_paket\"]}"'
-   ```
-
-3. Make the accounts (Pemilik SPBE from the Bengkel page, never Pemilik BPT: the PT also owns BPT UJB), then sign in as
-   each once to check they see SPBE only, no BPT screen.
+1. Restore the replication user "Replikasi BPT", deleted by mistake with a bulk delete on 2026-12-21: Deleted Document
+   → Restore, or `make setup-cloud` makes it again; needed before the on-prem copy connects.
+2. Clean the test SPBEs MOR 3 sees on its map (PT Nexio Testing, PT Perta PAS SPBE, PT UJI PC AI SPBE, SPBE Uji T52)
+   and their test documents and visits, before the MOR account goes to Pertamina; Cabut the test PCs PL-00007,
+   PL-00008, PL-00014 (never PL-00012, pc-spbe-01).
+3. BPT UJB shows grey (Nonaktif) on MOR 3's map: Aktifkan lagi when the BPT is used, then add the same owner with
+   "Pakai akun pemilik yang sudah ada".
+4. Whether `mor3@pertamina.com` is a real Pertamina mailbox; if not, swap in the real staff e-mail when Pertamina gives it.
 
 ## Gate CCTV (EZVIZ CS-C8C) snapshots for SPBE Live, triggered by RFID (Abel 2026-12-18)
 
