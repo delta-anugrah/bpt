@@ -32,6 +32,7 @@ METODE = (
 	"bpt.spbe.cari",
 	"bpt.spbe.daftar_tag",
 	"bpt.spbe.gi",
+	"bpt.spbe.unggah_foto",
 	"bpt.retest.kirim",
 	"bpt.kamera.unggah",
 	"bpt.perangkat.lapor",
@@ -224,6 +225,7 @@ def _check():
 			"bpt.spbe.cari": "tolak:spbe:bukan-spbe",
 			"bpt.spbe.daftar_tag": "tolak:spbe:bukan-spbe",
 			"bpt.spbe.gi": "tolak:spbe:bukan-spbe",
+			"bpt.spbe.unggah_foto": "tolak:spbe:bukan-spbe",
 			"bpt.retest.kirim": "tolak:retest:bukan-pc",
 			"bpt.kamera.unggah": "tolak:kamera:bukan-pc",
 		}.get(m, "tolak:perangkat:tidak-ada")
@@ -303,7 +305,14 @@ def _check():
 	frappe.local.request = Request(EnvironBuilder(path="/").get_environ())
 	frappe.local.request_ip = "127.0.0.1"
 	try:
-		sid = Session(user=AKUN_DESK, resume=False, full_name="Cek Gerbang PC", user_type="System User").sid
+		sesi = Session(user=AKUN_DESK, resume=False, full_name="Cek Gerbang PC", user_type="System User")
+		# OTP-verified, as cek_login marks a real sign-in: a role-less user needs the OTP on the cloud (perlu_otp),
+		# and tolak_sesi would end an unmarked session before the gate is even reached
+		from bpt.replikasi.akun import TANDA_OTP
+
+		sesi.data.data[TANDA_OTP] = 1
+		sesi.update(force=True)
+		sid = sesi.sid
 	finally:
 		frappe.local.request = lama_req
 		frappe.set_user("Administrator")
