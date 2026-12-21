@@ -222,7 +222,7 @@ presses queued one level each as on BPT Live), `?plant_floor=` opens a twin dire
 a Pertamina MOR user starts in its MOR. In the twin, with 2+ SPBEs a picker in the header. It mounts like the BPT twins (`mount(host, opt)` → `pause`, `resume`, `dispose`; shadow root; sized by its host).
 The camera starts from the south-west front, wide enough for the building, the storage tank and the gate (Pengisian's station view frames the whole row from inside the loop, `lihat`), so the name board reads; a "Stasiun" list on the left (each station with a
 live figure and the pin's number) flies to a station like its pin; the stations are numbered pins as on the BPT twins, 1-7 in
-`STASIUN_STD` order (`no`; the standard site's pins are G1, G2, 1-7, T; Ujung Berung's `STASIUN_UJB` are P, K, TP, G1, 1-7, T, B, with no G2: its bullet below; the gate's G1 Gate SPBE (one gate for in and out since 2026-12-08) and G2 Pos Gate Keeper (standard site only) in blue, T Tangki Timbun green), green auto and yellow manual, the name only on hover or while the station is chosen (Abel 2026-12-01); it and the scale panel fold to their heading (the viewer's choice kept in
+`STASIUN_STD` order (`no`; the standard site's pins are G1, G2, 1-7, T; Ujung Berung's `STASIUN_UJB` are P, K, TP, G1, 1-7, T, B, AC, with no G2: its bullet below; the gate's G1 Gate SPBE (one gate for in and out since 2026-12-08) and G2 Pos Gate Keeper (standard site only) in blue, T Tangki Timbun green), green auto and yellow manual, the name only on hover or while the station is chosen (Abel 2026-12-01); it and the scale panel fold to their heading (the viewer's choice kept in
 browser storage), and the cards are slightly see-through (Abel 2026-11-30).
 
 - **What is real.** Only the SPBE's name, code and city (its Plant Floor, listed by `bpt.spbe_laporan.situs`, a
@@ -276,7 +276,7 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   face that doesn't match the crew) and allowed by the gate keeper (`stat.hold`); a HOLD lands at step 0 (plate or tag) or step 2 (Face ID), never during the
   walk or the APD tick. Trips (`rute`, `jalankan`, `trip`):
   `pergi` (out of the dock forward, west along the lane) → `gerbangKeluar` → `jauh` (away, fading) → `luar` (2-7 s,
-  a new plate and driver) → `datang` (along the lane, fading in) → `gerbangMasuk` → `masuk` (past its dock) →
+  a new plate and driver) → `datang` (along the lane, fading in) → `gerbangMasuk` → `masuk` (past its dock; Ujung Berung: `keParkir`, `antri`, `dariParkir`, `TRIP_MASUK`) →
   `mundur` (backs in) → `parkir`. The lane is used in turns (`lajurDipakai`, `LAJUR_MASUK`, `LAJUR_KELUAR`): no truck
   comes in while one is on its way out (`pergi` to the end of `jauh`), and none leaves its dock while one comes in; one
   truck moves in the yard at a time (`halamanSibuk`), so a truck checked in waits at the closed barrier and a done
@@ -303,20 +303,20 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   (local: `/desk/spbe-live?plant_floor=PT%20Chunur&tata=ujb`). The filling floor and the gate are the
   standard ones; around them `UJB`/`STASIUN_UJB`: the public road across the lane's end (`X_JALAN`), PINTU MASUK &
   KELUAR in the front fence (`X_PINTU`, a flared mouth, no road paint), the security post (K), the tangga pengawas (TP,
-  a 2,6 m platform with a CCTV looking into the site) beside the gate's one RFID pole and the small backoffice (B) on
-  the building's side. No gate keeper's post (G2) and no exit plate camera (Abel 2026-12-20): one pole just before the
+  a 2,6 m platform with a CCTV looking into the site) beside the gate's one RFID pole, the small office (B, Kantor; Backoffice
+  until 2026-12-21) on the building's side and two air compressors (AC, `UJB.kompresor`) between the building and the office. No gate keeper's post (G2) and no exit plate camera (Abel 2026-12-20): one pole just before the
   barrier's south post (`TIANG`, `tiangUjb`) carries the IN reader (toward the entrance), the OUT reader (toward the gate), the plate camera (aimed at
   the entrance, read on the way in only) and the Face ID tablet. The gate keeper (`pj`, orange helmet and vest, not the
-  driver) waits at the backoffice: a truck coming in, it walks to the tablet and Face ID waits for it there
+  driver) waits at the office (Kantor): a truck coming in, it walks to the tablet and Face ID waits for it there
   (`langkahPj`, `LANGKAH_MASUK`'s step 2); a truck going out, the barrier opens first, the truck rolls into the gate and
   stops there (`t.tahan` on its `jauh` trip, `gerbang.keluar.langkah` baca, maju, cek), the gate keeper climbs the tangga
   and looks (its CCTV lamp), comes down, walks to the cab's near (south) side with the papers (Abel 2026-12-20), and only once
   it is out of the lane does the truck go (`gerbang.keluar.lepas`). A sign over each truck's cab shows its plate, driver and company
   (`identitas`, sample companies `PT`, SIMULASI), sized to read from the opening view. G1's pin stands across the
-  lane from the pole and the tangga. The backoffice stands right behind the tangga, the security post and the entrance
-  close by (a short lane). Also the two bullet tanks (one KPI, loadcells under both, their sign the name only) across the lane in a fenced compound, trees. Trucks leave by a turn onto the road and come back
+  lane from the pole and the tangga. The office (Kantor) stands right behind the tangga, the security post and the entrance
+  close by (a short lane). Also the two bullet tanks (one KPI, loadcells under both, their sign the name only) across the lane in a fenced compound, level with the gate (Abel 2026-12-21), trees. The cab signs are see-through (Abel 2026-12-21). Through the gate a truck turns across the lane into the truck park (PARKIR TRUK, `UJB.parkir`, one stall per dock's truck, where the tanks stood; the fence along the lane is open there) by `keParkir`, waits its turn there (`antri`, 8-18 s and a free yard), then drives a U-turn back onto the lane to its dock (`dariParkir`, then `mundur`); the gate panel says so. Trucks leave by a turn onto the road and come back
   along its other side (`jauh`/`datang`, driving on the left). The whole scene is mirrored east-west (`scene.scale.x =
-  -1`) so that, coming in from the road, the building and backoffice are on the left and the tanks on the right as in
+  -1`) so that, coming in from the road, the building and office are on the left and the tanks on the right as in
   the photo, while the tested gate and truck geometry stays: canvas textures are flipped back (`kanvas`; sprites ignore
   the mirror and are unflipped; the tank label's rotated texture flips about its centre), and the pins and station
   cameras live in the world, so `STASIUN_UJB`'s `p`/`cam`/`lihat` are mirrored in `mount` (`cermin`). Throughput is the

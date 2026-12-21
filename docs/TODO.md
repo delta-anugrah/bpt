@@ -104,7 +104,7 @@ whether the 2.4 GHz Wi-Fi of the camera is switched off.
 Its own site shipped in v0.0.113 (code `UJBS`, confirmed), its sample SPBE in v0.0.115 (`setup.SITUS`). Left:
 
 - The driver's side on the way out (the gate keeper hands the papers on the cab's near, south side, as Abel asked);
-  the backoffice yard south of it is still wide (it follows the building's fence).
+  the office (Kantor) yard south of it is still wide (it follows the building's fence).
 - Not built: pipes and a pump house at the tanks; the trucks' companies are sample names (SIMULASI).
 - `tools/spbe_live_desk.mjs` covers CNR's standard site only, and expects one `master-spbe` sidebar link where main has
   three (fails on main since the Master SPBE menu).

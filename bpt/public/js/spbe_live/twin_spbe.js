@@ -204,35 +204,40 @@ const STASIUN_STD = [
 // SPBE Ujung Berung's own site (Abel 2026-12-20, from his sketch and the satellite photo; `tata: 'ujb'`): the filling
 // floor, the gate and its lane stay, and the site around them follows the real one. The 2-way lane runs from the public
 // road (a road across its end, X_JALAN) through PINTU MASUK & KELUAR, past the security post and the tangga pengawas
-// (a raised platform to look into a truck's bed), to the gate; the backoffice beside the entrance; the two bullet
+// (a raised platform to look into a truck's bed), to the gate; the office beside the entrance; the two bullet
 // storage tanks across the lane from the building, in their own fenced compound. Built in the standard frame, then
 // mirrored east-west in mount (coming in, the building is on the left as in the photo): the world's -x is its north.
 const X_JALAN = -51.5, X_PINTU = -46, BELOK = 6;  // the public road's centre; the site's front fence and its entrance
 const UJB = {
-  tangki: [[-13, -50], [-5, -50]],
+  tangki: [[-33, -50], [-25, -50]],  // level with the gate (Abel 2026-12-21)
+  kompresor: [[-26, -7.5], [-22, -7.5]],
+  // the truck park across the lane, where the tanks stood (Abel 2026-12-21): the unload truck's spot, the load truck's
+  parkir: {[-6]: -18, [6]: -4}, zParkir: -44,  // two air compressors between the building and the office (Abel 2026-12-21)
   pos: [-41.5, -19.5], tangga: [-33.5, -25.2], kantor: [-35, -15],
 };
 const STASIUN_UJB = [
   {k: 'pintu', no: 'P', gate: true, n: 'Pintu Masuk & Keluar', sub: 'dari jalan raya · 2 arah', p: [X_PINTU, 4, GERBANG.jalur], cam: [14, 12, -18],
-    d: 'Satu-satunya jalan masuk dan keluar dari jalan raya. Lajur 2 arah ini menuju gate; di kirinya pos keamanan, tangga pengawas dan backoffice.'},
+    d: 'Satu-satunya jalan masuk dan keluar dari jalan raya. Lajur 2 arah ini menuju gate; di kirinya pos keamanan, tangga pengawas dan kantor.'},
   {k: 'satpam', no: 'K', gate: true, n: 'Pos Keamanan', sub: 'security', p: [UJB.pos[0], 4, UJB.pos[1]], cam: [10, 8, -12],
     d: 'Pos security di samping pintu masuk, menghadap lajur.'},
   {k: 'tangga', no: 'TP', gate: true, n: 'Tangga Pengawas', sub: 'cek tabung di bak truk', p: [UJB.tangga[0], 4.6, UJB.tangga[1]], cam: [8, 8, -12],
     d: 'Panggung bertangga di samping tiang RFID, dengan CCTV ke arah dalam. Saat truk keluar, palang sudah terbuka dan truk berhenti di tengah gate: gate keeper naik untuk melihat muatan di bak truk (CCTV ikut merekam), turun, memberi dokumen ke pengemudi, lalu truk keluar.'},
   // no gate keeper's post here (Abel 2026-12-20): the Face ID tablet hangs on the RFID pole
   ...STASIUN_STD.filter((st) => st.k !== 'pos').map((st) => st.k === 'gerbang' ? {...st, p: [GERBANG.x, 4.6, GERBANG.z0 - 1], d: st.d.replace('truk masuk dari barat, truk keluar dari timur', 'truk masuk dari pintu jalan raya, truk keluar ke arah yang sama')}
-    : st.k === 'tangki' ? {...st, n: 'Tangki Timbun', sub: '2 tangki', p: [-9, 5, -50], cam: [-24, 18, 26],
+    : st.k === 'tangki' ? {...st, n: 'Tangki Timbun', sub: '2 tangki', p: [-29, 5, -50], cam: [-24, 18, 26],
       d: 'Dua tangki timbun LPG di kompleksnya sendiri, di seberang lajur dari gedung SPBE. Usulan: tiap tangki berdiri di atas 4 loadcell, jadi isinya terbaca dalam kg. Berkurang saat tabung diisi, bertambah saat skid tank mengisi tangki.'}
     : st),
-  {k: 'kantor', no: 'B', n: 'Backoffice', sub: 'kantor', ket: 'Kantor', p: [UJB.kantor[0], 5, UJB.kantor[1]], cam: [16, 12, -16],
-    d: 'Kantor / backoffice SPBE di samping pintu masuk.'},
+  {k: 'kantor', no: 'B', n: 'Kantor', sub: 'kantor SPBE', ket: 'Kantor', p: [UJB.kantor[0], 5, UJB.kantor[1]], cam: [16, 12, -16],
+    d: 'Kantor SPBE di samping pintu masuk.'},
+  {k: 'kompresor', no: 'AC', n: 'Air Compressor', sub: '2 unit', ket: 'Utilitas', p: [-24, 4, -7.5], cam: [-12, 10, -14],
+    d: 'Dua air compressor di antara gedung SPBE dan kantor, sumber udara tekan untuk mesin pengisian dan conveyor.'},
 ];
 for (const daftar of [STASIUN_STD, STASIUN_UJB]) { let no = 0; for (const st of daftar) st.no ??= String(++no); }
 
 export function mount(host, opt = {}) {
   const {assetBase = '/assets/bpt/images/', nama = 'SPBE', kode = '', kota = '', seed = 1, situs = [], onPilih, tata = ''} = opt;
   // Ujung Berung's site is the standard one mirrored east-west (scene.scale.x = -1 below): coming in from the road the
-  // building and the backoffice are on the left and the tanks on the right, as in the photo, while the gate, the trucks
+  // building and the office are on the left and the tanks on the right, as in the photo, while the gate, the trucks
   // and the floor keep their tested geometry (trucks still drive on the left, the driver beside the post). The scene is
   // built in its own frame; the pins and the camera live in the world, so their x is mirrored here
   const ujb = tata === 'ujb', cermin = (p) => p && [-p[0], p[1], p[2]];
@@ -413,7 +418,9 @@ export function mount(host, opt = {}) {
     if (z + 2.5 > GERBANG.z0 - 1 && z < POS_Z + 1.2) continue;
     box(0.1, 2, 0.1, tiang, GERBANG.x, 1, z); box(0.04, 1.8, 2.5, pagarM, GERBANG.x, 1, z + 1.25);
   }
-  for (let x = GERBANG.x; x < 26; x += 2.5) { box(0.1, 2, 0.1, tiang, x, 1, Z_PAGAR); box(2.5, 1.8, 0.04, pagarM, x + 1.25, 1, Z_PAGAR); }
+  for (let x = GERBANG.x; x < 26; x += 2.5) {
+    if (ujb && x > -24 && x < 10) continue;  // open into the truck park
+    box(0.1, 2, 0.1, tiang, x, 1, Z_PAGAR); box(2.5, 1.8, 0.04, pagarM, x + 1.25, 1, Z_PAGAR); }
   const belang = kanvas(128, 16, (g, w, h) => { for (let i = 0; i < 8; i++) { g.fillStyle = i % 2 ? '#ffffff' : '#d62f2a'; g.fillRect((i * w) / 8, 0, w / 8, h); } });
   const hitamM = mat(0x1b1e24, {roughness: 0.5});
   // text painted on the road, upright for the camera (its top to the north)
@@ -530,7 +537,7 @@ export function mount(host, opt = {}) {
     bidang(10, 170, aspalM, X_JALAN, 0, -25);
     for (let z = -108; z < 58; z += 6) box(0.15, 0.02, 3, cat, X_JALAN, 0.005, z);
     for (const [z0, z1] of [[GERBANG.z1, J + 8], [J - 8, GERBANG.z0]]) bidang(MULUT - (X_JALAN + 5), z1 - z0, aspalM, (MULUT + X_JALAN + 5) / 2, 0, (z0 + z1) / 2);
-    // the yards: outside the gate on the building's side (backoffice, security post, tangga) and across the lane (tanks)
+    // the yards: outside the gate on the building's side (office, security post, tangga) and across the lane (tanks)
     bidang(GERBANG.x - MULUT, 12 - GERBANG.z1, halaman, (GERBANG.x + MULUT) / 2, 0, (12 + GERBANG.z1) / 2);
     bidang(MULUT - (X_JALAN + 5), 12 - (J + 8), halaman, (MULUT + X_JALAN + 5) / 2, 0, (12 + J + 8) / 2);
     bidang(26 - MULUT, GERBANG.z0 + 62, halaman, (26 + MULUT) / 2, 0, (GERBANG.z0 - 62) / 2);
@@ -564,12 +571,25 @@ export function mount(host, opt = {}) {
     box(0.08, 0.5, 0.08, besi, tx + 1.5, 3.85, tz - 0.7);
     box(0.42, 0.2, 0.22, mat(0xf5f6f8, {roughness: 0.4}), tx + 1.62, 4.1, tz - 0.7).rotation.z = -0.2;
     alat.cctv = lampuAlat(tx + 1.62, 4.26, tz - 0.7);
-    // the backoffice: a long low office, its windows toward the lane
+    // the office: a long low office, its windows toward the lane
     const [kx, kz] = UJB.kantor;
     box(9, 3.2, 5, mat(0xe9ecf1, {roughness: 0.8}), kx, 1.6, kz);
     for (let i = 0; i < 3; i++) box(1.6, 1.1, 0.04, mat(0x9cc3e8, {roughness: 0.1}), kx - 2.8 + i * 2.8, 1.8, kz - 2.52);
     box(9.6, 0.35, 5.6, mat(0x9b4a2f, {roughness: 0.7}), kx, 3.4, kz);
-    papanTeks('KANTOR / BACKOFFICE', '#0455b5', kx, 4.6, kz - 2.9, 5.5);
+    papanTeks('KANTOR', '#0455b5', kx, 4.6, kz - 2.9, 3.2);
+    // two air compressors on a concrete pad: a horizontal receiver tank on legs, the motor and pump on top
+    const tabungM = mat(0x2f6fb5, {roughness: 0.4, metalness: 0.3}), mesinM = mat(0x3a3f47, {roughness: 0.6, metalness: 0.4});
+    for (const [ax, az] of UJB.kompresor) {
+      const g = new THREE.Group(); g.position.set(ax, 0, az); g.rotation.y = Math.PI / 2; scene.add(g);  // its tank along the lane (Abel 2026-12-21)
+      box(3.2, 0.15, 1.8, mat(0xb8bcc3, {roughness: 1}), 0, 0.075, 0, g);
+      const tb = new THREE.Mesh(new THREE.CylinderGeometry(0.55, 0.55, 2.4, 18), tabungM); tb.rotation.z = Math.PI / 2; tb.position.set(0, 0.85, 0); tb.castShadow = true; g.add(tb);
+      for (const ox of [-0.8, 0.8]) box(0.12, 0.35, 0.6, mesinM, ox, 0.32, 0, g);
+      box(1, 0.5, 0.7, mesinM, -0.4, 1.6, 0, g); box(0.6, 0.45, 0.6, mat(0xd8261f, {roughness: 0.5}), 0.5, 1.58, 0, g);
+    }
+    // the truck park: a stall per dock's truck, painted yellow, and its sign
+    for (const xp of Object.values(UJB.parkir)) for (const o of [-1.9, 1.9]) box(0.12, 0.02, 11, kuningM, xp + o, 0.005, UJB.zParkir - 1.5);
+    papanTeks('PARKIR TRUK', '#0455b5', -11, 3, UJB.zParkir - 1.5, 4);
+    papanTeks('AIR COMPRESSOR', '#0f1b33', (UJB.kompresor[0][0] + UJB.kompresor[1][0]) / 2, 2.2, UJB.kompresor[0][1] + 3.6, 4.2);  // beside the units, not over them
     // a few trees around the office and along the road, as in the photo
     const daun = mat(0x3f7d3a, {roughness: 0.9}), batang = mat(0x6b4a2b);
     for (const [x, z, s] of [[-43, -8, 1], [-42, 4, 1.1], [-35, -6, 0.9], [-33, 6, 1.2], [-44, 10, 0.9], [-38, 9, 1], [X_JALAN - 8, -40, 1.3], [X_JALAN - 8, -10, 1.1], [X_JALAN - 8, 20, 1.2], [20, -58, 1]]) {
@@ -768,6 +788,16 @@ export function mount(host, opt = {}) {
         garis([X_JALAN - 2 + BELOK, J], [HENTI_MASUK, J])])
         : new Jalur([garis([X_LUAR, J], [HENTI_MASUK, J])]),
       masuk: new Jalur([garis([HENTI_MASUK, J], [x + r + 5, J])]),
+      // Ujung Berung (Abel 2026-12-21): through the gate a truck turns into the park across the lane and waits its turn
+      // (`antri`), then drives on round a U-turn, back onto the lane and to its dock; R 4 m turns
+      ...(ujb && (() => {
+        const xp = UJB.parkir[x], zp = UJB.zParkir, R = 4, zU = zp - 6;
+        return {
+          keParkir: new Jalur([garis([HENTI_MASUK, J], [xp - R, J]), {c: [xp - R, J - R], r: R, a0: Math.PI / 2, a1: 0}, garis([xp, J - R], [xp, zp])]),
+          dariParkir: new Jalur([garis([xp, zp], [xp, zU]), {c: [xp + R, zU], r: R, a0: Math.PI, a1: 2 * Math.PI}, garis([xp + 2 * R, zU], [xp + 2 * R, J - R]),
+            {c: [xp + 3 * R, J - R], r: R, a0: Math.PI, a1: Math.PI / 2}, garis([xp + 3 * R, J], [x + r + 5, J])]),
+        };
+      })()),
       mundur: new Jalur([garis([x + r + 5, J], [x + r, J]), {c: [x + r, -27], r, a0: -Math.PI / 2, a1: -Math.PI},
         garis([x, -27], [x, Z_PARKIR])]),
     };
@@ -798,7 +828,7 @@ export function mount(host, opt = {}) {
   // Ujung Berung (Abel 2026-12-20): a sign over each truck's cab, its plate, driver and company (SIMULASI)
   if (ujb) for (const t of TRUK) {
     t.papan = kanvas(512, 240, (g, w, h) => {
-      g.fillStyle = 'rgba(255,255,255,.94)'; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 22); g.fill();
+      g.fillStyle = 'rgba(255,255,255,.55)'; g.beginPath(); g.roundRect(4, 4, w - 8, h - 8, 22); g.fill();
       g.fillStyle = '#111'; g.beginPath(); g.roundRect(40, 14, w - 80, 90, 12); g.fill();
       g.textAlign = 'center'; g.textBaseline = 'middle';
       const pas = (teks, fs, berat) => { do g.font = `${berat} ${fs}px Inter, Arial, sans-serif`; while (g.measureText(teks).width > w - 40 && --fs > 16); };
@@ -806,11 +836,11 @@ export function mount(host, opt = {}) {
       g.fillStyle = '#0f1b33'; pas(t.sopir || '', 54, 800); g.fillText(t.sopir || '', w / 2, 148);
       g.fillStyle = '#374151'; pas(t.pt || '', 44, 700); g.fillText(t.pt || '', w / 2, 206);
     });
-    const sp = new THREE.Sprite(new THREE.SpriteMaterial({map: t.papan.t, depthTest: false}));
+    const sp = new THREE.Sprite(new THREE.SpriteMaterial({map: t.papan.t, depthTest: false, transparent: true, opacity: 0.9}));  // see-through (Abel 2026-12-21)
     // large enough to read from the opening view (Abel 2026-12-20)
     sp.scale.set(7.2, 3.375, 1); sp.position.set(0, 6, -3); sp.renderOrder = 3; t.g.add(sp);
   }
-  const LAJU = {datang: 12, jauh: 12, masuk: 6, pergi: 6, mundur: 2.4};
+  const LAJU = {datang: 12, jauh: 12, masuk: 6, pergi: 6, mundur: 2.4, keParkir: 6, dariParkir: 6};
   // drive a truck one step along its trip; at a trip's end it waits at a gate, goes on to the next trip or parks
   function jalankan(t, dt) {
     if (!LAJU[t.keadaan]) return;
@@ -829,17 +859,19 @@ export function mount(host, opt = {}) {
     if (t.keadaan === 'pergi') { t.keadaan = 'gerbangKeluar'; gerbang.keluar.mulai(t); }
     else if (t.keadaan === 'jauh') { t.keadaan = 'luar'; t.jeda = 2 + acak() * 5; t.pudar(0); t.baru(); }
     else if (t.keadaan === 'datang') { t.keadaan = 'gerbangMasuk'; gerbang.masuk.mulai(t); }
-    else if (t.keadaan === 'masuk') { t.keadaan = 'mundur'; t.j = t.rute.mundur; }
+    else if (t.keadaan === 'masuk' || t.keadaan === 'dariParkir') { t.keadaan = 'mundur'; t.j = t.rute.mundur; }
+    else if (t.keadaan === 'keParkir') { t.keadaan = 'antri'; t.antri = 8 + acak() * 10; }
     else { t.keadaan = 'parkir'; t.g.rotation.y = 0; t.pudar(1); }
   }
   const trip = (t, k) => { t.keadaan = k; t.j = t.rute[k]; t.s = 0; t.v = 0; };
   // one truck moves in the yard at a time (the backing arcs cross the out lane), so none drives through another
-  const halamanSibuk = (t0) => TRUK.some((t) => t !== t0 && (['masuk', 'mundur', 'pergi', 'gerbangKeluar'].includes(t.keadaan) || t.tahan != null));
+  const halamanSibuk = (t0) => TRUK.some((t) => t !== t0 && (['masuk', 'keParkir', 'dariParkir', 'mundur', 'pergi', 'gerbangKeluar'].includes(t.keadaan) || t.tahan != null));
   // the gate's one lane is used in turns (Abel 2026-12-08): none comes in while one is on its way out, none leaves its dock
   // while one comes in
   const LAJUR_MASUK = ['datang', 'gerbangMasuk'], LAJUR_KELUAR = ['pergi', 'gerbangKeluar', 'jauh'];
   const lajurDipakai = (t0, ks) => TRUK.some((t) => t !== t0 && ks.includes(t.keadaan));
-  const DI_DALAM = ['masuk', 'mundur', 'parkir', 'pergi', 'gerbangKeluar'];
+  const DI_DALAM = ['masuk', 'keParkir', 'antri', 'dariParkir', 'mundur', 'parkir', 'pergi', 'gerbangKeluar'];
+  const TRIP_MASUK = ujb ? 'keParkir' : 'masuk';  // the trip a truck starts through the gate
   // sample plates and drivers (SIMULASI): nothing here is a real vehicle or person
   const HURUF = 'ABCDEFGHJKLMNPRSTUVWXYZ', WILAYAH = ['D', 'D', 'D', 'Z', 'E', 'T', 'B', 'F'];
   const NAMA = ['Asep S.', 'Dedi K.', 'Ujang R.', 'Yayan H.', 'Rudi P.', 'Agus W.', 'Cecep M.', 'Iwan S.', 'Dadang T.', 'Hendra G.'];
@@ -876,9 +908,9 @@ export function mount(host, opt = {}) {
         if (halamanSibuk(t)) return;  // passed; waits for the yard
         if (this.palang.buka < 0.98) return;
         stat.masukGate++; logbook.unshift({plat: t.plat, masuk: jam(), keluar: null}); logbook.length = Math.min(logbook.length, 6);
-        trip(t, 'masuk'); this.truk = null;
+        trip(t, TRIP_MASUK); this.truk = null;
       },
-      buka() { const t = this.truk; return t && this.langkah >= LANGKAH_MASUK.length && !halamanSibuk(t) || TRUK.some((x) => x.keadaan === 'masuk' && x.s < 12); }},
+      buka() { const t = this.truk; return t && this.langkah >= LANGKAH_MASUK.length && !halamanSibuk(t) || TRUK.some((x) => x.keadaan === TRIP_MASUK && x.s < 12); }},
     keluar: {truk: null, t: 0, langkah: '', palang,
       mulai(t) { this.truk = t; this.t = 0; this.langkah = 'baca'; },
       langkah1(dt) {
@@ -909,9 +941,9 @@ export function mount(host, opt = {}) {
     // the gate lamp (Abel 2026-12-07): green passed and opening, yellow checking, red empty or HOLD
     const hold = gm.truk && gm.hold >= 0 && gm.langkah === gm.hold;
     palang.lampu(tuju ? 0x22c55e : hold ? 0xe5262b : gm.truk || gk.truk ? 0xf5b400 : 0xe5262b);
-    const tm = TRUK.find((t) => LAJUR_MASUK.includes(t.keadaan) || (t.keadaan === 'masuk' && t.s < 12));
+    const tm = TRUK.find((t) => LAJUR_MASUK.includes(t.keadaan) || (t.keadaan === TRIP_MASUK && t.s < 12));
     const tk = TRUK.find((t) => (t.keadaan === 'pergi' && sisaJalan(t) < 14) || t.keadaan === 'gerbangKeluar' || (t.keadaan === 'jauh' && t.s < 12));
-    const lk = tm?.keadaan === 'gerbangMasuk' ? gm.langkah : tm?.keadaan === 'masuk' ? 99 : -1;
+    const lk = tm?.keadaan === 'gerbangMasuk' ? gm.langkah : tm?.keadaan === TRIP_MASUK ? 99 : -1;
     alat.rfidMasuk.set(bacaRfid(tm, 'datang'));
     alat.kamMasuk.set(lk < 0 ? 'abu' : lk === 0 ? 'kuning' : 'hijau');
     alat.wajah.set(lk < 2 ? 'abu' : lk < 4 ? 'kuning' : 'hijau');
@@ -921,6 +953,8 @@ export function mount(host, opt = {}) {
       langkahPj(dt);
       alat.cctv.set(gk.langkah !== 'cek' ? 'abu' : pj.tahap === 'lihat' || pj.tahap === 'keTangga' ? 'kuning' : 'hijau');
     }
+    // a parked truck (Ujung Berung) waits its turn, then drives to its dock once the yard is free
+    for (const t of TRUK) if (t.keadaan === 'antri' && (t.antri -= dt) <= 0 && !halamanSibuk(t)) trip(t, 'dariParkir');
     // a truck away waits a little, then comes along the lane once nobody uses it
     for (const t of TRUK) {
       if (t.keadaan !== 'luar' || (t.jeda -= dt) > 0) continue;
@@ -985,7 +1019,7 @@ export function mount(host, opt = {}) {
     scene.traverse((o) => { if (o.isSprite && o.material.map) { o.material.map.repeat.x = 1; o.material.map.offset.x = 0; } });
   }
   const sopir = orang(PINTU_X, GERBANG.jalur + 1.6, 0, 'kuning'); sopir.g.visible = false;
-  // Ujung Berung's gate keeper (Abel 2026-12-20): orange helmet and vest, not the driver. Waits at the backoffice; a truck
+  // Ujung Berung's gate keeper (Abel 2026-12-20): orange helmet and vest, not the driver. Waits at the office; a truck
   // coming in: walks to the tablet on the RFID pole and meets its driver there (Face ID, APD), then back. A truck going
   // out: up the tangga pengawas to look into the truck stopped in the gate (with the tangga's CCTV), down, to the cab's
   // near (south) side with the papers, out of the lane, and the truck goes
@@ -1415,7 +1449,7 @@ export function mount(host, opt = {}) {
         d.append(el('i', null, i < g.langkah ? '✓' : i === g.langkah ? (i === g.hold ? '!' : '›') : ''), el('span', null, n)); isi.push(d);
       });
       if (g.langkah === g.hold) isi.push(el('div', 'peringatan', g.hold === 0 ? 'Plat terbaca tidak cocok dengan tag RFID. Gate keeper memeriksa, lalu Izinkan dengan alasan.' : 'Wajah tidak cocok dengan kru kendaraan ini. Gate keeper memeriksa, lalu Izinkan dengan alasan.'));
-    } else isi.push(el('div', 'sub', TRUK.some((x) => x.keadaan === 'datang') ? 'Truk mendekat, RFID membaca' : TRUK.some((x) => x.keadaan === 'luar' && x.jeda <= 0) ? 'Truk menunggu giliran lajur' : 'Belum ada truk di garis stop'));
+    } else isi.push(el('div', 'sub', TRUK.some((x) => x.keadaan === 'antri') ? 'Truk lolos, menunggu giliran di parkir' : TRUK.some((x) => x.keadaan === 'datang') ? 'Truk mendekat, RFID membaca' : TRUK.some((x) => x.keadaan === 'luar' && x.jeda <= 0) ? 'Truk menunggu giliran lajur' : 'Belum ada truk di garis stop'));
     gm.replaceChildren(...isi);
     const k = gerbang.keluar.truk, kk = el('div', 'kepala', 'Keluar');
     const gkl = gerbang.keluar.langkah, tahapPj = pj?.tahap;
