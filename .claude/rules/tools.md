@@ -214,6 +214,9 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   FRAPPE_BENCH_ROOT=$B bench build --app bpt               # apps/frappe there is another bench's symlink
   bench --site cloud2.localhost execute bpt.cctv._uji_akun # the System Manager cek-cctv-desk-sm@contoh.test and the gate row UJBS
   ```
+  If Desk then shows no CSS (2026-12-21: `sites/assets/assets.json` kept old frappe/erpnext hashes while `apps/frappe` is
+  `bpt-bench`'s, rebuilt since), copy the `/assets/frappe/` and `/assets/erpnext/` entries of `bpt-bench/sites/assets/assets.json`
+  and `assets-rtl.json` into this bench's, then `bench --site cloud2.localhost clear-cache`.
   Then, each in its own terminal, in this order:
   ```
   ssh -o ExitOnForwardFailure=yes -N -L 18554:10.43.0.10:554 pc-spbe-01
