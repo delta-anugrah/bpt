@@ -834,6 +834,9 @@ def boot(bootinfo):
 		# Dokumen SPA LO's own sidebar (module BPT, so every BPT reader got it, 2026-12-16): only behind `dokumen_spbe`
 		if not akses.boleh("dokumen_spbe"):
 			sidebar.pop("dokumen spa lo", None)
+		# CCTV Gate's own sidebar (module BPT, 2026-12-21): only behind `cctv`
+		if not akses.boleh("cctv"):
+			sidebar.pop("cctv gate", None)
 		# an SPBE-only owner or operator on Max: BPT's icon, sidebar, BPT Live and Beranda all take Paket Max, but none is
 		# theirs. Typed, /desk/bpt-live and /desk/bpt show "not found" (blokir.bundle.js halamanAsing: not in page_info)
 		if not roles & set(PERAN_BPT):
@@ -866,12 +869,12 @@ def boot(bootinfo):
 
 
 def _boot_tertutup(bootinfo):
-	"""boot's error path: no BPT, Manufacturing, Stock, SPBE, Laporan SPBE, Dokumen SPA LO or Developer sidebar and no company in the
+	"""boot's error path: no BPT, Manufacturing, Stock, SPBE, Laporan SPBE, Dokumen SPA LO, CCTV Gate or Developer sidebar and no company in the
 	boot, rather than more than the user may see. Never raises."""
 	try:
 		sidebar = bootinfo.get("workspace_sidebar_item")
 		if isinstance(sidebar, dict):
-			for s in ("bpt", "manufacturing", "stock", "spbe", "laporan spbe", "dokumen spa lo", "developer"):
+			for s in ("bpt", "manufacturing", "stock", "spbe", "laporan spbe", "dokumen spa lo", "cctv gate", "developer"):
 				sidebar.pop(s, None)
 	except Exception:
 		pass
@@ -2736,6 +2739,7 @@ def _cek_spbe_contoh(minta):
 	assert bi.bpt_asisten_topik == ["spbe"], f"{spbe['operator']}'s panel topics: {bi.bpt_asisten_topik}"
 	links = [i.get("link_to") for i in bi.workspace_sidebar_item.get("spbe", {}).get("items") or []]
 	assert "cctv-gate" not in bi.page_info and "cctv-gate" not in links, f"{spbe['operator']} is offered CCTV Gate"
+	assert "CCTV Gate" not in bi.ikon and "cctv gate" not in bi.workspace_sidebar_item, f"{spbe['operator']} got the CCTV Gate icon or sidebar"
 	user = next(x["pemilik"] for x in setup.SITUS if x["kode"] == "MBD")
 	frappe.set_user(user)
 	bi = _boot()
@@ -2746,6 +2750,8 @@ def _cek_spbe_contoh(minta):
 	bi = _boot()
 	items = [i.get("link_to") for i in bi.workspace_sidebar_item.get("spbe", {}).get("items") or [] if i.get("type") == "Link"]
 	assert items == ["spbe-live", "dokumen-spa-lo", "cctv-gate"] + ["master-spbe"] * 3 and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
+	cctv = [i.get("link_to") for i in bi.workspace_sidebar_item.get("cctv gate", {}).get("items") or []]
+	assert cctv == ["cctv-gate"] and "CCTV Gate" in bi.ikon, f"Pertamina's CCTV Gate icon and sidebar: {cctv}, icon {'CCTV Gate' in bi.ikon}"
 	frappe.set_user("Administrator")
 
 

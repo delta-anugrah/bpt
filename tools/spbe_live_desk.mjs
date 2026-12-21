@@ -158,7 +158,7 @@ try {
   await page.waitForFunction(() => !location.pathname.startsWith('/desk/spbe-live'), null, {timeout: 15000}).catch(() => {});
   check(!(await page.evaluate(() => location.pathname)).startsWith('/desk/spbe-live'), 'three fast Kembali presses on the twin did not leave SPBE Live: ' + (await page.evaluate(() => location.pathname)));
   await page.screenshot({path: OUT + 'spbe_live_pertamina.jpg', type: 'jpeg', quality: 85});
-  await beranda(page, 'Pertamina', [['BPT', ['BPT', 'Laporan', 'Alokasi']], ['SPBE', ['SPBE', 'Laporan SPBE', 'Data Kendaraan', 'Dokumen SPA LO']]]);
+  await beranda(page, 'Pertamina', [['BPT', ['BPT', 'Laporan', 'Alokasi']], ['SPBE', ['SPBE', 'Laporan SPBE', 'CCTV Gate', 'Data Kendaraan', 'Dokumen SPA LO']]]);
   await tutup(page, 'Pertamina');
   await laporan('pertamina@contoh.test', 'Pertamina', false);
 
