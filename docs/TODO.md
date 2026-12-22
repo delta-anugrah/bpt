@@ -2,6 +2,21 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## Make `bengkel._check` fast, then run it again (Abel 2026-12-22)
+
+`bpt.bengkel._check` is skipped in `/run-checks` for now (`.claude/skills/run-checks/SKILL.md`): it took about 25
+minutes on bpt.localhost (2026-12-22, PR #243), and a run with a 15-minute limit was cut off. The time goes to ERPNext's
+Department tree query (`lft`/`rgt` nested-set count), run for every throwaway PT the check makes: bpt.localhost holds
+about 1,600 Departments, probably leftovers of earlier test runs (not yet confirmed). Until it is back, a change to `bpt/bengkel.py` or
+the Lokasi page is covered only by the other checks of its row and by hand.
+
+1. Find why Departments pile up (a check that commits companies, or a Company insert that a rollback does not undo) and
+   stop it.
+2. Delete the leftover Departments of throwaway test companies on bpt.localhost (the developer runs it; bulk delete).
+3. Make the check itself lighter: reuse one throwaway company per run instead of one per case, or skip ERPNext's default
+   Department setup for test companies.
+4. Run it again (target under 5 minutes) and remove the "Skipped for now" note from the run-checks skill.
+
 ## SPBE Ujung Berung accounts: what is left (Abel 2026-12-21)
 
 Made on the cloud 2026-12-21 (v0.0.120) and each signed in once: Pertamina MOR `mor3@pertamina.com` (MOR 3; the old
