@@ -679,6 +679,8 @@ METODE_FITUR = {
 	"bpt.dokumen_spbe.buat": "dokumen_spbe_ubah",
 	"bpt.dokumen_spbe.batal": "dokumen_spbe_ubah",
 	"bpt.dokumen_spbe.simulasi": "dokumen_spbe_ubah",
+	"bpt.dokumen_spbe.impor_pratinjau": "dokumen_spbe_ubah",
+	"bpt.dokumen_spbe.impor": "dokumen_spbe_ubah",
 	"bpt.dokumen_spbe.ubah": "dokumen_spbe_edit",
 	"bpt.master_spbe.": "dokumen_spbe",  # Master SPBE's page; its writes also need Pertamina MOR or System Manager
 	"bpt.cctv.": "cctv",  # the gate camera live view (daftar, tiket; jwks is Guest's, which the switches never judge)

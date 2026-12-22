@@ -118,6 +118,19 @@ body.bpt-fiori .bpt-dok-riwayat .kepala {
 body.bpt-fiori .bpt-dok-riwayat .kapan { font-weight: 700; }
 body.bpt-fiori .bpt-dok-riwayat .ubahan + .ubahan { margin-top: 0.125rem; }
 
+/* Import Excel: the column mapping as a grid of labelled selects, the counts as a row of pills */
+body.bpt-fiori .bpt-dok-peta {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(11rem, 1fr));
+	gap: 0.5rem 0.75rem;
+	margin: 0.5rem 0;
+}
+body.bpt-fiori .bpt-dok-peta > .label { grid-column: 1 / -1; font-weight: 700; }
+body.bpt-fiori .bpt-dok-peta label { display: flex; flex-direction: column; gap: 0.25rem; margin: 0; }
+body.bpt-fiori .bpt-dok-jumlah { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
+body.bpt-fiori .bpt-dok-impor .fio-gulir { max-height: 50vh; overflow: auto; }
+body.bpt-fiori .bpt-dokumen .f-cari { min-width: 14rem; }
+
 @media (max-width: 767px) {
 	body.bpt-fiori .bpt-dokumen .fio-filter .centang { flex: none; }
 	body.bpt-fiori .bpt-dokumen table.fio-tabel tr > :first-child { padding-left: 1rem; }

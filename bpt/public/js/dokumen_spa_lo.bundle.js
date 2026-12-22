@@ -14,6 +14,20 @@ const LABEL = {
 const lbl = (k) => LABEL[k] || k || "";
 // Fiori object status: open info blue, in use critical orange, done positive green, cancelled neutral grey
 const NADA_STATUS = { OPEN: "info", IN_USE: "kritis", CONSUMED: "positif", CANCELLED: "netral" };
+// an Excel import row's state on the preview and in the result
+const IMPOR_STATUS = {
+	siap: ["Siap", "positif"], belum_lengkap: ["Belum lengkap", "kritis"], sudah_ada: ["Sudah ada", "netral"], gagal: ["Gagal", "negatif"],
+};
+const IMPOR_MAKS = 2 * 1024 * 1024; // the server's IMPOR_BYTE
+// "A", "A dan B", "A, B dan C"
+const gabung = (l) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} dan ${l[l.length - 1]}`);
+// what an Excel draft lacks (`kurang`, labels from the server) as one plain instruction
+function pesanKurang(kurang) {
+	const isi = (kurang || []).filter((k) => k !== "Jenis");
+	const jenis = (kurang || []).includes("Jenis");
+	if (!isi.length) return `${jenis ? "Pilih jenis SPA atau LO" : "Lengkapi data"} supaya bisa dipakai di gate.`;
+	return `${jenis ? "Pilih jenis SPA atau LO, lalu i" : "I"}si ${gabung(isi)} supaya bisa dipakai di gate.`;
+}
 // to the minute: the seconds of a validity window are noise
 const waktu = (s) => (s ? frappe.datetime.str_to_user(s).replace(/:\d\d$/, "") : "");
 // Select options reach Frappe's `.html()`: company names and plates come from PCs, so escape them
@@ -84,11 +98,13 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			<div class="fio-subjudul">SPA dan LO yang dicek gate SPBE saat truk datang.</div></div>
 		</div>
 		<div class="fio-filter">
+			<label>Cari:<input type="search" class="form-control input-sm f-cari" maxlength="100" placeholder="Nomor, perusahaan atau plat"></label>
 			<label>SPBE:<select class="form-control input-sm f-spbe"></select></label>
 			<label>Jenis:<select class="form-control input-sm f-type"></select></label>
 			<label>Status:<select class="form-control input-sm f-status"></select></label>
 			<label>Sumber:<select class="form-control input-sm f-sumber"></select></label>
-			<div class="fio-filter-ujung"><label class="centang"><input type="checkbox" class="f-bentrok"> Hanya bentrok</label></div>
+			<div class="fio-filter-ujung"><label class="centang"><input type="checkbox" class="f-belum"> Hanya belum lengkap</label>
+			<label class="centang"><input type="checkbox" class="f-bentrok"> Hanya bentrok</label></div>
 		</div>
 		<div class="galat fio-galat"></div>
 		<div class="fio-kartu">
@@ -105,7 +121,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 	};
 	isiPilih(".f-type", [["SPA", LABEL.SPA], ["LO", LABEL.LO]]);
 	isiPilih(".f-status", ["OPEN", "IN_USE", "CONSUMED", "CANCELLED"].map((k) => [k, LABEL[k]]));
-	isiPilih(".f-sumber", [["Cloud", "Cloud"], ["Manual gate", "Manual gate"], ["Simulasi mySAP", "Simulasi mySAP"]]);
+	isiPilih(".f-sumber", [["Cloud", "Cloud"], ["Manual gate", "Manual gate"], ["Simulasi mySAP", "Simulasi mySAP"], ["Import Excel", "Import Excel"]]);
 	let namaSpbe = {};
 	frappe.call({
 		method: "frappe.client.get_list", silent: true,
@@ -120,12 +136,13 @@ bpt.dokumen.pasang = function (page, wrapper) {
 
 	// row actions: label, button class (Batalkan red), who sees it for a row, what it does
 	const AKSI = [
-		{ nama: "Ubah", kelas: "ubah", tampak: (b) => bisaEdit && b.status === "OPEN", jalan: (b) => ubah(b) },
+		{ nama: "Lengkapi", kelas: "lengkapi utama", tampak: (b) => bisaEdit && b.belum_lengkap && b.status === "OPEN", jalan: (b) => ubah(b) },
+		{ nama: "Ubah", kelas: "ubah", tampak: (b) => bisaEdit && !b.belum_lengkap && b.status === "OPEN", jalan: (b) => ubah(b) },
 		{ nama: "Riwayat", kelas: "riwayat", tampak: () => true, jalan: (b) => riwayat(b) },
 		{
 			nama: "Batalkan",
 			kelas: "batal bahaya",
-			tampak: (b) => bisaBuat && ["Cloud", "Simulasi mySAP"].includes(b.sumber) && b.status === "OPEN",
+			tampak: (b) => bisaBuat && ["Cloud", "Simulasi mySAP", "Import Excel"].includes(b.sumber) && b.status === "OPEN",
 			jalan: (b) => batalkan(b),
 		},
 	];
@@ -174,9 +191,14 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			});
 			dok.appendChild(nomor);
 			const jenis = el("div", "jenis");
-			jenis.appendChild(status(lbl(b.type), b.type === "SPA" ? "info" : "netral", true));
+			jenis.appendChild(status(lbl(b.type) || "Jenis belum dipilih", b.type === "SPA" ? "info" : "netral", true));
 			dok.appendChild(jenis);
 			const ket = el("div", "ket");
+			// an Excel draft: the gate does not get it until Lengkapi fills what it lacks
+			if (b.belum_lengkap) {
+				ket.appendChild(status("Belum lengkap", "kritis"));
+				ket.appendChild(el("span", "alasan kurang", pesanKurang(b.kurang)));
+			}
 			if (b.bentrok_dengan) {
 				ket.appendChild(status("Bentrok", "negatif", true));
 				const a = el("a", "", "Lihat dokumen lain");
@@ -212,7 +234,8 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		if (!tambah) isi.find(".bungkus").html('<div class="fio-kosong">Memuat…</div>');
 		panggil("bpt.dokumen_spbe.daftar", {
 			spbe: q(".f-spbe"), jenis: q(".f-type"), status: q(".f-status"), sumber: q(".f-sumber"),
-			bentrok: isi.find(".f-bentrok").prop("checked") ? 1 : 0, mulai,
+			bentrok: isi.find(".f-bentrok").prop("checked") ? 1 : 0, belum: isi.find(".f-belum").prop("checked") ? 1 : 0,
+			cari: (isi.find(".f-cari").val() || "").trim() || null, mulai,
 		}).then(
 			(r) => {
 				if (nomor !== giliran) return;
@@ -225,6 +248,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 					simulasiSpbe = sim;
 					const alat = isi.find(".fio-toolbar .fio-aksi").empty();
 					if (sim.length) $('<button class="fio-tombol simulasi"></button>').text("Simulasi mySAP").on("click", simulasi).appendTo(alat);
+					if (bisaBuat) $('<button class="fio-tombol impor"></button>').text("Import Excel").on("click", impor).appendTo(alat);
 					if (bisaBuat) $('<button class="fio-tombol utama buat"></button>').text("+ Buat SPA/LO").on("click", buat).appendTo(alat);
 				}
 				gambar(r.baris, tambah);
@@ -237,7 +261,13 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			(m) => nomor === giliran && (isi.find(".bungkus").empty(), isi.find(".jumlah").text("Dokumen"), tampil(m))
 		);
 	}
-	isi.find("select, .f-bentrok").on("change", () => muat(false));
+	isi.find("select, .f-bentrok, .f-belum").on("change", () => muat(false));
+	// search as the admin types, once it pauses
+	let tundaCari;
+	isi.find(".f-cari").on("input", () => {
+		clearTimeout(tundaCari);
+		tundaCari = setTimeout(() => muat(false), 400);
+	});
 
 	function batalkan(b) {
 		const d = new frappe.ui.Dialog({
@@ -262,28 +292,46 @@ bpt.dokumen.pasang = function (page, wrapper) {
 	// the same rule as the server's `alasan_jelas`: 2 characters once trimmed, not one character repeated
 	const alasanJelas = (x) => x.trim().length >= 2 && new Set(x.trim()).size > 1;
 
+	// Ubah, and Lengkapi for an Excel draft (`belum_lengkap`): the draft may also get its type and product
 	function ubah(b) {
+		const draf = !!b.belum_lengkap;
 		const spa = b.type === "SPA";
 		let master = { perusahaan: [], kendaraan: [] };
 		let awal = { company_id: "", vehicle_id: "" };
 		// two PTs may share a name: show the code beside it then
 		const labelPt = (p) => (master.perusahaan.filter((x) => x.nama === p.nama).length > 1 ? `${p.nama} (${p.code})` : p.nama);
+		const produkUntuk = (j) => (j === "SPA" ? PRODUK.filter(([k]) => k === "LPG_BULK") : j === "LO" ? PRODUK.filter(([k]) => k !== "LPG_BULK") : PRODUK);
 		const d = new frappe.ui.Dialog({
-			title: frappe.utils.escape_html(`Ubah ${b.type} ${b.number}`),
+			title: frappe.utils.escape_html(`${draf ? "Lengkapi" : "Ubah"} ${b.type || "dokumen"} ${b.number}`),
 			fields: [
 				{ fieldname: "ringkas", fieldtype: "HTML" },
+				...(draf
+					? [
+						{
+							fieldname: "catatan", fieldtype: "HTML",
+							options: `<div class="fio-galat bpt-dok-kurang">${frappe.utils.escape_html(pesanKurang(b.kurang))}</div>`,
+						},
+						{ fieldname: "type", fieldtype: "Select", label: "Jenis", options: opsi([["", ""], ["LO", "LO"], ["SPA", "SPA"]]), default: b.type || "", onchange: () => aturProduk() },
+						{ fieldname: "product", fieldtype: "Select", label: "Produk", options: opsi([["", ""], ...produkUntuk(b.type)]), default: b.product || "" },
+					]
+					: []),
 				{ fieldname: "company_id", fieldtype: "Select", label: "Perusahaan", onchange: () => isiKendaraan(false) },
 				{ fieldname: "vehicle_id", fieldtype: "Select", label: spa ? "Kendaraan" : "Kendaraan (boleh kosong)" },
-				{ fieldname: "qty", fieldtype: "Float", label: `Jumlah (${lbl(b.uom)}, boleh kosong)`, default: b.qty || null },
+				{ fieldname: "qty", fieldtype: "Float", label: `Jumlah (${b.uom ? `${lbl(b.uom)}, ` : ""}boleh kosong)`, default: b.qty || null },
 				{ fieldname: "valid_from", fieldtype: "Datetime", label: "Berlaku mulai", default: b.valid_from },
 				{ fieldname: "valid_to", fieldtype: "Datetime", label: "Berlaku sampai", default: b.valid_to },
-				{ fieldname: "alasan", fieldtype: "Small Text", label: "Alasan perubahan (minimal 2 karakter)", reqd: 1 },
+				{
+					fieldname: "alasan", fieldtype: "Small Text", label: "Alasan perubahan (minimal 2 karakter)", reqd: 1,
+					default: draf ? "Melengkapi data import Excel" : undefined,
+				},
 				{ fieldname: "galat", fieldtype: "HTML" },
 			],
-			primary_action_label: "Simpan perubahan",
+			primary_action_label: draf ? "Simpan dan lengkapi" : "Simpan perubahan",
 			primary_action: (v) => {
 				if (!alasanJelas(v.alasan || "")) return galatDlg(d, "Alasan harus minimal 2 karakter dan bukan satu huruf yang diulang.");
 				const args = { name: b.name, alasan: v.alasan };
+				if (draf && v.type && v.type !== (b.type || "")) args.type = v.type;
+				if (draf && v.product && v.product !== (b.product || "")) args.product = v.product;
 				if (Number(v.qty || 0) !== Number(b.qty || 0)) args.qty = v.qty || 0; // empty = no quantity
 				if ((v.valid_from || "") !== (b.valid_from || "")) args.valid_from = v.valid_from;
 				if ((v.valid_to || "") !== (b.valid_to || "")) args.valid_to = v.valid_to;
@@ -297,6 +345,13 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		});
 		d.$wrapper.addClass("bpt-dok-dialog");
 		isiRingkas(d, b);
+		// a draft's product list follows the type picked (an SPA is always LPG curah)
+		function aturProduk() {
+			const daftar = produkUntuk(d.get_value("type"));
+			const kini = d.get_value("product");
+			d.set_df_property("product", "options", opsi([["", ""], ...daftar]));
+			d.set_value("product", daftar.some(([k]) => k === kini) ? kini : daftar.length === 1 ? daftar[0][0] : "");
+		}
 		// the vehicles of the picked company; the current one stays picked when it belongs to it
 		function isiKendaraan(awalan) {
 			const pt = d.get_value("company_id");
@@ -309,7 +364,9 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			([det, pil]) => {
 				master = pil;
 				awal = det;
-				d.set_df_property("company_id", "options", opsi(pil.perusahaan.map((p) => [p.name, labelPt(p)])));
+				// a draft may have no company yet: a blank first, so nothing is picked for the admin
+				const pt = pil.perusahaan.map((p) => [p.name, labelPt(p)]);
+				d.set_df_property("company_id", "options", opsi(det.company_id ? pt : [["", ""], ...pt]));
 				d.set_value("company_id", det.company_id || "");
 				isiKendaraan(true);
 			},
@@ -429,6 +486,167 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		}
 		d.show();
 		atur();
+	}
+
+	// Import Excel (Abel 2026-12-22): an xlsx or csv from mySAP. Every row is taken; one the gate cannot use yet comes in
+	// as a "Belum lengkap" draft for Lengkapi, never refused. The server reads the file, proposes the column mapping and
+	// each row's state (`impor_pratinjau`), then stores the rows (`impor`); this only draws.
+	function impor() {
+		const spbe = Object.entries(namaSpbe);
+		let berkas = null; // {isi: base64, nama}
+		let peta = null; // the admin's mapping, null = the server's proposal
+		let giliranPratinjau = 0;
+		const d = new frappe.ui.Dialog({
+			title: "Import Excel SPA/LO",
+			size: "extra-large",
+			fields: [
+				{
+					fieldname: "spbe", fieldtype: "Select", label: "SPBE", reqd: 1, options: opsi(spbe),
+					default: spbe.length === 1 ? spbe[0][0] : undefined, read_only: spbe.length === 1 ? 1 : 0,
+					onchange: () => berkas && pratinjau(),
+				},
+				{
+					fieldname: "petunjuk", fieldtype: "HTML",
+					options: '<div class="text-muted small">Pilih berkas .xlsx atau .csv (maksimal 2 MB, 1.000 baris). Baris pertama berisi nama kolom. Baris yang datanya kurang tetap masuk sebagai <b>Belum lengkap</b> dan bisa dilengkapi nanti.</div>',
+				},
+				{ fieldname: "unggah", fieldtype: "HTML" },
+				{ fieldname: "peta", fieldtype: "HTML" },
+				{ fieldname: "hasil", fieldtype: "HTML" },
+				{ fieldname: "galat", fieldtype: "HTML" },
+			],
+			primary_action_label: "Import",
+			primary_action: () => simpan(),
+		});
+		d.$wrapper.addClass("bpt-dok-dialog bpt-dok-impor");
+		const tombol = () => d.get_primary_btn();
+		tombol().prop("disabled", true);
+		const masukan = $('<input type="file" class="form-control" accept=".xlsx,.csv,text/csv">');
+		d.get_field("unggah").$wrapper.empty().append(masukan);
+		masukan.on("change", () => {
+			const f = masukan[0].files[0];
+			galatDlg(d, "");
+			berkas = null;
+			peta = null;
+			d.get_field("peta").$wrapper.empty();
+			d.get_field("hasil").$wrapper.empty();
+			tombol().prop("disabled", true);
+			if (!f) return;
+			if (f.size > IMPOR_MAKS) return galatDlg(d, "Berkas terlalu besar. Maksimal 2 MB.");
+			const r = new FileReader();
+			r.onload = () => {
+				berkas = { isi: String(r.result).split(",").pop(), nama: f.name };
+				pratinjau();
+			};
+			r.onerror = () => galatDlg(d, "Berkas tidak bisa dibaca.");
+			r.readAsDataURL(f);
+		});
+
+		const tabel = (kepala) => {
+			const t = el("table", "fio-tabel");
+			const tr = t.createTHead().insertRow();
+			for (const k of kepala) tr.appendChild(el("th", "", k));
+			t.createTBody();
+			return t;
+		};
+		const ringkasJumlah = (pasang) => {
+			const g = el("div", "bpt-dok-jumlah");
+			for (const [teks, nada, n] of pasang) g.appendChild(status(`${teks}: ${n}`, nada, true));
+			return g;
+		};
+		// the server's rows, labels only
+		function barisTabel(baris) {
+			const bungkus = el("div", "fio-gulir");
+			const t = tabel(["Baris", "Nomor", "Jenis", "Perusahaan", "Plat", "Produk", "Jumlah", "Berlaku", "Status", "Keterangan"]);
+			for (const x of baris) {
+				const tr = t.tBodies[0].insertRow();
+				const [teks, nada] = IMPOR_STATUS[x.status] || [x.status, "netral"];
+				const ket = [...(x.status === "belum_lengkap" ? [pesanKurang(x.kurang)] : []), ...(x.catatan || [])];
+				const nilai = [
+					x.no, x.number, x.type, x.company_name, x.plate, x.product, x.qty ? String(x.qty) : "",
+					[waktu(x.valid_from), x.valid_to ? `s.d. ${waktu(x.valid_to)}` : ""].filter(Boolean).join(" "),
+				];
+				for (const v of nilai) tr.insertCell().textContent = v === null || v === undefined || v === "" ? "–" : v;
+				tr.insertCell().appendChild(status(teks, nada));
+				const k = tr.insertCell();
+				for (const c of ket) k.appendChild(el("div", "fio-kecil", c));
+			}
+			bungkus.appendChild(t);
+			return bungkus;
+		}
+		// one dropdown per field: which column of the file it reads ("Tidak dipakai" for none)
+		function gambarPeta(r) {
+			const tempat = d.get_field("peta").$wrapper.empty();
+			const g = el("div", "bpt-dok-peta");
+			g.appendChild(el("div", "label", "Kolom berkas untuk tiap data:"));
+			for (const { field, label } of r.field) {
+				const l = el("label", "", `${label}${field === "number" ? " (wajib)" : ""}`);
+				const s = document.createElement("select");
+				s.className = "form-control input-sm";
+				s.dataset.field = field;
+				s.appendChild(new Option("Tidak dipakai", ""));
+				r.kolom.forEach((k, i) => s.appendChild(new Option(k || `Kolom ${i + 1}`, String(i))));
+				s.value = r.peta[field] === null || r.peta[field] === undefined ? "" : String(r.peta[field]);
+				s.onchange = () => {
+					peta = {};
+					for (const x of g.querySelectorAll("select")) peta[x.dataset.field] = x.value === "" ? null : Number(x.value);
+					pratinjau();
+				};
+				l.appendChild(s);
+				g.appendChild(l);
+			}
+			tempat[0].appendChild(g);
+		}
+		function pratinjau() {
+			const s = d.get_value("spbe");
+			if (!berkas) return;
+			if (!s) return galatDlg(d, "Pilih SPBE dulu.");
+			const nomor = ++giliranPratinjau;
+			galatDlg(d, "");
+			tombol().prop("disabled", true);
+			d.get_field("hasil").$wrapper.empty().append($('<div class="fio-kosong"></div>').text("Membaca berkas…"));
+			const args = { spbe: s, berkas: berkas.isi, nama: berkas.nama };
+			if (peta) args.peta = JSON.stringify(peta);
+			panggil("bpt.dokumen_spbe.impor_pratinjau", args).then(
+				(r) => {
+					if (nomor !== giliranPratinjau) return;
+					gambarPeta(r);
+					const tempat = d.get_field("hasil").$wrapper.empty();
+					if (!r.ada_nomor) return tempat.append($('<div class="fio-galat"></div>').text("Pilih kolom Nomor dulu."));
+					const j = r.jumlah;
+					tempat[0].appendChild(ringkasJumlah([
+						["Siap", "positif", j.siap], ["Belum lengkap", "kritis", j.belum_lengkap], ["Sudah ada", "netral", j.sudah_ada], ["Gagal", "negatif", j.gagal],
+					]));
+					tempat[0].appendChild(barisTabel(r.baris));
+					tombol().prop("disabled", !(j.siap + j.belum_lengkap));
+				},
+				(m) => nomor === giliranPratinjau && (d.get_field("hasil").$wrapper.empty(), galatDlg(d, m))
+			);
+		}
+		function simpan() {
+			if (!berkas || tombol().prop("disabled")) return;
+			tombol().prop("disabled", true);
+			const args = { spbe: d.get_value("spbe"), berkas: berkas.isi, nama: berkas.nama };
+			if (peta) args.peta = JSON.stringify(peta);
+			panggil("bpt.dokumen_spbe.impor", args).then(
+				(r) => {
+					muat(false);
+					d.get_field("peta").$wrapper.empty();
+					const tempat = d.get_field("hasil").$wrapper.empty();
+					tempat[0].appendChild(el("div", "fio-utama", "Import selesai."));
+					tempat[0].appendChild(ringkasJumlah([
+						["Dibuat", "positif", r.dibuat], ["Belum lengkap", "kritis", r.belum_lengkap], ["Dilewati (sudah ada)", "netral", r.sudah_ada], ["Gagal", "negatif", r.gagal],
+					]));
+					if (r.belum_lengkap) tempat[0].appendChild(el("div", "fio-kecil", "Dokumen Belum lengkap belum dikirim ke gate. Buka dengan tombol Lengkapi di daftar."));
+					if (r.baris.length) tempat[0].appendChild(barisTabel(r.baris));
+					masukan.val("");
+					berkas = null;
+					d.set_primary_action("Tutup", () => d.hide());
+					tombol().prop("disabled", false);
+				},
+				(m) => (galatDlg(d, m), tombol().prop("disabled", false))
+			);
+		}
+		d.show();
 	}
 
 	// Simulasi mySAP (Abel 2026-12-21): SPA/LO as if Pertamina's mySAP sent them; the server picks company, truck and

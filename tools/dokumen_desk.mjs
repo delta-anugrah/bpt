@@ -3,7 +3,8 @@
 // `bench --site bpt.localhost execute bpt.spbe.isi_uji --kwargs "{'kode': 'SPBE-UJI-TPM', 'mor': 'MOR 3'}"`).
 // As mor3 (the only writer with System Manager, Abel 2026-12-16): open /desk/dokumen-spa-lo, Buat an LO for the Chunur SPBE through the dialog, see it
 // listed, Batalkan it with a reason, see it "Batal"; no raw code (OPEN, IN_USE, LPG_3KG, CYL...) on the page, and none on
-// Desk's /desk/dokumen-spbe list and form. mor3's SPBE select must not offer a MOR 1 SPBE. Fails on any dialog, JS error
+// Desk's /desk/dokumen-spbe list and form. mor3's SPBE select must not offer a MOR 1 SPBE. Then (2026-12-22) Import Excel
+// of a generated xlsx, the search box and Lengkapi of the draft (`imporAlur`). Fails on any dialog, JS error
 // or HTTP 4xx/5xx. Last line `dokumen_desk: lulus`. Stills to out/dokumen_*.jpg.
 import {chromium} from 'playwright-core';
 import {execFileSync} from 'child_process';
@@ -144,6 +145,67 @@ async function alur(user, siapa) {
   return nama;
 }
 
+// Import Excel (Abel 2026-12-22): a small xlsx made here with the bench's openpyxl, one complete LO (a company of the
+// SPBE's MOR by its code) and one with an unknown company; the preview counts them, the import stores one ready and one
+// "Belum lengkap", the search box finds the draft, Lengkapi picks a company and the draft turns Terbuka; both are
+// cancelled at the end through `batal`
+async function imporAlur(user, siapa) {
+  const stamp = Date.now(), siap = `IMP/PW/${stamp}/1`, draf = `IMP/PW/${stamp}/2`, berkas = OUT + `dokumen_impor_${stamp}.xlsx`;
+  const nama = py(SITE, `import datetime, openpyxl
+from bpt.dokumen_spbe import _master
+pt = _master(${JSON.stringify(SPBE_UJI)})[0]
+assert pt, "no active Master SPBE company in the SPBE's MOR: run bpt.spbe.isi_uji first (header)"
+wb = openpyxl.Workbook(); ws = wb.active
+ws.append(["No. SPA/LO", "Tipe", "Sold-to Party", "Material", "Qty", "Berlaku Dari", "Kadaluarsa"])
+d0 = datetime.date.today(); d1 = d0 + datetime.timedelta(days=3)
+ws.append([${JSON.stringify(siap)}, "LO", pt[0].code, "LPG 3 kg", 100, d0, d1])
+ws.append([${JSON.stringify(draf)}, "LO", "PT Tidak Dikenal Uji", "LPG 3 kg", 50, d0, d1])
+wb.save(${JSON.stringify(berkas)}); print(pt[0].nama)`);
+  const page = await open(SITE, user, '/desk/dokumen-spa-lo');
+  await page.waitForSelector('.bpt-dokumen .fio-toolbar .impor', {timeout: 30000}).catch(() => fails.push(`${siapa}: no Import Excel button`));
+  await page.click('.bpt-dokumen .fio-toolbar .impor');
+  await page.waitForSelector('.modal.show.bpt-dok-impor input[type=file]');
+  if (await page.$('.modal.show.bpt-dok-impor select[data-fieldname=spbe]:not([disabled])'))
+    await page.selectOption('.modal.show.bpt-dok-impor select[data-fieldname=spbe]', SPBE_UJI);
+  await page.setInputFiles('.modal.show.bpt-dok-impor input[type=file]', berkas);
+  await page.waitForFunction(() => /Siap: 1/.test(document.querySelector('.modal.show .bpt-dok-jumlah')?.innerText || ''), null, {timeout: 20000})
+    .catch(() => fails.push(`${siapa}: the import preview does not count one Siap row`));
+  const jumlah = await page.textContent('.modal.show .bpt-dok-jumlah').catch(() => '');
+  check(/Belum lengkap: 1/.test(jumlah || ''), `${siapa}: the preview counts ${jumlah}`);
+  check((await page.$$('.modal.show .bpt-dok-peta select')).length >= 7, `${siapa}: the preview shows no column mapping`);
+  check(!RAW.test(await page.textContent('.modal.show')), `${siapa}: a raw code in the import dialog`);
+  await page.screenshot({path: OUT + `dokumen_${siapa}_impor.jpg`, type: 'jpeg', quality: 85});
+  await page.click('.modal.show .btn-primary');
+  await page.waitForSelector('.modal.show :text("Import selesai.")', {timeout: 20000}).catch(() => fails.push(`${siapa}: the import gave no result`));
+  const hasil = await page.textContent('.modal.show .bpt-dok-jumlah').catch(() => '');
+  check(/Dibuat: 1/.test(hasil || '') && /Belum lengkap: 1/.test(hasil || ''), `${siapa}: the import result reads ${hasil}`);
+  await page.click('.modal.show .btn-primary');  // Tutup
+  await page.waitForSelector('.modal.show', {state: 'detached', timeout: 5000}).catch(() => {});
+  // the search box finds the draft by its number; its row says why it is not at the gate yet
+  await page.fill('.bpt-dokumen .f-cari', draf);
+  const bd = `.bpt-dokumen tr:has(.nomor[data-nomor="${draf}"])`;
+  await page.waitForSelector(bd, {timeout: 15000}).catch(() => fails.push(`${siapa}: the search does not find the draft ${draf}`));
+  check(!(await page.$(`.bpt-dokumen tr:has(.nomor[data-nomor="${siap}"])`)), `${siapa}: the search for the draft also lists ${siap}`);
+  check(/Belum lengkap/.test((await page.textContent(bd).catch(() => '')) || ''), `${siapa}: the draft is not marked Belum lengkap`);
+  check(/Isi Perusahaan/.test((await page.textContent(bd).catch(() => '')) || ''), `${siapa}: the draft does not say to fill Perusahaan`);
+  await page.click(`${bd} button:text-is("Lengkapi")`).catch(() => fails.push(`${siapa}: the draft has no Lengkapi`));
+  await page.waitForFunction(() => [...document.querySelectorAll('.modal.show select[data-fieldname=company_id] option')].some(o => o.value), null, {timeout: 10000})
+    .catch(() => fails.push(`${siapa}: Lengkapi offers no company`));
+  const pt = await page.$$eval('.modal.show select[data-fieldname=company_id] option', o => o.map(x => x.value).filter(Boolean));
+  if (pt.length) await page.selectOption('.modal.show select[data-fieldname=company_id]', pt[0]);
+  await page.screenshot({path: OUT + `dokumen_${siapa}_lengkapi.jpg`, type: 'jpeg', quality: 85});
+  await page.click('.modal.show .btn-primary');
+  await page.waitForFunction(s => { const r = document.querySelector(s); return r && !/Belum lengkap/.test(r.innerText) && /Terbuka/.test(r.innerText); }, bd, {timeout: 15000})
+    .catch(() => fails.push(`${siapa}: the draft is still Belum lengkap after Lengkapi`));
+  for (const n of [siap, draf]) {
+    const ok = await page.evaluate(n => frappe.call({method: 'frappe.client.get_value', args: {doctype: 'Dokumen SPBE', filters: {number: n}, fieldname: 'name'}, type: 'POST'})
+      .then(r => frappe.call({method: 'bpt.dokumen_spbe.batal', args: {name: r.message.name, alasan: 'Uji Playwright import'}, type: 'POST'})).then(() => true, () => false), n);
+    check(ok, `${siapa}: ${n} could not be cancelled`);
+  }
+  check(!!nama, `${siapa}: no company for the sample file`);
+  await tutup(page, siapa + ' impor');
+}
+
 // its own desktop tile (2026-12-16: SPBE's opens SPBE Live, which hides the sidebar the page was linked from), named
 // "Dokumen SPA LO" (a slash in a Desktop Icon's name makes migrate delete it) and shown as "Master SPBE" (2026-12-17)
 async function ikon(user, siapa, ada) {
@@ -188,6 +250,7 @@ try {
   await ikon('operator@chunur.test', 'operator.cnr', true);
   await ikon('pemilik@mebidangro.test', 'pemilik.mbd', false);
   const nama = await alur('mor3@contoh.test', 'mor3');
+  await imporAlur('mor3@contoh.test', 'mor3');
   await lihat('pertamina@contoh.test', 'pertamina');
   await lihat(process.env.DOKUMEN_OWNER || 'pemilik@sumedang.test', 'pemilik');
   // Desk's own list and form of the document: labels, not codes

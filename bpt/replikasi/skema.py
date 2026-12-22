@@ -152,7 +152,7 @@ REPLIKA = {
 			*("company_code", "company_name", "plate"),
 			*("sumber", "dibuat_oleh", "alasan", "cek_cloud", "bentrok_dengan", "alasan_batal", "diubah_di_gate"),
 		),
-		"tidak": ("seq", "nomor_kunci"),
+		"tidak": ("seq", "nomor_kunci", "belum_lengkap", "baris_excel"),
 	},
 	"Kunjungan SPBE": {
 		"field": (
