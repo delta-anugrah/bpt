@@ -2,6 +2,14 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
+## Bengkel page: tidy the "Daftar dari tablet" switch (Abel 2026-12-22, later)
+
+The switch works on the cloud (v0.0.131, turned on for UJBS), but its row looks rough: the chip and the button sit
+loose beside the label and the explanation runs as a long grey line under them. Make it look like the rest of the
+PT view (the package selector or the PC facts): one tidy row, a proper toggle or a labelled button, and a short
+explanation. Only `bpt/public/js/bengkel.bundle.js` (the `tablet` block in the site section) and its CSS; check it
+by hand on a dev site in mode sumber.
+
 ## Make `bengkel._check` fast, then run it again (Abel 2026-12-22)
 
 `bpt.bengkel._check` is skipped in `/run-checks` for now (`.claude/skills/run-checks/SKILL.md`): it took about 25
