@@ -11,6 +11,7 @@
   "plate",
   "tid",
   "epc",
+  "sisi",
   "status",
   "didaftar_pada",
   "didaftar_oleh",
@@ -61,6 +62,14 @@
    "length": 64
   },
   {
+   "fieldname": "sisi",
+   "fieldtype": "Select",
+   "label": "Sisi",
+   "read_only": 1,
+   "options": "\nSOPIR\nKENEK",
+   "in_list_view": 1
+  },
+  {
    "fieldname": "status",
    "fieldtype": "Select",
    "label": "Status",
@@ -103,7 +112,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-12-17 01:00:00.000000",
+ "modified": "2026-12-22 23:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Tag RFID SPBE",

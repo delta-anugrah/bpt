@@ -19,7 +19,8 @@ Repos: bpt (cloud), agen-lokasi (the PC's agent), spbe-gate (PC SPBE edge + tabl
 6. Pertamina gives us its vehicle list; our team registers the RFID tags, from spbe-gate with the developer role,
    while setting up the client's mini PC and tablet, before shipping. Every tag a truck ever had stays on record
    (broken or replaced included). A truck holds at most 2 ACTIVE tags (Abel 2026-12-22): the tablet adds the second
-   without the MOR, either one read passes the gate, a third is refused (`tag-ada`).
+   without the MOR, either one read passes the gate, a third is refused (`tag-ada`). Each tag may carry its side,
+   `SOPIR` or `KENEK` (named from the truck), one ACTIVE tag per side (`sisi-dipakai`).
 7. RFID anti-clone with the hardware we have (GRIT UHF-115 reader, current stickers, nothing added or replaced):
    our own random key is written into the tag's EPC; at the gate the reader sends EPC + TID (the chip's factory ID,
    "Unique Tag ID Unalterable" in the reader manual) and both must match the record. The reader has no lock command,

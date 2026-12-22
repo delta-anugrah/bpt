@@ -31,6 +31,8 @@ STATUS_PT = ("ACTIVE", "INACTIVE")
 STATUS_KENDARAAN = ("ACTIVE", "BLOCKED")
 STATUS_TAG = ("ACTIVE", "LOST", "REPLACED")
 MAKS_TAG = 2  # active tags per truck: either one read passes the gate, a third is `tag-ada` (Abel 2026-12-22)
+SISI = ("SOPIR", "KENEK")  # the truck side a tag is stuck on, named from the truck itself (Abel 2026-12-22)
+LABEL_SISI = {"SOPIR": "Sisi Sopir", "KENEK": "Sisi Kenek"}
 POLA_HEX = re.compile(r"[0-9A-F]{8,64}", re.ASCII)  # TID and EPC as the reader sends them, upper-case hex
 POLA_KODE = re.compile(r"[A-Za-z0-9._-]{1,20}", re.ASCII)
 DT = {"perusahaan": "Perusahaan SPBE", "kendaraan": "Kendaraan SPBE", "awak": "Awak SPBE", "tag": "Tag RFID SPBE"}
@@ -43,7 +45,7 @@ KOLOM = {
 	),
 	"awak": ("name", "mor", "nama", "role", "company_id", "company_name", "vehicle_id", "plate", "status", "consent_at", "modified"),
 	"tag": (
-		*("name", "mor", "vehicle_id", "plate", "tid", "epc", "status", "didaftar_pada", "didaftar_oleh", "perangkat"),
+		*("name", "mor", "vehicle_id", "plate", "tid", "epc", "sisi", "status", "didaftar_pada", "didaftar_oleh", "perangkat"),
 		*("pensiun_pada", "alasan_pensiun", "modified"),
 	),
 }
@@ -239,10 +241,11 @@ def daftar(mor=None) -> dict:
 			x["bisa_ubah"] = bool(penuh or (gerbang and milik == gerbang))  # an Admin SPBE edits its own gate's rows only
 	aktif = {}
 	tag = frappe.get_all(
-		"Tag RFID SPBE", {"mor": mor, "status": "ACTIVE"}, ["vehicle_id", "tid"], order_by="didaftar_pada asc, name asc"
+		"Tag RFID SPBE", {"mor": mor, "status": "ACTIVE"}, ["vehicle_id", "tid", "sisi"], order_by="didaftar_pada asc, name asc"
 	)
 	for t in tag:  # up to MAKS_TAG per truck, oldest first; never the EPC on this page
-		aktif.setdefault(t.vehicle_id, []).append(t.tid or "Tanpa TID")
+		sisi = LABEL_SISI.get(t.sisi, "Sisi belum diisi")
+		aktif.setdefault(t.vehicle_id, []).append(f"{sisi}: {t.tid or 'Tanpa TID'}")
 	for k in hasil["kendaraan"]:
 		k["tag_aktif"] = ", ".join(aktif[k.name]) if k.name in aktif else None
 	hasil["bisa_ubah"] = bool(penuh or gerbang)
@@ -568,6 +571,8 @@ def _wire(jenis: str, d) -> dict:
 	"""A master row as the PC gets it: snake-case keys, times with a zone, no `modified`."""
 	out = {k: v for k, v in d.items() if k not in ("modified", "name")}
 	out["id"] = d.name
+	if jenis == "tag":
+		out["sisi"] = out.get("sisi") or None  # a tag stored before 2026-12-22 has no side
 	for k in ("didaftar_pada", "pensiun_pada", "deleted_at"):  # a gate-deleted master must reach the PCs as deleted
 		if k in out:
 			out[k] = _iso(out[k])
@@ -696,7 +701,7 @@ def cari(jaga, tid=None, epc=None, plate=None) -> dict:
 	return hasil
 
 
-def daftar_tag(jaga, vehicle_id=None, tid=None, epc=None, oleh=None) -> dict:
+def daftar_tag(jaga, vehicle_id=None, tid=None, epc=None, oleh=None, sisi=None) -> dict:
 	"""Bind TID + EPC to a truck of the PC's MOR (our team, from spbe-gate's developer page): a MOR-made truck or one
 	of the PC's own SPBE. A truck holds at most `MAKS_TAG` (2) active tags, added without the MOR (Abel 2026-12-22);
 	a third is `tag-ada` (the MOR retires one on Master SPBE first, security review 2026-12-17, so a stolen PC cannot
@@ -707,9 +712,17 @@ def daftar_tag(jaga, vehicle_id=None, tid=None, epc=None, oleh=None) -> dict:
 	TID, as safe as the PC's local list it replaces (an EPC can be copied). Sending the same EPC again answers `sudah`
 	with or without a TID; a TID for a truck's tag that has none (or its TID or EPC in another pair) is `tag-ada`,
 	whatever its count (no silent upgrade: a stolen PC knows
-	its MOR's EPCs from `tarik`, so it could plant wrong TIDs). Adding TIDs later is its own job."""
+	its MOR's EPCs from `tarik`, so it could plant wrong TIDs). Adding TIDs later is its own job.
+
+	`sisi` (Abel 2026-12-22, optional: an older PC sends none) is the truck side the tag is stuck on, SOPIR or KENEK;
+	a new tag on a side another ACTIVE tag of the truck already holds is `sisi-dipakai`. A blank side never clashes,
+	and `sudah` leaves the stored side as it is."""
 	tid, epc = _hex(tid), _hex(epc)
-	if tid is False or not epc or type(vehicle_id) is not str or not spbe_mod.POLA_ID.fullmatch(vehicle_id):
+	sisi = None if sisi in (None, "") else sisi
+	if (
+		tid is False or not epc or type(vehicle_id) is not str or not spbe_mod.POLA_ID.fullmatch(vehicle_id)
+		or (sisi is not None and (type(sisi) is not str or sisi not in SISI))
+	):
 		spbe_mod._tolak_parameter(jaga, "daftar_tag")
 	if oleh is not None:
 		try:
@@ -733,6 +746,12 @@ def daftar_tag(jaga, vehicle_id=None, tid=None, epc=None, oleh=None) -> dict:
 		if any(p.vehicle_id != k.name for p in pakai):
 			spbe_mod.audit(hasil="tolak:tag-dipakai", aksi="daftar_tag", id=jaga.id, user=jaga.user, spbe=jaga.spbe)
 			return {"hasil": "tolak", "alasan": "tag-dipakai"}
+		if sisi and frappe.db.sql(
+			"select 1 from `tabTag RFID SPBE` where vehicle_id = %s and status = 'ACTIVE' and sisi = %s limit 1 for update",
+			(k.name, sisi),
+		):
+			spbe_mod.audit(hasil="tolak:sisi-dipakai", aksi="daftar_tag", id=jaga.id, user=jaga.user, spbe=jaga.spbe)
+			return {"hasil": "tolak", "alasan": "sisi-dipakai"}
 		# `pakai` left is this truck's own tag in another pair (no silent TID upgrade or swap); else at most MAKS_TAG active
 		aktif = frappe.db.sql(
 			"select count(*) from `tabTag RFID SPBE` where vehicle_id = %s and status = 'ACTIVE' for update", (k.name,)
@@ -743,7 +762,7 @@ def daftar_tag(jaga, vehicle_id=None, tid=None, epc=None, oleh=None) -> dict:
 		kini = now_datetime()
 		d = frappe.get_doc(
 			{
-				"doctype": "Tag RFID SPBE", "mor": mor, "vehicle_id": k.name, "plate": k.plate_display, "tid": tid, "epc": epc,
+				"doctype": "Tag RFID SPBE", "mor": mor, "vehicle_id": k.name, "plate": k.plate_display, "tid": tid, "epc": epc, "sisi": sisi,
 				"status": "ACTIVE", "didaftar_pada": kini, "didaftar_oleh": oleh or "Developer", "perangkat": jaga.perangkat,
 			}
 		)
@@ -874,41 +893,48 @@ def _uji(cnr, setup):
 	jaga_m1 = frappe._dict(id="cek", user="cek", spbe="CEK-M1", perangkat="cek")
 	hx = lambda: uuid.uuid4().hex.upper()  # noqa: E731
 
-	def tag_ditarik(j) -> set:
-		kursor, hasil = "", set()
+	def tag_ditarik(j) -> dict:  # id -> sisi of every tag pulled
+		kursor, hasil = "", {}
 		while True:
 			h = tarik(j, kursor)
-			hasil |= {x["id"] for x in h["tag"]}
+			hasil |= {x["id"]: x["sisi"] for x in h["tag"]}
 			if not h["ada_lagi"]:
 				return hasil
 			kursor = h["kursor"]
 
 	tid1, epc1, tid2, epc2 = hx(), hx(), hx(), hx()
-	t1 = daftar_tag(jaga, k, tid1, epc1, "Tim Uji")
-	assert t1["hasil"] == "baru" and frappe.db.get_value(DT["tag"], t1["id"], ["status", "mor", "didaftar_oleh", "plate"]) == (
-		"ACTIVE", m3, "Tim Uji", "ZZ 9101 UJ"
+	t1 = daftar_tag(jaga, k, tid1, epc1, "Tim Uji", "SOPIR")
+	assert t1["hasil"] == "baru" and frappe.db.get_value(DT["tag"], t1["id"], ["status", "mor", "didaftar_oleh", "plate", "sisi"]) == (
+		"ACTIVE", m3, "Tim Uji", "ZZ 9101 UJ", "SOPIR"
 	)
 	assert daftar_tag(jaga, k, tid1.lower(), f" {epc1.lower()} ") == {"hasil": "sudah"}
-	# a second tag straight from the PC (Abel 2026-12-22, MAKS_TAG); a third waits for the MOR to retire one
-	t2 = daftar_tag(jaga, k, tid2, epc2)
+	assert daftar_tag(jaga, k, tid1, epc1, sisi="KENEK") == {"hasil": "sudah"}, "the same pair with another side"
+	assert frappe.db.get_value(DT["tag"], t1["id"], "sisi") == "SOPIR", "sudah changed the stored side"
+	# a second tag straight from the PC (Abel 2026-12-22, MAKS_TAG), on a free side; a third waits for the MOR to retire one
+	assert daftar_tag(jaga, k, tid2, epc2, sisi="SOPIR") == {"hasil": "tolak", "alasan": "sisi-dipakai"}
+	assert daftar_tag(jaga, k2, tid1, hx(), sisi="KENEK") == {"hasil": "tolak", "alasan": "tag-dipakai"}, "tag-dipakai first"
+	t2 = daftar_tag(jaga, k, tid2, epc2, sisi="KENEK")
 	assert t2["hasil"] == "baru" and frappe.db.get_value(DT["tag"], t1["id"], "status") == "ACTIVE", t2
-	assert frappe.db.get_value(DT["tag"], t2["id"], "didaftar_oleh") == "Developer"
+	assert frappe.db.get_value(DT["tag"], t2["id"], ["didaftar_oleh", "sisi"]) == ("Developer", "KENEK")
 	assert daftar_tag(jaga, k, hx(), hx()) == {"hasil": "tolak", "alasan": "tag-ada"}, "a third active tag"
+	assert daftar_tag(jaga, k, hx(), hx(), sisi="KENEK") == {"hasil": "tolak", "alasan": "sisi-dipakai"}, "sisi before tag-ada"
 	assert daftar_tag(jaga, k, tid2, epc2) == {"hasil": "sudah"}, "the second pair again at the limit"
 	assert daftar_tag(jaga, k, tid1, epc2) == {"hasil": "tolak", "alasan": "tag-ada"}, "its own TID and EPC swapped"
 	for t, e in ((tid1, epc1), (tid2, epc2)):  # either active tag finds the truck
 		assert cari(jaga, tid=t, epc=e)["kendaraan"]["id"] == k, t
-	assert {t1["id"], t2["id"]} <= tag_ditarik(jaga), "both tags pulled"
+	ditarik = tag_ditarik(jaga)
+	assert (ditarik.get(t1["id"]), ditarik.get(t2["id"])) == ("SOPIR", "KENEK"), "both tags pulled with their side"
 	sebagai(mor, lepas_tag, t1["id"], "REPLACED", "diganti tag baru")
 	assert frappe.db.get_value(DT["tag"], t2["id"], "status") == "ACTIVE", "retiring one left the other"
 	t5 = daftar_tag(jaga, k, hx(), hx())
-	assert t5["hasil"] == "baru", "a new tag beside the one left"
+	assert t5["hasil"] == "baru", "a new tag beside the one left, a blank side never clashes"
+	assert t5["id"] in (d := tag_ditarik(jaga)) and d[t5["id"]] is None, "a blank side is pulled as null"
 	assert daftar_tag(jaga, k, hx(), hx()) == {"hasil": "tolak", "alasan": "tag-ada"}
 	assert daftar_tag(jaga, k2, tid2, hx()) == {"hasil": "tolak", "alasan": "tag-dipakai"}
 	assert daftar_tag(jaga, k2, hx(), epc2) == {"hasil": "tolak", "alasan": "tag-dipakai"}
 	assert daftar_tag(jaga, k_m1, hx(), hx()) == {"hasil": "tolak", "alasan": "kendaraan-tidak-ada"}
 	assert daftar_tag(jaga, str(uuid.uuid4()), hx(), hx()) == {"hasil": "tolak", "alasan": "kendaraan-tidak-ada"}
-	for salah in (dict(tid="XYZ"), dict(tid="ABC"), dict(epc=None), dict(epc=5), dict(vehicle_id=None), dict(vehicle_id="bukan-uuid"), dict(oleh="<b>")):
+	for salah in (dict(tid="XYZ"), dict(tid="ABC"), dict(epc=None), dict(epc=5), dict(vehicle_id=None), dict(vehicle_id="bukan-uuid"), dict(oleh="<b>"), dict(sisi="KIRI"), dict(sisi="sopir"), dict(sisi=1), dict(sisi=0), dict(sisi=False)):
 		ditolak(adm, daftar_tag, **{"jaga": jaga, "vehicle_id": k, "tid": hx(), "epc": hx(), **salah})
 	t_m1 = daftar_tag(jaga_m1, k_m1, hx(), hx())["id"]
 	# no TID yet (the reader sends the EPC only, Abel 2026-12-19): an EPC alone registers and answers `sudah` again;
@@ -986,11 +1012,12 @@ def _uji(cnr, setup):
 	assert frappe.db.get_value(DT["tag"], t2["id"], ["status", "alasan_pensiun"]) == ("LOST", "hilang di jalan tol")
 	assert frappe.db.get_value(DT["tag"], t2["id"], "pensiun_pada")
 	assert "sudah tidak aktif" in ditolak(mor, lepas_tag, t2["id"], "REPLACED", "diganti tag baru")
-	t3 = daftar_tag(jaga, k, hx(), hx())["id"]  # a new one after the loss
+	t3 = daftar_tag(jaga, k, hx(), hx(), sisi="KENEK")["id"]  # a new one after the loss, on the side it freed
 	sebagai(adm, lepas_tag, t_m1, "REPLACED", "diganti tag baru")  # System Manager: any MOR
 	# riwayat_tag: newest first, every tag, never the EPC; by the reader's MORs
 	r = sebagai(mor, riwayat_tag, k)
 	assert [x.name for x in r] == [t3, t5["id"], t2["id"], t1["id"]] and all("epc" not in x for x in r), r
+	assert [x.sisi or None for x in r] == ["KENEK", None, "KENEK", "SOPIR"], r
 	ditolak(mor, riwayat_tag, k_m1, jenis=tolak)
 	ditolak(mor, riwayat_tag, str(uuid.uuid4()), jenis=tolak)
 	assert len(sebagai(pert, riwayat_tag, k_m1)) == 1
@@ -1004,9 +1031,10 @@ def _uji(cnr, setup):
 		d = sebagai(u, daftar, m3)
 		assert d["mor"] == m3 and not d["bisa_ubah"] and pt in {x.name for x in d["perusahaan"]}, (u, d["mor"], d["bisa_ubah"])
 		assert {x.name for x in d["kendaraan"]} >= {k, k2} and {x.name for x in d["awak"]} >= {w, w2, w3}, u
-		dua = ", ".join(frappe.db.get_value(DT["tag"], t, "tid") for t in (t5["id"], t3))  # oldest first
+		tid5, tid3 = (frappe.db.get_value(DT["tag"], t, "tid") for t in (t5["id"], t3))
+		dua = f"Sisi belum diisi: {tid5}, Sisi Kenek: {tid3}"  # oldest first
 		assert next(x for x in d["kendaraan"] if x.name == k)["tag_aktif"] == dua, u
-		assert next(x for x in d["kendaraan"] if x.name == k3)["tag_aktif"] == "Tanpa TID, Tanpa TID", u
+		assert next(x for x in d["kendaraan"] if x.name == k3)["tag_aktif"] == "Sisi belum diisi: Tanpa TID, Sisi belum diisi: Tanpa TID", u
 		assert len(sebagai(u, riwayat_tag, k)) == 4, u
 		ditolak(u, simpan_perusahaan, m3, "PT X", "UJM-9", "AGENT", jenis=tolak)
 		ditolak(u, simpan_perusahaan, m3, "PT X", "UJM-9", "AGENT", name=pt, jenis=tolak)
