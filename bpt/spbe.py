@@ -566,7 +566,8 @@ def tandai_bentrok(doc_name: str) -> str | None:
 
 # what the history shows of a document, in screen order: field -> label (Indonesian, like the page's columns)
 RIWAYAT_FIELD = {
-	"number": "Nomor", "company_name": "Perusahaan", "plate": "Plat", "product": "Produk", "qty": "Jumlah",
+	"number": "Nomor", "type": "Jenis", "company_name": "Perusahaan", "plate": "Plat", "product": "Produk",
+	"qty": "Jumlah",
 	"valid_from": "Berlaku mulai", "valid_to": "Berlaku sampai", "status": "Status",
 }
 
@@ -922,6 +923,7 @@ SUMBER_KODE = {v: k for k, v in SPEK["dokumen"]["source"][0][1].items()}  # stor
 # a simulated mySAP document is a cloud one to the gate (its source CHECK takes CLOUD and GATE only); the gate tells it
 # apart by `created_by_name` "Simulasi mySAP (...)" (dokumen_spbe.simulasi)
 SUMBER_KODE["Simulasi mySAP"] = "CLOUD"
+SUMBER_KODE["Import Excel"] = "CLOUD"  # imported from a mySAP export; drafts are never pulled (belum_lengkap)
 
 
 def _tolak_parameter(jaga: frappe._dict, aksi: str) -> None:
@@ -1018,8 +1020,10 @@ def _tarik(jaga: frappe._dict, kursor, batas) -> dict:
 		syarat += " and (modified > %s or (modified = %s and name > %s))"
 		nilai += [posisi[0], posisi[0], posisi[1]]
 	baris = frappe.db.sql(
-		f"select {', '.join(f'`{k}`' for k in KOLOM_TARIK)} from `tabDokumen SPBE` where spbe = %s and type in %s{syarat} "
-		"order by modified asc, name asc limit %s",
+		# an Excel draft (belum_lengkap) stays on the cloud: the gate skips a row without company, product or validity;
+		# completing it moves `modified`, so the next pull sends it
+		f"select {', '.join(f'`{k}`' for k in KOLOM_TARIK)} from `tabDokumen SPBE` "
+		f"where spbe = %s and type in %s and belum_lengkap = 0{syarat} order by modified asc, name asc limit %s",
 		(*nilai, batas + 1),
 		as_dict=True,
 	)
@@ -2632,6 +2636,25 @@ def _uji_tarik(ja, jb, contoh):
 	):
 		_harus_417(lambda k=kursor, b=batas: _tarik(ja, k, b), "Parameter tidak valid. ID")
 	assert len(_tarik(ja, "", "2")["dokumen"]) == 2, "batas as digits (a form post)"
+
+	# an Excel draft (no company) is never pulled; once completed its `modified` moves and the next pull sends it
+	tua(3600)
+	_, k0 = semua(ja)
+	kini = frappe.utils.now_datetime()
+	draf = frappe.get_doc({
+		"doctype": "Dokumen SPBE", "spbe": "CEK-A", "type": "LO", "number": "IMP/TRK/1", "product": "LPG_3KG",
+		"qty": 0, "uom": "CYL", "status": "OPEN", "sumber": "Import Excel", "valid_from": kini,
+		"valid_to": kini + timedelta(days=3), "created_at": kini, "updated_at": kini, "seq": 0,
+	}).insert(ignore_permissions=True, set_name=str(uuid.uuid7()))
+	assert draf.belum_lengkap == 1, "a draft without a company is marked belum_lengkap"
+	assert draf.name not in {d["id"] for d in semua(ja, k0)[0]}, "a fresh draft was pulled"
+	tua(3600, [draf.name])
+	assert draf.name not in {d["id"] for d in semua(ja, k0)[0]}, "a settled draft was pulled"
+	draf.reload()
+	draf.company_id, draf.company_name = "PT-UJI-TRK", "PT Uji Tarik"
+	draf.save(ignore_permissions=True)
+	assert draf.belum_lengkap == 0, "a completed draft keeps its mark"
+	assert draf.name in {d["id"] for d in semua(ja, k0)[0]}, "a completed draft is not pulled"
 
 
 def _harus_417(fungsi, teks: str):
