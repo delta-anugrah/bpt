@@ -42,10 +42,15 @@ a document that reaches the PC half-filled and is dropped there without a word.
   other gates' rows are read only for it. No tag actions (`lepas_tag` stays MOR and System Manager).
 - Dokumen SPA/LO writes (`dokumen_spbe._boleh_tulis`): `buat`, `ubah`, `batal`, the import, at its own SPBE only.
   Not `simulasi` (test feature, MOR only).
+- A document names only masters its gate's PC may read (`dokumen_spbe._terlihat`, built 2026-12-22): for anyone
+  but the SPBE's MOR writer, `pilihan`, `buat`, `ubah` and the import offer and accept only MOR-made rows, its own
+  gate's and shared ones (`master_spbe._boleh_baca`); another gate's unshared company or truck is answered as not in
+  the MOR.
 - Made from the User form (`pengguna.py`, cloud and tunggal): role "Admin SPBE" with Perusahaan and its SPBE site
-  (an SPBE site only, `TOLAK_LOKASI`), temporary password on the cloud. Not by owners (`akun_pemilik`).
-- Desk: SPBE sidebar with Dokumen SPA/LO and the three Master SPBE items, the Master SPBE tile; no SPBE Live,
-  CCTV, Data Kendaraan unless Setelan Akses says so.
+  (an SPBE site only, `TOLAK_LOKASI`), temporary password on the cloud, and never from an existing account
+  (`pengguna.TOLAK_ADMIN_OPERATOR`: an owner may have reset its 2FA and password). Not by owners (`akun_pemilik`).
+- Desk (as built): one tile "Master SPBE" (the Dokumen SPA LO sidebar: Dokumen SPA/LO and the three Master SPBE
+  items); no SPBE tile (`akses.IKON_TANPA`), so no SPBE Live, CCTV or Data Kendaraan.
 
 ### "Tambah Data" modal (Master SPBE page)
 - Button "Tambah Data" in the page header, shown only when `daftar` says the user may write.

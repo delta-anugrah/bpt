@@ -7,7 +7,8 @@ Repos: bpt (cloud), agen-lokasi (the PC's agent), spbe-gate (PC SPBE edge + tabl
 
 1. Transport companies (Perusahaan), vehicles (Kendaraan), drivers and SPA/LO are created only on the BPT Auto cloud,
    by Pertamina MOR for its own MOR, and by System Manager and our developers (no limits). Pertamina (pusat), Admin
-   Pertamina, Pemilik SPBE and SPBE User only view.
+   Pertamina, Pemilik SPBE and SPBE User only view. Since 2026-12-22 an Admin SPBE also writes its own gate's rows
+   (`2026-12-22-admin-spbe-design.md`).
 2. A vehicle belongs to a MOR, not to one SPBE: every SPBE of that MOR knows it.
 3. KIR is hidden for now (field kept, not shown, not checked).
 4. The PC SPBE and the tablet only pull companies, vehicles and drivers. The tablet registers driver faces and has a

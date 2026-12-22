@@ -342,6 +342,10 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"_uji_tarik: ages the check's own master rows past SETTLE, inside _check's rollback; segarkan: logged by"
 		" catat_banyak right after",
 	),
+	('bpt/master_spbe.py', 'frappe.db.set_value("SPBE"'): (
+		3,
+		"_uji_admin: flips the gate row's daftar_tablet (`tidak` in skema, never sent) inside _check's rollback",
+	),
 	("bpt/setup.py", '_bulk("Tabung LPG"'): (1, "seed: _bulk logs its rows"),
 	("bpt/setup.py", '_bulk("Retest Tabung"'): (1, "seed: _bulk logs its rows"),
 	("bpt/setup.py", '_bulk("Jejak Proses Tabung"'): (1, "seed: a child row; its parent is logged by _bulk"),

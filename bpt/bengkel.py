@@ -1000,7 +1000,7 @@ def aktifkan(plant_floor, aktif) -> None:
 				d.set(FIELD_NONAKTIF, 1)
 			elif aktif and d.get(FIELD_NONAKTIF):
 				roles = _peran_kunci(u)
-				# owners (BPT or SPBE) and PCs come back, never operators of either kind; an owner only when a site of
+				# owners (BPT or SPBE) and PCs come back, never operators of either kind nor an Admin SPBE; an owner only when a site of
 				# the kind of its roles runs (this one, or another): it keeps its mark and stays off otherwise (M1)
 				if roles & set(peran.PEMILIK_SEMUA):
 					kinds = akun.jenis_pemilik(roles)
@@ -1008,7 +1008,7 @@ def aktifkan(plant_floor, aktif) -> None:
 						d.enabled = 1
 					else:
 						continue
-				elif not roles & {peran.OPERATOR, peran.OPERATOR_SPBE}:
+				elif not roles & {peran.OPERATOR, peran.OPERATOR_SPBE, peran.ADMIN_SPBE}:  # the owner or our team brings them back
 					d.enabled = 1
 				d.set(FIELD_NONAKTIF, 0)
 			else:

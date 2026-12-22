@@ -152,8 +152,26 @@ def _boleh_tulis(kode, admin: bool = True) -> bool:
 	return admin and kode in peran.gerbang_admin(user)
 
 
+# a spreadsheet reads a cell starting with these as a formula: Desk's list export would hand a Pertamina user a file
+# that runs an imported "=HYPERLINK(...)" (leak hunt 2026-12-22)
+RUMUS = ("=", "+", "-", "@", "\t", "\r")
+
+
 def _mor(spbe: str) -> str:
 	return frappe.db.get_value("SPBE", spbe, "mor") or ""
+
+
+def _terlihat(spbe: str, rows: list) -> list:
+	"""The master rows (with `spbe`, `dibagi_mor`) a document at `spbe` may name: every row of the MOR for its MOR
+	writer, else only those the gate's own PC may read (`master_spbe._boleh_baca`): an Admin SPBE never names another
+	gate's unshared company or truck (leak hunt 2026-12-22)."""
+	from bpt import master_spbe
+
+	mor = _mor(spbe)
+	if master_spbe.penulis_mor(mor):
+		return rows
+	jaga = frappe._dict(spbe=spbe)
+	return [x for x in rows if master_spbe._boleh_baca(x.get("spbe"), jaga, mor, x.get("dibagi_mor"))]
 
 
 def _wajib_spbe(kode, tulis: bool = False, admin: bool = True) -> None:
@@ -252,14 +270,18 @@ def pilihan(spbe: str) -> dict:
 	_wajib_spbe(spbe)
 	mor = _mor(spbe)
 	perusahaan = frappe.get_list(
-		"Perusahaan SPBE", filters={"mor": mor, "status": ("!=", "INACTIVE"), **HIDUP}, fields=["name", "nama", "code"],
+		"Perusahaan SPBE", filters={"mor": mor, "status": ("!=", "INACTIVE"), **HIDUP}, fields=["name", "nama", "code", "spbe", "dibagi_mor"],
 		order_by="nama asc", limit_page_length=0,
 	)
 	kendaraan = frappe.get_list(
-		"Kendaraan SPBE", filters={"mor": mor, "status": ("!=", "BLOCKED"), **HIDUP}, fields=["name", "plate_display", "company_id"],
+		"Kendaraan SPBE", filters={"mor": mor, "status": ("!=", "BLOCKED"), **HIDUP}, fields=["name", "plate_display", "company_id", "spbe", "dibagi_mor"],
 		order_by="plate_display asc", limit_page_length=0,
 	)
-	return {"perusahaan": perusahaan, "kendaraan": kendaraan}
+	bersih = lambda rows, kolom: [{k: x[k] for k in kolom} for x in _terlihat(spbe, rows)]  # noqa: E731
+	return {
+		"perusahaan": bersih(perusahaan, ("name", "nama", "code")),
+		"kendaraan": bersih(kendaraan, ("name", "plate_display", "company_id")),
+	}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -352,21 +374,21 @@ def buat(spbe, type, number, company_id, product, valid_from, valid_to, qty=None
 			frappe.throw("Jumlah tabung harus bilangan bulat.")
 		uom = "CYL"
 	pt = frappe.db.get_value(
-		"Perusahaan SPBE", {"name": company_id if isinstance(company_id, str) else "", "mor": _mor(spbe), **HIDUP}, ["nama", "code"],
-		as_dict=True,
+		"Perusahaan SPBE", {"name": company_id if isinstance(company_id, str) else "", "mor": _mor(spbe), **HIDUP},
+		["nama", "code", "spbe", "dibagi_mor"], as_dict=True,
 	)
-	if not pt:
+	if not pt or not _terlihat(spbe, [pt]):
 		frappe.throw("Perusahaan tidak ada di MOR SPBE ini.")
 	plat = None
 	if vehicle_id:
 		kend = frappe.db.get_value(
 			"Kendaraan SPBE",
 			{"name": vehicle_id if isinstance(vehicle_id, str) else "", "mor": _mor(spbe), "company_id": company_id, **HIDUP},
-			"plate_display",
+			["plate_display", "spbe", "dibagi_mor"], as_dict=True,
 		)
-		if not kend:
+		if not kend or not _terlihat(spbe, [kend]):
 			frappe.throw("Kendaraan tidak ada di MOR dan perusahaan ini.")
-		plat = kend
+		plat = kend.plate_display
 	nama_dok = _simpan_baru(spbe, type, number, company_id, pt, vehicle_id, plat, product, qty, uom, dari, sampai, "Cloud", _oleh())
 	spbe_mod.audit(hasil="ok", aksi="buat-cloud", user=frappe.session.user, spbe=spbe, jenis=type, dokumen=nama_dok)
 	return {"name": nama_dok}
@@ -602,17 +624,18 @@ def ubah(
 			if company_id is not None:
 				pt = frappe.db.get_value(
 					"Perusahaan SPBE", {"name": company_id if isinstance(company_id, str) else "", "mor": _mor(doc.spbe), **HIDUP},
-					["nama", "code"], as_dict=True,
+					["nama", "code", "spbe", "dibagi_mor"], as_dict=True,
 				)
-				if not pt:
+				if not pt or not _terlihat(doc.spbe, [pt]):
 					frappe.throw("Perusahaan tidak ada di MOR SPBE ini.")
 				baru.update(company_name=pt.nama, company_id=company_id, company_code=pt.code)
 			if kend_id and (company_id is not None or vehicle_id is not None):
 				plat = frappe.db.get_value(
 					"Kendaraan SPBE",
 					{"name": kend_id if isinstance(kend_id, str) else "", "mor": _mor(doc.spbe), "company_id": pt_id, **HIDUP},
-					"plate_display",
+					["plate_display", "spbe", "dibagi_mor"], as_dict=True,
 				)
+				plat = plat.plate_display if plat and _terlihat(doc.spbe, [plat]) else None
 				if not plat:
 					frappe.throw("Kendaraan tidak ada di MOR dan perusahaan ini.")
 				baru["plate"] = plat
@@ -837,13 +860,14 @@ def _master(spbe: str) -> tuple:
 	"""The SPBE's MOR's active companies and vehicles, as lookups for matching."""
 	mor = _mor(spbe)
 	pt = frappe.get_all(
-		"Perusahaan SPBE", filters={"mor": mor, "status": ("!=", "INACTIVE"), **HIDUP}, fields=["name", "nama", "code"]
+		"Perusahaan SPBE", filters={"mor": mor, "status": ("!=", "INACTIVE"), **HIDUP},
+		fields=["name", "nama", "code", "spbe", "dibagi_mor"],
 	)
 	kend = frappe.get_all(
 		"Kendaraan SPBE", filters={"mor": mor, "status": ("!=", "BLOCKED"), **HIDUP},
-		fields=["name", "plate_display", "company_id"],
+		fields=["name", "plate_display", "company_id", "spbe", "dibagi_mor"],
 	)
-	return pt, kend
+	return _terlihat(spbe, pt), _terlihat(spbe, kend)
 
 
 def _cocok_pt(teks: str, pt: list):
@@ -874,6 +898,8 @@ def _tafsir(data: list, peta: dict, spbe: str) -> list:
 		nomor = _sel(ambil(r, "number"))
 		try:
 			nomor = _teks("Nomor dokumen", nomor, 1, spbe_mod.NO_DOK[2])
+			if nomor[0] in RUMUS:
+				frappe.throw("Nomor dokumen tidak boleh diawali = + - @.")
 		except frappe.ValidationError as e:
 			frappe.clear_messages()
 			hasil.append({"no": no, "number": nomor[:60], "status": "gagal", "kurang": [], "catatan": [str(e)]})
@@ -905,6 +931,8 @@ def _tafsir(data: list, peta: dict, spbe: str) -> list:
 		if pt_teks and not perusahaan:
 			try:  # a draft keeps the typed name as its label, so it obeys the same text rules
 				pt_teks = _teks("Perusahaan", pt_teks, 1, 140)
+				if pt_teks[0] in RUMUS:
+					pt_teks = ""
 			except frappe.ValidationError:
 				frappe.clear_messages()
 				pt_teks = ""
@@ -1307,6 +1335,20 @@ def _uji_admin_spbe(a, b, tpm, isi, sebagai, ditolak):
 	assert frappe.db.get_value(DT, r, "qty") == 7, "Admin SPBE's edit not stored"
 	sebagai(adm, batal, r, "salah ketik nomor")
 	ditolak(adm, buat, **isi(b, number="LO/CEK/ADM2"), jenis=tolak)
+	# another gate of its MOR, switch off and never shared: its company and truck are not the admin's to name
+	lain = frappe.get_doc({"doctype": "SPBE", "kode": "CEK-ADMX", "nama_spbe": "SPBE Uji ADMX", "mor": _mor(a)})
+	lain.flags.tanpa_lokasi = True
+	lain.insert(ignore_permissions=True)
+	pt_x = frappe.get_doc({"doctype": "Perusahaan SPBE", "name": str(uuid.uuid4()), "spbe": "CEK-ADMX", "mor": _mor(a),
+		"code": "P-ADMX", "nama": "PT Uji ADMX", "kind": "TRANSPORTER"}).insert(ignore_permissions=True)  # fmt: skip
+	kd_x = frappe.get_doc({"doctype": "Kendaraan SPBE", "name": str(uuid.uuid4()), "spbe": "CEK-ADMX", "mor": _mor(a),
+		"plate_display": "B 9 ADMX", "company_id": pt_x.name, "type": "AGENT_TRUCK"}).insert(ignore_permissions=True)  # fmt: skip
+	p = sebagai(adm, pilihan, a)
+	assert pt_x.name not in {x["name"] for x in p["perusahaan"]}, "Admin SPBE offered another gate's unshared company"
+	assert kd_x.name not in {x["name"] for x in p["kendaraan"]}, "Admin SPBE offered another gate's unshared truck"
+	assert all(set(x) == {"name", "nama", "code"} for x in p["perusahaan"]), p["perusahaan"][:1]
+	assert "Perusahaan tidak ada" in ditolak(adm, buat, **isi(a, number="LO/CEK/ADM3", company_id=pt_x.name))
+	assert pt_x.name in {x["name"] for x in sebagai("Administrator", pilihan, a)["perusahaan"]}, "a MOR writer lost the row"
 	assert {x.spbe for x in sebagai(adm, daftar)["baris"]} <= {a}, "Admin SPBE lists another SPBE's documents"
 	lama = SIMULASI_SPBE
 	SIMULASI_SPBE = (a,)
@@ -1323,7 +1365,6 @@ def _uji_impor(a, b, master, sebagai, ditolak, adm, mor, pert, pemilik, operator
 
 	frappe.cache.delete_value([frappe.cache.make_key(f"bpt_impor_spa_lo:{u}") for u in (adm, mor)])
 	plat = frappe.db.get_value("Kendaraan SPBE", master[a][1], "plate_display")
-	pt_nama = frappe.db.get_value("Perusahaan SPBE", master[a][0], "nama")
 
 	def b64(teks: str) -> str:
 		return base64.b64encode(teks.encode()).decode()
@@ -1334,7 +1375,9 @@ def _uji_impor(a, b, master, sebagai, ditolak, adm, mor, pert, pemilik, operator
 	kepala = "No. SPA/LO;Tipe;Sold-to Party;Nopol;Material;Qty;Berlaku Dari;Kadaluarsa"
 	csv_ = b64("\n".join((
 		kepala,
-		f"IMP/LO/1;LO;{pt_nama};;LPG 3 kg;1.000;22.12.2026;25.12.2026",  # siap, 1.000 is a thousand
+		# siap, 1.000 is a thousand; by its code, case-folded: `_uji_ubah` left a second "PT Uji <a>", so the name is
+		# ambiguous (a draft, as it should be)
+		f"IMP/LO/1;LO; p-{a.lower()} ;;LPG 3 kg;1.000;22.12.2026;25.12.2026",
 		"IMP/LO/2;LO;PT Belum Terdaftar;;LPG 3 kg;50;22.12.2026;25.12.2026",  # draft: no company
 		f"IMP/DO/3;DO;P-{a};;LPG 3 kg;5;;",  # draft: no type, no validity
 		f"IMP/SPA/5;SPA;;{plat};;5000;2026-12-22;2026-12-24",  # siap: the company through the plate, bulk LPG
@@ -1344,8 +1387,12 @@ def _uji_impor(a, b, master, sebagai, ditolak, adm, mor, pert, pemilik, operator
 	)))
 	p = sebagai(mor, impor_pratinjau, a, csv_, "export.csv")
 	assert p["peta"] == {f: i for i, f in enumerate(KOLOM_IMPOR)}, p["peta"]
-	assert p["jumlah"] == {"siap": 2, "belum_lengkap": 2, "sudah_ada": 2, "gagal": 1}, p["jumlah"]
+	assert p["jumlah"] == {"siap": 2, "belum_lengkap": 2, "sudah_ada": 2, "gagal": 1}, (
+		p["jumlah"], [(x["number"], x["status"], x.get("kurang")) for x in p["baris"]]
+	)
 	st = {x["number"]: x for x in p["baris"]}
+	rumus = sebagai(mor, impor_pratinjau, a, b64(kepala + "\n=HYPERLINK(1);LO;=1+1;;LPG 3 kg;5;22.12.2026;25.12.2026"), "r.csv")
+	assert [x["status"] for x in rumus["baris"]] == ["gagal"], rumus["baris"]  # a formula never stored as a number
 	assert st["IMP/LO/2"]["kurang"] == ["Perusahaan"] and st["IMP/DO/3"]["kurang"] == ["Jenis", "Masa berlaku"], st
 	assert all("company_id" not in x and "vehicle_id" not in x and "mentah" not in x for x in p["baris"])
 	# the admin's own mapping wins whole: no Qty column, every quantity 0

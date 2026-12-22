@@ -185,7 +185,9 @@ wb.save(${JSON.stringify(berkas)}); print(pt[0].nama)`);
   await page.fill('.bpt-dokumen .f-cari', draf);
   const bd = `.bpt-dokumen tr:has(.nomor[data-nomor="${draf}"])`;
   await page.waitForSelector(bd, {timeout: 15000}).catch(() => fails.push(`${siapa}: the search does not find the draft ${draf}`));
-  check(!(await page.$(`.bpt-dokumen tr:has(.nomor[data-nomor="${siap}"])`)), `${siapa}: the search for the draft also lists ${siap}`);
+  // both rows show before the debounced search lands: wait for the other one to leave
+  await page.waitForSelector(`.bpt-dokumen tr:has(.nomor[data-nomor="${siap}"])`, {state: 'detached', timeout: 15000})
+    .catch(() => fails.push(`${siapa}: the search for the draft also lists ${siap}`));
   check(/Belum lengkap/.test((await page.textContent(bd).catch(() => '')) || ''), `${siapa}: the draft is not marked Belum lengkap`);
   check(/Isi Perusahaan/.test((await page.textContent(bd).catch(() => '')) || ''), `${siapa}: the draft does not say to fill Perusahaan`);
   await page.click(`${bd} button:text-is("Lengkapi")`).catch(() => fails.push(`${siapa}: the draft has no Lengkapi`));

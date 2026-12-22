@@ -32,6 +32,9 @@ MODE_FORM = ("tunggal", "sumber")
 # the cloud's owners come from the Bengkel page (one owner per bengkel, its company and package), never this form
 BENGKEL_SAJA = tuple(peran.PEMILIK_SEMUA)
 TOLAK_PEMILIK = "Pemilik dibuat dari halaman Lokasi (menu Developer)."
+# an owner may have reset an existing account's 2FA and password (leak hunt N3), so no existing account becomes the
+# gate's admin, which issues gate passes (leak hunt 2026-12-22): a fresh account instead
+TOLAK_ADMIN_OPERATOR = "Akun yang sudah ada tidak bisa dijadikan Admin SPBE. Buat akun baru."
 # who may get a typed (temporary) password on the cloud: an existing account only with these roles, a new one also
 # as System Manager (never an owner: `BENGKEL_SAJA`)
 SANDI_CLOUD = frozenset(
@@ -126,6 +129,11 @@ def sebelum(doc, method=None):
 	# one PT may hold a BPT and an SPBE: an operator's role must match its site's kind (a blank bpt_jenis is a BPT)
 	if pilih in OPERATOR and (frappe.db.get_value("Plant Floor", doc.bpt_bpt, "bpt_jenis") or "BPT") != JENIS_OPERATOR[pilih]:
 		frappe.throw(TOLAK_LOKASI)
+	# any existing account, not only a current operator: a role changed in between would launder one (leak hunt
+	# 2026-12-22); an Admin SPBE kept, or moved to another SPBE, stays allowed
+	tersimpan = _tersimpan(doc)
+	if pilih == peran.ADMIN_SPBE and tersimpan and peran.ADMIN_SPBE not in tersimpan:
+		frappe.throw(TOLAK_ADMIN_OPERATOR)
 	if pilih == peran.PERTAMINA_MOR and not doc.get("bpt_mor"):
 		frappe.throw("Pilih MOR untuk peran Pertamina MOR.")
 	if pilih != peran.PERTAMINA_MOR:
@@ -350,15 +358,14 @@ def _check():
 					raise AssertionError("Admin SPBE saved on a BPT")
 				except frappe.ValidationError as e:
 					assert TOLAK_LOKASI in str(e), f"Admin SPBE on a BPT: refused for another reason: {e}"
+				# on its SPBE too: an existing operator never becomes the gate's admin (leak hunt 2026-12-22)
 				u.reload()
 				u.update({"bpt_peran": peran.ADMIN_SPBE, "bpt_perusahaan": spbe[0].company, "bpt_bpt": spbe[0].name})
-				u.save()
-				roles = set(frappe.get_roles(u.name))
-				assert roles & set(PERAN) == {peran.ADMIN_SPBE} and peran.MAX not in roles, roles
-				assert izin("Plant Floor") == [spbe[0].name], "an Admin SPBE on its SPBE is not scoped to it"
-				u.reload()
-				u.update({"bpt_peran": peran.OPERATOR_SPBE, "bpt_perusahaan": spbe[0].company, "bpt_bpt": spbe[0].name})
-				u.save()
+				try:
+					u.save()
+					raise AssertionError("an SPBE User made an Admin SPBE")
+				except frappe.ValidationError as e:
+					assert TOLAK_ADMIN_OPERATOR in str(e), e
 
 			# a mistyped confirmation saves nothing; a System Manager is made like any other role (demo 2026-11-09:
 			# Frappe's new form had marked every Desk-made account as an owner's, which refused this)
@@ -520,6 +527,18 @@ def _cek_cloud(pf):
 			bpt_bpt=spbe[0].name).insert()
 		assert frappe.db.get_value("User", ad.name, akun.FIELD_SANDI), "Admin SPBE without the marker"
 		assert peran.MAX not in frappe.get_roles(ad.name), "Admin SPBE got Paket Max on the cloud"
+		assert frappe.get_all("User Permission", filters={"user": ad.name, "allow": "Plant Floor"}, pluck="for_value") == [
+			spbe[0].name
+		], "an Admin SPBE on its SPBE is not scoped to it"
+		# an existing operator (an owner could reset its 2FA) never becomes the gate's admin (leak hunt 2026-12-22)
+		o.reload()
+		o.update({"bpt_peran": peran.ADMIN_SPBE, "bpt_perusahaan": spbe[0].company, "bpt_bpt": spbe[0].name})
+		try:
+			o.save()
+			raise AssertionError("an operator made an Admin SPBE")
+		except frappe.ValidationError as e:
+			assert TOLAK_ADMIN_OPERATOR in str(e), e
+		assert peran.ADMIN_SPBE not in frappe.get_roles(o.name)
 
 		# owners come from the Bengkel page only: nothing is written
 		for r in (peran.PEMILIK, peran.PEMILIK_SPBE):
