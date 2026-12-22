@@ -249,7 +249,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   then Ctrl-C the ssh tunnel and the `bench serve`. Not covered by any automatic check: the bench prep, the real camera, the tunnel.
 - `node master_desk.mjs`: the page `master-spbe` in real Desk (2026-12-17; needs `bench start` and seed_demo's users). As mor3:
   each list opened by its sidebar item (one active `.active-sidebar` item); Tambah a company, a vehicle and two active crews of that company through the dialogs (no truck field), the truck's
-  empty Riwayat tag; as pertamina: MOR 3 listed with no Tambah or Ubah. No raw code on the page; deletes its rows at
+  empty Riwayat tag; Tambah Data's wizard (an empty name refused inline, a new company, one truck, one driver, the summary, one save, all three listed) and the search box (a plate typed without spaces finds only it, a made-up text the "Tidak ada ... yang cocok" line); as pertamina: MOR 3 listed with no Tambah, Tambah Data or Ubah. No raw code on the page; deletes its rows at
   the end. Fails on a dialog, JS error or 4xx/5xx. Stills `out/master_*.jpg`; last line `master_desk: lulus`.
 - `node fiori_desk.mjs`: the SPBE and BPT screens in their Fiori look (Abel 2026-12-19, BPT's 2026-12-20; needs `bench
   start` and seed_demo's users; env `CRAWL_SITE`, `BPT_BENCH`, `LAYAR=<name,...>`, `LEBAR=<w,...>`, `TUNGGU_MS`).

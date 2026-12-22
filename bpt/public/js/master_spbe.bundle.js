@@ -39,6 +39,15 @@ bpt.master.kode_dari = function (nama, jenis, ada = new Set()) {
 const waktu = (s) => (s ? frappe.datetime.str_to_user(s).replace(/:\d\d$/, "") : "");
 const tanggal = (s) => (s ? frappe.datetime.str_to_user(String(s).slice(0, 10)) : "");
 // an empty field is left out: the server stores None for it (a cleared capacity, no truck, no consent date)
+// a search's form of a text: lower case, no spaces ("B 1234 XY" and "b1234xy" meet)
+const rapat = (s) => String(s ?? "").toLowerCase().replace(/\s+/g, "");
+// a DOM node with its class and text (never HTML)
+function el(tag, kelas, teks) {
+	const n = document.createElement(tag);
+	if (kelas) n.className = kelas;
+	if (teks !== undefined && teks !== null) n.textContent = teks;
+	return n;
+}
 const bersih = (o) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== null && v !== undefined && v !== ""));
 
 // a server refusal as one plain line (the silent call's message, never HTML). Frappe's request.js hands a 417's error
@@ -92,12 +101,14 @@ bpt.master.pasang = function (page, wrapper) {
 	let data = { mor: null, mor_pilihan: [], perusahaan: [], kendaraan: [], awak: [], bisa_ubah: false };
 	let tab = "perusahaan";
 	let giliran = 0;
+	let cari = "";
 	// List Report: header card with the lists as tabs, filter bar, then the table card with its toolbar
 	const isi = $(`<div class="bpt-master fio-halaman">
-		<div class="fio-kepala"><div><h2 class="fio-judul"></h2><div class="fio-subjudul"></div></div></div>
+		<div class="fio-kepala"><div><h2 class="fio-judul"></h2><div class="fio-subjudul"></div></div><div class="fio-aksi"></div></div>
 		<div class="fio-tab" role="tablist"></div>
 		<div class="fio-filter atas">
 			<label>MOR:<select class="form-control input-sm f-mor"></select></label>
+			<label class="cari">Cari:<input type="search" class="form-control input-sm f-cari" autocomplete="off"></label>
 		</div>
 		<div class="fio-galat galat"></div>
 		<div class="fio-kartu">
@@ -118,6 +129,8 @@ bpt.master.pasang = function (page, wrapper) {
 			nama: "perusahaan",
 			judul: "Perusahaan",
 			sub: "Transportir dan agen yang membawa truk ke SPBE di MOR ini.",
+			cari: (b) => [b.nama, b.code],
+			petunjuk: "Nama atau kode perusahaan",
 			kolom: ["Perusahaan", "Jenis", "Status", ""],
 			sel: (b) => [dariTablet(dua(b.nama, b.code, "nomor fio-utama"), b), lbl(b.kind), pil(b.status)],
 			aksi: [{ nama: "Ubah", kelas: "ubah", tulis: true, jalan: (b) => formPerusahaan(b) }],
@@ -127,6 +140,8 @@ bpt.master.pasang = function (page, wrapper) {
 			nama: "kendaraan",
 			judul: "Kendaraan",
 			sub: "Skid tank dan truk agen, dengan tag RFID yang terpasang.",
+			cari: (b) => [b.plate_display, b.company_name, b.company_code],
+			petunjuk: "Pelat atau perusahaan",
 			kolom: ["Pelat", "Perusahaan", "Kapasitas", "Tag RFID aktif", "Status", ""],
 			angka: [2],
 			sel: (b) => [dariTablet(dua(b.plate_display, lbl(b.type), "nomor fio-utama"), b), b.company_name, kapasitas(b), b.tag_aktif, pil(b.status)],
@@ -140,6 +155,8 @@ bpt.master.pasang = function (page, wrapper) {
 			nama: "awak",
 			judul: "Awak",
 			sub: "AMT dan driver; awak boleh membawa truk mana saja milik perusahaannya.",
+			cari: (b) => [b.nama, b.company_name, b.company_code],
+			petunjuk: "Nama awak atau perusahaan",
 			kolom: ["Nama", "Perusahaan", "Persetujuan", "Status", ""],
 			sel: (b) => [dariTablet(dua(b.nama, lbl(b.role), "nomor fio-utama"), b), b.company_name, tanggal(b.consent_at), pil(b.status)],
 			aksi: [{ nama: "Ubah", kelas: "ubah", tulis: true, jalan: (b) => formAwak(b) }],
@@ -150,15 +167,22 @@ bpt.master.pasang = function (page, wrapper) {
 	const kosong = (m) => $('<div class="kosong fio-kosong"></div>').text(m);
 	function gambar() {
 		const t = TABEL[tab];
-		const baris = data[tab] || [];
-		isi.find(".fio-toolbar-judul").text(data.mor ? `${t.judul} (${baris.length})` : t.judul);
+		const semua = data[tab] || [];
+		// search in the browser over what `daftar` sent (the MOR's whole list); spaces ignored, so "B1234" finds "B 1234 XY"
+		const q = rapat(cari);
+		const baris = q ? semua.filter((b) => t.cari(b).some((v) => rapat(v).includes(q))) : semua;
+		isi.find(".fio-toolbar-judul").text(!data.mor ? t.judul : q ? `${t.judul} (${baris.length} dari ${semua.length})` : `${t.judul} (${semua.length})`);
+		const tombolKepala = isi.find(".fio-kepala .fio-aksi").empty();
+		if (data.bisa_ubah && data.mor)
+			$('<button class="fio-tombol utama tambah-data"></button>').text("Tambah Data").on("click", tambahData).appendTo(tombolKepala);
 		// Tambah sits in the table toolbar (Fiori: a list's create action), only for a writer (the server refuses anyway)
 		const alat = isi.find(".fio-toolbar .fio-aksi").empty();
 		if (data.bisa_ubah)
 			$('<button class="fio-tombol utama tambah"></button>').text(`+ Tambah ${t.nama}`).on("click", t.tambah).appendTo(alat);
 		const tempat = isi.find(".bungkus").empty();
 		if (!data.mor) return tempat.append(kosong("Tidak ada MOR yang bisa Anda lihat."));
-		if (!baris.length) return tempat.append(kosong(`Belum ada ${t.nama} di ${data.mor}.`));
+		if (!semua.length) return tempat.append(kosong(`Belum ada ${t.nama} di ${data.mor}.`));
+		if (!baris.length) return tempat.append(kosong(`Tidak ada ${t.nama} yang cocok dengan "${cari.trim()}".`));
 		const tabel = document.createElement("table");
 		tabel.className = "fio-tabel";
 		const kepala = tabel.createTHead().insertRow();
@@ -212,6 +236,10 @@ bpt.master.pasang = function (page, wrapper) {
 		);
 	}
 	isi.find(".f-mor").on("change", () => muat());
+	isi.find(".f-cari").on("input", (e) => {
+		cari = e.target.value;
+		gambar();
+	});
 	// the tab comes from the sidebar's link (?tab=, Abel 2026-12-17: one sidebar entry per list); Frappe matches the
 	// sidebar's active entry by path only, so the one with this tab is marked here
 	const JUDUL = { perusahaan: "Transportir & Agen", kendaraan: "Kendaraan", awak: "Awak" };
@@ -226,7 +254,10 @@ bpt.master.pasang = function (page, wrapper) {
 		// a sidebar click hands the tab over as frappe.route_options and pushes the path without its query; a
 		// refresh or a pasted link keeps it in the URL
 		const t = frappe.route_options?.tab || new URLSearchParams(location.search).get("tab");
-		tab = TABEL[t] ? t : "perusahaan";
+		const baru = TABEL[t] ? t : "perusahaan";
+		if (baru !== tab) cari = ""; // another list: the old search would hide it
+		tab = baru;
+		isi.find(".f-cari").val(cari).attr("placeholder", TABEL[tab].petunjuk);
 		if (new URLSearchParams(location.search).get("tab") !== tab)
 			history.replaceState(history.state, "", `${location.pathname}?tab=${tab}`);
 		page.set_title(JUDUL[tab]);
@@ -335,6 +366,356 @@ bpt.master.pasang = function (page, wrapper) {
 			"bpt.master_spbe.simpan_awak",
 			(v) => ({ ...v, name: b?.name })
 		);
+	}
+
+	// Tambah Data (design 2026-12-22-admin-spbe): one company, its trucks and its drivers in four steps and one save,
+	// `simpan_paket` (all or nothing). Each step is checked here first with a plain message; the server checks again,
+	// and its refusal (it names the row) shows inline. Built from DOM nodes only: names and plates are typed by people.
+	const JENIS_TRUK = [["SKID_TANK", "Skid tank"], ["AGENT_TRUCK", "Truk agen"], ["OWNER", "Milik sendiri"]];
+	const PERAN_SUPIR = [["DRIVER", "Driver"], ["AMT", "AMT"]];
+	const LANGKAH = ["Perusahaan", "Kendaraan", "Driver", "Ringkasan"];
+	const BATAS_BARIS = 50; // master_spbe.BATAS_PAKET
+	const kunciPlat = (p) => String(p || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+	// a number typed the Indonesian way: "16.000" is sixteen thousand, "2,5" two and a half
+	const angkaId = (v) => Number(String(v ?? "").trim().replace(/\./g, "").replace(",", "."));
+	function tambahData() {
+		const aktif = data.perusahaan.filter((p) => p.status === "ACTIVE");
+		const truk = () => ({ plate: "", type: "SKID_TANK", capacity_kg: "", capacity_cylinders: "" });
+		const supir = () => ({ nama: "", role: "DRIVER" });
+		const s = {
+			langkah: 0, mode: aktif.length ? "ada" : "baru", pilih: null, cariPt: "",
+			nama: "", code: "", kind: "TRANSPORTER", saran: "", truk: [truk()], supir: [supir()],
+		};
+		const adaTruk = (r) => [r.plate, r.capacity_kg, r.capacity_cylinders].some((v) => String(v).trim());
+		const adaSupir = (r) => r.nama.trim() !== "";
+		let ref = {}; // the step's inputs, so a message can point at its field
+		let sibuk = false;
+		const d = new frappe.ui.Dialog({
+			title: frappe.utils.escape_html(`Tambah data di ${data.mor}`),
+			size: "large",
+			fields: [{ fieldname: "isi", fieldtype: "HTML" }],
+			primary_action_label: "Lanjut",
+			primary_action: () => maju(),
+			secondary_action_label: "Kembali",
+			secondary_action: () => {
+				if (sibuk || !s.langkah) return;
+				s.langkah--;
+				gambarLangkah();
+			},
+		});
+		d.$wrapper.addClass("bpt-master-dlg bpt-wizard");
+		const akar = d.get_field("isi").$wrapper[0];
+		const kotakPesan = el("div", "galat fio-galat");
+		const pesanLangkah = (m, node) => {
+			kotakPesan.textContent = m || "";
+			if (node) {
+				node.classList.add("salah");
+				node.focus();
+			}
+			return !m;
+		};
+		const ptTerpilih = () => aktif.find((p) => p.name === s.pilih);
+		const namaPt = () => (s.mode === "ada" ? ptTerpilih()?.nama : s.nama.trim()) || "";
+
+		function masukan(r, kunci, petunjuk, angka = false) {
+			const n = el("input", "form-control input-sm");
+			n.type = "text"; // not "number": its value drops "16.000" typed the Indonesian way
+			if (angka) {
+				n.inputMode = "decimal";
+			}
+			n.placeholder = petunjuk;
+			n.value = r[kunci];
+			n.setAttribute("aria-label", petunjuk);
+			n.dataset.kunci = kunci;
+			n.addEventListener("input", () => {
+				r[kunci] = n.value;
+				n.classList.remove("salah");
+				kotakPesan.textContent = "";
+			});
+			return n;
+		}
+		function pilihan(r, kunci, daftar, label) {
+			const n = el("select", "form-control input-sm");
+			for (const [v, t] of daftar) {
+				const o = el("option", null, t);
+				o.value = v;
+				n.appendChild(o);
+			}
+			n.value = r[kunci];
+			n.setAttribute("aria-label", label);
+			n.dataset.kunci = kunci;
+			n.addEventListener("change", () => (r[kunci] = n.value));
+			return n;
+		}
+		function bidang(label, kontrol, bantuan) {
+			const w = el("label", "bidang");
+			w.append(el("span", "label", label), kontrol);
+			if (bantuan) w.appendChild(el("span", "bantuan", bantuan));
+			return w;
+		}
+
+		function langkahPt(b) {
+			b.appendChild(el("p", "petunjuk", "Pilih perusahaan pemilik truk dan driver, atau daftarkan perusahaan baru."));
+			const saklar = el("div", "saklar");
+			for (const [m, t] of [["ada", "Sudah terdaftar"], ["baru", "Perusahaan baru"]]) {
+				const tombol = el("button", `fio-tombol${s.mode === m ? " aktif" : ""}`, t);
+				tombol.type = "button";
+				tombol.dataset.mode = m;
+				tombol.disabled = m === "ada" && !aktif.length;
+				tombol.onclick = () => {
+					s.mode = m;
+					gambarLangkah();
+				};
+				saklar.appendChild(tombol);
+			}
+			b.appendChild(saklar);
+			if (s.mode === "ada") {
+				const q = el("input", "form-control input-sm cari-pt");
+				q.type = "search";
+				q.placeholder = "Ketik nama atau kode perusahaan";
+				q.setAttribute("aria-label", "Cari perusahaan");
+				q.value = s.cariPt;
+				const daftar = el("div", "daftar-pt");
+				daftar.setAttribute("role", "listbox");
+				const isiDaftar = () => {
+					const k = rapat(s.cariPt);
+					const cocok = aktif.filter((p) => !k || rapat(p.nama).includes(k) || rapat(p.code).includes(k));
+					daftar.replaceChildren();
+					if (!cocok.length)
+						return daftar.appendChild(el("div", "kosong", 'Tidak ada yang cocok. Pilih "Perusahaan baru" untuk mendaftarkannya.'));
+					for (const p of cocok.slice(0, 50)) {
+						const baris = el("button", `pt-pilihan${p.name === s.pilih ? " dipilih" : ""}`);
+						baris.type = "button";
+						baris.setAttribute("role", "option");
+						baris.setAttribute("aria-selected", p.name === s.pilih);
+						baris.append(el("span", "nama", p.nama), el("span", "bawah", `${p.code} · ${lbl(p.kind)}`));
+						baris.onclick = () => {
+							s.pilih = p.name;
+							kotakPesan.textContent = "";
+							isiDaftar();
+						};
+						daftar.appendChild(baris);
+					}
+					if (cocok.length > 50) daftar.appendChild(el("div", "kosong", `${cocok.length - 50} lainnya: ketik lebih spesifik.`));
+				};
+				q.addEventListener("input", () => {
+					s.cariPt = q.value;
+					isiDaftar();
+				});
+				isiDaftar();
+				b.append(q, daftar);
+				ref = { pilih: q };
+				setTimeout(() => q.focus(), 0);
+				return;
+			}
+			const kode = masukan(s, "code", "Contoh: TRP-MTN");
+			const isiKode = () => {
+				if (s.code && s.code !== s.saran) return; // typed by hand: keep it
+				s.saran = bpt.master.kode_dari(s.nama, s.kind, new Set(data.perusahaan.map((p) => p.code)));
+				s.code = kode.value = s.saran;
+			};
+			const jenis = pilihan(s, "kind", [["TRANSPORTER", "Transportir"], ["AGENT", "Agen"]], "Jenis perusahaan");
+			jenis.addEventListener("change", isiKode);
+			const nama = masukan(s, "nama", "Contoh: PT Mitra Tangki Nusantara");
+			nama.addEventListener("input", isiKode);
+			b.append(
+				bidang("Jenis", jenis, "Transportir membawa skid tank, agen membawa truk agen."),
+				bidang("Nama perusahaan", nama),
+				bidang("Kode", kode, "Terisi otomatis dari nama, boleh diganti. Unik di MOR ini.")
+			);
+			ref = { nama, code: kode };
+			setTimeout(() => nama.focus(), 0);
+		}
+
+		function langkahBaris(b, jenis) {
+			const truk_ = jenis === "truk";
+			const daftar = truk_ ? s.truk : s.supir;
+			b.appendChild(el("p", "petunjuk", truk_
+				? `Truk milik ${namaPt()}. Kapasitas boleh dikosongkan. Belum ada truk? Tekan Lanjut untuk melewati.`
+				: `Driver dan AMT ${namaPt()}; mereka boleh membawa truk mana saja milik perusahaan ini. Belum ada? Tekan Lanjut untuk melewati.`));
+			const tabel = el("div", `baris-isian ${jenis}`);
+			const kolom = truk_ ? ["", "Pelat", "Jenis", "Kapasitas (kg)", "Kapasitas (tabung)", ""] : ["", "Nama", "Peran", ""];
+			const kepala = el("div", "baris kepala");
+			for (const k of kolom) kepala.appendChild(el("span", null, k));
+			tabel.appendChild(kepala);
+			ref = {};
+			daftar.forEach((r, i) => {
+				const baris = el("div", "baris");
+				const hapus = el("button", "fio-tombol kecil transparan hapus", "Hapus");
+				hapus.type = "button";
+				hapus.setAttribute("aria-label", `Hapus baris ${i + 1}`);
+				hapus.onclick = () => {
+					daftar.splice(i, 1);
+					gambarLangkah();
+				};
+				const sel = truk_
+					? {
+						plate: masukan(r, "plate", "B 1234 XY"),
+						type: pilihan(r, "type", JENIS_TRUK, "Jenis kendaraan"),
+						capacity_kg: masukan(r, "capacity_kg", "boleh kosong", true),
+						capacity_cylinders: masukan(r, "capacity_cylinders", "boleh kosong", true),
+					}
+					: { nama: masukan(r, "nama", "Nama lengkap"), role: pilihan(r, "role", PERAN_SUPIR, "Peran") };
+				baris.append(el("span", "urut", String(i + 1)), ...Object.values(sel), hapus);
+				ref[i] = sel;
+				tabel.appendChild(baris);
+			});
+			if (!daftar.length) tabel.appendChild(el("div", "kosong", truk_ ? "Belum ada kendaraan." : "Belum ada driver."));
+			const tambah = el("button", "fio-tombol tambah-baris", truk_ ? "+ Tambah kendaraan" : "+ Tambah driver");
+			tambah.type = "button";
+			tambah.disabled = daftar.length >= BATAS_BARIS;
+			tambah.onclick = () => {
+				daftar.push(truk_ ? truk() : supir());
+				gambarLangkah();
+				const akhir = ref[daftar.length - 1];
+				(akhir.plate || akhir.nama).focus();
+			};
+			b.append(tabel, tambah);
+		}
+
+		function langkahRingkas(b) {
+			b.appendChild(el("p", "petunjuk", "Periksa lagi. Semua data disimpan sekaligus: kalau ada yang ditolak, tidak ada yang tersimpan."));
+			const bagian = (judul, baris) => {
+				const k = el("div", "ringkas");
+				k.appendChild(el("h4", null, judul));
+				if (!baris.length) k.appendChild(el("div", "kosong", "Tidak ada."));
+				for (const [atas, bawah] of baris) {
+					const r = el("div", "ringkas-baris");
+					r.append(el("span", "nama", atas), el("span", "bawah", bawah));
+					k.appendChild(r);
+				}
+				return k;
+			};
+			const p = s.mode === "ada" ? ptTerpilih() : { nama: s.nama.trim(), code: s.code.trim(), kind: s.kind };
+			b.append(
+				bagian(s.mode === "ada" ? "Perusahaan (sudah terdaftar)" : "Perusahaan baru", [[p.nama, `${p.code} · ${lbl(p.kind)}`]]),
+				bagian(`Kendaraan (${s.truk.length})`, s.truk.map((r) => [
+					r.plate.trim().toUpperCase(),
+					[JENIS_TRUK.find(([v]) => v === r.type)[1], kapasitas({ capacity_kg: angkaId(r.capacity_kg), capacity_cylinders: angkaId(r.capacity_cylinders) })]
+						.filter(Boolean).join(" · "),
+				])),
+				bagian(`Driver (${s.supir.length})`, s.supir.map((r) => [r.nama.trim(), lbl(r.role)]))
+			);
+		}
+
+		function gambarLangkah() {
+			akar.replaceChildren();
+			const ol = el("ol", "langkah-wizard");
+			LANGKAH.forEach((n, i) => {
+				const li = el("li", i < s.langkah ? "selesai" : i === s.langkah ? "aktif" : "");
+				if (i === s.langkah) li.setAttribute("aria-current", "step");
+				li.append(el("span", "bulat", i < s.langkah ? "✓" : String(i + 1)), el("span", "nama", n));
+				ol.appendChild(li);
+			});
+			const badan = el("div", "badan-langkah");
+			[langkahPt, (b) => langkahBaris(b, "truk"), (b) => langkahBaris(b, "supir"), langkahRingkas][s.langkah](badan);
+			kotakPesan.textContent = "";
+			akar.append(ol, badan, kotakPesan);
+			d.get_secondary_btn().toggleClass("hide", !s.langkah);
+			d.get_primary_btn().text(s.langkah === LANGKAH.length - 1 ? "Simpan" : "Lanjut");
+		}
+
+		// the step's own check, in the browser; the server repeats every one of them
+		function cek() {
+			const tanpaSudut = /[<>]/;
+			if (s.langkah === 0) {
+				if (s.mode === "ada") return pesanLangkah(s.pilih ? "" : 'Pilih perusahaannya dulu, atau pilih "Perusahaan baru".', s.pilih ? null : ref.pilih);
+				const nama = s.nama.trim();
+				const kode = s.code.trim();
+				if (!nama) return pesanLangkah("Isi nama perusahaan.", ref.nama);
+				if (tanpaSudut.test(nama)) return pesanLangkah("Nama perusahaan tidak boleh memuat tanda < atau >.", ref.nama);
+				if (!/^[A-Za-z0-9._-]{1,20}$/.test(kode))
+					return pesanLangkah("Kode perusahaan 1-20 karakter: huruf, angka, titik, garis bawah, atau tanda minus.", ref.code);
+				if (data.perusahaan.some((p) => String(p.code).toUpperCase() === kode.toUpperCase()))
+					return pesanLangkah(`Kode ${kode} sudah dipakai perusahaan lain di ${data.mor}. Ganti kodenya.`, ref.code);
+				return true;
+			}
+			if (s.langkah === 1) {
+				const terdaftar = new Map(data.kendaraan.map((k) => [kunciPlat(k.plate_display), k.plate_display]));
+				const dipakai = [];
+				for (const [i, r] of s.truk.entries()) {
+					const n = i + 1;
+					const k = kunciPlat(r.plate);
+					if (!k || k.length > 15 || tanpaSudut.test(r.plate))
+						return pesanLangkah(`Kendaraan baris ${n}: isi pelat dengan huruf dan angka (paling banyak 15).`, ref[i].plate);
+					if (dipakai.includes(k)) return pesanLangkah(`Kendaraan baris ${n}: pelat sama dengan baris ${dipakai.indexOf(k) + 1}.`, ref[i].plate);
+					if (terdaftar.has(k)) return pesanLangkah(`Kendaraan baris ${n}: pelat ${terdaftar.get(k)} sudah terdaftar di ${data.mor}.`, ref[i].plate);
+					dipakai.push(k);
+					for (const [kunci, bulat, nama] of [["capacity_kg", false, "kg"], ["capacity_cylinders", true, "tabung"]]) {
+						const v = String(r[kunci]).trim();
+						const x = angkaId(v);
+						if (v && (!Number.isFinite(x) || x < 0 || x > 100000 || (bulat && !Number.isInteger(x))))
+							return pesanLangkah(`Kendaraan baris ${n}: kapasitas ${nama} harus ${bulat ? "bilangan bulat" : "angka"} 0 sampai 100.000.`, ref[i][kunci]);
+					}
+				}
+				return true;
+			}
+			if (s.langkah === 2) {
+				for (const [i, r] of s.supir.entries()) {
+					const nama = r.nama.trim();
+					if (nama.length > 100) return pesanLangkah(`Driver baris ${i + 1}: nama paling banyak 100 huruf.`, ref[i].nama);
+					if (tanpaSudut.test(nama)) return pesanLangkah(`Driver baris ${i + 1}: nama tidak boleh memuat tanda < atau >.`, ref[i].nama);
+				}
+				if (s.mode === "ada" && !s.truk.length && !s.supir.length)
+					return pesanLangkah("Tambahkan minimal satu kendaraan atau driver, atau kembali dan pilih perusahaan baru.");
+				return true;
+			}
+			return true;
+		}
+
+		function maju() {
+			if (sibuk) return;
+			// blank rows are dropped first, so the row numbers here are the ones the server names
+			if (s.langkah === 1 && s.truk.some((r) => !adaTruk(r))) {
+				s.truk = s.truk.filter(adaTruk);
+				gambarLangkah();
+			}
+			if (s.langkah === 2 && s.supir.some((r) => !adaSupir(r))) {
+				s.supir = s.supir.filter(adaSupir);
+				gambarLangkah();
+			}
+			if (!cek()) return;
+			if (s.langkah < LANGKAH.length - 1) {
+				s.langkah++;
+				return gambarLangkah();
+			}
+			simpan();
+		}
+
+		function simpan() {
+			const angka = (v) => (String(v).trim() === "" ? null : angkaId(v));
+			const args = {
+				mor: data.mor,
+				perusahaan: JSON.stringify(s.mode === "ada" ? { name: s.pilih } : { nama: s.nama.trim(), code: s.code.trim(), kind: s.kind }),
+				kendaraan: JSON.stringify(s.truk.map((r) => ({
+					plate: r.plate.trim(), type: r.type, capacity_kg: angka(r.capacity_kg), capacity_cylinders: angka(r.capacity_cylinders),
+				}))),
+				awak: JSON.stringify(s.supir.map((r) => ({ nama: r.nama.trim(), role: r.role }))),
+			};
+			const pt = namaPt();
+			sibuk = true;
+			d.disable_primary_action();
+			kotakPesan.textContent = "";
+			panggil("bpt.master_spbe.simpan_paket", args).then(
+				(r) => {
+					sibuk = false;
+					d.hide();
+					cari = "";
+					isi.find(".f-cari").val("");
+					muat();
+					const teks = [`${r.kendaraan.length} kendaraan`, `${r.awak.length} driver`].join(" dan ");
+					frappe.show_alert({ message: frappe.utils.escape_html(`Tersimpan: ${pt}, ${teks}.`), indicator: "green" }, 6);
+				},
+				(m) => {
+					sibuk = false;
+					d.enable_primary_action();
+					pesanLangkah(m);
+				}
+			);
+		}
+
+		d.show();
+		gambarLangkah();
 	}
 
 	function riwayatTag(k) {
