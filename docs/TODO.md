@@ -82,6 +82,16 @@ card sized for the agreed retention (it overwrites the oldest). SPBE Live driven
    since 2026-12-21 17:02 WIB, its photo outbox polled without error, no truck through yet. Drive one truck in and out
    at UJBS: each gate pass shows its photo in Data Kendaraan on the cloud (as Pertamina MOR 3), and the truck drives
    in and out in SPBE Live. A camera that is off must still let the truck through, with no photo.
+8. Daily backup of the CCTV recording (Abel 2026-12-21, not started). Today the only copy is the camera's SD card,
+   which overwrites the oldest and is lost with the camera. Proposal: pc-spbe-01 records the RTSP stream itself
+   (ffmpeg `-c copy`, one file per hour, no re-encode), keeps N days on its own disk, and uploads each finished day
+   to R2 at night (restic or rclone, its own bucket and key, not the cloud server's). Pulling the day back from the
+   SD card (item 6's replay) is the fallback, but it only plays in real time, so a day takes a day.
+   Rough sizes, to be measured on the real camera: sub stream `/102` about 0.5-1 Mbps = 5-11 GB a day; main stream
+   `/101` unknown (2K HEVC, maybe 2-4 Mbps = 20-45 GB a day). The site's upload is about 9 Mbps, so the main stream's
+   day takes hours to upload and must not slow the gate's own sync or the live view (bandwidth limit, night window).
+   Open (Abel): main or sub stream; days kept on the PC and on R2; who may open a recording; the PC's free disk;
+   UU PDP (retention policy, signage at the gate, DPIA). Never in a bundle or a public bucket.
 
 Found 2026-12-18 on pc-spbe-01: the C8C (firmware V5.3.8 build 250612) sits on the cable at 192.168.1.64, a fixed
 address that clashes with the plate camera ANPR-001's, so it was moved by ONVIF `SetNetworkInterfaces` to a fixed
@@ -93,6 +103,15 @@ after the first authenticated ONVIF calls. No ISAPI. Turn off the camera's auto 
 
 Open: clip or still frames, length, retention and who sees it (vehicle footage, UU PDP signage at the gate), and
 whether the 2.4 GHz Wi-Fi of the camera is switched off.
+
+## spbe-gate: the plate read's duration from the Developer menu (Abel 2026-12-22, later)
+
+`timeouts.identify_s` (how long a pass may take to read the plate) lives only in `/etc/spbe-gate/config.yaml`; changing
+it means SSH, a hand edit and a `spbe-edge` restart (pc-spbe-01 went from 6 to 10 that way on 2026-12-22, backup
+`config.yaml.bak-20261222`). Wanted: set it from spbe-gate's Developer > Setelan Gate, stored in the DB (migration),
+used by the edge over config.yaml without a restart (as `barrier_relays` already are), config.yaml the fallback when
+the DB is down, with a warning. Server-side bounds (say 3-30 s, refused outside), and an audit line of who changed it.
+Consider `anpr.claude.max_tries` and `retry_gap_s` in the same panel. Code and docs belong in spbe-gate.
 
 ## After v0.0.114 (mySAP look, My Home), Abel 2026-12-20
 
