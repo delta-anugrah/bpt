@@ -60,25 +60,28 @@ def _spbe_boleh(kode) -> bool:
 	return bool(lingkup) and frappe.db.get_value("SPBE", kode, "mor") == lingkup
 
 
-def _boleh_tulis(kode) -> bool:
+def _boleh_tulis(kode, admin: bool = True) -> bool:
 	"""A write is judged by the MOR alone: a user holding Pertamina beside Pertamina MOR (a hand-made mix) would read
-	every SPBE through `lingkup_spbe`, but writes only at its own MOR's (leak hunt 2026-12-16)."""
+	every SPBE through `lingkup_spbe`, but writes only at its own MOR's (leak hunt 2026-12-16). An Admin SPBE writes
+	at its own gate rows only (`peran.gerbang_admin`, Abel 2026-12-22); `admin=False` (Simulasi mySAP) leaves it out."""
 	user = frappe.session.user
 	roles = set(frappe.get_roles(user))
 	if user == "Administrator" or "System Manager" in roles:
 		return _spbe_boleh(kode)
-	if peran.PERTAMINA_MOR not in roles or not _spbe_boleh(kode):
+	if not _spbe_boleh(kode):
 		return False
-	mor = frappe.db.get_value("User", user, "bpt_mor") or ""
-	return mor in {f"MOR {n}" for n in peran.MOR} and frappe.db.get_value("SPBE", kode, "mor") == mor
+	mor = (frappe.db.get_value("User", user, "bpt_mor") or "") if peran.PERTAMINA_MOR in roles else ""
+	if mor in {f"MOR {n}" for n in peran.MOR} and frappe.db.get_value("SPBE", kode, "mor") == mor:
+		return True
+	return admin and kode in peran.gerbang_admin(user)
 
 
 def _mor(spbe: str) -> str:
 	return frappe.db.get_value("SPBE", spbe, "mor") or ""
 
 
-def _wajib_spbe(kode, tulis: bool = False) -> None:
-	if not (_boleh_tulis(kode) if tulis else _spbe_boleh(kode)):
+def _wajib_spbe(kode, tulis: bool = False, admin: bool = True) -> None:
+	if not (_boleh_tulis(kode, admin) if tulis else _spbe_boleh(kode)):
 		frappe.throw(TOLAK, frappe.PermissionError)  # one answer for missing and foreign: no oracle
 
 
@@ -316,7 +319,7 @@ def _simulasi_spbe() -> list:
 	if replikasi.mode() not in ("tunggal", "sumber") or not akses._lolos("dokumen_spbe_ubah"):
 		return []
 	return [
-		{"name": k, "nama": frappe.db.get_value("SPBE", k, "nama_spbe") or k} for k in SIMULASI_SPBE if _boleh_tulis(k)
+		{"name": k, "nama": frappe.db.get_value("SPBE", k, "nama_spbe") or k} for k in SIMULASI_SPBE if _boleh_tulis(k, admin=False)
 	]
 
 
@@ -328,7 +331,7 @@ def simulasi(spbe, jumlah) -> dict:
 	only the SPBEs in `SIMULASI_SPBE` take them."""
 	akses.wajib("dokumen_spbe_ubah")
 	_jaga_mode()
-	_wajib_spbe(spbe, tulis=True)
+	_wajib_spbe(spbe, tulis=True, admin=False)  # never an Admin SPBE: a simulated SPA is a real pass
 	if spbe not in SIMULASI_SPBE:
 		frappe.throw("Simulasi mySAP tidak dibuka untuk SPBE ini.")
 	if isinstance(jumlah, str):
@@ -699,6 +702,7 @@ def _uji(tpm, setup):
 	ditolak(mor, pilihan, b, jenis=frappe.PermissionError)
 	_uji_ubah(a, b, isi, sebagai, ditolak, adm, mor, pemilik, operator, master, spbe_mod, pert)
 	_uji_simulasi(a, b, sebagai, ditolak, adm, mor, pert, pemilik, operator)
+	_uji_admin_spbe(a, b, tpm, isi, sebagai, ditolak)
 	# Setelan Akses: the MOR's creating switched off; a stored "on" for Pertamina pusat is refused anyway
 	baris = akses.baris()
 	akses._tulis({
@@ -714,6 +718,40 @@ def _uji(tpm, setup):
 		akses.lupa()
 	with contextlib.suppress(Exception):
 		frappe.clear_messages()
+
+
+def _uji_admin_spbe(a, b, tpm, isi, sebagai, ditolak):
+	"""Admin SPBE (Abel 2026-12-22) at `a`: it creates, edits and cancels its own SPBE's SPA/LO, and is refused another
+	SPBE's, Simulasi mySAP and the camera. Inside `_uji`'s rollback."""
+	global SIMULASI_SPBE
+	from bpt import master_spbe
+
+	adm, tolak = master_spbe.ADMIN_UJI, frappe.PermissionError
+	assert not frappe.db.exists("User", adm), f"{adm} exists: delete the leftover test user"
+	frappe.get_doc({
+		"doctype": "User", "email": adm, "first_name": "Cek Admin SPBE", "user_type": "System User",
+		"send_welcome_email": 0, "roles": [{"role": peran.ADMIN_SPBE}],
+	}).insert(ignore_permissions=True)  # fmt: skip
+	peran.atur(adm, frappe.db.get_value("Plant Floor", tpm["pf"], "company"), tpm["pf"])
+	akses.lupa()
+	assert akses.boleh("dokumen_spbe_ubah", adm) and akses.boleh("dokumen_spbe_edit", adm), (
+		"Admin SPBE cannot write SPA/LO: run bench migrate (patch akses_admin_spbe)"
+	)
+	assert not akses.boleh("cctv", adm), "Admin SPBE got cctv (akses.TANPA_CAKUPAN)"
+	r = sebagai(adm, buat, **isi(a, number="LO/CEK/ADM"))["name"]
+	assert frappe.db.get_value(DT, r, ["spbe", "sumber"]) == (a, "Cloud"), "Admin SPBE's SPA/LO not at its SPBE"
+	sebagai(adm, ubah, r, "jumlah tabung salah ketik", qty=7)
+	assert frappe.db.get_value(DT, r, "qty") == 7, "Admin SPBE's edit not stored"
+	sebagai(adm, batal, r, "salah ketik nomor")
+	ditolak(adm, buat, **isi(b, number="LO/CEK/ADM2"), jenis=tolak)
+	assert {x.spbe for x in sebagai(adm, daftar)["baris"]} <= {a}, "Admin SPBE lists another SPBE's documents"
+	lama = SIMULASI_SPBE
+	SIMULASI_SPBE = (a,)
+	try:
+		assert not sebagai(adm, daftar)["bisa_simulasi"], "Admin SPBE offered Simulasi mySAP"
+		ditolak(adm, simulasi, a, json.dumps({"SPA": 0, "LO": 1}), jenis=tolak)
+	finally:
+		SIMULASI_SPBE = lama
 
 
 def _uji_simulasi(a, b, sebagai, ditolak, adm, mor, pert, pemilik, operator):

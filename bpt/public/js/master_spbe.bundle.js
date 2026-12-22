@@ -179,7 +179,7 @@ bpt.master.pasang = function (page, wrapper) {
 			});
 			const aksi = document.createElement("span");
 			aksi.className = "aksi";
-			for (const a of t.aksi.filter((x) => !x.tulis || data.bisa_ubah)) {
+			for (const a of t.aksi.filter((x) => !x.tulis || (data.bisa_ubah && b.bisa_ubah !== false))) {
 				const tombol = document.createElement("button");
 				tombol.className = `fio-tombol kecil ${a.kelas}`;
 				tombol.textContent = a.nama;
@@ -369,7 +369,7 @@ bpt.master.pasang = function (page, wrapper) {
 							lepas.textContent = `Dilepas ${waktu(t.pensiun_pada)}: ${t.alasan_pensiun || "-"}`;
 							kotak.appendChild(lepas);
 						}
-						if (t.status === "ACTIVE" && data.bisa_ubah) {
+						if (t.status === "ACTIVE" && data.bisa_ubah && data.bisa_tag !== false) {
 							const aksi = document.createElement("div");
 							aksi.className = "aksi";
 							aksi.style.marginTop = "6px";

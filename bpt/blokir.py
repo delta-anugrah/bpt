@@ -28,7 +28,7 @@ DOMAIN = "BPT Nonaktif"
 # asserts the constants are here). Every other role nobody holds gets the inactive DOMAIN in `terapkan`.
 PERAN_TETAP = frozenset({
 	"Administrator", "Guest", "All", "Desk User", "System Manager",
-	"Pertamina", "Pertamina MOR", "Admin Pertamina", "Pemilik BPT", "BPT User", "Pemilik SPBE", "SPBE User",
+	"Pertamina", "Pertamina MOR", "Admin Pertamina", "Pemilik BPT", "BPT User", "Pemilik SPBE", "SPBE User", "Admin SPBE",
 	"Paket Max", "PC BPT", "Gate SPBE", "Replikasi BPT",
 })
 # whole modules nobody at a BPT uses
