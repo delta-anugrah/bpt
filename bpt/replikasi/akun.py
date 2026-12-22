@@ -29,7 +29,7 @@ it for every user, Website Users included: the cloud's machines and replication 
 the copy has none). Frappe exempts Administrator from 2FA by name (`two_factor_is_enabled_for_`); on the copy
 and the cloud `_2fa_admin` wraps that check, so Administrator always signs in with an OTP, as System Manager
 does (Abel 2026-10-29); the copy asks it of every account. Since 2026-12-20 (Abel) the cloud asks the OTP per user
-(`perlu_otp`): Administrator and System Manager always, the seven Setelan Akses roles only where their `otp` switch
+(`perlu_otp`): Administrator and System Manager always, the eight Setelan Akses roles only where their `otp` switch
 is on (off by default), any other or unreadable case the OTP; the copy and an unknown mode still ask everyone. An
 account the cloud lets in by password alone still signs in only through the password POST of /api/method/login
 (`_sandi_lolos`), and a session it opens carries no OTP mark (`TANDA_OTP`), so `tolak_sesi` ends it once its user
@@ -1711,6 +1711,8 @@ def _check():
 	assert (frappe.conf.get("bpt_mode") or "tunggal") == "tunggal" and not frappe.db.count("Log Replikasi"), (
 		"Log Replikasi has rows or the site is not tunggal: look before running the check"
 	)
+	# Admin SPBE (Abel 2026-12-22) is a cloud role: refused on the copy, 2FA-flagged and `otp`-switched on the cloud
+	assert peran.ADMIN_SPBE in PERAN_CLOUD and peran.ADMIN_SPBE in PERLU_2FA["sumber"], "Admin SPBE missing from akun's tables"
 	hooks = frappe.get_hooks()
 	assert "bpt.replikasi.akun.cek_login" in hooks.get("on_session_creation", []), (
 		"on_session_creation lacks akun.cek_login: edit hooks.py, restart bench start, then clear-cache"

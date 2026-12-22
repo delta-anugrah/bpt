@@ -109,7 +109,7 @@ TANPA_FIELD = {
 	),
 	"Override SPBE": frozenset({"user_id", "user_code", "reason"}),
 	# a document's maker and its typed reasons (leak hunt 2026-12-16: free text may hold a name)
-	"Dokumen SPBE": frozenset({"dibuat_oleh", "alasan", "alasan_batal"}),
+	"Dokumen SPBE": frozenset({"dibuat_oleh", "alasan", "alasan_batal", "baris_excel"}),  # raw mySAP cells: may hold people
 }
 # a row the PC deleted (deleted_at, spbe.HIDUP) is no live data: Data Kendaraan leaves it out, so does the Asisten
 HIDUP_DT = frozenset({"Kunjungan SPBE", "Kendaraan SPBE", "Dokumen SPBE", "Override SPBE", "Perusahaan SPBE"})

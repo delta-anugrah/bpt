@@ -10,6 +10,17 @@ PT view (the package selector or the PC facts): one tidy row, a proper toggle or
 explanation. Only `bpt/public/js/bengkel.bundle.js` (the `tablet` block in the site section) and its CSS; check it
 by hand on a dev site in mode sumber.
 
+## GATE_KEEPER may edit SPA/LO on the tablet: temporary, review later (Abel 2026-12-22)
+
+Cloud-imported SPA/LO that lack only the vehicle or qty reach the tablet and are completed there
+(`docs/superpowers/specs/2026-12-22-admin-spbe-design.md`). spbe-gate gave the document `ubah` action to
+SITE_SUPERVISOR only, so the gate keeper could not complete them. For now GATE_KEEPER gets `ubah` too (spbe-gate
+PR #154, migration 0030, its TODO T-97; Abel 2026-12-22: "buat saat ini").
+
+1. Decide with Samuel whether the gate keeper keeps editing SPA/LO for good, or only a supervisor (who signs off a
+   changed document at the gate).
+2. If not for good: take `ubah` from GATE_KEEPER again once the Admin SPBE fills every field in the cloud.
+
 ## Make `bengkel._check` fast, then run it again (Abel 2026-12-22)
 
 `bpt.bengkel._check` is skipped in `/run-checks` for now (`.claude/skills/run-checks/SKILL.md`): it took about 25

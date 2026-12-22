@@ -150,7 +150,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   the list, Buat an LO through the dialog (the toolbar's "+ Buat SPA/LO", `.buat`; a row is found by `.nomor[data-nomor]`,
   since `<wbr>` splits the number's text), Ubah with a reason (a too-short one stays open), the Riwayat dialog, Ubah of the
   vehicle, Batalkan with a reason; no raw code on the page or Desk's `dokumen-spbe` list and form; mor3 is offered no MOR 1
-  SPBE. First (2026-12-17) as mor3 the three Master SPBE sidebar items: each opens `master-spbe?tab=`, titles the browser tab and is the one active item; the Desk tile reads "Master SPBE". Fails on a dialog, JS error or 4xx/5xx. Stills `out/dokumen_*.jpg`; last line `dokumen_desk: lulus`.
+  SPBE. Then (2026-12-22) as mor3 Import Excel of an xlsx it generates with the bench's openpyxl (one ready LO, one with an unknown company: preview counts and mapping, the result, the search box finding the draft, Lengkapi turning it Terbuka; both cancelled at the end). First (2026-12-17) as mor3 the three Master SPBE sidebar items: each opens `master-spbe?tab=`, titles the browser tab and is the one active item; the Desk tile reads "Master SPBE". Fails on a dialog, JS error or 4xx/5xx. Stills `out/dokumen_*.jpg`; last line `dokumen_desk: lulus`.
 - `node cctv_desk.mjs`: the page `cctv-gate` in real Desk (2026-12-20) on a mode sumber dev site (`CRAWL_SITE`, default
   cloud2.localhost, served on `CRAWL_PORT`, default 8037, e.g. `bench serve --port 8037`; `BPT_BENCH` its bench), no seed:
   `bpt.cctv._uji_akun` commits a System Manager, an SPBE User on the site's SPBE Plant Floor and the gate row UJBS, `_uji_hapus`
@@ -249,7 +249,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   then Ctrl-C the ssh tunnel and the `bench serve`. Not covered by any automatic check: the bench prep, the real camera, the tunnel.
 - `node master_desk.mjs`: the page `master-spbe` in real Desk (2026-12-17; needs `bench start` and seed_demo's users). As mor3:
   each list opened by its sidebar item (one active `.active-sidebar` item); Tambah a company, a vehicle and two active crews of that company through the dialogs (no truck field), the truck's
-  empty Riwayat tag; as pertamina: MOR 3 listed with no Tambah or Ubah. No raw code on the page; deletes its rows at
+  empty Riwayat tag; Tambah Data's wizard (an empty name refused inline, a new company, one truck, one driver, the summary, one save, all three listed) and the search box (a plate typed without spaces finds only it, a made-up text the "Tidak ada ... yang cocok" line); as pertamina: MOR 3 listed with no Tambah, Tambah Data or Ubah. No raw code on the page; deletes its rows at
   the end. Fails on a dialog, JS error or 4xx/5xx. Stills `out/master_*.jpg`; last line `master_desk: lulus`.
 - `node fiori_desk.mjs`: the SPBE and BPT screens in their Fiori look (Abel 2026-12-19, BPT's 2026-12-20; needs `bench
   start` and seed_demo's users; env `CRAWL_SITE`, `BPT_BENCH`, `LAYAR=<name,...>`, `LEBAR=<w,...>`, `TUNGGU_MS`).

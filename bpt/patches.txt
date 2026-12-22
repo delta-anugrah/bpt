@@ -27,3 +27,4 @@ bpt.patches.master_spbe_mor
 bpt.patches.bentrok_lepas
 bpt.patches.cctv_kunci
 bpt.patches.akses_cctv
+bpt.patches.akses_admin_spbe

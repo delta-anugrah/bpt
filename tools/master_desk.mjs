@@ -1,7 +1,8 @@
 // Master SPBE in real Desk on bpt.localhost:8001 (2026-12-17; env CRAWL_SITE names another tunggal site). Needs `bench start`
 // and seed_demo's users. As mor3 (MOR 3's writer): open /desk/master-spbe, Tambah a company, a vehicle of it and two
 // active crews of that company through the dialogs (no truck field: any crew drives any of its company's trucks), see
-// each listed with its labels and the truck's empty "Riwayat tag". As pertamina: MOR 3's lists with no Tambah
+// each listed with its labels and the truck's empty "Riwayat tag"; then Tambah Data's wizard (a new company, one truck,
+// one driver, saved at once) and the search box. As pertamina: MOR 3's lists with no Tambah, Tambah Data
 // or Ubah (Riwayat tag only). No raw code (SKID_TANK, TRANSPORTER, ACTIVE...) on the page. Fails on any Frappe dialog, JS
 // error or HTTP 4xx/5xx. Deletes the rows it made at the end. Last line `master_desk: lulus`. Stills to out/master_*.jpg.
 import {chromium} from 'playwright-core';
@@ -65,6 +66,7 @@ const simpan = async (page) => page.click('.modal.show .btn-primary');
 const tertutup = (page) => page.waitForSelector('.modal.show', {state: 'detached', timeout: 15000});
 const tanda = String(Date.now()).slice(-6);
 const KODE = `PW-${tanda}`, PT = `PT Uji Playwright ${tanda}`, PLAT = `ZZ ${tanda.slice(0, 4)} PW`, AWAK = `Awak Uji ${tanda}`;
+const KODE2 = `PWZ-${tanda}`, PT2 = `PT Uji Wizard ${tanda}`, PLAT2 = `ZZ ${tanda.slice(2)} WZ`, AWAK2 = `Driver Wizard ${tanda}`;
 
 async function mor3() {
   const page = await open(SITE, 'mor3@contoh.test', '/desk/master-spbe');
@@ -115,9 +117,51 @@ async function mor3() {
   await awak(AWAK);
   await awak(AWAK + ' Dua');
   await page.screenshot({path: OUT + 'master_mor3_awak.jpg', type: 'jpeg', quality: 85});
+  await wizard(page);
   check(!RAW.test(await teks(page)), `mor3: a raw code on the page: ${RAW.exec(await teks(page))}`);
   await page.screenshot({path: OUT + 'master_mor3.jpg', type: 'jpeg', quality: 85});
   await tutup(page, 'mor3');
+}
+
+// Tambah Data (2026-12-22): one new company, one truck and one driver through the four steps and one save, then the
+// lists' search box
+const WZ = '.bpt-wizard.show';
+const pesanWz = (page) => page.textContent(`${WZ} .galat`).catch(() => '');
+async function wizard(page) {
+  await page.click('.bpt-master .fio-kepala .tambah-data');
+  await page.waitForSelector(`${WZ} .langkah-wizard li.aktif`);
+  await page.click(`${WZ} .saklar button[data-mode=baru]`);
+  await page.click(`${WZ} .btn-primary`);  // Lanjut with no name: an inline message, no dialog, no call
+  check(/Isi nama perusahaan/.test(await pesanWz(page)), 'wizard: no inline message for an empty company name');
+  await page.fill(`${WZ} input[data-kunci=nama]`, PT2);
+  check(/^TRP-/.test(await page.inputValue(`${WZ} input[data-kunci=code]`)), 'wizard: no code suggested from the name');
+  await page.fill(`${WZ} input[data-kunci=code]`, KODE2);
+  await page.click(`${WZ} .btn-primary`);
+  await page.waitForSelector(`${WZ} input[data-kunci=plate]`);
+  await page.fill(`${WZ} input[data-kunci=plate]`, PLAT2);
+  await page.fill(`${WZ} input[data-kunci=capacity_cylinders]`, '560');
+  await page.click(`${WZ} .btn-primary`);
+  await page.waitForSelector(`${WZ} .baris-isian.supir input[data-kunci=nama]`);
+  await page.fill(`${WZ} .baris-isian.supir input[data-kunci=nama]`, AWAK2);
+  await page.click(`${WZ} .btn-primary`);
+  await page.waitForSelector(`${WZ} .ringkas`);
+  const ringkas = await page.textContent(`${WZ} .badan-langkah`);
+  check([PT2, PLAT2, AWAK2, '560 tabung'].every(x => ringkas.includes(x)), `wizard: the summary lacks a row: ${ringkas.slice(0, 300)}`);
+  await page.screenshot({path: OUT + 'master_wizard.jpg', type: 'jpeg', quality: 85});
+  await page.click(`${WZ} .btn-primary`);  // Simpan
+  await page.waitForSelector(WZ, {state: 'detached', timeout: 15000}).catch(async () => fails.push(`wizard: stayed open: ${await pesanWz(page)}`));
+  for (const [t, nama] of [['awak', AWAK2], ['perusahaan', PT2], ['kendaraan', PLAT2]]) {
+    await tab(page, t);
+    await page.waitForSelector(`.bpt-master tr:has(.nomor:text-is("${nama}"))`, {timeout: 15000}).catch(() => fails.push(`wizard: ${nama} is not listed on ${t}`));
+  }
+  // search: the plate typed without spaces in lower case finds exactly that truck; a made-up text finds nothing
+  await page.fill('.bpt-master .f-cari', PLAT2.replace(/ /g, '').toLowerCase());
+  const plat = await page.$$eval('.bpt-master tbody tr .nomor', n => n.map(x => x.textContent));
+  check(plat.length === 1 && plat[0] === PLAT2, `search: expected only ${PLAT2}, got ${plat}`);
+  await page.fill('.bpt-master .f-cari', 'tidak-ada-xyz');
+  check(/Tidak ada kendaraan yang cocok/.test(await page.textContent('.bpt-master .bungkus')), 'search: no "nothing matches" line');
+  await page.fill('.bpt-master .f-cari', '');
+  check((await page.$$('.bpt-master tbody tr')).length > 1, 'search: clearing it does not bring the list back');
 }
 
 async function pertamina() {
@@ -129,6 +173,7 @@ async function pertamina() {
     await tab(page, t);
     check(!(await page.$(TAMBAH + ':visible')), `pertamina: offered Tambah on ${t}`);
     check(!(await page.$('.bpt-master button:text-is("Ubah")')), `pertamina: offered Ubah on ${t}`);
+    check(!(await page.$('.bpt-master .tambah-data')), `pertamina: offered Tambah Data on ${t}`);
   }
   await tab(page, 'kendaraan');
   check(!!(await page.$('.bpt-master button:text-is("Riwayat tag")')), 'pertamina: no Riwayat tag');
@@ -143,8 +188,7 @@ try {
 } catch (e) { fails.push('crash: ' + (e.stack || e)); }
 finally {
   // the rows this test made (mode tunggal: no change log to follow)
-  py(SITE, `kode = ${JSON.stringify(KODE)}
-pt = frappe.get_all("Perusahaan SPBE", {"code": kode}, pluck="name")
+  py(SITE, `pt = frappe.get_all("Perusahaan SPBE", {"code": ("in", ${JSON.stringify([KODE, KODE2])})}, pluck="name")
 if pt:
     frappe.db.delete("Awak SPBE", {"company_id": ("in", pt)})
     frappe.db.delete("Kendaraan SPBE", {"company_id": ("in", pt)})

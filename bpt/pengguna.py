@@ -20,21 +20,31 @@ from bpt.replikasi import mode
 # an SPBE's owner and operator too (Jesse 2026-10-30), scoped by `atur` like a BPT's
 PERAN = (
 	peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK, peran.OPERATOR, peran.PEMILIK_SPBE, peran.OPERATOR_SPBE,
-	"System Manager",
+	peran.ADMIN_SPBE, "System Manager",
 )
 TERCAKUP = peran.TERCAKUP
-OPERATOR = (peran.OPERATOR, peran.OPERATOR_SPBE)  # given one site
-JENIS_OPERATOR = {peran.OPERATOR: "BPT", peran.OPERATOR_SPBE: "SPBE"}  # the site kind each operator role may be given
-TOLAK_LOKASI = "Lokasi tidak cocok dengan peran: BPT User di BPT, SPBE User di SPBE."
+OPERATOR = (peran.OPERATOR, peran.OPERATOR_SPBE, peran.ADMIN_SPBE)  # given one site (Admin SPBE: Abel 2026-12-22)
+# the site kind each operator role may be given
+JENIS_OPERATOR = {peran.OPERATOR: "BPT", peran.OPERATOR_SPBE: "SPBE", peran.ADMIN_SPBE: "SPBE"}
+TOLAK_LOKASI = "Lokasi tidak cocok dengan peran: BPT User di BPT, SPBE User dan Admin SPBE di SPBE."
 DIPILIH = ("bpt_peran", "bpt_perusahaan", "bpt_bpt", "bpt_mor")
 MODE_FORM = ("tunggal", "sumber")
 # the cloud's owners come from the Bengkel page (one owner per bengkel, its company and package), never this form
 BENGKEL_SAJA = tuple(peran.PEMILIK_SEMUA)
 TOLAK_PEMILIK = "Pemilik dibuat dari halaman Lokasi (menu Developer)."
+# an owner may have reset an existing account's 2FA and password (leak hunt N3), so no existing account becomes the
+# gate's admin, which issues gate passes (leak hunt 2026-12-22): a fresh account instead
+TOLAK_ADMIN_OPERATOR = "Akun yang sudah ada tidak bisa dijadikan Admin SPBE. Buat akun baru."
 # who may get a typed (temporary) password on the cloud: an existing account only with these roles, a new one also
 # as System Manager (never an owner: `BENGKEL_SAJA`)
-SANDI_CLOUD = frozenset({peran.PERTAMINA, peran.PERTAMINA_MOR, peran.OPERATOR, peran.OPERATOR_SPBE, peran.MAX})
+SANDI_CLOUD = frozenset(
+	{peran.PERTAMINA, peran.PERTAMINA_MOR, peran.OPERATOR, peran.OPERATOR_SPBE, peran.ADMIN_SPBE, peran.MAX}
+)
 SANDI_BARU = SANDI_CLOUD | {"System Manager"}
+# Indonesia's three zones only (Abel 2026-12-22): a demo account got Asia/Kolkata and its DO times were 1.5 h off;
+# `public/js/user.js` offers the same three, `setup._ensure_brand` makes the first the new-form default
+ZONA = ("Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura")
+TOLAK_ZONA = "Zona waktu hanya WIB, WITA atau WIT."
 
 
 def _aktif(doc) -> bool:
@@ -73,6 +83,7 @@ def isi(doc, method=None):
 
 def sebelum(doc, method=None):
 	"""doc_events User `before_validate`, before Frappe's validate sets the user type and asks for a role."""
+	cek_zona(doc)
 	# never stored: they only feed Frappe's own new_password
 	sandi, ulang = doc.get("bpt_sandi"), doc.get("bpt_sandi_ulang")
 	doc.bpt_sandi = doc.bpt_sandi_ulang = None
@@ -118,6 +129,11 @@ def sebelum(doc, method=None):
 	# one PT may hold a BPT and an SPBE: an operator's role must match its site's kind (a blank bpt_jenis is a BPT)
 	if pilih in OPERATOR and (frappe.db.get_value("Plant Floor", doc.bpt_bpt, "bpt_jenis") or "BPT") != JENIS_OPERATOR[pilih]:
 		frappe.throw(TOLAK_LOKASI)
+	# any existing account, not only a current operator: a role changed in between would launder one (leak hunt
+	# 2026-12-22); an Admin SPBE kept, or moved to another SPBE, stays allowed
+	tersimpan = _tersimpan(doc)
+	if pilih == peran.ADMIN_SPBE and tersimpan and peran.ADMIN_SPBE not in tersimpan:
+		frappe.throw(TOLAK_ADMIN_OPERATOR)
 	if pilih == peran.PERTAMINA_MOR and not doc.get("bpt_mor"):
 		frappe.throw("Pilih MOR untuk peran Pertamina MOR.")
 	if pilih != peran.PERTAMINA_MOR:
@@ -130,6 +146,16 @@ def sebelum(doc, method=None):
 	buang = set(PERAN) | ({peran.MAX} if pilih not in TERCAKUP else set())
 	doc.set("roles", [r for r in doc.get("roles", []) if r.role not in buang])
 	doc.append("roles", {"role": pilih})
+
+
+def cek_zona(doc):
+	"""Every mode, every save path: an empty zone becomes WIB (before Frappe's `set_time_zone` copies System Settings'),
+	a new or changed zone must be one of `ZONA`; an old account keeping another stored zone still saves."""
+	if not doc.get("time_zone"):
+		doc.time_zone = ZONA[0]
+	lama = doc.get_doc_before_save()
+	if doc.time_zone not in ZONA and (not lama or lama.get("time_zone") != doc.time_zone):
+		frappe.throw(TOLAK_ZONA)
 
 
 def _tersimpan(doc) -> set[str]:
@@ -220,7 +246,7 @@ def daftar(users):
 			baru(u.name)["pt"].append(u.bpt_mor)
 	for h in hasil.values():
 		# one tier per owner (peran.atur): Paket Max or not; Pertamina's own plan isn't a package
-		if set(h["peran"]) & set(TERCAKUP):
+		if set(h["peran"]) & set(peran.PERAN_PAKET):  # an Admin SPBE has no package
 			h["paket"] = "Max" if peran.MAX in h["peran"] else "Pro"
 		h["peran"] = ", ".join(r for r in h["peran"] if r != peran.MAX)
 		h["pt"] = ", ".join(dict.fromkeys(h["pt"]))
@@ -324,6 +350,22 @@ def _check():
 				u.update({"bpt_peran": peran.OPERATOR_SPBE, "bpt_perusahaan": spbe[0].company, "bpt_bpt": spbe[0].name})
 				u.save()
 				assert izin("Plant Floor") == [spbe[0].name], "an SPBE User on its SPBE is not scoped to it"
+				# Admin SPBE (Abel 2026-12-22): an SPBE site only, scoped like SPBE User, never Paket Max
+				u.reload()
+				u.update({"bpt_peran": peran.ADMIN_SPBE, "bpt_perusahaan": pf[0].company, "bpt_bpt": pf[0].name})
+				try:
+					u.save()
+					raise AssertionError("Admin SPBE saved on a BPT")
+				except frappe.ValidationError as e:
+					assert TOLAK_LOKASI in str(e), f"Admin SPBE on a BPT: refused for another reason: {e}"
+				# on its SPBE too: an existing operator never becomes the gate's admin (leak hunt 2026-12-22)
+				u.reload()
+				u.update({"bpt_peran": peran.ADMIN_SPBE, "bpt_perusahaan": spbe[0].company, "bpt_bpt": spbe[0].name})
+				try:
+					u.save()
+					raise AssertionError("an SPBE User made an Admin SPBE")
+				except frappe.ValidationError as e:
+					assert TOLAK_ADMIN_OPERATOR in str(e), e
 
 			# a mistyped confirmation saves nothing; a System Manager is made like any other role (demo 2026-11-09:
 			# Frappe's new form had marked every Desk-made account as an owner's, which refused this)
@@ -386,6 +428,7 @@ def _check():
 				pass
 			assert not admin.get("new_password")
 			frappe.set_user("Administrator")
+			_cek_zona()
 
 		_cek_cloud(pf)
 		# the copy: a typed password is refused, never dropped, and the fields change nothing
@@ -410,6 +453,36 @@ def _check():
 	assert not frappe.db.exists("User", email), "pengguna._check left its test account"
 	_cek_daftar()
 	print("ok")
+
+
+def _cek_zona():
+	"""Zona Waktu: WIB, WITA or WIT only; a new user gets WIB; an old account keeping another stored zone still saves.
+	Runs inside `_check`'s no-commit, rolled-back block."""
+	assert frappe.db.get_default("time_zone") in ZONA, "the new-form time zone default is not WIB/WITA/WIT: run migrate"
+	def baru(email, **f):
+		return frappe.get_doc({"doctype": "User", "email": email, "first_name": "Uji", "send_welcome_email": 0} | f)
+
+	u = baru("uji-pengguna-zona@contoh.test").insert()
+	assert u.time_zone == "Asia/Jakarta", f"a new user got {u.time_zone}, not Asia/Jakarta"
+	for langkah, simpan in (
+		("a new user", lambda: baru("uji-pengguna-zona-lain@contoh.test", time_zone="Asia/Kolkata").insert()),
+		("a change", lambda: frappe.get_doc("User", u.name).update({"time_zone": "Asia/Kolkata"}).save()),
+	):
+		try:
+			simpan()
+			raise AssertionError(f"Asia/Kolkata saved on {langkah}")
+		except frappe.ValidationError as e:
+			assert TOLAK_ZONA in str(e), f"{langkah} refused for another reason: {e}"
+	assert not frappe.db.exists("User", "uji-pengguna-zona-lain@contoh.test")
+	u = frappe.get_doc("User", u.name)
+	u.time_zone = "Asia/Makassar"
+	u.save()
+	# an account made before this rule keeps its zone as long as a save leaves it alone
+	frappe.db.set_value("User", u.name, "time_zone", "Asia/Kolkata")
+	u = frappe.get_doc("User", u.name)
+	u.first_name = "Uji Lama"
+	u.save()
+	assert frappe.db.get_value("User", u.name, "time_zone") == "Asia/Kolkata", "an old account's zone changed"
 
 
 def _cek_cloud(pf):
@@ -447,6 +520,25 @@ def _cek_cloud(pf):
 		assert frappe.db.get_value("User", o.name, akun.FIELD_SANDI), "operator without the marker"
 		assert set(frappe.get_all("User Permission", filters={"user": o.name, "allow": "Plant Floor"},
 			pluck="for_value")) == {pf[0].name}
+		# an Admin SPBE (Abel 2026-12-22) gets a temporary password like SPBE User, on an SPBE site
+		spbe = frappe.get_all("Plant Floor", filters=peran.LOKASI | {"bpt_jenis": "SPBE"}, fields=["name", "company"], limit=1)
+		assert spbe, "needs the sample SPBE (seed_demo)"
+		ad = baru("uji-pengguna-cloud-adm@contoh.test", bpt_peran=peran.ADMIN_SPBE, bpt_perusahaan=spbe[0].company,
+			bpt_bpt=spbe[0].name).insert()
+		assert frappe.db.get_value("User", ad.name, akun.FIELD_SANDI), "Admin SPBE without the marker"
+		assert peran.MAX not in frappe.get_roles(ad.name), "Admin SPBE got Paket Max on the cloud"
+		assert frappe.get_all("User Permission", filters={"user": ad.name, "allow": "Plant Floor"}, pluck="for_value") == [
+			spbe[0].name
+		], "an Admin SPBE on its SPBE is not scoped to it"
+		# an existing operator (an owner could reset its 2FA) never becomes the gate's admin (leak hunt 2026-12-22)
+		o.reload()
+		o.update({"bpt_peran": peran.ADMIN_SPBE, "bpt_perusahaan": spbe[0].company, "bpt_bpt": spbe[0].name})
+		try:
+			o.save()
+			raise AssertionError("an operator made an Admin SPBE")
+		except frappe.ValidationError as e:
+			assert TOLAK_ADMIN_OPERATOR in str(e), e
+		assert peran.ADMIN_SPBE not in frappe.get_roles(o.name)
 
 		# owners come from the Bengkel page only: nothing is written
 		for r in (peran.PEMILIK, peran.PEMILIK_SPBE):

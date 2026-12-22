@@ -308,7 +308,10 @@ hour), 429 is the call limit (the agent backs off).
 **`bpt.spbe.tarik_dokumen(kursor, batas)`**: `kursor` is opaque text (empty for the start; pass back the last answer's
 unchanged), `batas` 1..500 (default 500; digits accepted). A malformed cursor or `batas` is 417 "Parameter tidak
 valid. ID <id>". Answers the SPA and LO of **the caller's own SPBE only** (the PC row's SPBE, never a parameter),
-cancelled and soft-deleted rows included, ordered by the cloud's last change, strictly after the cursor:
+cancelled and soft-deleted rows included, ordered by the cloud's last change, strictly after the cursor. Drafts are
+skipped (`belum_lengkap` = 1, 2026-12-22: Import Excel rows missing type, company, product or validity) until they are
+completed in the cloud, whose save moves the row's last change so the next pull sends it; a row with `sumber` "Import
+Excel" (like "Simulasi mySAP") is sent with `source` `CLOUD`:
 
 | Key | Type | Rule |
 |---|---|---|
@@ -351,6 +354,7 @@ oldest live one answers:
 | `di_spbe_ini` | bool | that document is the caller's SPBE's |
 | `status` | enum or null | its status (`OPEN`, `IN_USE`, `CONSUMED`) |
 | `spbe_nama` | text or null | its SPBE's display name, only when `ada` |
+| `belum_lengkap` | bool | (2026-12-22, added; an older gate ignores it) that document is an Import Excel draft still missing its type, company, product or validity: `tarik_dokumen` does not send it until the SPBE's MOR or Admin SPBE completes it (Lengkapi on Dokumen SPA/LO), so the tablet should say "belum lengkap" instead of waiting for it |
 
 No company, vehicle or maker is returned. Call limit per account: 30 per 60 s (site config `bpt_spbe_batas_cek`). The
 audit line holds the type and the result, never the number.
@@ -525,7 +529,8 @@ Not sent in v1: `attempts`, `gate_events`, `checklists`, `rfid_tags`, `crew_vehi
 `unloading_params`, `qc_samplings` (and `crews` from 2026-11-17 to 2026-12-22; sent again since, 4.9).
 
 **Replication to the on-prem copy** (`replikasi/skema.py` `REPLIKA`): all nine DocTypes and SPBE replicate; in each,
-every field is `ya` except `seq` and `nomor_kunci` (`tidak`: sync bookkeeping and the clash key) and SPBE's
+every field is `ya` except `seq` and `nomor_kunci` (`tidak`: sync bookkeeping and the clash key), Dokumen SPBE's
+`belum_lengkap` and `baris_excel` (`tidak`: the Import Excel draft flag and the raw mySAP row, 2026-12-22) and SPBE's
 `daftar_tablet` (`tidak`: our team's switch on the cloud, 4.12); the Dokumen SPBE fields `sumber`, `dibuat_oleh`, `alasan`, `cek_cloud`, `bentrok_dengan`, `alasan_batal`, `diubah_di_gate` replicate (`ya`). Langkah Kunjungan goes with its parent. No stored `<` or
 `>` (refused at the door, section 2), so `skema.sudut_tersimpan` holds. Read scope (Task 4.2): Pertamina every row,
 Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
