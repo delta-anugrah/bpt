@@ -218,8 +218,10 @@ def simpan_perusahaan(mor, nama, code, kind, status="ACTIVE", name=None) -> dict
 	if not isinstance(code, str) or not POLA_KODE.fullmatch(code.strip()):
 		frappe.throw("Kode perusahaan 1-20 karakter: huruf, angka, titik, garis bawah, atau tanda minus.")
 	isi["code"] = code.strip()
+	# Tablet-made companies may already share a code: only a changed code is checked, or none could be edited.
+	lama = (frappe.db.get_value(DT["perusahaan"], name, "code") or "").upper() if name else None
 	with _kunci(f"pt:{mor}:{isi['code'].upper()}"):
-		ada = frappe.db.sql(
+		ada = lama != isi["code"].upper() and frappe.db.sql(
 			"select name from `tabPerusahaan SPBE` where mor = %s and upper(code) = %s and deleted_at is null "
 			"and name != %s limit 1 for update",
 			(mor, isi["code"].upper(), name or ""),
@@ -651,6 +653,14 @@ def _uji(cnr, setup):
 	for salah in (dict(code="a b"), dict(code=""), dict(kind="X"), dict(nama="<b>"), dict(status="BLOCKED")):
 		ditolak(mor, simpan_perusahaan, **{"mor": m3, "nama": "PT X", "code": "UJM-9", "kind": "AGENT", **salah})
 	pt2 = sebagai(mor, simpan_perusahaan, m3, "PT Uji Dua", "UJM-2", "AGENT")["name"]
+	# a code two tablet-made companies already share: the row still saves (deactivate) while its code stays
+	d = frappe.get_doc(DT["perusahaan"], pt2)
+	d.code = "UJM-1"
+	d.save(ignore_permissions=True)
+	sebagai(mor, simpan_perusahaan, m3, "PT Uji Dua", "UJM-1", "AGENT", status="INACTIVE", name=pt2)
+	assert frappe.db.get_value(DT["perusahaan"], pt2, "status") == "INACTIVE"
+	sebagai(mor, simpan_perusahaan, m3, "PT Uji Dua", "UJM-2", "AGENT", name=pt2)  # back, for what follows
+	assert "sudah dipakai" in ditolak(mor, simpan_perusahaan, m3, "PT Uji Dua", "ujm-1", "AGENT", name=pt2)
 	# vehicles: the plate normalised, unique per MOR (another MOR may hold it), only this MOR's company
 	k = sebagai(mor, simpan_kendaraan, m3, "  zz  9101 uj ", "SKID_TANK", pt, capacity_kg="5000")["name"]
 	row = frappe.db.get_value(DT["kendaraan"], k, ["plate_display", "plate_key", "company_code", "capacity_kg", "mor"], as_dict=True)
