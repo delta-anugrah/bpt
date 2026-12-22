@@ -6,8 +6,8 @@ docs/superpowers/specs/2026-11-14-kontrak-spbe-v1.md), proving the SPBE path end
 Python standard library only; Python 3.14 (`python3.14`).
 Per visit one batch item each: a `perusahaan` (its name holds `&` and a quote, Review Focus 4), a `kendaraan`, a
 `dokumen` and a `visit` IN_SITE with `driver_name` (a quote); with `--perbarui` also the same visit COMPLETED (newer
-`updated_at`, higher `seq`). `--lama` adds one `awak` and one `bongkar` per visit, as a sender from before
-2026-11-17 would: the cloud answers them `sudah` and stores nothing (contract section 11).
+`updated_at`, higher `seq`). `--lama` adds one `awak` of the visit's company (stored, `baru`, since 2026-12-22) and
+one `bongkar` per visit, as a sender from before 2026-11-17 would (answered `sudah`, nothing stored; contract 11).
 The state file (`<kunci>.keadaan.json`) keeps the next `seq` and the last run's items: `--ulang` resends them
 (answered `sudah`); `--basi` resends the last run's first visit as IN_SITE with its first `updated_at` and a new,
 higher `seq` (Review Focus 1: after a `--perbarui` run it must answer `sudah` and leave COMPLETED).
@@ -122,12 +122,14 @@ def kunjungan(acak: random.Random, t: datetime) -> list[tuple[str, dict]]:
 
 
 def lama(acak: random.Random, t: datetime, satu: list[dict]) -> list[tuple[str, dict]]:
-	"""An old sender's crew (with its name, which v1 never allowed) and bongkar row for one visit (`--lama`)."""
+	"""A crew of the visit's company (stored again since 2026-12-22, contract 4.9) and an old sender's bongkar row
+	(`--lama`)."""
 	uid = lambda: str(uuid.UUID(int=acak.getrandbits(128), version=4))  # noqa: E731
 	umum = {"created_at": iso(t), "updated_at": iso(t)}
 	v = next(k["data"] for k in satu if k["jenis"] == "visit")
+	pt = next(k["data"]["id"] for k in satu if k["jenis"] == "perusahaan")
 	return [
-		("awak", {"id": uid(), **umum, "code": "AMT-TIRU", "role": "AMT", "company_id": uid(), "status": "ACTIVE",
+		("awak", {"id": uid(), **umum, "code": "AMT-TIRU", "role": "AMT", "company_id": pt, "status": "ACTIVE",
 			"company_code": v["company_code"], "company_name": v["company_name"], "name": PENGEMUDI}),
 		("bongkar", {"id": uid(), **umum, "visit_id": v["id"], "phase": "START", "level_pct": 80.0,
 			"pressure_kgcm2": 7.0, "temp_c": 30.0, "source": "MANUAL", "ts": iso(t)}),
@@ -185,7 +187,7 @@ def main(argv=None) -> int:
 	p.add_argument("--perbarui", action="store_true", help="also send each visit COMPLETED")
 	p.add_argument("--ulang", action="store_true", help="resend the last run's items (expects sudah)")
 	p.add_argument("--basi", action="store_true", help="resend the last run's first visit as IN_SITE, higher seq")
-	p.add_argument("--lama", action="store_true", help="also send an old sender's awak and bongkar (expects sudah)")
+	p.add_argument("--lama", action="store_true", help="also send a crew (expects baru) and an old sender's bongkar (expects sudah)")
 	p.add_argument("--seed", type=int, default=1)
 	a = p.parse_args(argv)
 	if not 1 <= a.n <= 100 or a.ulang and a.basi:

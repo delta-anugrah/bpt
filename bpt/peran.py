@@ -1194,15 +1194,36 @@ def mor_lingkup(lingkup: str | list[str]) -> list[str]:
 	return [lingkup] if lingkup else []
 
 
+def awak_terbagi(p: str, lingkup: list[str]) -> str:
+	"""SQL: the crew row (column prefix `p`, e.g. "`tabAwak SPBE`.") is one an SPBE's owner or operator with these gate
+	codes may see: MOR-made, its own gate's, shared once (`dibagi_mor`) or its gate's "Daftar dari tablet" on now. A
+	crew name another gate typed and never shared stays that gate's (leak hunt 2026-12-22, personal data)."""
+	return (
+		f"(ifnull({p}`spbe`, '') = '' or {_spbe_di(f'{p}`spbe`', lingkup)} or {p}`dibagi_mor` = 1"
+		f" or {p}`spbe` in (select `name` from `tabSPBE` where `daftar_tablet` = 1))"
+	)
+
+
+def awak_boleh(spbe, dibagi, lingkup: list[str]) -> bool:
+	"""`awak_terbagi` for one stored crew's `spbe` and `dibagi_mor`."""
+	return bool(not spbe or spbe in lingkup or dibagi or frappe.db.get_value("SPBE", spbe, "daftar_tablet"))
+
+
 def kondisi_data_spbe(user=None, doctype=None) -> str:
 	"""permission_query_conditions of the SPBE_DATA and MASTER_MOR DocTypes (Frappe passes `doctype`; without one, none).
-	A master row is read by its `mor`: an SPBE's owner and operator read their SPBEs' MORs' masters."""
+	A master row is read by its `mor`: an SPBE's owner and operator read their SPBEs' MORs' masters (a crew only under
+	`awak_terbagi`)."""
 	lingkup = lingkup_spbe(user or frappe.session.user)
 	if lingkup is None:
 		return ""
 	if doctype in MASTER_MOR:
 		mor = mor_lingkup(lingkup)
-		return f"`tab{doctype}`.`mor` in ({', '.join(frappe.db.escape(m) for m in mor)})" if mor else "1=0"
+		if not mor:
+			return "1=0"
+		syarat = f"`tab{doctype}`.`mor` in ({', '.join(frappe.db.escape(m) for m in mor)})"
+		if doctype == "Awak SPBE" and isinstance(lingkup, list):
+			syarat += f" and {awak_terbagi('`tabAwak SPBE`.', lingkup)}"
+		return syarat
 	if doctype not in SPBE_DATA and doctype not in SPBE_LAIN:
 		return "1=0"
 	return _spbe_di(f"`tab{doctype}`.`spbe`", lingkup)
@@ -1233,6 +1254,8 @@ def boleh_spbe(doc, ptype=None, user=None) -> bool:
 	if not lingkup:
 		return False
 	if doc.doctype in MASTER_MOR:
+		if doc.doctype == "Awak SPBE" and isinstance(lingkup, list) and not awak_boleh(doc.get("spbe"), doc.get("dibagi_mor"), lingkup):
+			return False
 		return bool(doc.get("mor")) and doc.mor in mor_lingkup(lingkup)
 	if doc.doctype == "SPBE":
 		spbe, punya = doc.name, doc.mor

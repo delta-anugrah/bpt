@@ -10,7 +10,8 @@
   "nama_spbe",
   "mor",
   "kota",
-  "plant_floor"
+  "plant_floor",
+  "daftar_tablet"
  ],
  "fields": [
   {
@@ -50,10 +51,19 @@
    "link_filters": "[[\"Plant Floor\",\"bpt_jenis\",\"=\",\"SPBE\"]]",
    "options": "Plant Floor",
    "unique": 1
+  },
+  {
+   "default": "0",
+   "description": "Diatur tim kami dari halaman Lokasi. Nyala: tablet gerbang bisa mendaftarkan agen, kendaraan, tag, driver dan SPA/LO, dan datanya dipakai semua SPBE di MOR ini.",
+   "fieldname": "daftar_tablet",
+   "fieldtype": "Check",
+   "label": "Daftar dari tablet",
+   "permlevel": 1,
+   "read_only": 1
   }
  ],
  "links": [],
- "modified": "2026-11-24 12:00:00.000000",
+ "modified": "2026-12-22 12:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "SPBE",

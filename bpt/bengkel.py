@@ -356,13 +356,15 @@ def daftar() -> dict:
 	_jaga("bengkel:daftar")
 	peta = _situs_per_pt()
 	bengkel = [_kartu(pf, "BPT", peta) for pf in _situs("BPT")]  # an SPBE is no bengkel
-	gerbang = {
-		g.plant_floor: g.name
-		for g in frappe.get_all("SPBE", filters={"plant_floor": ("is", "set")}, fields=["name", "plant_floor"])
-	}
+	baris_gerbang = frappe.get_all(
+		"SPBE", filters={"plant_floor": ("is", "set")}, fields=["name", "plant_floor", "daftar_tablet"]
+	)
+	gerbang = {g.plant_floor: g.name for g in baris_gerbang}
+	tablet = {g.plant_floor: int(bool(g.daftar_tablet)) for g in baris_gerbang}
 	# an SPBE site (Plant Floor jenis SPBE): the same card as a bengkel, its PCs those of its gate row (`SPBE`)
 	situs_spbe = [
-		{**_kartu(pf, "SPBE", peta, gerbang.get(pf.name)), "gerbang": gerbang.get(pf.name)} for pf in _situs("SPBE")
+		{**_kartu(pf, "SPBE", peta, gerbang.get(pf.name)), "gerbang": gerbang.get(pf.name), "daftar_tablet": tablet.get(pf.name, 0)}
+		for pf in _situs("SPBE")
 	]
 	ada = _nama_bengkel()
 	terdaftar = [
@@ -828,6 +830,35 @@ def daftar_spbe(kode, nama_spbe, mor="", kota="", plant_floor="") -> dict:
 	return {"spbe": doc.name, "plant_floor": plant_floor}
 
 
+@frappe.whitelist(methods=["POST"])
+def atur_daftar_tablet(spbe, aktif) -> dict:
+	"""The gate row's "Daftar dari tablet" switch (design 2026-12-22-daftar-tablet). On: its tablet registers companies,
+	vehicles and tags, drivers and SPA/LO on site, and what that gate made is shared with every SPBE of its MOR
+	(`master_spbe.tarik`, `cari`, `daftar_tag`). Off: the old rule, gate-made rows stay their SPBE's. The PC learns it
+	on its next master pull (`tarik`'s `setelan`). `SPBE.daftar_tablet` is permlevel 1: written by this method only,
+	through the document (`tidak` in skema)."""
+	aksi = "bengkel:atur_daftar_tablet"
+	nama = spbe if isinstance(spbe, str) else ""
+	_jaga(aksi, nama)
+	if not nama or not frappe.db.exists("SPBE", nama):
+		akun._tidak(aksi, nama, "spbe")
+	if isinstance(aktif, bool) or aktif not in (0, 1, "0", "1"):
+		_salah_di("aktif", "Status tidak valid.")
+	aktif = int(aktif)
+	doc = frappe.get_doc("SPBE", nama, for_update=True)
+	sebelum = int(doc.daftar_tablet or 0)
+	if sebelum != aktif:
+		doc.daftar_tablet = aktif
+		doc.flags.ignore_permissions = True
+		doc.save()
+		if aktif:  # the other PCs' cursors are past this gate's old rows: they pull them now
+			from bpt import master_spbe
+
+			master_spbe.segarkan(nama)
+	akun.audit(aksi, nama, aktif=aktif, sebelum=sebelum)
+	return {"spbe": nama, "daftar_tablet": aktif}
+
+
 FIELD_NONAKTIF = "bpt_nonaktif_bengkel"  # User: switched off by aktifkan(0), so aktifkan(1) brings it back
 
 # `aktifkan`'s targets, read with locking reads after the Company lock (leak hunt RISK 2): an owner `buat_pemilik`
@@ -1042,6 +1073,8 @@ def _cek_jaga():
 	"""Every method refuses outside sumber (a typo too) and every caller who is not a System Manager."""
 	from bpt.replikasi import konfig_uji
 
+	frappe.set_user("Administrator")
+	gerbang_t = perangkat._spbe_uji("CEK-JAGA-T", "MOR 3")
 	panggil = (
 		lambda: daftar(),
 		lambda: buat_bengkel("PT Uji Jaga", "UJJ", "UJJ", 3, -6.9, 107.6, "Pro"),
@@ -1052,6 +1085,7 @@ def _cek_jaga():
 		lambda: ubah_paket("PT Sumedang Indah", "Pro"),
 		lambda: aktifkan("PT Sumedang Indah", 0),
 		lambda: daftar_spbe("CEK-JAGA", "SPBE Jaga", "MOR 3", "", _spbe_lantai()),
+		lambda: atur_daftar_tablet(gerbang_t, 1),
 	)
 	frappe.set_user("Administrator")
 	for m in ("tunggal", "salinan", "Sumber", "sumber "):
@@ -1064,6 +1098,7 @@ def _cek_jaga():
 			assert _ditolak(fn), f"{siapa} ran a method"
 	frappe.set_user("Administrator")
 	assert not frappe.db.exists("Company", "PT Uji Jaga")
+	assert not frappe.db.get_value("SPBE", gerbang_t, "daftar_tablet"), "a refused call switched the tablet on"
 
 
 def _cek_buat():
@@ -1451,7 +1486,7 @@ def _cek_spbe_baru(rahasia: list):
 	_salah(lambda: buat_spbe("PT Uji SPBE Lain", "USL", "USB", 3, -6.9, 107.6, "Pro"), "kode")
 	semua = daftar()
 	k = next(x for x in semua["situs_spbe"] if x["company"] == SPBE_UJI)
-	assert set(k) == KUNCI_BARIS | {"gerbang"} and (k["jenis"], k["gerbang"]) == ("SPBE", "USB"), k
+	assert set(k) == KUNCI_BARIS | {"gerbang", "daftar_tablet"} and (k["jenis"], k["gerbang"], k["daftar_tablet"]) == ("SPBE", "USB", 0), k
 	assert not any(x["company"] == SPBE_UJI for x in semua["bengkel"]), "an SPBE listed as a bengkel"
 
 	pw = buat_pemilik(pf, PEMILIK_SPBE_UJI, "Pemilik SPBE")
@@ -1618,7 +1653,7 @@ def _cek_dua_lokasi(rahasia: list):
 	semua = daftar()
 	b = next(x for x in semua["bengkel"] if x["company"] == DUA_LOKASI)
 	s = next(x for x in semua["situs_spbe"] if x["company"] == DUA_LOKASI)
-	assert set(b) == KUNCI_BARIS and set(s) == KUNCI_BARIS | {"gerbang"}, (sorted(b), sorted(s))
+	assert set(b) == KUNCI_BARIS and set(s) == KUNCI_BARIS | {"gerbang", "daftar_tablet"}, (sorted(b), sorted(s))
 	assert (b["lokasi"], s["lokasi"]) == (DUA_LOKASI, pf), (b["lokasi"], s["lokasi"])
 	assert b["saudara"] == {"plant_floor": pf, "jenis": "SPBE", "kode": "UDLS"}, b["saudara"]
 	assert s["saudara"] == {"plant_floor": DUA_LOKASI, "jenis": "BPT", "kode": "UDL"}, s["saudara"]
@@ -1782,6 +1817,52 @@ def _spbe_lantai() -> str:
 	pf = next(s["pf"] for s in setup.SITUS if s["jenis"] == "SPBE")
 	assert frappe.db.exists("Plant Floor", pf), f"{pf} is not seeded: run bpt.setup.seed_demo first"
 	return pf
+
+
+def _cek_daftar_tablet():
+	"""Design 2026-12-22: `atur_daftar_tablet` sets SPBE.daftar_tablet through the document and `daftar`'s SPBE card
+	shows it; a bad value is `Salah` on `aktif`, an unknown or malformed SPBE the one refusal; switching it on moves the
+	gate's own masters past the other PCs' cursors (`master_spbe.segarkan`); a plain save cannot set it (permlevel 1)."""
+	import uuid
+
+	from frappe.utils import now_datetime
+
+	frappe.set_user("Administrator")
+	pf = _spbe_lantai()
+	g = frappe.db.get_value("SPBE", {"plant_floor": pf})
+	assert g, f"no gate row on {pf}: _cek_daftar_spbe runs first"
+
+	def kartu() -> dict:
+		return next(x for x in daftar()["situs_spbe"] if x["plant_floor"] == pf)
+
+	assert kartu()["daftar_tablet"] == 0 and kartu()["gerbang"] == g
+	for salah in (2, "ya", True, None, ["1"]):
+		_salah(lambda a=salah: atur_daftar_tablet(g, a), "aktif")
+	for spbe in ("TIDAK-ADA", ["x"], None, ""):
+		assert _ditolak(lambda s=spbe: atur_daftar_tablet(s, 1)), spbe
+	# a plain save by a System Manager (Administrator skips permlevels) leaves it as it was: only this method writes it
+	sm = frappe.get_doc(
+		{"doctype": "User", "email": "cek-tablet@contoh.test", "first_name": "Cek Tablet", "send_welcome_email": 0, "roles": [{"role": "System Manager"}]}
+	).insert(ignore_permissions=True)
+	frappe.set_user(sm.name)
+	try:
+		doc = frappe.get_doc("SPBE", g)
+		doc.daftar_tablet = 1
+		doc.save()
+	finally:
+		frappe.set_user("Administrator")
+	assert not frappe.db.get_value("SPBE", g, "daftar_tablet"), "a plain save set daftar_tablet"
+	mor = frappe.db.get_value("SPBE", g, "mor")
+	pt = frappe.get_doc(
+		{"doctype": "Perusahaan SPBE", "spbe": g, "mor": mor, "code": "UJT-1", "nama": "PT Uji Tablet", "kind": "AGENT", "status": "ACTIVE", "seq": 1}
+	).insert(ignore_permissions=True, set_name=str(uuid.uuid4()))
+	sebelum = now_datetime()
+	assert atur_daftar_tablet(g, "1") == {"spbe": g, "daftar_tablet": 1}
+	assert frappe.db.get_value("SPBE", g, "daftar_tablet") == 1 and kartu()["daftar_tablet"] == 1
+	assert frappe.db.get_value("Perusahaan SPBE", pt.name, "modified") >= sebelum, "segarkan did not touch the gate's company"
+	assert atur_daftar_tablet(g, 1) == {"spbe": g, "daftar_tablet": 1}  # again: no change
+	assert atur_daftar_tablet(g, 0) == {"spbe": g, "daftar_tablet": 0}
+	assert kartu()["daftar_tablet"] == 0
 
 
 def _cek_daftar_spbe():
@@ -2330,7 +2411,8 @@ def _check():
 		assert frappe.db.exists("User", u), f"no {u}: run bpt.setup.seed_demo first"
 	assert frappe.db.has_column("Plant Floor", "bpt_nonaktif"), "run bench migrate first: Plant Floor.bpt_nonaktif"
 	assert frappe.allowed_http_methods_for_whitelisted_func[daftar] == ["GET"]
-	for fn in (buat_bengkel, buat_spbe, tambah_lokasi, buat_pemilik, reset_pemilik, ubah_paket, aktifkan, daftar_spbe):
+	pos = (buat_bengkel, buat_spbe, tambah_lokasi, buat_pemilik, reset_pemilik, ubah_paket, aktifkan, daftar_spbe, atur_daftar_tablet)
+	for fn in pos:
 		assert fn in frappe.whitelisted, f"{fn.__name__} is not whitelisted"
 		assert frappe.allowed_http_methods_for_whitelisted_func[fn] == ["POST"], fn.__name__
 	buka = {
@@ -2339,7 +2421,7 @@ def _check():
 	}
 	assert buka == {
 		"daftar", "buat_bengkel", "buat_spbe", "tambah_lokasi", "buat_pemilik", "reset_pemilik", "ubah_paket", "aktifkan",
-		"daftar_spbe",
+		"daftar_spbe", "atur_daftar_tablet",
 	}, (
 		f"whitelisted in bengkel: {sorted(buka)} (the key-only machine helpers are gone, Task 2.2c)"
 	)
@@ -2376,6 +2458,7 @@ def _check():
 			_cek_reset(rahasia)
 			_cek_pc(rahasia)
 			_cek_daftar_spbe()
+			_cek_daftar_tablet()
 			_cek_ubah_paket()
 			_cek_spbe_baru(rahasia)
 			_cek_dua_lokasi(rahasia)

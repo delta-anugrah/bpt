@@ -18,6 +18,10 @@ Names updated 2026-11-17 (no wire change for `spbe.kirim`): the device host is `
 `qc` and `awak` are retired: a sender no longer emits them, and the cloud answers an old sender's item `sudah` and stores
 nothing. Their section 4 tables stay as the record of what an old sender may still send.
 
+**Changed 2026-12-22 (Abel; design `2026-12-22-daftar-tablet-design.md`, section 11):** `awak` is stored again, with
+the crew's name (4.9); `tarik_master` answers `setelan` and shares another gate's masters under the "Daftar dari
+tablet" switch (4.12); `perusahaan-tidak-ada` is a new temporary code (7).
+
 ---
 
 ## 1. Request
@@ -39,7 +43,7 @@ nothing. Their section 4 tables stay as the record of what an old sender may sti
 |---|---|---|
 | `event_id` | string | UUID, lowercase canonical (`$defs.uuid`); spbe-gate `outbox.event_id` (UUIDv7) |
 | `seq` | int | 1..9007199254740991; spbe-gate `outbox.seq` (bigserial), strictly increasing per PC |
-| `jenis` | string | one of `visit`, `transaksi`, `override`, `bongkar`, `qc`, `kendaraan`, `perusahaan`, `dokumen`, `awak` (`transaksi`, `bongkar`, `qc`, `awak` retired 2026-11-17: `sudah`, not stored, section 11) |
+| `jenis` | string | one of `visit`, `transaksi`, `override`, `bongkar`, `qc`, `kendaraan`, `perusahaan`, `dokumen`, `awak`, `ketidaksesuaian`, `palang` (`transaksi`, `bongkar`, `qc` retired 2026-11-17: `sudah`, not stored, section 11; `awak` retired then too and stored again since 2026-12-22) |
 | `data` | object | the row, per section 4 |
 
 No other key. Within one batch `event_id` and `seq` are unique (`event_id-ganda`, `seq-ganda`).
@@ -68,7 +72,8 @@ Field codes as in the retest core (`retest.periksa_retest`, formerly `mesin.kiri
   never the payload's (`retest.DIABAIKAN` rule).
 - **Excluded keys** (UU PDP and files that never leave the PC): any key not listed for the jenis is `field-asing`,
   and in particular `face_templates`, `embedding_enc`, `frame_ref`, `photo_ref`, `photo_refs`, `signature_ref`,
-  `name` on `awak` (crew name), `license_no`, `agent_rep_name`, `pin_hash`, `payload`, `notes`.
+  `license_no`, `agent_rep_name`, `pin_hash`, `payload`, `notes`. (`name` on `awak`, the crew's name, is allowed
+  since 2026-12-22, 4.9.)
 - **Display fields** (marked "display" below) are the related row's values at the moment spbe-gate wrote the
   outbox row, so a visit shows its plate, company, document and crew without waiting for those rows.
 
@@ -350,22 +355,29 @@ oldest live one answers:
 No company, vehicle or maker is returned. Call limit per account: 30 per 60 s (site config `bpt_spbe_batas_cek`). The
 audit line holds the type and the result, never the number.
 
-### 4.9 `awak` (`crews`), retired 2026-11-17: `sudah`, not stored (the driver's name rides on the visit, 4.1)
+### 4.9 `awak` (`crews`), stored again since 2026-12-22 (retired 2026-11-17 to 2026-12-22)
+
+A crew the gate's tablet made or edited (design `2026-12-22-daftar-tablet-design.md`, C3). Stored in Awak SPBE by
+`data.id` (newest `(updated_at, seq)` wins), `spbe` the caller's SPBE, `mor` its MOR, like a gate-made `perusahaan`.
+An id naming a MOR-made crew (no `spbe`, Master SPBE) answers `sudah` and changes nothing. Accepted whatever the
+SPBE's "Daftar dari tablet" switch (a crew made while it was on must still sync its edits).
 
 | Key | Type | R/O | Rule |
 |---|---|---|---|
 | `id`, `created_at`, `updated_at` | | R | |
 | `deleted_at` | timestamp | O | |
-| `code` | code | R | `^[A-Za-z0-9._-]{1,20}$` (e.g. `AMT-001`) |
+| `code` | code | O | `^[A-Za-z0-9._-]{1,20}$` (e.g. `AMT-001`) |
+| `name` | text 1..100 | R | the crew's name, the section 2 text rules |
 | `role` | enum | R | `AMT`, `DRIVER` |
-| `company_id` | id | R | |
-| `license_valid_until` | date | O | |
+| `company_id` | id | R | a Perusahaan SPBE of the caller's MOR it may read: MOR-made, its own SPBE's, or another gate's shared under 4.12's rule; else `tolak` `perusahaan-tidak-ada` (temporary, section 7: the company may be later in the queue) |
 | `status` | enum | R | `ACTIVE`, `INACTIVE` |
 | `consent_at` | timestamp | O | when biometric consent was given; null = none or withdrawn |
-| `company_code` | code | R | display |
-| `company_name` | text 1..100 | R | display |
+| `license_valid_until` | date | O | |
+| `company_code` | code | O | display, ignored: the stored company's code is kept |
+| `company_name` | text 1..100 | O | display, ignored: the stored company's name is kept |
 
-Excluded: `name`, `license_no`, and everything in `face_templates`.
+Excluded (`field-asing`): `license_no` and every face key (`face_templates`, `embedding_enc`, ...): face templates
+never leave the PC (UU PDP).
 
 ### 4.10 `ketidaksesuaian` (`nonconformities`), added 2026-12-17
 
@@ -410,8 +422,14 @@ parameter is 417 "Parameter tidak valid. ID <id>". An older cloud answers 403 or
 
 **`bpt.spbe.tarik_master(kursor, batas)`** (read only): the master data of **the caller's SPBE's MOR**, made by
 Pertamina MOR on the Master SPBE page, page by page on one cursor. `batas` 1..500. Inactive and replaced rows are sent
-too, so the PC learns a deactivation; rows deleted at the gate carry `deleted_at` (a tag has none). A company or
-vehicle another SPBE's gate made is not sent until the MOR edits it (then the MOR owns it). Rows changed in the last 60 seconds are sent at once but the cursor stops before them, so they come again until they settle (the same settle line as 4.8a, `spbe.potong_settle`).
+too, so the PC learns a deactivation; rows deleted at the gate carry `deleted_at` (a tag has none). A company,
+vehicle or crew another SPBE's gate made is not sent until the MOR edits it (then the MOR owns it), **unless that SPBE's
+"Daftar dari tablet" switch is on** (2026-12-22, set by our team on the Bengkel page): then its gate-made rows, and the
+tags of its gate-made trucks, are shared with every SPBE of the same MOR, never another MOR. A row shared once stays
+shared for good (the cloud marks it): after the switch goes off its later changes (a truck BLOCKED, a crew INACTIVE,
+a tag LOST or REPLACED, a delete) still reach every PC of the MOR, so a blocked truck or lost tag never stays valid at
+another gate; only rows the gate makes after switching off stay its own. Switching it on re-stamps that SPBE's
+gate-made rows, so PCs whose cursor is past them get them on the next pull. Rows changed in the last 60 seconds are sent at once but the cursor stops before them, so they come again until they settle (the same settle line as 4.8a, `spbe.potong_settle`).
 
 | Key | Type | Rule |
 |---|---|---|
@@ -421,13 +439,14 @@ vehicle another SPBE's gate made is not sent until the MOR edits it (then the MO
 | `kursor` | text | opaque; pass it back unchanged |
 | `ada_lagi` | bool | another page follows |
 | `waktu_server` | timestamp | |
+| `setelan` | object | `{daftar_tablet: bool}`, the caller's SPBE's switch (2026-12-22): on, the tablet may create and edit companies, trucks and crews; off (default), masters come from the cloud only. Absent from an older cloud: treat as off |
 
 A `tag` row carries `tid` and `epc`: the gate accepts a tap only when both match (an EPC alone can be cloned). `tid`
 is null for a tag registered without one (2026-12-19: the gate's reader sends the EPC only for now); the gate then
 matches the EPC alone.
 
 **`bpt.spbe.cari(tid, epc, plate)`** (read only): a tag or plate the PC does not know. Give `tid` and `epc` together
-(hex, 8..64), `epc` alone (finds only a tag registered without a TID), or `plate` (a MOR-made truck or the caller's own SPBE's, never another gate's row). A `tid` without `epc` is refused. Answers `{ada: false}` (unknown, an EPC alone for a tag that has a TID, or a TID registered with another EPC: a likely clone, the
+(hex, 8..64), `epc` alone (finds only a tag registered without a TID), or `plate` (a MOR-made truck or the caller's own SPBE's, or another gate's of the same MOR that is shared, as `tarik_master`). A `tid` without `epc` is refused. Answers `{ada: false}` (unknown, an EPC alone for a tag that has a TID, or a TID registered with another EPC: a likely clone, the
 same answer so a TID is no oracle; the cloud's audit line tells them apart), or `{ada: true, mor, mor_sendiri,
 kendaraan: {id, plate_display, type, company_name, status}, awak: null}`. Never an EPC. `awak` is always null since
 2026-12-17: a crew belongs to its company, not a truck (kept for v1 readers). `mor_sendiri`
@@ -435,7 +454,7 @@ false means another MOR's truck: the gate asks the Manager SPBE's PIN (visit `ot
 limit, a PC may call it 3000 times a day (`bpt_spbe_harian_cari`); past that, 429.
 
 **`bpt.spbe.daftar_tag(vehicle_id, epc, tid?, oleh?)`**: our team binds a truck's sticker from the gate's developer page.
-The truck must be in the caller's MOR and made by the MOR or by the caller's own SPBE (else `{hasil: "tolak", alasan:
+The truck must be in the caller's MOR and made by the MOR, by the caller's own SPBE, or by another gate of the MOR and shared, as `tarik_master` (else `{hasil: "tolak", alasan:
 "kendaraan-tidak-ada"}`); a TID or EPC active on another truck is `{hasil: "tolak", alasan: "tag-dipakai"}`; the same
 pair again is `{hasil: "sudah"}`; a truck that already has another active tag is `{hasil: "tolak", alasan: "tag-ada"}`
 (the MOR marks the old tag lost or replaced on Master SPBE first, so a stolen PC cannot take over a tagged truck);
@@ -489,7 +508,7 @@ with 3 decimals (they are display figures, not money).
 | `kendaraan` | `vehicles` | Kendaraan SPBE | `data.id` |
 | `perusahaan` | `companies` | Perusahaan SPBE | `data.id` |
 | `dokumen` | `documents` | Dokumen SPBE | `data.id` |
-| `awak` | `crews` | **Awak SPBE** (new: code, role, company, licence validity, consent; never a name) | `data.id` |
+| `awak` | `crews` | **Awak SPBE** (code, name since 2026-12-22, role, company, licence validity, consent; never a licence number or face data) | `data.id` |
 
 Langkah Kunjungan fields: `jenis`, `id_sumber`, `created_at`, `updated_at`, `deleted_at`, `seq`, `user_id`,
 `user_code`, and per jenis `phase`, `level_pct`, `pressure_kgcm2`, `temp_c`, `source`, `ts` (bongkar) or `samples`
@@ -497,16 +516,17 @@ Langkah Kunjungan fields: `jenis`, `id_sumber`, `created_at`, `updated_at`, `del
 child rows.
 
 Since 2026-11-17 only `visit`, `override`, `kendaraan`, `perusahaan` and `dokumen` are written (`driver_name` into
-Kunjungan SPBE's Data field `driver_name`, label Pengemudi). Transaksi SPBE, Awak SPBE and Langkah Kunjungan keep the
+Kunjungan SPBE's Data field `driver_name`, label Pengemudi). Transaksi SPBE and Langkah Kunjungan keep the
 rows stored before (no destructive migration: they still replicate and are scoped as below), and nothing new lands in
-them.
+them. Awak SPBE is written again since 2026-12-22 (4.9).
 
 Not sent in v1: `attempts`, `gate_events`, `checklists`, `rfid_tags`, `crew_vehicle_links`, `site_company_links`,
 `face_templates`, `users`, `lanes`, `sites`, `device_heartbeats`; since 2026-11-17 also `transactions`,
-`unloading_params`, `qc_samplings`, `crews`.
+`unloading_params`, `qc_samplings` (and `crews` from 2026-11-17 to 2026-12-22; sent again since, 4.9).
 
 **Replication to the on-prem copy** (`replikasi/skema.py` `REPLIKA`): all nine DocTypes and SPBE replicate; in each,
-every field is `ya` except `seq` and `nomor_kunci` (`tidak`: sync bookkeeping and the clash key); the Dokumen SPBE fields `sumber`, `dibuat_oleh`, `alasan`, `cek_cloud`, `bentrok_dengan`, `alasan_batal`, `diubah_di_gate` replicate (`ya`). Langkah Kunjungan goes with its parent. No stored `<` or
+every field is `ya` except `seq` and `nomor_kunci` (`tidak`: sync bookkeeping and the clash key) and SPBE's
+`daftar_tablet` (`tidak`: our team's switch on the cloud, 4.12); the Dokumen SPBE fields `sumber`, `dibuat_oleh`, `alasan`, `cek_cloud`, `bentrok_dengan`, `alasan_batal`, `diubah_di_gate` replicate (`ya`). Langkah Kunjungan goes with its parent. No stored `<` or
 `>` (refused at the door, section 2), so `skema.sudut_tersimpan` holds. Read scope (Task 4.2): Pertamina every row,
 Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
 
@@ -514,7 +534,12 @@ Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
 
 ## 7. Refusal codes (`alasan`)
 
-**Temporary:** `batas-harian`, `bentrok`, `waktu-depan`, `tunda`.
+**Temporary:** `batas-harian`, `bentrok`, `waktu-depan`, `tunda`, `perusahaan-tidak-ada`.
+
+`perusahaan-tidak-ada` (2026-12-22): an `awak` whose `company_id` the caller may not read (unknown, another MOR's, or
+another gate's company while that gate's switch is off and the company was never shared, `dibagi_mor`, 4.12). An
+edit that keeps the crew's stored company is not judged again. Temporary because the company may arrive later in the
+queue; like every temporary code it makes the rest of the batch `tunda`.
 
 **Permanent** (agent: karantina + alarm):
 
@@ -544,6 +569,7 @@ item of a retired jenis still gets the envelope codes above; its `data` is not c
   `driver_name` is its crew's `crews.name`, sent as a display field (cut to 100 characters, characters the cloud
   refuses removed, null when empty), never the crew row itself. Unsent rows of the four retired kinds are marked sent
   by that migration, so they never leave the PC.
+- Since 2026-12-22 `crews` enqueue again (`awak`, 4.9, with `name`), for crews the tablet makes or edits.
 - `updated_at` on those writes = `clock_timestamp()` (section 3).
 - kind -> jenis: `visits` `visit`, `transactions` `transaksi`, `overrides` `override`, `unloading_params` `bongkar`,
   `qc_samplings` `qc`, `vehicles` `kendaraan`, `companies` `perusahaan`, `documents` `dokumen`, `crews` `awak`. The
@@ -618,7 +644,7 @@ after `valid_from`, decimals > 0, real dates, `teks-tidak-aman` on lone surrogat
       "properties": {
         "event_id": {"$ref": "#/$defs/uuid"},
         "seq": {"type": "integer", "minimum": 1, "maximum": 9007199254740991},
-        "jenis": {"enum": ["visit", "transaksi", "override", "bongkar", "qc", "kendaraan", "perusahaan", "dokumen", "awak"]},
+        "jenis": {"enum": ["visit", "transaksi", "override", "bongkar", "qc", "kendaraan", "perusahaan", "dokumen", "awak", "ketidaksesuaian", "palang"]},
         "data": {"type": "object"}
       },
       "allOf": [
@@ -777,9 +803,10 @@ after `valid_from`, decimals > 0, real dates, `teks-tidak-aman` on lone surrogat
     "awak": {
       "$ref": "#/$defs/baris",
       "unevaluatedProperties": false,
-      "required": ["code", "role", "company_id", "status", "company_code", "company_name"],
+      "required": ["name", "role", "company_id", "status"],
       "properties": {
         "code": {"$ref": "#/$defs/kode"},
+        "name": {"$ref": "#/$defs/nama_pt"},
         "role": {"enum": ["AMT", "DRIVER"]},
         "company_id": {"$ref": "#/$defs/uuid"},
         "license_valid_until": {"$ref": "#/$defs/tanggal_n"},
@@ -891,6 +918,19 @@ the gate is kept.
 **2026-12-21, the gate photo (Abel; design `2026-12-21-spbe-foto-gate-twin-design.md`).** A new door, section 12:
 one CCTV photo per visit and direction. Still v1: the door is new and `kirim` is unchanged. **The cloud first**: an
 older cloud answers 404 at nginx for the path, which the agent treats as temporary.
+
+**2026-12-22, registering from the tablet (Abel; design `2026-12-22-daftar-tablet-design.md`).** A per-SPBE switch,
+SPBE `daftar_tablet` ("Daftar dari tablet", off by default, our team's on the Bengkel page; not replicated).
+
+- 4.9: `awak` is stored again, now with the crew's `name` (required); `code`, `company_code` and `company_name`
+  become optional (the display fields are ignored). `license_no` and face keys stay `field-asing`.
+- 4.12: `tarik_master` answers `setelan`; a gate whose switch is on shares its gate-made companies, trucks, crews and
+  tags with its MOR (`tarik_master`, `cari`, `daftar_tag`), never another MOR; a row shared once keeps reaching the
+  MOR's PCs after the switch goes off (its later status changes must reach every gate that holds it).
+- 7: new temporary code `perusahaan-tidak-ada`.
+- Why still v1: `setelan` is a new answer key, `awak` was already a jenis. **The cloud first**: a crew with `name`
+  reaching an older cloud is answered `sudah` and dropped (retired jenis), so bpt v0.0.131 ships before the PC sends
+  crews; a PC must read a missing `setelan` as off.
 
 ## 12. Gate photo door (`spbe.unggah_foto`)
 

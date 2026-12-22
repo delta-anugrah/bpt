@@ -22,7 +22,7 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   it in the boot of Administrator and of a System Manager by its own Has Role rows, `blokir.md`). It no longer keeps
   the Pengguna icon (`blokir.HALAMAN_PENGGUNA`).
 - Whitelisted: `daftar` (GET), `buat_bengkel`, `buat_spbe`, `tambah_lokasi`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`,
-  `aktifkan`, `daftar_spbe` (POST).
+  `aktifkan`, `daftar_spbe`, `atur_daftar_tablet` (POST).
   Nothing else in the module is whitelisted (`_check` asserts the exact set). A PC is added through
   `perangkat.tambah` and cut through `perangkat.cabut` (both whitelisted in `bpt/perangkat.py`, guarded by this
   module's `_jaga`, and `_lantai` for `tambah`).
@@ -181,7 +181,7 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   `pembaruan_hasil`, `pembaruan_waktu`, `pembaruan_pesan` (2026-12-20), read from `Perangkat Lokasi` by `PC_KOLOM`
   (`KUNCI_PC`); never `kode_hash` or `sidik`, and `_check` asserts no code
   or hash is anywhere in the answer), each with `jenis`; `situs_spbe`, one entry per SPBE site with the same keys plus
-  `gerbang` (its gate row, or None); the registered PTs not yet a bengkel, the gate rows (`spbe`: `nama`, `nama_spbe`,
+  `gerbang` (its gate row, or None) and `daftar_tablet` (0/1, its gate row's switch; 0 with no gate row); the registered PTs not yet a bengkel, the gate rows (`spbe`: `nama`, `nama_spbe`,
   `mor`, `plant_floor`), `lokasi_spbe` (SPBE sites with no gate row) and the SPBE PCs (`pc_spbe`), and `pc_aktif` (whether the device host's gate secret `bpt_perangkat_gerbang` is set and
   `perangkat.ca_siap()`, the device CA usable; never the values). The page warns
   "Aktivasi PC belum aktif di server ini." when it is false.
@@ -200,6 +200,16 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
     then one section per site, BPT first: `BPT UJB · kota · MOR n`, a gray "Nonaktif" chip when deactivated,
     "Nonaktifkan" (red-outlined) or "Aktifkan lagi", Operator: their e-mails (`operator_email`) or "Belum ada", its
     PCs and "+ Tambah PC" (an SPBE site with no gate row: "gerbang belum terdaftar" and "+ Daftarkan Gerbang").
+    An SPBE section with a gate row also shows "Daftar dari tablet" (Nyala/Mati chip, a Nyalakan/Matikan button and
+    the warning that, while on, what that gate's tablet makes is used by every SPBE of its MOR): `atur_daftar_tablet(spbe,
+    aktif)` (2026-12-22, design `2026-12-22-daftar-tablet-design.md`) asks a confirm with the risk, refuses an unknown
+    SPBE like the other methods and an `aktif` other than 0/1 or "0"/"1" ("Status tidak valid."), saves
+    `SPBE.daftar_tablet` (permlevel 1, so only through this method) with `ignore_permissions`, runs
+    `master_spbe.segarkan` when switched on, and writes audit `bengkel:atur_daftar_tablet` with before and after.
+    `daftar`'s `situs_spbe` cards carry `daftar_tablet`. Off by default: masters come from the cloud only. Switching
+    it off keeps what was shared shared (`dibagi_mor`, replikasi.md SPBE data), its later changes included; the
+    Matikan confirm says so. Check
+    `_cek_daftar_tablet` in `bengkel._check`.
   The owner dialog has "Pakai akun pemilik yang sudah ada" (`akun_lama`: hides name and password).
   Per PC a dot and a chip: Aktif (green; yellow before its first report, "Lapor terakhir
   belum pernah"), Tidak lapor (red: Aktif, reported once, silent `MENIT_BASI` 5 min or more), Menunggu aktivasi ("kode

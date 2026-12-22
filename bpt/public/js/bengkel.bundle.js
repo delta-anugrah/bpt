@@ -625,10 +625,17 @@ bpt.bengkel.pasang = function (page) {
 		// an SPBE's PC belongs to its gate row: an SPBE site without one registers it first
 		const tambahPc = !spbe || b.gerbang ? tombol("pc", "+ Tambah PC", b) : tombol("gerbang", "+ Daftarkan Gerbang", b);
 		const aksi = b.nonaktif ? tombol("aktifkan", "Aktifkan lagi", b, "utama") : [tambahPc, tombol("nonaktifkan", "Nonaktifkan", b, "bahaya")].join("");
+		// the gate row's "Daftar dari tablet" switch (design 2026-12-22): only an SPBE with a gate row has one
+		const tablet =
+			spbe && b.gerbang
+				? `<dt>Daftar dari tablet</dt><dd class="daftar-tablet">${b.daftar_tablet ? '<span class="chip aktif">Nyala</span>' : '<span class="chip">Mati</span>'}
+					${tombol("tablet", b.daftar_tablet ? "Matikan" : "Nyalakan", b)}
+					<div class="text-muted small">Saat nyala, data yang dibuat tablet gerbang ini dipakai semua SPBE di MOR-nya.</div></dd>`
+				: "";
 		return `<div class="blok situs-bagian${b.nonaktif ? " mati" : ""}" data-plant-floor="${esc(b.plant_floor)}" data-jenis="${esc(b.jenis)}">
 			<div class="kepala"><div><div class="judul">${judul.map(esc).join(" · ")}${b.nonaktif ? '<span class="chip mati">Nonaktif</span>' : ""}</div>
 				${sub ? `<div class="sub">${esc(sub)}</div>` : ""}</div></div>
-			<dl class="info"><dt>Operator</dt><dd class="operator">${operator}</dd></dl>
+			<dl class="info"><dt>Operator</dt><dd class="operator">${operator}</dd>${tablet}</dl>
 			${daftarPc(b.pc || [], "Belum ada PC. Klik Tambah PC.")}
 			<div class="kaki">${aksi}</div></div>`;
 	}
@@ -1155,6 +1162,23 @@ bpt.bengkel.pasang = function (page) {
 		});
 	}
 
+	function aturTablet(b) {
+		const nyala = !b.daftar_tablet;
+		const teks = nyala
+			? `Nyalakan Daftar dari tablet untuk ${esc(b.gerbang)}? Tablet gerbang ini bisa mendaftarkan agen, kendaraan, tag RFID, driver dan SPA/LO. Risikonya: kalau PC ini dicuri atau rusak, data palsu dari PC ini dipercaya semua SPBE di MOR ${esc(b.mor ?? "")}. Nyalakan hanya selama perlu.`
+			: `Matikan Daftar dari tablet untuk ${esc(b.gerbang)}? Data yang sudah dibagi tetap dibagi ke SPBE lain di MOR ini, termasuk perubahannya (misalnya tag hilang). Data baru dari tablet ini tidak dibagi lagi.`;
+		frappe.confirm(teks, async () => {
+			try {
+				await panggil("atur_daftar_tablet", { spbe: b.gerbang, aktif: nyala ? 1 : 0 });
+				galat();
+				frappe.show_alert({ message: nyala ? "Daftar dari tablet dinyalakan." : "Daftar dari tablet dimatikan.", indicator: "green" });
+			} catch (e) {
+				galat(e);
+			}
+			muat();
+		});
+	}
+
 	// The button stays off from the click until the call ends (a double click must not ask twice); a "No" or a
 	// closed dialog gives it back
 	function cabut(nama, tombol) {
@@ -1234,6 +1258,7 @@ bpt.bengkel.pasang = function (page) {
 			gerbang: () => spbeBaru(b.plant_floor),
 			nonaktifkan: () => aktifkan(b, false),
 			aktifkan: () => aktifkan(b, true),
+			tablet: () => aturTablet(b),
 		})[this.dataset.a]?.();
 	});
 	isi.on("change", "select.paket", async function () {

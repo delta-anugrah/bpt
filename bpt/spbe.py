@@ -16,9 +16,13 @@ older state arriving after a newer one never rolls it back. The first temporary 
 (`perangkat_gerbang.saring`) refuses every other door, and the token gate admits only a Gate SPBE account.
 
 Since 2026-11-17 (Abel; contract section 11) the cloud keeps five jenis: visit (with the driver's name only), kendaraan,
-perusahaan, dokumen, override. An old sender's `awak`, `transaksi`, `bongkar` or `qc` passes the item envelope and
+perusahaan, dokumen, override (seven with 2026-12-17's `ketidaksesuaian` and `palang`, eight with `awak` again,
+below). An old sender's `transaksi`, `bongkar` or `qc` passes the item envelope and
 is answered `sudah` with its `data` neither checked nor stored: a PC in the field never has a batch refused or an
-item parked for it, and nothing we decided not to keep lands (data minimisation). Rows stored before stay."""
+item parked for it, and nothing we decided not to keep lands (data minimisation). Rows stored before stay.
+
+Since 2026-12-22 (design 2026-12-22-daftar-tablet, contract 4.9) `awak` is stored again: a crew the gate's tablet
+made, with its name and nothing else personal (no licence number, no face data), in Awak SPBE under its MOR."""
 
 import hashlib
 import hmac
@@ -64,21 +68,23 @@ JENDELA = 60
 DETIK_HARIAN = 172800  # the daily counter's key outlives its day
 SEQ_MAKS = 9007199254740991
 # temporary codes (contract 7): the agent keeps the item queued; everything else is permanent (karantina)
-SEMENTARA = ("batas-harian", "bentrok", "waktu-depan", "tunda")
+# perusahaan-tidak-ada (2026-12-22): a crew whose company has not reached the cloud yet (C3)
+SEMENTARA = ("batas-harian", "bentrok", "waktu-depan", "tunda", "perusahaan-tidak-ada")
 JENIS = {
 	"visit": "Kunjungan SPBE",
 	"override": "Override SPBE",
 	"kendaraan": "Kendaraan SPBE",
 	"perusahaan": "Perusahaan SPBE",
 	"dokumen": "Dokumen SPBE",
+	"awak": "Awak SPBE",  # stored again since 2026-12-22 (contract 4.9): a crew the gate's tablet made
 	# the SOP gate flow (2026-12-17 design): one row per hold (Formulir IX.11) and per barrier open/close (VIII.7)
 	"ketidaksesuaian": "Ketidaksesuaian SPBE",
 	"palang": "Event Palang SPBE",
 }
 # retired 2026-11-17 (contract 11): accepted from old senders, answered `sudah`, never checked past the envelope or stored
-DIHENTIKAN = frozenset(("awak", "transaksi", "bongkar", "qc"))
+DIHENTIKAN = frozenset(("transaksi", "bongkar", "qc"))
 INDUK = "Kunjungan SPBE"
-MASTER = ("Perusahaan SPBE", "Kendaraan SPBE")  # gate-made masters still arrive; a MOR-made one is the cloud's
+MASTER = ("Perusahaan SPBE", "Kendaraan SPBE", "Awak SPBE")  # gate-made masters still arrive; a MOR-made one is the cloud's
 KUNCI_KEJADIAN = frozenset(("event_id", "seq", "jenis", "data"))
 
 # (spec, required) per wire key; contract sections 2 and 4
@@ -159,6 +165,19 @@ SPEK = {
 		"code": (("kode",), True),
 		"name": (NAMA_PT, True),
 		"kind": (("enum", ("TRANSPORTER", "AGENT")), True),
+	},
+	# contract 4.9 (2026-12-22): the crew's name and nothing else personal (`license_no` and face keys are field-asing)
+	"awak": {
+		"code": (("kode",), False),
+		"name": (NAMA_ORANG, True),
+		"role": (("enum", ("AMT", "DRIVER")), True),
+		"company_id": (("id",), True),
+		"status": (("enum", ("ACTIVE", "INACTIVE")), True),
+		"consent_at": (("waktu",), False),
+		"license_valid_until": (("tanggal",), False),
+		# display, replaced by the stored company's (`_pt_awak`)
+		"company_code": (("kode",), False),
+		"company_name": (NAMA_PT, False),
 	},
 	"dokumen": {
 		"type": (DOK, True),
@@ -627,8 +646,23 @@ def _lebih_baru(d: dict, ada) -> bool:
 	return (d["updated_at"], d["seq"]) > (frappe.utils.get_datetime(ada.updated_at), ada.seq or 0)
 
 
+def _pt_awak(jaga: frappe._dict, company_id: str) -> dict:
+	"""A crew's company (contract 4.9): a Perusahaan SPBE of the caller's MOR it may read (MOR-made, its own SPBE's,
+	or another gate's shared under C4, `master_spbe._boleh_baca`), else `perusahaan-tidak-ada` (temporary: the company
+	may be later in the queue). Its stored code and name replace the sent display copies."""
+	from bpt import master_spbe
+
+	mor = frappe.db.get_value("SPBE", jaga.spbe, "mor")
+	pt = mor and frappe.db.get_value("Perusahaan SPBE", {"name": company_id, "mor": mor}, ["spbe", "code", "nama", "dibagi_mor"], as_dict=True)
+	if not pt or not master_spbe._boleh_baca(pt.spbe, jaga, mor, pt.dibagi_mor):
+		raise _Tolak("perusahaan-tidak-ada")
+	return {"company_code": pt.code, "company_name": pt.nama}
+
+
 def _tulis(jaga: frappe._dict, d: dict) -> str:
 	"""Apply one checked item (inside the caller's savepoint): `baru` or `sudah`, or _Tolak."""
+	from bpt import master_spbe
+
 	dt = JENIS[d["jenis"]]
 	dok = dt == "Dokumen SPBE"
 	nilai = {k: v for k, v in d["nilai"].items() if k not in EDIT}  # a gate's edit fields live in the history only
@@ -643,6 +677,8 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 			# a cloud-issued row the PC learned already exists here; a new one claiming that origin is a gate-typed
 			# number dressed up as cloud-checked
 			raise _Tolak("source-cloud")
+		if dt == "Awak SPBE":
+			nilai.update(_pt_awak(jaga, nilai["company_id"]))
 		doc = frappe.new_doc(dt)
 		doc.update(nilai)
 		doc.spbe, doc.seq = jaga.spbe, d["seq"]
@@ -650,6 +686,7 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 			doc.mor = frappe.db.get_value("SPBE", jaga.spbe, "mor")  # a gate-made master belongs to its SPBE's MOR
 			if dt == "Perusahaan SPBE":
 				doc.status = "ACTIVE"
+			master_spbe.tandai_dibagi(doc)
 		if dok and d["nilai"].get("edited_at"):
 			doc.diubah_di_gate = 1
 		doc.insert(ignore_permissions=True, set_name=d["id"])
@@ -683,8 +720,17 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 			nilai["status"] = ada.status  # never lowered
 		if catat:
 			doc.diubah_di_gate = 1
+	if dt == "Awak SPBE":
+		if nilai["company_id"] == doc.company_id:
+			# the company was readable at insert; re-judging it after its gate switched off would stall the PC's queue
+			# behind a temporary code forever
+			nilai.update(company_code=doc.company_code, company_name=doc.company_name)
+		else:
+			nilai.update(_pt_awak(jaga, nilai["company_id"]))
 	doc.update(nilai)
 	doc.seq = d["seq"]
+	if dt in MASTER:
+		master_spbe.tandai_dibagi(doc)
 	doc.save(ignore_permissions=True)
 	if dok:
 		tandai_bentrok(d["id"])
@@ -1818,11 +1864,15 @@ def _check() -> str:
 	kontrak = _kontrak()
 	sembilan = {"visit", "transaksi", "override", "bongkar", "qc", "kendaraan", "perusahaan", "dokumen", "awak"}
 	sembilan |= {"ketidaksesuaian", "palang"}  # the SOP gate flow, 2026-12-17
-	kini = {"visit", "override", "kendaraan", "perusahaan", "dokumen", "ketidaksesuaian", "palang"}
+	kini = {"visit", "override", "kendaraan", "perusahaan", "dokumen", "ketidaksesuaian", "palang", "awak"}
 	assert set(JENIS) == set(SPEK) == kini, sorted(JENIS)
 	assert set(JENIS) | DIHENTIKAN == sembilan and not set(JENIS) & DIHENTIKAN, sorted(DIHENTIKAN)
 	# data minimisation (2026-11-17): the driver's name is the only personal field of a visit
 	assert "driver_name" in SPEK["visit"] and not {"license_no", "name"} & set(SPEK["visit"]), sorted(SPEK["visit"])
+	# a crew (2026-12-22, contract 4.9): its name, never a licence number or face data (UU PDP)
+	wajah = {"license_no", "face_templates", "embedding_enc", "face", "template", "photo_ref", "frame_ref"}
+	assert "name" in SPEK["awak"] and not wajah & set(SPEK["awak"]), sorted(SPEK["awak"])
+	assert MASTER == ("Perusahaan SPBE", "Kendaraan SPBE", "Awak SPBE") and JENIS["awak"] in MASTER, MASTER
 	if kontrak:
 		tabel, sementara = kontrak
 		# the retired jenis keep their section 4 tables (what an old sender may still send)
@@ -1836,7 +1886,7 @@ def _check() -> str:
 		assert SEMENTARA == sementara, f"SEMENTARA {SEMENTARA} != contract {sementara}"
 	else:
 		print(f"spbe._check: {KONTRAK} not found, contract comparison skipped")
-	assert SEMENTARA == ("batas-harian", "bentrok", "waktu-depan", "tunda"), SEMENTARA
+	assert SEMENTARA == ("batas-harian", "bentrok", "waktu-depan", "tunda", "perusahaan-tidak-ada"), SEMENTARA
 	for j, dt in JENIS.items():
 		meta = frappe.get_meta(dt)
 		for k in (*UMUM, *SPEK[j]):
@@ -1880,7 +1930,7 @@ def _check_kirim():
 		frappe.db.rollback()
 		frappe.local.form_dict = frappe._dict()
 		frappe.local.response.pop("http_status_code", None)
-		for s in ("CEK-A", "CEK-B"):
+		for s in ("CEK-A", "CEK-B", "CEK-C"):
 			frappe.cache.delete(_kunci_harian(s))
 		for u in akun:
 			for pintu in BATAS_PINTU:
@@ -1902,7 +1952,7 @@ def _uji_kirim(akun: list):
 	from bpt import perangkat
 	from bpt.replikasi import konfig_uji, log, skema
 
-	for s in ("CEK-A", "CEK-B"):
+	for s in ("CEK-A", "CEK-B", "CEK-C"):
 		assert not frappe.db.exists("SPBE", s), f"SPBE {s} exists: delete the leftover test row"
 	perangkat._spbe_uji("CEK-A", "MOR 3")
 	perangkat._spbe_uji("CEK-B", "MOR 1")
@@ -1993,8 +2043,8 @@ def _uji_kirim(akun: list):
 				"valid_to": iso(kini + timedelta(days=1)), "status": "OPEN", "erp_ref": None, **pt, "plate": None,
 			},
 			"awak": {
-				"code": "AMT-001", "role": "AMT", "company_id": uid(), "license_valid_until": None, "status": "ACTIVE",
-				"consent_at": None, **pt,
+				"code": "AMT-001", "name": "Budi Santoso", "role": "AMT", "company_id": uid(), "license_valid_until": None,
+				"status": "ACTIVE", "consent_at": None, **pt,
 			},
 			"ketidaksesuaian": {
 				"visit_id": uid(), "check_code": "DOC_EXPIRED", "gate": "IN", "reported_to": "Kepala Regu",
@@ -2062,18 +2112,18 @@ def _uji_kirim(akun: list):
 	# retired jenis (contract 11, 2026-11-17): an old sender's batch loses nothing, and none of them is stored
 	n = jumlah()
 	lama = [
-		contoh("perusahaan"), contoh("awak"), contoh("transaksi", visit_id=vid), contoh("bongkar", visit_id=vid),
+		contoh("perusahaan"), contoh("transaksi", visit_id=vid), contoh("bongkar", visit_id=vid),
 		contoh("qc", visit_id=vid), contoh("visit"),
 	]
-	assert kode(proses(ja, lama)) == ["baru", "sudah", "sudah", "sudah", "sudah", "baru"]
+	assert kode(proses(ja, lama)) == ["baru", "sudah", "sudah", "sudah", "baru"]
 	sesudah = jumlah()
-	for dt in ("Awak SPBE", "Transaksi SPBE", "Langkah Kunjungan"):
+	for dt in ("Transaksi SPBE", "Langkah Kunjungan"):
 		assert sesudah[dt] == n[dt], f"a retired jenis stored a {dt} row"
-	assert kode(proses(ja, lama[1:5])) == ["sudah"] * 4, "a resent retired item"
-	# their data is never looked at (a crew name, a licence number, a bad value); the item envelope still is
+	assert kode(proses(ja, lama[1:4])) == ["sudah"] * 3, "a resent retired item"
+	# their data is never looked at (a licence number, a bad value); the item envelope still is
 	aneh = [
-		contoh("awak", name="Budi", license_no="3201"), contoh("qc", samples="x"),
-		{**contoh("bongkar"), "event_id": "x"}, {**contoh("transaksi"), "data": []}, {**contoh("awak"), "x": 1},
+		contoh("transaksi", license_no="3201"), contoh("qc", samples="x"),
+		{**contoh("bongkar"), "event_id": "x"}, {**contoh("transaksi"), "data": []}, {**contoh("qc"), "x": 1},
 	]
 	assert kode(proses(ja, aneh)) == ["sudah", "sudah", "event_id-rentang", "data-tipe", "field-asing"]
 	assert jumlah() == sesudah, "a retired item with odd data wrote rows"
@@ -2178,7 +2228,7 @@ def _uji_kirim(akun: list):
 	# waktu-depan (Review Focus 2): ahead of the real clock, not of `kini` (this check can run for minutes), then two
 	# more: nothing stored
 	maju = iso(datetime.now(UTC) + timedelta(minutes=30))
-	depan = [contoh("perusahaan", updated_at=maju), contoh("perusahaan"), contoh("awak")]
+	depan = [contoh("perusahaan", updated_at=maju), contoh("perusahaan"), contoh("qc")]
 	n = jumlah()
 	jawab = kode(proses(ja, depan))
 	assert jawab == ["waktu-depan", "tunda", "tunda"], (jawab, datetime.now(UTC) - kini)
@@ -2186,7 +2236,7 @@ def _uji_kirim(akun: list):
 	assert satu(ja, contoh("perusahaan", updated_at=iso(kini + timedelta(minutes=4))))["hasil"] == "baru"
 	# created_at ahead of the clock is waktu-depan too (a PC clock ahead), for an event row and a master alike
 	t6 = iso(datetime.now(UTC) + timedelta(minutes=30))
-	ahead = [contoh("visit", created_at=t6, updated_at=t6), contoh("perusahaan", created_at=t6), contoh("awak")]
+	ahead = [contoh("visit", created_at=t6, updated_at=t6), contoh("perusahaan", created_at=t6), contoh("qc")]
 	n = jumlah()
 	assert kode(proses(ja, ahead)) == ["waktu-depan", "tunda", "tunda"]
 	assert kode(proses(ja, ahead[1:2])) == ["waktu-depan"]
@@ -2209,7 +2259,7 @@ def _uji_kirim(akun: list):
 	sudah_hari = int(frappe.cache.get(_kunci_harian("CEK-A")) or 0)
 	assert sudah_hari > 10, f"the day's Redis count is {sudah_hari}"
 	penuh = frappe._dict({**ja, "harian": sudah_hari})
-	assert kode(proses(penuh, [contoh("perusahaan"), contoh("awak")])) == ["batas-harian", "tunda"]
+	assert kode(proses(penuh, [contoh("perusahaan"), contoh("qc")])) == ["batas-harian", "tunda"]
 
 	# urutan: sent in seq order 3, 1, 2 of one row: answers in request order, applied 1, 2, 3
 	u1 = contoh("perusahaan")
@@ -2227,7 +2277,7 @@ def _uji_kirim(akun: list):
 	terbit, asli = [], utils.publish_spbe
 	utils.publish_spbe = terbit.append
 	try:
-		proses(ja, [contoh("perusahaan"), contoh("awak")])
+		proses(ja, [contoh("perusahaan"), contoh("qc")])
 		proses(ja, [p])
 	finally:
 		utils.publish_spbe = asli
@@ -2308,6 +2358,82 @@ def _uji_kirim(akun: list):
 	_uji_cek(ja, jb)
 	_uji_pintu_dokumen(palsu, user_a)
 	_uji_sop(ja, jb, contoh, lagi)
+	_uji_awak(ja, jb, contoh, lagi, p["data"]["id"])
+
+
+def _uji_awak(ja, jb, contoh, lagi, pt_a: str):
+	"""Contract 4.9 revived (2026-12-22, inside `_check_kirim`'s rollback): a crew stored with its name under its SPBE
+	and MOR, its company's display copies from the stored row, a MOR-made crew `sudah`, licence and face keys refused,
+	a company the PC may not read `perusahaan-tidak-ada` (temporary) until another gate of its MOR shares it (C4)."""
+	from datetime import UTC
+
+	from bpt import master_spbe, perangkat
+
+	def kode(jawab) -> list:
+		return [j.get("alasan") or j["hasil"] for j in jawab]
+
+	a = contoh("awak", company_id=pt_a, company_name="Nama Lain", name="Ujang Ma'ruf & Co")
+	assert kode(proses(ja, [a])) == ["baru"]
+	row = frappe.db.get_value("Awak SPBE", a["data"]["id"], ["spbe", "mor", "nama", "company_name", "role", "seq"], as_dict=True)
+	nama_pt = frappe.db.get_value("Perusahaan SPBE", pt_a, "nama")
+	assert (row.spbe, row.mor, row.nama, row.company_name, row.seq) == ("CEK-A", "MOR 3", "Ujang Ma'ruf & Co", nama_pt, a["seq"]), row
+	assert kode(proses(ja, [a])) == ["sudah"], "a resent crew"
+	t = (datetime.now(UTC) - timedelta(seconds=5)).isoformat()
+	assert kode(proses(ja, [lagi(a, status="INACTIVE", updated_at=t)])) == ["baru"]
+	assert frappe.db.get_value("Awak SPBE", a["data"]["id"], "status") == "INACTIVE"
+	# no licence number, no face data, a name with the text rules
+	for kunci in ("license_no", "face_templates", "embedding_enc", "photo_ref"):
+		assert kode(proses(ja, [contoh("awak", company_id=pt_a, **{kunci: "x"})])) == ["field-asing"], kunci
+	salah = (
+		(dict(name=_HAPUS), "name-wajib"), (dict(name="Budi <b>"), "teks-tidak-aman"), (dict(name="A" * 101), "name-rentang"),
+		(dict(role="SOPIR"), "role-rentang"), (dict(status="BLOCKED"), "status-rentang"), (dict(code="a b"), "code-rentang"),
+	)
+	for ubah, harap in salah:
+		assert kode(proses(ja, [contoh("awak", company_id=pt_a, **ubah)])) == [harap], harap
+	# a company that is not there yet: temporary, the rest of the batch waits; nothing stored
+	n = frappe.db.count("Awak SPBE")
+	jawab = kode(proses(ja, [contoh("awak"), contoh("perusahaan")]))
+	assert jawab == ["perusahaan-tidak-ada", "tunda"] and frappe.db.count("Awak SPBE") == n, jawab
+	# another MOR's company (CEK-B is MOR 1)
+	pt_b = contoh("perusahaan")
+	assert kode(proses(jb, [pt_b])) == ["baru"]
+	assert kode(proses(ja, [contoh("awak", company_id=pt_b["data"]["id"])])) == ["perusahaan-tidak-ada"]
+	# another gate of the same MOR: only while its "Daftar dari tablet" is on (C4)
+	perangkat._spbe_uji("CEK-C", "MOR 3")
+	jc = frappe._dict({**ja, "spbe": "CEK-C"})
+	pt_c = contoh("perusahaan")
+	assert kode(proses(jc, [pt_c])) == ["baru"]
+	w = contoh("awak", company_id=pt_c["data"]["id"])
+	assert kode(proses(ja, [w])) == ["perusahaan-tidak-ada"], "another gate's company, its switch off"
+	c = frappe.get_doc("SPBE", "CEK-C")
+	c.daftar_tablet = 1
+	c.save(ignore_permissions=True)
+	assert kode(proses(ja, [w])) == ["baru"] and frappe.db.get_value("Awak SPBE", w["data"]["id"], "spbe") == "CEK-A"
+	# CEK-C switched off again: an edit of that crew keeping its company still lands (never a stuck temporary code),
+	# moving it to that company does not
+	# CEK-C resends its company while on: marked shared for good (`dibagi_mor`), so crews may still name it after off
+	t1 = (datetime.now(UTC) - timedelta(seconds=4)).isoformat()
+	assert kode(proses(jc, [lagi(pt_c, updated_at=t1)])) == ["baru"]
+	assert frappe.db.get_value("Perusahaan SPBE", pt_c["data"]["id"], "dibagi_mor") == 1
+	c.daftar_tablet = 0
+	c.save(ignore_permissions=True)
+	t2 = (datetime.now(UTC) - timedelta(seconds=3)).isoformat()
+	assert kode(proses(ja, [lagi(w, status="INACTIVE", updated_at=t2)])) == ["baru"], "an edit with its company unchanged"
+	pt_c2 = contoh("perusahaan")  # made after switching off: CEK-C's own
+	assert kode(proses(jc, [pt_c2])) == ["baru"]
+	assert not frappe.db.get_value("Perusahaan SPBE", pt_c2["data"]["id"], "dibagi_mor")
+	assert kode(proses(ja, [lagi(a, company_id=pt_c2["data"]["id"], updated_at=t2)])) == ["perusahaan-tidak-ada"]
+	assert kode(proses(ja, [lagi(a, company_id=pt_c["data"]["id"], updated_at=t2)])) == ["baru"], "a once-shared company"
+	# a MOR-made crew (no spbe): the cloud's row wins, a PC's copy changes nothing
+	mor_pt = master_spbe._simpan("perusahaan", None, {"mor": "MOR 3", "nama": "PT MOR Uji", "code": "MOR-UJ", "kind": "AGENT", "status": "ACTIVE"})
+	mor_w = master_spbe._simpan(
+		"awak", None, {"mor": "MOR 3", "nama": "Awak MOR", "role": "DRIVER", "company_id": mor_pt, "status": "ACTIVE"}
+	)
+	x = contoh("awak", id=mor_w, company_id=mor_pt, name="Diganti PC", updated_at=t)
+	assert kode(proses(ja, [x])) == ["sudah"] and frappe.db.get_value("Awak SPBE", mor_w, "nama") == "Awak MOR"
+	# a crew of a MOR-made company is fine; another SPBE's crew id is id-spbe-lain
+	assert kode(proses(ja, [contoh("awak", company_id=mor_pt)])) == ["baru"]
+	assert kode(proses(jb, [lagi(a, updated_at=datetime.now(UTC).isoformat())])) == ["id-spbe-lain"]
 
 
 def _uji_sop(ja, jb, contoh, lagi):

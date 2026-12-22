@@ -76,6 +76,18 @@ function dua(atas, bawah, kelasAtas) {
 	return s;
 }
 
+// a row an SPBE's gate tablet made (`dari_tablet`, design 2026-12-22): the MOR sees where it came from
+function dariTablet(s, b) {
+	if (b.dari_tablet) {
+		const p = document.createElement("span");
+		p.className = "fio-status lembut info dari-tablet";
+		p.style.marginLeft = "6px";
+		p.textContent = "Dari tablet";
+		s.firstChild.after(p);
+	}
+	return s;
+}
+
 bpt.master.pasang = function (page, wrapper) {
 	let data = { mor: null, mor_pilihan: [], perusahaan: [], kendaraan: [], awak: [], bisa_ubah: false };
 	let tab = "perusahaan";
@@ -107,7 +119,7 @@ bpt.master.pasang = function (page, wrapper) {
 			judul: "Perusahaan",
 			sub: "Transportir dan agen yang membawa truk ke SPBE di MOR ini.",
 			kolom: ["Perusahaan", "Jenis", "Status", ""],
-			sel: (b) => [dua(b.nama, b.code, "nomor fio-utama"), lbl(b.kind), pil(b.status)],
+			sel: (b) => [dariTablet(dua(b.nama, b.code, "nomor fio-utama"), b), lbl(b.kind), pil(b.status)],
 			aksi: [{ nama: "Ubah", kelas: "ubah", tulis: true, jalan: (b) => formPerusahaan(b) }],
 			tambah: () => formPerusahaan(),
 		},
@@ -117,7 +129,7 @@ bpt.master.pasang = function (page, wrapper) {
 			sub: "Skid tank dan truk agen, dengan tag RFID yang terpasang.",
 			kolom: ["Pelat", "Perusahaan", "Kapasitas", "Tag RFID aktif", "Status", ""],
 			angka: [2],
-			sel: (b) => [dua(b.plate_display, lbl(b.type), "nomor fio-utama"), b.company_name, kapasitas(b), b.tag_aktif, pil(b.status)],
+			sel: (b) => [dariTablet(dua(b.plate_display, lbl(b.type), "nomor fio-utama"), b), b.company_name, kapasitas(b), b.tag_aktif, pil(b.status)],
 			aksi: [
 				{ nama: "Ubah", kelas: "ubah", tulis: true, jalan: (b) => formKendaraan(b) },
 				{ nama: "Riwayat tag", kelas: "riwayat", jalan: (b) => riwayatTag(b) },
@@ -129,7 +141,7 @@ bpt.master.pasang = function (page, wrapper) {
 			judul: "Awak",
 			sub: "AMT dan driver; awak boleh membawa truk mana saja milik perusahaannya.",
 			kolom: ["Nama", "Perusahaan", "Persetujuan", "Status", ""],
-			sel: (b) => [dua(b.nama, lbl(b.role), "nomor fio-utama"), b.company_name, tanggal(b.consent_at), pil(b.status)],
+			sel: (b) => [dariTablet(dua(b.nama, lbl(b.role), "nomor fio-utama"), b), b.company_name, tanggal(b.consent_at), pil(b.status)],
 			aksi: [{ nama: "Ubah", kelas: "ubah", tulis: true, jalan: (b) => formAwak(b) }],
 			tambah: () => formAwak(),
 		},
