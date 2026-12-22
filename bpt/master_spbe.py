@@ -342,11 +342,13 @@ def simpan_awak(mor, nama, role, company_id, status="ACTIVE", consent_at=None, n
 
 def _json(nama: str, x, jenis):
 	"""A JSON argument of `simpan_paket` (a string from the form, or already parsed) of the given type."""
-	if isinstance(x, str):
+	if isinstance(x, str) and x.strip():
 		try:
 			x = frappe.parse_json(x)
 		except ValueError:
-			x = None
+			frappe.throw(f"Data {nama} tidak valid.")
+	elif isinstance(x, str):
+		x = None
 	if x is None and jenis is list:
 		x = []
 	if not isinstance(x, jenis) or (jenis is list and not all(isinstance(b, dict) for b in x)):
