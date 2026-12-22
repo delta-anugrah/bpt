@@ -231,7 +231,9 @@ Check every change against the bypass classes found so far:
     Mutasi Stok SPBE (`SPBE_LAIN`), Tag RFID SPBE and Langkah Kunjungan, kept in step with `hooks._SPBE_DATA`; the masters
     and Tag RFID SPBE (`MASTER_MOR`) by their own `mor` through `mor_lingkup`, Tag RFID SPBE with System Manager's DocPerm
     only, its EPC never sent to the Master SPBE page (`bpt/master_spbe.py`: writes only Pertamina MOR in its own MOR and
-    System Manager, judged on the stored row, refused on the copy); on the PC side (`tarik`, `cari`, `daftar_tag`) a
+    System Manager, and an Admin SPBE on its own gate's rows only (`gerbang_admin`, `_tersimpan` on the stored `spbe`;
+    2026-12-22), judged on the stored row, refused on the copy; on the Dokumen side `dokumen_spbe._terlihat` keeps another
+    gate's unshared company or truck out of `pilihan`, `buat`, `ubah` and `impor` for anyone but a MOR writer); on the PC side (`tarik`, `cari`, `daftar_tag`) a
     gate-made row reaches only its own SPBE's PC, or every PC of the same MOR while its gate's `SPBE.daftar_tablet` is on or once it was shared (`dibagi_mor`, never cleared)
     (`master_spbe._milik`/`_boleh_baca`, 2026-12-22), never another MOR's; the switch is written only by
     `bengkel.atur_daftar_tablet` (permlevel 1)): Pertamina, System

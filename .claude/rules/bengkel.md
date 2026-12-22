@@ -152,7 +152,7 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   reactivated. 1: only
   the marked owners (BPT or SPBE) and PC accounts come
   back (an owner only when a site of the kind of its roles runs, the reactivated one or another; else it stays off and keeps
-  its mark); a marked operator (BPT or SPBE) stays off for the owner to switch on; every mark is cleared. So an owner or PC disabled
+  its mark); a marked operator (BPT or SPBE) or Admin SPBE stays off (the owner or our team brings it back); every mark is cleared. So an owner or PC disabled
   on purpose before (a departed owner, a leaked key, a Cabut PC: `perangkat.cabut` clears its mark) stays off (leak hunt RISK 3). Atomic (RISK 1, 2): the Company row
   is locked first (`buat_pemilik` and `akun_pemilik.simpan_user` take it too, then read the site's `bpt_nonaktif` with a locking
   read, `SQL_NONAKTIF`), the targets and their roles are locking reads (`SQL_AKUN_IZIN`, `SQL_PC_BPT`, `SQL_PERAN_KUNCI`; an

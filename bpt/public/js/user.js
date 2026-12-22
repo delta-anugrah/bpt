@@ -27,6 +27,26 @@ const RINGKAS_TAB = ["short_bio", "connections_tab"];
 // the Password menu's mail and OTP resets: mail is off, and outside tunggal both are refused (akun.lupa_sandi, blokir)
 const RINGKAS_TOMBOL = ["Reset Password", "Reset OTP Secret"];
 
+// Indonesia's three zones only (pengguna.ZONA, which refuses any other new or changed zone; Abel 2026-12-22)
+const ZONA = [
+	{ value: "Asia/Jakarta", label: "WIB, Asia/Jakarta" },
+	{ value: "Asia/Makassar", label: "WITA, Asia/Makassar" },
+	{ value: "Asia/Jayapura", label: "WIT, Asia/Jayapura" },
+];
+
+function zona(frm) {
+	const f = frm.fields_dict.time_zone;
+	if (!f) return;
+	// Frappe's before_load fills the full list, from a call that may answer after us: this field keeps ours
+	if (!f.bpt_zona) {
+		const asli = f.set_data.bind(f);
+		f.set_data = () => asli(ZONA.map((z) => ({ ...z })));
+		f.bpt_zona = true;
+	}
+	f.set_data();
+	if (frm.is_new() && !ZONA.some((z) => z.value === frm.doc.time_zone)) frm.set_value("time_zone", ZONA[0].value);
+}
+
 function ringkas(frm) {
 	if (frappe.user.has_role("System Manager")) return;
 	frm.toggle_display(RINGKAS_FIELD, false);
@@ -43,7 +63,11 @@ function ringkas(frm) {
 }
 
 frappe.ui.form.on("User", {
+	before_load(frm) {
+		zona(frm);
+	},
 	refresh(frm) {
+		zona(frm);
 		ringkas(frm);
 		const mode = frappe.boot.bpt_mode;
 		if (!MODE_FORM.includes(mode) || frm.doc.name === "Administrator") return;

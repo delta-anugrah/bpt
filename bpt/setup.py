@@ -439,11 +439,11 @@ def ensure_setup():
 					mandatory_depends_on='eval:doc.bpt_peran=="Pertamina MOR"'),
 				dict(fieldname="bpt_perusahaan", fieldtype="Link", label="Perusahaan", options="Company",
 					insert_after="bpt_mor", permlevel=1, no_copy=1, ignore_user_permissions=1,
-					depends_on='eval:["Pemilik BPT","BPT User","Pemilik SPBE","SPBE User"].includes(doc.bpt_peran)',
-					mandatory_depends_on='eval:["Pemilik BPT","BPT User","Pemilik SPBE","SPBE User"].includes(doc.bpt_peran)'),
+					depends_on='eval:["Pemilik BPT","BPT User","Pemilik SPBE","SPBE User","Admin SPBE"].includes(doc.bpt_peran)',
+					mandatory_depends_on='eval:["Pemilik BPT","BPT User","Pemilik SPBE","SPBE User","Admin SPBE"].includes(doc.bpt_peran)'),
 				dict(fieldname="bpt_bpt", fieldtype="Link", label="BPT", options="Plant Floor", insert_after="bpt_perusahaan",
-					permlevel=1, no_copy=1, ignore_user_permissions=1, depends_on='eval:["BPT User","SPBE User"].includes(doc.bpt_peran)',
-					mandatory_depends_on='eval:["BPT User","SPBE User"].includes(doc.bpt_peran)'),
+					permlevel=1, no_copy=1, ignore_user_permissions=1, depends_on='eval:["BPT User","SPBE User","Admin SPBE"].includes(doc.bpt_peran)',
+					mandatory_depends_on='eval:["BPT User","SPBE User","Admin SPBE"].includes(doc.bpt_peran)'),
 				dict(fieldname="bpt_peran_col", fieldtype="Column Break", insert_after="bpt_bpt"),
 				# never stored: pengguna.sebelum hands it to Frappe's own new_password (strength check included)
 				dict(fieldname="bpt_sandi", fieldtype="Password", label="Kata Sandi", insert_after="bpt_peran_col",
@@ -1044,9 +1044,13 @@ def _ensure_brand():
 		oauth.enable_dynamic_client_registration = 0
 		oauth.save(ignore_permissions=True)
 	# a new User form takes the "time_zone" default (frappe.sys_defaults), not System Settings: a demo account got
-	# Asia/Kolkata while the site ran Asia/Jakarta, and its DO times were 1.5 h off (demo 2026-12-09)
+	# Asia/Kolkata while the site ran Asia/Jakarta, and its DO times were 1.5 h off (demo 2026-12-09). Only WIB, WITA
+	# or WIT (pengguna.ZONA, Abel 2026-12-22): another System Settings zone gives WIB, System Settings itself untouched
+	from bpt.pengguna import ZONA
+
 	zona = frappe.db.get_single_value("System Settings", "time_zone")
-	if zona and frappe.db.get_default("time_zone") != zona:
+	zona = zona if zona in ZONA else ZONA[0]
+	if frappe.db.get_default("time_zone") != zona:
 		frappe.db.set_default("time_zone", zona)
 	# email and boot read these two as defaults, which save() only writes when the field itself changed
 	for key in ("disable_standard_email_footer", "disable_change_log_notification"):

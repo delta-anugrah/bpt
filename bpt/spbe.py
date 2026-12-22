@@ -566,7 +566,8 @@ def tandai_bentrok(doc_name: str) -> str | None:
 
 # what the history shows of a document, in screen order: field -> label (Indonesian, like the page's columns)
 RIWAYAT_FIELD = {
-	"number": "Nomor", "company_name": "Perusahaan", "plate": "Plat", "product": "Produk", "qty": "Jumlah",
+	"number": "Nomor", "type": "Jenis", "company_name": "Perusahaan", "plate": "Plat", "product": "Produk",
+	"qty": "Jumlah",
 	"valid_from": "Berlaku mulai", "valid_to": "Berlaku sampai", "status": "Status",
 }
 
@@ -922,6 +923,7 @@ SUMBER_KODE = {v: k for k, v in SPEK["dokumen"]["source"][0][1].items()}  # stor
 # a simulated mySAP document is a cloud one to the gate (its source CHECK takes CLOUD and GATE only); the gate tells it
 # apart by `created_by_name` "Simulasi mySAP (...)" (dokumen_spbe.simulasi)
 SUMBER_KODE["Simulasi mySAP"] = "CLOUD"
+SUMBER_KODE["Import Excel"] = "CLOUD"  # imported from a mySAP export; drafts are never pulled (belum_lengkap)
 
 
 def _tolak_parameter(jaga: frappe._dict, aksi: str) -> None:
@@ -1018,8 +1020,10 @@ def _tarik(jaga: frappe._dict, kursor, batas) -> dict:
 		syarat += " and (modified > %s or (modified = %s and name > %s))"
 		nilai += [posisi[0], posisi[0], posisi[1]]
 	baris = frappe.db.sql(
-		f"select {', '.join(f'`{k}`' for k in KOLOM_TARIK)} from `tabDokumen SPBE` where spbe = %s and type in %s{syarat} "
-		"order by modified asc, name asc limit %s",
+		# an Excel draft (belum_lengkap) stays on the cloud: the gate skips a row without company, product or validity;
+		# completing it moves `modified`, so the next pull sends it
+		f"select {', '.join(f'`{k}`' for k in KOLOM_TARIK)} from `tabDokumen SPBE` "
+		f"where spbe = %s and type in %s and belum_lengkap = 0{syarat} order by modified asc, name asc limit %s",
 		(*nilai, batas + 1),
 		as_dict=True,
 	)
@@ -1037,7 +1041,8 @@ def _cek(jaga: frappe._dict, type, number) -> dict:
 	"""Is this SPA/LO number live at any SPBE? Live and keyed as `dokumen_spbe.buat`'s duplicate check (not
 	CANCELLED, not deleted, `nomor_kunci`). The oldest live row answers: a newer one with the number is the clash
 	(`tandai_bentrok`). Only the SPBE's name, never the company, vehicle or maker. The log gets the type and the result,
-	never the number."""
+	never the number. `belum_lengkap`: the oldest live row is an Import Excel draft the gate never pulls (Abel
+	2026-12-22), so the tablet says so instead of waiting for it."""
 	if type not in JENIS_TARIK:
 		_tolak_parameter(jaga, "cek")
 	try:
@@ -1045,15 +1050,15 @@ def _cek(jaga: frappe._dict, type, number) -> dict:
 	except _Tolak:
 		_tolak_parameter(jaga, "cek")
 	ada = frappe.db.sql(
-		"select spbe, status from `tabDokumen SPBE` where nomor_kunci = %s and status != 'CANCELLED' "
+		"select spbe, status, belum_lengkap from `tabDokumen SPBE` where nomor_kunci = %s and status != 'CANCELLED' "
 		"and deleted_at is null order by creation asc, name asc limit 1",
 		nomor_kunci(type, number),
 		as_dict=True,
 	)
-	hasil = {"ada": bool(ada), "di_spbe_ini": False, "status": None, "spbe_nama": None}
+	hasil = {"ada": bool(ada), "di_spbe_ini": False, "status": None, "spbe_nama": None, "belum_lengkap": False}
 	if ada:
 		hasil.update(
-			di_spbe_ini=ada[0].spbe == jaga.spbe, status=ada[0].status,
+			di_spbe_ini=ada[0].spbe == jaga.spbe, status=ada[0].status, belum_lengkap=bool(ada[0].belum_lengkap),
 			spbe_nama=frappe.db.get_value("SPBE", ada[0].spbe, "nama_spbe") or ada[0].spbe,
 		)
 	audit(hasil="ok", aksi="cek", id=jaga.id, user=jaga.user, spbe=jaga.spbe, jenis=type, ada=hasil["ada"])
@@ -2633,6 +2638,25 @@ def _uji_tarik(ja, jb, contoh):
 		_harus_417(lambda k=kursor, b=batas: _tarik(ja, k, b), "Parameter tidak valid. ID")
 	assert len(_tarik(ja, "", "2")["dokumen"]) == 2, "batas as digits (a form post)"
 
+	# an Excel draft (no company) is never pulled; once completed its `modified` moves and the next pull sends it
+	tua(3600)
+	_, k0 = semua(ja)
+	kini = frappe.utils.now_datetime()
+	draf = frappe.get_doc({
+		"doctype": "Dokumen SPBE", "spbe": "CEK-A", "type": "LO", "number": "IMP/TRK/1", "product": "LPG_3KG",
+		"qty": 0, "uom": "CYL", "status": "OPEN", "sumber": "Import Excel", "valid_from": kini,
+		"valid_to": kini + timedelta(days=3), "created_at": kini, "updated_at": kini, "seq": 0,
+	}).insert(ignore_permissions=True, set_name=str(uuid.uuid7()))
+	assert draf.belum_lengkap == 1, "a draft without a company is marked belum_lengkap"
+	assert draf.name not in {d["id"] for d in semua(ja, k0)[0]}, "a fresh draft was pulled"
+	tua(3600, [draf.name])
+	assert draf.name not in {d["id"] for d in semua(ja, k0)[0]}, "a settled draft was pulled"
+	draf.reload()
+	draf.company_id, draf.company_name = "PT-UJI-TRK", "PT Uji Tarik"
+	draf.save(ignore_permissions=True)
+	assert draf.belum_lengkap == 0, "a completed draft keeps its mark"
+	assert draf.name in {d["id"] for d in semua(ja, k0)[0]}, "a completed draft is not pulled"
+
 
 def _harus_417(fungsi, teks: str):
 	from bpt import perangkat
@@ -2644,9 +2668,15 @@ def _uji_cek(ja, jb):
 	"""`cek_dokumen`'s core (inside `_check_kirim`'s rollback)."""
 	nama_a = frappe.db.get_value("SPBE", "CEK-A", "nama_spbe")
 	# CEK-A holds the older live LO/9/1, CEK-B the newer, clashing one (`_uji_dokumen_bentrok`)
-	assert _cek(jb, "LO", " lo/9/1") == {"ada": True, "di_spbe_ini": False, "status": "OPEN", "spbe_nama": nama_a}
-	assert _cek(ja, "LO", "LO/9/1") == {"ada": True, "di_spbe_ini": True, "status": "OPEN", "spbe_nama": nama_a}
-	kosong = {"ada": False, "di_spbe_ini": False, "status": None, "spbe_nama": None}
+	b = {"ada": True, "status": "OPEN", "spbe_nama": nama_a, "belum_lengkap": False}
+	assert _cek(jb, "LO", " lo/9/1") == {**b, "di_spbe_ini": False}
+	assert _cek(ja, "LO", "LO/9/1") == {**b, "di_spbe_ini": True}
+	# an Import Excel draft is live (its number is taken) but says it is not at the gate yet
+	nama = frappe.db.get_value("Dokumen SPBE", {"nomor_kunci": nomor_kunci("LO", "LO/9/1"), "spbe": "CEK-A"})
+	frappe.db.set_value("Dokumen SPBE", nama, "belum_lengkap", 1, update_modified=False)
+	assert _cek(ja, "LO", "LO/9/1") == {**b, "di_spbe_ini": True, "belum_lengkap": True}
+	frappe.db.set_value("Dokumen SPBE", nama, "belum_lengkap", 0, update_modified=False)
+	kosong = {"ada": False, "di_spbe_ini": False, "status": None, "spbe_nama": None, "belum_lengkap": False}
 	assert _cek(ja, "SPA", "TIDAK/ADA/1") == kosong
 	assert _cek(ja, "LO", "LO/9/3") == kosong, "another type is another number (LO/9/3 is an SPA)"
 	# a soft-deleted number (TRK/2, `_uji_tarik`) is no live document

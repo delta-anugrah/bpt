@@ -4,7 +4,7 @@ A feature is a screen or a right (`FITUR`); a role's switches are stored as rows
 (`Akses Peran`: one row = one feature on for one role). A site with no rows, or with the DocType not migrated yet, runs
 on `bawaan()`: `BAWAAN` (on-prem pending: what every role had before, plus Pertamina's three signing in on the cloud
 and the SPBE roles' Data Kendaraan), or `BAWAAN_ONPREM` on a cloud with a copy connected (Pertamina's three without
-cloud `login`, the rule from before Setelan Akses). Only the seven `ATUR` roles can be changed; the four
+cloud `login`, the rule from before Setelan Akses). Only the eight `ATUR` roles can be changed; the four
 `KUNCI` roles are shown locked. The data boundary (own site, own MOR, own companies), the Developer menu, Administrator,
 Administrator's and System Manager's OTP and the copy's OTP are never switches; `otp` switches the cloud's OTP per
 `ATUR` role (Abel 2026-12-20, `akun.perlu_otp`). `boleh` is the one question the rest of the app asks.
@@ -62,8 +62,9 @@ ATUR = (
 	peran.OPERATOR,
 	peran.PEMILIK_SPBE,
 	peran.OPERATOR_SPBE,
+	peran.ADMIN_SPBE,  # the eighth (Abel 2026-12-22)
 )
-PC = (akun_pc.PERAN, akun_pc.PERAN_SPBE)
+PC =(akun_pc.PERAN, akun_pc.PERAN_SPBE)
 KUNCI = ("System Manager", peran.MAX, *PC)
 
 # a TERCAKUP role counts these only when the user also holds Paket Max; Pertamina's roles need no package.
@@ -101,6 +102,8 @@ BAWAAN: dict[str, frozenset[str]] = {
 	# an SPBE's owner manages its SPBE's operators on the same screen (Abel 2026-12-07, `akun_pemilik`)
 	peran.PEMILIK_SPBE: frozenset(_SPBE | {"pengguna_bengkel"}),
 	peran.OPERATOR_SPBE: frozenset(_SPBE),
+	# one SPBE's admin (Abel 2026-12-22): its SPA/LO (view, create, cancel, edit) and Master SPBE, its downloads
+	peran.ADMIN_SPBE: frozenset({"login", "unduh", "dokumen_spbe", *_SPA_TULIS}),
 }
 # Pertamina's three sign in where Pertamina's data lives: on the copy once it is installed. A cloud with a copy
 # connected seeds this table (`bawaan`) and refuses them whatever is stored (`akun._tanpa_login`, `terkunci_peran`), so
@@ -132,8 +135,9 @@ TERKUNCI_SUMBER = {"alokasi_ubah": "diisi di on-prem", "spk_ubah": "diisi di on-
 # Owners and operators never write Alokasi or SPK (Pertamina's; fix round 1, 2026-11-24): never projected (no write
 # DocPerm), never `boleh`, so `ubah_cloud` and the cloud's fences never let them in either.
 _PERTAMINA_SAJA = {"alokasi_ubah": "hanya Pertamina yang mengisi", "spk_ubah": "hanya Pertamina yang mengisi"}
-# SPA/LO writes are the MOR's alone (Abel 2026-12-16): locked for every other role, whatever a System Manager stores
-_HANYA_MOR = {f: "hanya MOR yang membuat SPA/LO" for f in _SPA_TULIS}
+# SPA/LO writes are the MOR's alone (Abel 2026-12-16), and since 2026-12-22 an Admin SPBE's at its own SPBE
+# (`dokumen_spbe._boleh_tulis`): locked for every other role, whatever a System Manager stores
+_HANYA_MOR = {f: "hanya MOR dan Admin SPBE yang membuat SPA/LO" for f in _SPA_TULIS}
 # Stock and DOs are a BPT's: an SPBE has no gudang, and one PT may own a BPT and an SPBE, whose Company-wide stock, DO and
 # customer rows an SPBE role would otherwise read (the owner of both keeps them through Pemilik BPT)
 _SPBE_TANPA = {"stok": "SPBE tidak pakai gudang", "kirim": "SPBE tidak pakai DO"}
@@ -143,8 +147,17 @@ TANPA_CAKUPAN = {
 	peran.PERTAMINA: dict(_HANYA_MOR),
 	akun.ADMIN: dict(_HANYA_MOR),
 	# the gate camera shows drivers' faces (UU PDP): Pertamina's and the MOR's only, never an owner or operator
-	**{r: {**_PERTAMINA_SAJA, **_HANYA_MOR, **_CCTV, **(_SPBE_TANPA if r in peran.PERAN_SPBE else {})} for r in peran.TERCAKUP},
+	**{
+		r: {
+			**_PERTAMINA_SAJA, **({} if r == peran.ADMIN_SPBE else _HANYA_MOR), **_CCTV,
+			**(_SPBE_TANPA if r in peran.PERAN_SPBE else {}),
+		}
+		for r in peran.TERCAKUP
+	},
 }
+# Desktop icons a role never gets whatever its switches say: an Admin SPBE's tile is Master SPBE (Dokumen SPA LO) alone;
+# SPBE's opens SPBE Live and a sidebar Frappe never sends it (no Plant Floor read) (Abel 2026-12-22)
+IKON_TANPA = {peran.ADMIN_SPBE: frozenset({"SPBE"})}
 MODE = ("tunggal", "sumber")  # the copy's roles are managed on the copy's own Pengguna screen
 
 _CACHE = "bpt_akses_baris"
@@ -574,7 +587,7 @@ def _terapkan_peran(ada_peran: set[str]) -> int:
 			for pt, p in induk:
 				punya = set(frappe.get_all("Has Role", filters={"parent": p, "parenttype": pt}, pluck="role"))
 				for r in ada_peran:
-					mau = bool(fitur[r] & butuh)
+					mau = bool(fitur[r] & butuh) and not (jenis == "Desktop Icon" and nama in IKON_TANPA.get(r, ()))
 					if mau and r not in punya:
 						frappe.get_doc(
 							{
@@ -811,9 +824,19 @@ def _check() -> None:
 		assert "login" in BAWAAN[r], r  # on-prem pending: Pertamina works on the cloud (Abel 2026-11-24)
 		assert BAWAAN_ONPREM[r] == BAWAAN[r] - {"login"}, r  # the hand-over turns only their login off
 		assert {"alokasi_ubah", "spk_ubah"} <= BAWAAN[r], r
-	for r in (peran.PEMILIK, peran.OPERATOR, peran.PEMILIK_SPBE, peran.OPERATOR_SPBE):
+	for r in (peran.PEMILIK, peran.OPERATOR, peran.PEMILIK_SPBE, peran.OPERATOR_SPBE, peran.ADMIN_SPBE):
 		assert "login" in BAWAAN[r] and BAWAAN_ONPREM[r] == BAWAAN[r], r
 		assert not {"alokasi_ubah", "spk_ubah"} & BAWAAN[r], r
+	# Admin SPBE (Abel 2026-12-22): its SPA/LO and Master SPBE only; the camera, stock and DOs never, and no package
+	adm = peran.ADMIN_SPBE
+	assert BAWAAN[adm] == {"login", "unduh", "dokumen_spbe", *_SPA_TULIS}, f"Admin SPBE's defaults: {BAWAAN[adm]}"
+	assert {"cctv", "stok", "kirim"} <= set(TANPA_CAKUPAN[adm]) and not _SPA_TULIS & set(TANPA_CAKUPAN[adm]), (
+		"Admin SPBE: cctv, stok and kirim must be locked, its SPA/LO writes not (akses.TANPA_CAKUPAN)"
+	)
+	assert not boleh_peran("cctv", {adm}, {**BAWAAN, adm: BAWAAN[adm] | {"cctv"}}), "Admin SPBE got cctv by a stored row"
+	assert boleh_peran("dokumen_spbe_ubah", {adm}) and boleh_peran("dokumen_spbe_edit", {adm}), "Admin SPBE lost SPA/LO"
+	assert "SPBE" in IKON_TANPA[adm], "Admin SPBE must not get the SPBE tile (akses.IKON_TANPA)"
+	assert adm not in peran.PERAN_PAKET, "Admin SPBE must never get Paket Max (peran.PERAN_PAKET)"
 	# ada_salinan: the config set means a copy is connected; unreadable counts as connected (fail closed)
 	from bpt.replikasi import konfig_uji
 
@@ -977,6 +1000,7 @@ _HARI_INI = {
 	],
 	peran.PEMILIK_SPBE: ["dt:Company:0:read,export", "dt:Plant Floor:0:read,export", "icon:SPBE"],
 	peran.OPERATOR_SPBE: ["dt:Company:0:read,export", "dt:Plant Floor:0:read,export", "icon:SPBE"],
+	peran.ADMIN_SPBE: [],  # new on 2026-12-22: everything it has is in `_BEDA`
 }  # fmt: skip
 # the one planned difference in Desk's role tables (Abel 2026-11-24): the SPBE roles get Data Kendaraan. The other
 # 2026-11-24 changes write no row here: `login` is no Desk grant (akun's gates read it), Admin Pertamina's screen on
@@ -1004,6 +1028,12 @@ for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR):
 	_BEDA[_r] += [f"dt:{dt}:0:read,report" for dt in ("Ketidaksesuaian SPBE", "Event Palang SPBE", *peran.SPBE_LAIN)]
 	_BEDA[_r] += ["page:cctv-gate", "icon:CCTV Gate"]  # the gate camera live view (2026-12-20); its own icon (2026-12-21): SPBE's opens SPBE Live, which hides the sidebar
 	_BEDA[_r].append("dt:Kunjungan SPBE:1:read")  # the gate CCTV photos, by `cctv` (2026-12-21)
+# Admin SPBE (Abel 2026-12-22): the SPA/LO page's DocTypes, that page and Master SPBE, and their own tile; never the SPBE
+# icon (`IKON_TANPA`), Plant Floor, Company or any BPT screen
+_BEDA[peran.ADMIN_SPBE] = [
+	*(f"dt:{dt}:0:read,report" for dt in ("SPBE", "Dokumen SPBE", "Perusahaan SPBE", "Kendaraan SPBE")),
+	"page:dokumen-spa-lo", "page:master-spbe", "icon:Dokumen SPA LO",
+]  # fmt: skip
 
 
 def _check_terapkan() -> None:
@@ -1162,7 +1192,8 @@ def _check_simpan(uji: dict, beri) -> None:
 
 	# owners and operators never get Alokasi/SPK edits, in any mode (fix round 1): locked, refused, never projected
 	for r in peran.TERCAKUP:
-		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *_SPA_TULIS, *_CCTV, *(_SPBE_TANPA if r in peran.PERAN_SPBE else ())}, r
+		spa = () if r == peran.ADMIN_SPBE else _SPA_TULIS  # an Admin SPBE writes its own SPBE's SPA/LO (Abel 2026-12-22)
+		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *spa, *_CCTV, *(_SPBE_TANPA if r in peran.PERAN_SPBE else ())}, r
 	# an SPBE role has no stock or DOs, even when the stored rows say on (a PT with a BPT and an SPBE, 2026-12-17)
 	for r in peran.PERAN_SPBE:
 		assert {"stok", "kirim"} <= set(daftar()["terkunci_peran"][r]) and not {"stok", "kirim"} & BAWAAN[r], r
@@ -1174,7 +1205,8 @@ def _check_simpan(uji: dict, beri) -> None:
 	for r in (peran.PERTAMINA, akun.ADMIN):
 		assert _SPA_TULIS <= set(daftar()["terkunci_peran"][r]), r
 	assert not _SPA_TULIS & set(daftar()["terkunci_peran"].get(peran.PERTAMINA_MOR, {})), "MOR's SPA/LO locked"
-	assert _SPA_TULIS <= BAWAAN[peran.PERTAMINA_MOR] and not any(_SPA_TULIS & BAWAAN[r] for r in ATUR if r != peran.PERTAMINA_MOR)
+	penulis = (peran.PERTAMINA_MOR, peran.ADMIN_SPBE)
+	assert _SPA_TULIS <= BAWAAN[peran.PERTAMINA_MOR] and not any(_SPA_TULIS & BAWAAN[r] for r in ATUR if r not in penulis)
 	for m in ("tunggal", "sumber"):
 		ditolak("Administrator", json.dumps({peran.PEMILIK: [*pemilik, "alokasi_ubah"]}), mode=m)
 		ditolak("Administrator", json.dumps({peran.OPERATOR: [*sorted(sebelum[peran.OPERATOR]), "spk_ubah"]}), mode=m)
