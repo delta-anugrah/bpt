@@ -326,8 +326,9 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
 - `python3.14 tools/spbe_tiruan.py --url <site> --kunci <key file> [--host name] [--gerbang-file f] [--n 3] [--perbarui]
   [--ulang] [--basi] [--lama] [--seed 1] [--ca pem]`: a fake PC SPBE (standard library only, self-contained) posting
   to `bpt.spbe.kirim` on the cloud: per visit a `perusahaan` (name with `&` and a quote), a `kendaraan`, a `dokumen`
-  and a `visit` IN_SITE with `driver_name` "Ujang Ma'ruf"; `--perbarui` adds the visit COMPLETED; `--lama` adds an old
-  sender's `awak` (with a name) and `bongkar` per visit, answered `sudah`, nothing stored (contract section 11);
+  and a `visit` IN_SITE with `driver_name` "Ujang Ma'ruf"; `--perbarui` adds the visit COMPLETED; `--lama` adds an `awak`
+  (with a name, of the visit's company: stored since 2026-12-22, `baru`) and an old sender's `bongkar` per visit
+  (answered `sudah`, nothing stored; contract section 11);
   `--ulang` resends the last run (`sudah`); `--basi`
   resends the last run's first visit IN_SITE with a higher `seq` (after a `--perbarui` run: `sudah`, Review Focus 1).
   `<key file>.sertifikat` goes as `X-BPT-Sertifikat`; state in `<key file>.keadaan.json`. Key and certificate from an
@@ -530,7 +531,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   on failure, and before the run): the accounts, `_uji_bersihkan` (the PC row and its account, the device config
   back), then the bengkel on the copy (flag `bpt_replikasi`, deleted not archived: 19 Workstations would trip the
   archive brake) and on the cloud (the page's PC rows, retests, cylinders, Workstations, Plant Floor, Company and its gudang; the
-  registered PT's Alokasi row put back unlinked), the files. About 3 minutes. Check 11 (SPBE data, Phase 4): `perangkat._uji_siapkan`, `spbe.siapkan_uji` (test SPBE `UJI-E2E11`, MOR 3, key `<folder>/spbe11.key` + `.sertifikat`), `spbe_tiruan.py` `--n 3 --perbarui --lama` (`baru 15, sudah 6`), `--ulang` (`sudah 21`), `--basi` (`sudah 1`, still COMPLETED), `putaran`, then on the copy 3 COMPLETED visits with the driver's name "Ujang Ma'ruf", 3 documents and no langkah rows, the `&` company name as sent, every `seq` 0 or empty (never replicated) and `cocokkan` of today 0; cleanup (also on failure, and before the run) deletes the SPBE on the copy (flag `bpt_replikasi`) and runs `_uji_bersihkan` on the cloud.
+  registered PT's Alokasi row put back unlinked), the files. About 3 minutes. Check 11 (SPBE data, Phase 4): `perangkat._uji_siapkan`, `spbe.siapkan_uji` (test SPBE `UJI-E2E11`, MOR 3, key `<folder>/spbe11.key` + `.sertifikat`), `spbe_tiruan.py` `--n 3 --perbarui --lama` (`baru 18, sudah 3`; 3 Awak SPBE on the cloud), `--ulang` (`sudah 21`), `--basi` (`sudah 1`, still COMPLETED), `putaran`, then on the copy 3 COMPLETED visits with the driver's name "Ujang Ma'ruf", 3 documents and no langkah rows, the `&` company name as sent, every `seq` 0 or empty (never replicated) and `cocokkan` of today 0; cleanup (also on failure, and before the run) deletes the SPBE on the copy (flag `bpt_replikasi`) and runs `_uji_bersihkan` on the cloud.
   Check 12, the SPK push (spec 2026-11-15): Administrator on the copy saves a Surat Perintah Kerja for SMD
   with a private PDF, `putaran` (the row answers `perlu_berkas`, then goes with its file), the copy's `spk_terkirim`
   passes the SPK's `modified` and alasan is not `spk-gagal`; the cloud holds the SPK under the same name and `sidik`

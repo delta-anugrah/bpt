@@ -151,7 +151,7 @@ The checks that run:
 7. BPT Live on the copy as Admin Pertamina: the "Data per" badge appears, the Asisten button is absent.
 9. Accounts on the cloud: SMD owner first login (temporary password, QR key, OTP), change password, open `/desk/pengguna-bengkel`; the owner creates an operator, the operator logs in the same way and sees only SMD; `simpan_user` to the MBD BPT is refused (403); a password alone without OTP creates no session.
 10. New Bengkel: the cloud developer registers a bengkel at `/desk/bengkel` (owner, PC BPT), the fake PC activates and reports, "Cabut" makes the next `lapor` refused, the copy follows; Nonaktifkan turns off the accounts and the PC, BPT Live on the copy shows the "Nonaktif" badge.
-11. SPBE data: the fake PC SPBE (`spbe_tiruan.py`) sends 3 visits (`baru 15`), resends (`sudah 15`), an old state with a higher seq (`sudah 1`); after `putaran` the copy holds 3 COMPLETED visits and `cocokkan` repairs 0.
+11. SPBE data: the fake PC SPBE (`spbe_tiruan.py`) sends 3 visits with their crews (`baru 18, sudah 3`), resends (`sudah 21`), an old state with a higher seq (`sudah 1`); after `putaran` the copy holds 3 COMPLETED visits and `cocokkan` repairs 0.
 12. SPK: Administrator on the copy saves the SMD Surat Perintah Kerja with a private PDF; after `putaran` the cloud has the same SPK (name and `sidik`) with one private File; a fake SMD owner logs in (password + OTP) and downloads its PDF (200, same content), Guest is refused (403/404).
 
 **The correct result:** the last line is `E2E LULUS: checks 1-13 passed`, exit code 0.

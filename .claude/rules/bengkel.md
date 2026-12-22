@@ -22,7 +22,7 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   it in the boot of Administrator and of a System Manager by its own Has Role rows, `blokir.md`). It no longer keeps
   the Pengguna icon (`blokir.HALAMAN_PENGGUNA`).
 - Whitelisted: `daftar` (GET), `buat_bengkel`, `buat_spbe`, `tambah_lokasi`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`,
-  `aktifkan`, `daftar_spbe` (POST).
+  `aktifkan`, `daftar_spbe`, `atur_daftar_tablet` (POST).
   Nothing else in the module is whitelisted (`_check` asserts the exact set). A PC is added through
   `perangkat.tambah` and cut through `perangkat.cabut` (both whitelisted in `bpt/perangkat.py`, guarded by this
   module's `_jaga`, and `_lantai` for `tambah`).
@@ -200,6 +200,14 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
     then one section per site, BPT first: `BPT UJB · kota · MOR n`, a gray "Nonaktif" chip when deactivated,
     "Nonaktifkan" (red-outlined) or "Aktifkan lagi", Operator: their e-mails (`operator_email`) or "Belum ada", its
     PCs and "+ Tambah PC" (an SPBE site with no gate row: "gerbang belum terdaftar" and "+ Daftarkan Gerbang").
+    An SPBE section with a gate row also shows "Daftar dari tablet" (Nyala/Mati chip, a Nyalakan/Matikan button and
+    the warning that, while on, what that gate's tablet makes is used by every SPBE of its MOR): `atur_daftar_tablet(spbe,
+    aktif)` (2026-12-22, design `2026-12-22-daftar-tablet-design.md`) asks a confirm with the risk, refuses an unknown
+    SPBE like the other methods and an `aktif` other than 0/1 or "0"/"1" ("Status tidak valid."), saves
+    `SPBE.daftar_tablet` (permlevel 1, so only through this method) with `ignore_permissions`, runs
+    `master_spbe.segarkan` when switched on, and writes audit `bengkel:atur_daftar_tablet` with before and after.
+    `daftar`'s `situs_spbe` cards carry `daftar_tablet`. Off by default: masters come from the cloud only. Check
+    `_cek_daftar_tablet` in `bengkel._check`.
   The owner dialog has "Pakai akun pemilik yang sudah ada" (`akun_lama`: hides name and password).
   Per PC a dot and a chip: Aktif (green; yellow before its first report, "Lapor terakhir
   belum pernah"), Tidak lapor (red: Aktif, reported once, silent `MENIT_BASI` 5 min or more), Menunggu aktivasi ("kode

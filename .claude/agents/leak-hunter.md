@@ -231,7 +231,10 @@ Check every change against the bypass classes found so far:
     Mutasi Stok SPBE (`SPBE_LAIN`), Tag RFID SPBE and Langkah Kunjungan, kept in step with `hooks._SPBE_DATA`; the masters
     and Tag RFID SPBE (`MASTER_MOR`) by their own `mor` through `mor_lingkup`, Tag RFID SPBE with System Manager's DocPerm
     only, its EPC never sent to the Master SPBE page (`bpt/master_spbe.py`: writes only Pertamina MOR in its own MOR and
-    System Manager, judged on the stored row, refused on the copy)): Pertamina, System
+    System Manager, judged on the stored row, refused on the copy); on the PC side (`tarik`, `cari`, `daftar_tag`) a
+    gate-made row reaches only its own SPBE's PC, or every PC of the same MOR while its gate's `SPBE.daftar_tablet` is on
+    (`master_spbe._milik`/`_boleh_baca`, 2026-12-22), never another MOR's; the switch is written only by
+    `bengkel.atur_daftar_tablet` (permlevel 1)): Pertamina, System
     Manager and Administrator read all, a Pertamina MOR user its MOR's, an SPBE's owner and operator only their linked gate rows (and their SPBEs' MORs' masters), BPT owners and operators nothing, through lists,
     counts, `get_value`, `frappe.has_permission`, `frappe.client.get` and the SPBE doc rooms. `spbe.data` checks the
     caller's role and reads through `frappe.get_list` only. A child row is judged by its parent (`utils.muat_induk`

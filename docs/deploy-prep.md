@@ -284,6 +284,11 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   replicated). Migrate cloud and copy (the copy's page check refuses a field it lacks). Ship it before spbe-gate's
   migration 0004 reaches a PC SPBE: an older cloud answers `field-asing` for every visit with `driver_name`. Rows
   already stored (Awak, Transaksi, Langkah Kunjungan) stay.
+- Release note (v0.0.131, Abel 2026-12-22, "Daftar dari tablet"): `migrate` adds SPBE.daftar_tablet (off by
+  default, not replicated); `bench build --app bpt` for the Bengkel and Master SPBE bundles; `hooks.py` unchanged.
+  `spbe.kirim` stores `awak` again (with the crew's name) and `tarik_master` answers `setelan`. Deploy the cloud before
+  spbe-gate sends crews: an older cloud answers `sudah` and drops them. Sharing a gate's tablet-made masters reaches
+  only the SPBEs of its own MOR, and only while our team switches it on (Bengkel page).
 - Release note (v0.0.102-v0.0.105, Abel 2026-12-17): `migrate` adds Ketidaksesuaian SPBE, Event Palang SPBE, Mutasi
   Stok SPBE and Tag RFID SPBE, the `mor` fields, and runs patches `master_spbe_mor` and `akses_spa_hanya_mor`;
   `hooks.py` changed, so restart the backend and workers, then `clear-cache`. Deploy the cloud before spbe-gate's
