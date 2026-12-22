@@ -64,4 +64,5 @@ Run it once on a test VM PC SPBE with sample data (gladi, `testing/PANDUAN.md` i
 
 ## Mistakes already made
 
-- (none yet)
+- 2026-12-23: a hand-written SQL soft delete of masters stamped `modified` with MariaDB `now()` (UTC) while Frappe stores Asia/Jakarta, so the PCs' `tarik` cursors were already past it and nothing reached the PC. Stamp with `frappe.utils.now()` (print both clocks first). Check: the PC's active companies/vehicles count after one pull.
+- 2026-12-23: a deleted master of another gate that was never shared (`dibagi_mor` 0, its `daftar_tablet` off) is hidden from the PC by `master_spbe._milik`, so its delete never arrives. Soft-delete it on the PC by hand (`companies.deleted_at`). Check: list the PC's active companies by name.
