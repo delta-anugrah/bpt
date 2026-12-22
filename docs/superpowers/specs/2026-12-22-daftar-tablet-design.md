@@ -46,6 +46,13 @@ MOR will trust. Keep it on only where needed; off returns to the old rule for ro
 before keep reaching the MOR's PCs with their later changes (a LOST tag or BLOCKED truck must not stay valid at
 another gate).
 
+From the leak hunt (2026-12-22):
+
+- Crew names are personal data: on Master SPBE's page and the Awak SPBE list, an SPBE's owner and operator see another
+  gate's crew only once it is shared (the same rule as the PCs, `peran.awak_terbagi`); Pertamina and the MOR see all.
+- Accepted: any PC of the MOR may bind its tag to an untagged truck that another gate shared, as it may for a
+  MOR-made truck.
+
 ## Approaches considered
 
 - A: switch in the master pull answer (chosen): no new door, the agent already polls it every few seconds, an old agent
@@ -110,8 +117,8 @@ that today exclude "another SPBE's gate-made row" (`master_spbe._milik`, `_boleh
 - `SPBE.daftar_tablet` (Check, default 0, label "Daftar dari tablet"); classify it `tidak` in `skema` (no row-hash
   change, the copy need not upgrade with it). A hidden Check `dibagi_mor` (permlevel 1, skema `tidak`) on
   Perusahaan, Kendaraan and Awak SPBE marks a row shared once (C4).
-- Set only by `bengkel` (new method, e.g. `atur_daftar_tablet(spbe, aktif)`, `_jaga`, mode sumber, audit line, rate
-  limited like its siblings); the Lokasi page's SPBE section gets a toggle with a one-line warning of the risk above.
+- Set only by `bengkel` (new method, e.g. `atur_daftar_tablet(spbe, aktif)`, `_jaga`, mode sumber, audit line; like
+  its siblings no rate limit, since only a System Manager reaches it); the Lokasi page's SPBE section gets a toggle with a one-line warning of the risk above.
 - `master_spbe.tarik` adds `setelan`; sharing rule C4; `spbe.kirim` stores `awak` (C3).
 - Master SPBE page: a "Dari tablet" pill on rows with `spbe` set (gate-made), and the drivers list shows them.
 - `_check`s: `spbe._check_kirim` (awak stored, MOR-made `sudah`, bad company, refused keys), `master_spbe._check`
