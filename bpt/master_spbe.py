@@ -12,6 +12,7 @@ refused on the read-only copy. Rows are named by a UUID (the PC keys its copy by
 
 import re
 import uuid
+from contextlib import ExitStack
 from datetime import timedelta
 
 import frappe
@@ -45,6 +46,7 @@ KOLOM = {
 	),
 }
 TARIK_MAKS = 500
+BATAS_PAKET = 50  # vehicles, and crews, per Tambah Data save (simpan_paket)
 SETTLE = spbe_mod.SETTLE
 
 
@@ -206,11 +208,8 @@ def daftar(mor=None) -> dict:
 	return hasil
 
 
-@frappe.whitelist(methods=["POST"])
-def simpan_perusahaan(mor, nama, code, kind, status="ACTIVE", name=None) -> dict:
-	if name:
-		mor = _tersimpan("perusahaan", name).mor  # a company never moves to another MOR
-	_wajib_tulis(mor)
+def _isi_perusahaan(mor: str, nama, code, kind, status) -> dict:
+	"""A company's checked fields (no database read); shared by `simpan_perusahaan` and `simpan_paket`."""
 	isi = {
 		"mor": mor, "nama": _teks("Nama perusahaan", nama, 1, spbe_mod.NAMA_PT[2]), "kind": _pilih("Jenis", kind, JENIS_PT),
 		"status": _pilih("Status", status, STATUS_PT),
@@ -218,24 +217,97 @@ def simpan_perusahaan(mor, nama, code, kind, status="ACTIVE", name=None) -> dict
 	if not isinstance(code, str) or not POLA_KODE.fullmatch(code.strip()):
 		frappe.throw("Kode perusahaan 1-20 karakter: huruf, angka, titik, garis bawah, atau tanda minus.")
 	isi["code"] = code.strip()
+	return isi
+
+
+def _kunci_pt(isi: dict) -> str:
+	return f"pt:{isi['mor']}:{isi['code'].upper()}"
+
+
+def _tulis_perusahaan(name, isi: dict) -> str:
+	"""Store a checked company, under `_kunci(_kunci_pt(isi))` held through the caller's commit (no commit here)."""
+	mor = isi["mor"]
 	# Tablet-made companies may already share a code: only a changed code is checked, or none could be edited.
 	lama = (frappe.db.get_value(DT["perusahaan"], name, "code") or "").upper() if name else None
-	with _kunci(f"pt:{mor}:{isi['code'].upper()}"):
-		ada = lama != isi["code"].upper() and frappe.db.sql(
-			"select name from `tabPerusahaan SPBE` where mor = %s and upper(code) = %s and deleted_at is null "
-			"and name != %s limit 1 for update",
-			(mor, isi["code"].upper(), name or ""),
-		)
-		if ada:
-			frappe.throw(f"Kode {isi['code']} sudah dipakai perusahaan lain di {mor}.")
-		hasil = _simpan("perusahaan", name, isi)
-		if name:  # the label copies on its vehicles and crews follow
-			for dt in ("Kendaraan SPBE", "Awak SPBE"):
-				for n in frappe.get_all(dt, {"company_id": name}, pluck="name"):
-					d = frappe.get_doc(dt, n)
-					d.update({"company_name": isi["nama"], "company_code": isi["code"]})  # both carry the code
-					d.updated_at = now_datetime()
-					d.save(ignore_permissions=True)
+	ada = lama != isi["code"].upper() and frappe.db.sql(
+		"select name from `tabPerusahaan SPBE` where mor = %s and upper(code) = %s and deleted_at is null "
+		"and name != %s limit 1 for update",
+		(mor, isi["code"].upper(), name or ""),
+	)
+	if ada:
+		frappe.throw(f"Kode {isi['code']} sudah dipakai perusahaan lain di {mor}.")
+	hasil = _simpan("perusahaan", name, isi)
+	if name:  # the label copies on its vehicles and crews follow
+		for dt in ("Kendaraan SPBE", "Awak SPBE"):
+			for n in frappe.get_all(dt, {"company_id": name}, pluck="name"):
+				d = frappe.get_doc(dt, n)
+				d.update({"company_name": isi["nama"], "company_code": isi["code"]})  # both carry the code
+				d.updated_at = now_datetime()
+				d.save(ignore_permissions=True)
+	return hasil
+
+
+def _isi_kendaraan(mor: str, pt, plate, type, status, capacity_kg, capacity_cylinders) -> dict:
+	"""A vehicle's checked fields for company `pt` (a stored row's name, code and nama; no database read)."""
+	plat = " ".join(_teks("Pelat", plate, 1, spbe_mod.PLAT[2]).upper().split())
+	kunci = kunci_plat(plat)
+	if not 1 <= len(kunci) <= 15:
+		frappe.throw("Pelat harus berisi huruf atau angka (paling banyak 15).")
+	return {
+		"mor": mor, "plate_display": plat, "plate_key": kunci, "type": _pilih("Jenis kendaraan", type, JENIS_KENDARAAN),
+		"company_id": pt.name, "company_code": pt.code, "company_name": pt.nama, "status": _pilih("Status", status, STATUS_KENDARAAN),
+		"capacity_kg": _angka("Kapasitas (kg)", capacity_kg, False, 100000),
+		"capacity_cylinders": _angka("Kapasitas (tabung)", capacity_cylinders, True, 100000),
+	}
+
+
+def _kunci_plat(isi: dict) -> str:
+	return f"plat:{isi['mor']}:{isi['plate_key']}"
+
+
+def _tulis_kendaraan(name, isi: dict) -> str:
+	"""Store a checked vehicle, under `_kunci(_kunci_plat(isi))` held through the caller's commit (no commit here)."""
+	# plate unique per MOR among live rows (a locking read: another tab's commit must be seen)
+	ada = frappe.db.sql(
+		"select name from `tabKendaraan SPBE` where mor = %s and plate_key = %s and deleted_at is null and name != %s "
+		"limit 1 for update",
+		(isi["mor"], isi["plate_key"], name or ""),
+	)
+	if ada:
+		frappe.throw(f"Pelat {isi['plate_display']} sudah terdaftar di {isi['mor']}.")
+	hasil = _simpan("kendaraan", name, isi)
+	if name:
+		for n in frappe.get_all("Tag RFID SPBE", {"vehicle_id": name}, pluck="name"):
+			d = frappe.get_doc("Tag RFID SPBE", n)
+			d.plate, d.flags.bpt_master = isi["plate_display"], True
+			d.save(ignore_permissions=True)
+	return hasil
+
+
+def _isi_awak(mor: str, pt, nama, role, status, consent_at) -> dict:
+	"""A crew's checked fields for company `pt`; a stored `vehicle_id`/`plate` is cleared (see `simpan_awak`)."""
+	isi = {
+		"mor": mor, "nama": _teks("Nama", nama, 1, spbe_mod.NAMA_ORANG[2]), "role": _pilih("Peran", role, PERAN_AWAK),
+		"company_id": pt.name, "company_code": pt.code, "company_name": pt.nama, "status": _pilih("Status", status, STATUS_PT),
+		"vehicle_id": None, "plate": None, "consent_at": None,
+	}
+	if consent_at not in (None, ""):
+		try:
+			isi["consent_at"] = getdate(consent_at)
+		except Exception:
+			frappe.clear_messages()
+			frappe.throw("Tanggal persetujuan tidak valid.")
+	return isi
+
+
+@frappe.whitelist(methods=["POST"])
+def simpan_perusahaan(mor, nama, code, kind, status="ACTIVE", name=None) -> dict:
+	if name:
+		mor = _tersimpan("perusahaan", name).mor  # a company never moves to another MOR
+	_wajib_tulis(mor)
+	isi = _isi_perusahaan(mor, nama, code, kind, status)
+	with _kunci(_kunci_pt(isi)):
+		hasil = _tulis_perusahaan(name, isi)
 		frappe.db.commit()
 	spbe_mod.audit(hasil="ok", aksi="master-perusahaan", user=frappe.session.user, mor=mor, id=hasil)
 	return {"name": hasil}
@@ -246,32 +318,9 @@ def simpan_kendaraan(mor, plate, type, company_id, status="ACTIVE", capacity_kg=
 	if name:
 		mor = _tersimpan("kendaraan", name).mor
 	_wajib_tulis(mor)
-	plat = " ".join(_teks("Pelat", plate, 1, spbe_mod.PLAT[2]).upper().split())
-	kunci = kunci_plat(plat)
-	if not 1 <= len(kunci) <= 15:
-		frappe.throw("Pelat harus berisi huruf atau angka (paling banyak 15).")
-	pt = _pt(mor, company_id)
-	isi = {
-		"mor": mor, "plate_display": plat, "plate_key": kunci, "type": _pilih("Jenis kendaraan", type, JENIS_KENDARAAN),
-		"company_id": pt.name, "company_code": pt.code, "company_name": pt.nama, "status": _pilih("Status", status, STATUS_KENDARAAN),
-		"capacity_kg": _angka("Kapasitas (kg)", capacity_kg, False, 100000),
-		"capacity_cylinders": _angka("Kapasitas (tabung)", capacity_cylinders, True, 100000),
-	}
-	with _kunci(f"plat:{mor}:{kunci}"):
-		# plate unique per MOR among live rows (a locking read: another tab's commit must be seen)
-		ada = frappe.db.sql(
-			"select name from `tabKendaraan SPBE` where mor = %s and plate_key = %s and deleted_at is null and name != %s "
-			"limit 1 for update",
-			(mor, kunci, name or ""),
-		)
-		if ada:
-			frappe.throw(f"Pelat {plat} sudah terdaftar di {mor}.")
-		hasil = _simpan("kendaraan", name, isi)
-		if name:
-			for n in frappe.get_all("Tag RFID SPBE", {"vehicle_id": name}, pluck="name"):
-				d = frappe.get_doc("Tag RFID SPBE", n)
-				d.plate, d.flags.bpt_master = plat, True
-				d.save(ignore_permissions=True)
+	isi = _isi_kendaraan(mor, _pt(mor, company_id), plate, type, status, capacity_kg, capacity_cylinders)
+	with _kunci(_kunci_plat(isi)):
+		hasil = _tulis_kendaraan(name, isi)
 		frappe.db.commit()
 	spbe_mod.audit(hasil="ok", aksi="master-kendaraan", user=frappe.session.user, mor=mor, id=hasil)
 	return {"name": hasil}
@@ -285,22 +334,93 @@ def simpan_awak(mor, nama, role, company_id, status="ACTIVE", consent_at=None, n
 	if name:
 		mor = _tersimpan("awak", name).mor
 	_wajib_tulis(mor)
-	pt = _pt(mor, company_id)
-	isi = {
-		"mor": mor, "nama": _teks("Nama", nama, 1, spbe_mod.NAMA_ORANG[2]), "role": _pilih("Peran", role, PERAN_AWAK),
-		"company_id": pt.name, "company_code": pt.code, "company_name": pt.nama, "status": _pilih("Status", status, STATUS_PT),
-		"vehicle_id": None, "plate": None, "consent_at": None,
-	}
-	if consent_at not in (None, ""):
-		try:
-			isi["consent_at"] = getdate(consent_at)
-		except Exception:
-			frappe.clear_messages()
-			frappe.throw("Tanggal persetujuan tidak valid.")
-	hasil = _simpan("awak", name, isi)
+	hasil = _simpan("awak", name, _isi_awak(mor, _pt(mor, company_id), nama, role, status, consent_at))
 	frappe.db.commit()
 	spbe_mod.audit(hasil="ok", aksi="master-awak", user=frappe.session.user, mor=mor, id=hasil)
 	return {"name": hasil}
+
+
+def _json(nama: str, x, jenis):
+	"""A JSON argument of `simpan_paket` (a string from the form, or already parsed) of the given type."""
+	if isinstance(x, str):
+		try:
+			x = frappe.parse_json(x)
+		except ValueError:
+			x = None
+	if x is None and jenis is list:
+		x = []
+	if not isinstance(x, jenis) or (jenis is list and not all(isinstance(b, dict) for b in x)):
+		frappe.throw(f"Data {nama} tidak valid.")
+	return x
+
+
+def _baris(label: str, fn, *x):
+	"""Run one row's check or write; a refusal names the row ("Kendaraan baris 2: ...")."""
+	try:
+		return fn(*x)
+	except frappe.ValidationError as e:
+		frappe.clear_messages()
+		frappe.throw(f"{label}: {e}")
+
+
+@frappe.whitelist(methods=["POST"])
+def simpan_paket(mor, perusahaan, kendaraan=None, awak=None) -> dict:
+	"""The Tambah Data wizard (design 2026-12-22-admin-spbe): one company, an existing one (`{"name": id}`) or a new one
+	(`{"nama", "code", "kind"}`), plus up to `BATAS_PAKET` new vehicles (`{"plate", "type", "capacity_kg",
+	"capacity_cylinders"}`) and crews (`{"nama", "role"}`) of it, all new and active, in one transaction with the
+	single saves' own checks. All or nothing: any refusal rolls every row back and names the row and field."""
+	_wajib_tulis(mor)
+	p = _json("perusahaan", perusahaan, dict)
+	ks = _json("kendaraan", kendaraan, list)
+	ws = _json("driver", awak, list)
+	if len(ks) > BATAS_PAKET or len(ws) > BATAS_PAKET:
+		frappe.throw(f"Paling banyak {BATAS_PAKET} kendaraan dan {BATAS_PAKET} driver sekali simpan.")
+	if p.get("name"):
+		pt, isi_pt = _baris("Perusahaan", _pt, mor, p["name"]), None
+		if not ks and not ws:
+			frappe.throw("Tambahkan minimal satu kendaraan atau driver.")
+	else:
+		isi_pt = _baris("Perusahaan", _isi_perusahaan, mor, p.get("nama"), p.get("code"), p.get("kind"), "ACTIVE")
+		pt = frappe._dict(name=None, code=isi_pt["code"], nama=isi_pt["nama"])
+	# every row checked before any lock or write; the company's id is filled in once it is stored
+	isi_k = [
+		_baris(f"Kendaraan baris {i}", _isi_kendaraan, mor, pt, b.get("plate"), b.get("type"), "ACTIVE", b.get("capacity_kg"), b.get("capacity_cylinders"))
+		for i, b in enumerate(ks, 1)
+	]
+	isi_w = [_baris(f"Driver baris {i}", _isi_awak, mor, pt, b.get("nama"), b.get("role"), "ACTIVE", None) for i, b in enumerate(ws, 1)]
+	plat = [x["plate_key"] for x in isi_k]
+	for i, k in enumerate(plat, 1):
+		if k in plat[: i - 1]:
+			frappe.throw(f"Kendaraan baris {i}: pelat {isi_k[i - 1]['plate_display']} sudah ada di baris {plat.index(k) + 1}.")
+	kunci = sorted({*([_kunci_pt(isi_pt)] if isi_pt else []), *map(_kunci_plat, isi_k)})  # one order: no lock cycles
+	sp = "bpt_master_paket"
+	with ExitStack() as tumpuk:
+		try:
+			for k in kunci:
+				tumpuk.enter_context(_kunci(k))
+		except frappe.QueryDeadlockError:
+			frappe.throw("Data yang sama sedang disimpan di tempat lain. Coba lagi sebentar.")
+		frappe.db.savepoint(sp)
+		try:
+			if isi_pt:
+				pt.name = _baris("Perusahaan", _tulis_perusahaan, None, isi_pt)
+			nama_k = []
+			for i, x in enumerate(isi_k, 1):
+				x["company_id"] = pt.name
+				nama_k.append(_baris(f"Kendaraan baris {i}", _tulis_kendaraan, None, x))
+			nama_w = []
+			for i, x in enumerate(isi_w, 1):
+				x["company_id"] = pt.name
+				nama_w.append(_baris(f"Driver baris {i}", _simpan, "awak", None, x))
+		except Exception:
+			frappe.db.rollback(save_point=sp)  # the company too (a `_check` runs with commit and rollback faked)
+			raise
+		frappe.db.commit()
+	spbe_mod.audit(
+		hasil="ok", aksi="master-paket", user=frappe.session.user, mor=mor, id=pt.name, baru=bool(isi_pt),
+		kendaraan=len(nama_k), awak=len(nama_w),
+	)
+	return {"perusahaan": pt.name, "kendaraan": nama_k, "awak": nama_w}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -697,6 +817,7 @@ def _uji(cnr, setup):
 	assert frappe.db.get_value(DT["perusahaan"], pt, ["mor", "code"]) == (m3, "UJM-1B")
 	assert frappe.db.get_value(DT["kendaraan"], k, ["company_name", "company_code"]) == ("PT Uji Master Baru", "UJM-1B")
 	assert frappe.db.get_value(DT["awak"], w, ["company_name", "company_code"]) == ("PT Uji Master Baru", "UJM-1B")
+	_uji_paket(m3, m1, mor, pert, pt, pt_m1, sebagai, ditolak)
 
 	# the PC's helpers: daftar_tag, cari, tarik (spbe.* run these after spbe._jaga)
 	jaga = frappe._dict(id="cek", user="cek", spbe=a, perangkat="cek")
@@ -875,6 +996,70 @@ def _uji(cnr, setup):
 	}
 	lain = {("perusahaan", pt_m1), ("kendaraan", k_m1), ("kendaraan", k_m1b), ("tag", t_m1)}
 	_uji_tarik(jaga, jaga_m1, milik, lain)
+
+
+def _uji_paket(m3, m1, mor, pert, pt, pt_m1, sebagai, ditolak):
+	"""`simpan_paket` (the Tambah Data wizard, inside `_check`'s rollback): a full package saves with the single saves'
+	labels, a bad row anywhere rolls the whole package back (its new company too) and names the row, a refused user
+	and another MOR write nothing, the limits."""
+	tolak = frappe.PermissionError
+
+	def jumlah() -> dict:
+		return {j: frappe.db.count(DT[j]) for j in ("perusahaan", "kendaraan", "awak")}
+
+	baru = {"nama": "PT Paket Uji", "code": "UJP-1", "kind": "AGENT"}
+	ks = [{"plate": " zz 9201 up", "type": "AGENT_TRUCK", "capacity_cylinders": "560"}, {"plate": "ZZ 9202 UP", "type": "SKID_TANK"}]
+	ws = [{"nama": "Dedi Paket", "role": "DRIVER"}, {"nama": "Eko Paket", "role": "AMT"}]
+	# a full package: one company, two trucks, two crews, as JSON strings like the page sends
+	r = sebagai(mor, simpan_paket, m3, frappe.as_json(baru), frappe.as_json(ks), frappe.as_json(ws))
+	p = frappe.db.get_value(DT["perusahaan"], r["perusahaan"], ["mor", "code", "kind", "status", "spbe"], as_dict=True)
+	assert (p.mor, p.code, p.kind, p.status, p.spbe) == (m3, "UJP-1", "AGENT", "ACTIVE", None), p
+	assert len(r["kendaraan"]) == 2 and len(r["awak"]) == 2, r
+	k = frappe.db.get_value(DT["kendaraan"], r["kendaraan"][0], ["plate_display", "company_id", "company_code", "capacity_cylinders", "status"])
+	assert k == ("ZZ 9201 UP", r["perusahaan"], "UJP-1", 560, "ACTIVE"), k
+	assert frappe.db.get_value(DT["awak"], r["awak"][1], ["nama", "role", "company_id", "company_name"]) == (
+		"Eko Paket", "AMT", r["perusahaan"], "PT Paket Uji"
+	)
+	# an existing company plus one truck, no crew
+	r2 = sebagai(mor, simpan_paket, m3, {"name": pt}, [{"plate": "ZZ 9203 UP", "type": "OWNER"}])
+	assert r2["perusahaan"] == pt and frappe.db.get_value(DT["kendaraan"], r2["kendaraan"][0], "company_id") == pt, r2
+	assert r2["awak"] == []
+	# all or nothing: a bad row after good ones leaves no row, the new company included, and names the row
+	n = jumlah()
+	salah = (
+		(dict(kendaraan=[ks[0] | {"plate": "ZZ 9301 UP"}, {"plate": "ZZ 9201 UP", "type": "SKID_TANK"}]), "Kendaraan baris 2: Pelat ZZ 9201 UP sudah terdaftar"),
+		(dict(kendaraan=[{"plate": "ZZ 9302 UP", "type": "TRUK"}]), "Kendaraan baris 1: Jenis kendaraan tidak dikenal"),
+		(dict(kendaraan=[{"plate": "ZZ 9303 UP", "type": "OWNER"}, {"plate": "zz-9303-up", "type": "OWNER"}]), "Kendaraan baris 2: pelat ZZ-9303-UP sudah ada di baris 1"),
+		(dict(kendaraan=[{"plate": "ZZ 9304 UP", "type": "OWNER", "capacity_kg": "-1"}]), "Kendaraan baris 1: Kapasitas (kg)"),
+		(dict(awak=[ws[0], {"nama": "Fajar", "role": "SOPIR"}]), "Driver baris 2: Peran tidak dikenal"),
+		(dict(awak=[{"nama": "<b>", "role": "AMT"}]), "Driver baris 1:"),
+		(dict(perusahaan={"nama": "PT Lain", "code": "UJP-1", "kind": "AGENT"}), "Perusahaan: Kode UJP-1 sudah dipakai"),
+		(dict(perusahaan={"nama": "PT Lain", "code": "a b", "kind": "AGENT"}), "Perusahaan: Kode perusahaan"),
+		(dict(perusahaan={"name": pt_m1}), "Perusahaan: Perusahaan tidak ada di MOR ini"),
+		(dict(perusahaan={"name": pt}, kendaraan=[], awak=[]), "minimal satu"),
+		(dict(kendaraan="bukan daftar"), "Data kendaraan tidak valid"),
+		(dict(kendaraan=[{"plate": f"ZZ {i} UP", "type": "OWNER"} for i in range(BATAS_PAKET + 1)]), f"Paling banyak {BATAS_PAKET}"),
+		(dict(awak=[{"nama": f"Awak {i}", "role": "AMT"} for i in range(BATAS_PAKET + 1)]), f"Paling banyak {BATAS_PAKET}"),
+	)
+	for ubah, teks in salah:
+		x = {"mor": m3, "perusahaan": {"nama": "PT Paket Gagal", "code": "UJP-9", "kind": "TRANSPORTER"}, "kendaraan": ks[:1], "awak": [], **ubah}
+		if "kendaraan" not in ubah:
+			x["kendaraan"] = [{"plate": "ZZ 9399 UP", "type": "OWNER"}]
+		pesan = ditolak(mor, simpan_paket, **x)
+		assert teks in pesan, (teks, pesan)
+		assert jumlah() == n, f"{teks}: rows were written ({n} -> {jumlah()})"
+		assert not frappe.db.exists(DT["perusahaan"], {"code": "UJP-9"}), f"{teks}: the new company stayed"
+	# 50 of each is the limit, not a refusal
+	r3 = sebagai(mor, simpan_paket, m3, {"name": pt}, [{"plate": f"ZZ {i} PK", "type": "OWNER"} for i in range(BATAS_PAKET)])
+	assert len(r3["kendaraan"]) == BATAS_PAKET
+	# who may not write: Pertamina, mor3 in another MOR; nothing written
+	n = jumlah()
+	ditolak(pert, simpan_paket, m3, baru | {"code": "UJP-8"}, ks[:1], jenis=tolak)
+	ditolak(mor, simpan_paket, m1, baru | {"code": "UJP-8"}, [], jenis=tolak)
+	ditolak(mor, simpan_paket, "MOR 99", baru | {"code": "UJP-8"}, [], jenis=tolak)
+	with replikasi.konfig_uji(bpt_mode="salinan"):
+		ditolak(mor, simpan_paket, m3, baru | {"code": "UJP-8"}, [{"plate": "ZZ 9398 UP", "type": "OWNER"}], jenis=tolak)
+	assert jumlah() == n, "a refused package wrote rows"
 
 
 def _uji_berbagi(jaga, m3, asing: str, epc_asing: str, hx, spbe_peran=(), mor_user=None):

@@ -57,6 +57,100 @@ body.bpt-fiori .bpt-master-dlg .aksi { justify-content: flex-start; margin-top: 
 body.bpt-fiori .bpt-master-dlg .fio-galat { margin: 0.5rem 0 0; }
 body.bpt-fiori .bpt-master-dlg .fio-kosong { padding: 1.5rem 0.5rem; }
 
+/* the filter bar's search box */
+body.bpt-fiori .bpt-master .fio-filter .cari { flex: 1 1 16rem; max-width: 24rem; }
+body.bpt-fiori .bpt-master .fio-filter .cari input { width: 100%; }
+
+/* Tambah Data: step indicator, then the step's body, then one inline message line */
+body.bpt-fiori .bpt-wizard .langkah-wizard {
+	display: flex;
+	gap: 0.5rem;
+	list-style: none;
+	margin: 0 0 1.25rem;
+	padding: 0;
+	counter-reset: none;
+}
+body.bpt-fiori .bpt-wizard .langkah-wizard li {
+	flex: 1 1 0;
+	display: flex;
+	align-items: center;
+	gap: 0.5rem;
+	padding-bottom: 0.5rem;
+	border-bottom: 3px solid var(--fio-border);
+	color: var(--fio-label);
+	font-size: 0.8125rem;
+	min-width: 0;
+}
+body.bpt-fiori .bpt-wizard .langkah-wizard li .nama { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+body.bpt-fiori .bpt-wizard .langkah-wizard .bulat {
+	flex: none;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 1.5rem;
+	height: 1.5rem;
+	border-radius: 50%;
+	border: 1px solid var(--fio-border-strong);
+	font-weight: 700;
+	font-size: 0.75rem;
+}
+body.bpt-fiori .bpt-wizard .langkah-wizard li.aktif { border-color: var(--fio-brand); color: var(--fio-text); font-weight: 700; }
+body.bpt-fiori .bpt-wizard .langkah-wizard li.aktif .bulat { background: var(--fio-brand); border-color: var(--fio-brand); color: #fff; }
+body.bpt-fiori .bpt-wizard .langkah-wizard li.selesai { border-color: var(--fio-positive); }
+body.bpt-fiori .bpt-wizard .langkah-wizard li.selesai .bulat { background: var(--fio-positive); border-color: var(--fio-positive); color: #fff; }
+body.bpt-fiori .bpt-wizard .petunjuk { color: var(--fio-label); margin: 0 0 0.75rem; }
+body.bpt-fiori .bpt-wizard .saklar { display: flex; gap: 0.5rem; margin-bottom: 0.75rem; }
+body.bpt-fiori .bpt-wizard .saklar .aktif { background: var(--fio-selected); border-color: var(--fio-brand); color: var(--fio-link); font-weight: 700; }
+body.bpt-fiori .bpt-wizard .daftar-pt {
+	margin-top: 0.5rem;
+	max-height: 16rem;
+	overflow-y: auto;
+	border: 1px solid var(--fio-border);
+	border-radius: var(--fio-radius-field);
+}
+body.bpt-fiori .bpt-wizard .pt-pilihan {
+	display: block;
+	width: 100%;
+	text-align: left;
+	padding: 0.5rem 0.75rem;
+	border: 0;
+	border-top: 1px solid var(--fio-border);
+	background: transparent;
+	color: inherit;
+}
+body.bpt-fiori .bpt-wizard .pt-pilihan:first-child { border-top: 0; }
+body.bpt-fiori .bpt-wizard .pt-pilihan:hover { background: var(--fio-hover); }
+body.bpt-fiori .bpt-wizard .pt-pilihan.dipilih { background: var(--fio-selected); box-shadow: inset 3px 0 0 var(--fio-brand); }
+body.bpt-fiori .bpt-wizard .pt-pilihan .nama,
+body.bpt-fiori .bpt-wizard .ringkas-baris .nama { display: block; font-weight: 600; overflow-wrap: anywhere; }
+body.bpt-fiori .bpt-wizard .pt-pilihan .bawah,
+body.bpt-fiori .bpt-wizard .ringkas-baris .bawah { display: block; color: var(--fio-label); font-size: 0.8125rem; }
+body.bpt-fiori .bpt-wizard .bidang { display: block; margin-bottom: 0.75rem; font-weight: normal; }
+body.bpt-fiori .bpt-wizard .bidang .label { display: block; font-size: 0.8125rem; color: var(--fio-label); margin-bottom: 0.25rem; }
+body.bpt-fiori .bpt-wizard .bidang .bantuan { display: block; font-size: 0.75rem; color: var(--fio-label); margin-top: 0.25rem; }
+body.bpt-fiori .bpt-wizard .baris-isian .baris {
+	display: grid;
+	gap: 0.5rem;
+	align-items: center;
+	margin-bottom: 0.5rem;
+}
+body.bpt-fiori .bpt-wizard .baris-isian.truk .baris { grid-template-columns: 1.5rem 2fr 1.5fr 1fr 1fr auto; }
+body.bpt-fiori .bpt-wizard .baris-isian.supir .baris { grid-template-columns: 1.5rem 3fr 1.5fr auto; }
+body.bpt-fiori .bpt-wizard .baris-isian .kepala { font-size: 0.75rem; color: var(--fio-label); margin-bottom: 0.25rem; }
+body.bpt-fiori .bpt-wizard .baris-isian .urut { color: var(--fio-label); text-align: right; }
+body.bpt-fiori .bpt-wizard .salah { border-color: var(--fio-negative) !important; box-shadow: 0 0 0 1px var(--fio-negative); }
+body.bpt-fiori .bpt-wizard .kosong { color: var(--fio-label); padding: 0.75rem; }
+body.bpt-fiori .bpt-wizard .ringkas { margin-bottom: 1rem; }
+body.bpt-fiori .bpt-wizard .ringkas h4 { font-size: 0.875rem; font-weight: 700; margin: 0 0 0.25rem; }
+body.bpt-fiori .bpt-wizard .ringkas-baris { padding: 0.375rem 0; border-top: 1px solid var(--fio-border); }
+body.bpt-fiori .bpt-wizard .galat:empty { display: none; }
+@media (max-width: 767px) {
+	body.bpt-fiori .bpt-wizard .langkah-wizard li .nama { display: none; }
+	body.bpt-fiori .bpt-wizard .langkah-wizard li.aktif .nama { display: inline; }
+	body.bpt-fiori .bpt-wizard .baris-isian.truk .baris { grid-template-columns: 1.5rem 1fr 1fr; }
+	body.bpt-fiori .bpt-wizard .baris-isian .kepala { display: none; }
+}
+
 /* dark mode: the shared blocks fall back to white; keep this page's cards and buttons on the dark surfaces */
 html[data-theme="dark"] body.bpt-fiori .bpt-master .fio-kepala,
 html[data-theme="dark"] body.bpt-fiori .bpt-master .fio-tab,
