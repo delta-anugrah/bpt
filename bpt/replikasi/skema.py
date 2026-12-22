@@ -127,7 +127,7 @@ REPLIKA = {
 	"SPBE": {"field": ("kode", "nama_spbe", "mor", "kota", "plant_floor"), "tidak": ("daftar_tablet",)},
 	"Perusahaan SPBE": {
 		"field": ("spbe", "mor", "created_at", "updated_at", "deleted_at", "code", "nama", "kind", "status"),
-		"tidak": ("seq",),
+		"tidak": ("seq", "dibagi_mor"),  # dibagi_mor: the PCs' sharing mark (design 2026-12-22), not data
 	},
 	"Kendaraan SPBE": {
 		"field": (
@@ -135,7 +135,7 @@ REPLIKA = {
 			*("capacity_kg", "capacity_cylinders", "kir_valid_until", "status", "company_code", "company_name"),
 			"mor",
 		),
-		"tidak": ("seq",),
+		"tidak": ("seq", "dibagi_mor"),
 	},
 	"Awak SPBE": {
 		"field": (
@@ -143,7 +143,7 @@ REPLIKA = {
 			*("license_valid_until", "status", "consent_at", "company_code", "company_name"),
 			*("mor", "nama", "vehicle_id", "plate"),
 		),
-		"tidak": ("seq",),
+		"tidak": ("seq", "dibagi_mor"),
 	},
 	"Dokumen SPBE": {
 		"field": (
@@ -332,6 +332,8 @@ def _check(kosong=False):
 	assert "Downtime Entry" not in REPLIKA, "Downtime Entry must not be in REPLIKA"
 	# the cloud's tablet switch never reaches the copy: an older copy needs no upgrade with it (design 2026-12-22)
 	assert "daftar_tablet" in REPLIKA["SPBE"]["tidak"] and "daftar_tablet" not in kolom("SPBE"), "SPBE.daftar_tablet must be tidak"
+	for dt in ("Perusahaan SPBE", "Kendaraan SPBE", "Awak SPBE"):
+		assert "dibagi_mor" in REPLIKA[dt]["tidak"] and "dibagi_mor" not in kolom(dt), f"{dt}.dibagi_mor must be tidak"
 	from bpt.replikasi import konfig_uji, log
 
 	with konfig_uji(bpt_mode="sumber"):

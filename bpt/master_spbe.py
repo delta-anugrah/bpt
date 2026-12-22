@@ -339,19 +339,31 @@ def _mor_pc(jaga) -> str:
 	return mor
 
 
-def _milik(kolom: str) -> str:
-	"""SQL: the row `kolom` (a master's `spbe`) names is one the PC may read (contract C4, design 2026-12-22): a
-	MOR-made row, its own SPBE's, or another gate's of its MOR whose "Daftar dari tablet" is on now. Params: the PC's
-	SPBE, then its MOR. Off, a gate-made master stays its SPBE's (security review 2026-12-17)."""
+def _milik(a: str = "") -> str:
+	"""SQL: the master row (table alias `a`, "" or "k.") is one the PC may read (contract C4, design 2026-12-22): a
+	MOR-made row, its own SPBE's, or another gate's of its MOR whose "Daftar dari tablet" is on now or that was shared
+	once (`dibagi_mor`, never cleared: a later LOST, INACTIVE or delete must still reach the PCs that hold it, Abel
+	2026-12-22). Params: the PC's SPBE, then its MOR. Never shared, a gate-made master stays its SPBE's (security review
+	2026-12-17)."""
 	return (
-		f"(ifnull({kolom}, '') = '' or {kolom} = %s or {kolom} in"
-		" (select s.name from `tabSPBE` s where s.mor = %s and s.daftar_tablet = 1))"
+		f"(ifnull({a}spbe, '') = '' or {a}spbe = %s or {a}spbe in"
+		f" (select s.name from `tabSPBE` s where s.mor = %s and (s.daftar_tablet = 1 or {a}dibagi_mor = 1)))"
 	)
 
 
-def _boleh_baca(spbe, jaga, mor: str) -> bool:
-	"""`_milik` for one stored `spbe` value."""
-	return spbe in (None, "", jaga.spbe) or bool(frappe.db.exists("SPBE", {"name": spbe, "mor": mor, "daftar_tablet": 1}))
+def _boleh_baca(spbe, jaga, mor: str, dibagi=0) -> bool:
+	"""`_milik` for one stored row's `spbe` and `dibagi_mor`."""
+	if spbe in (None, "", jaga.spbe):
+		return True
+	if dibagi:
+		return bool(frappe.db.exists("SPBE", {"name": spbe, "mor": mor}))
+	return bool(frappe.db.exists("SPBE", {"name": spbe, "mor": mor, "daftar_tablet": 1}))
+
+
+def tandai_dibagi(doc) -> None:
+	"""A gate-made master saved while its SPBE's switch is on is shared for good (`dibagi_mor`), before its save."""
+	if doc.spbe and not doc.dibagi_mor and frappe.db.get_value("SPBE", doc.spbe, "daftar_tablet"):
+		doc.dibagi_mor = 1
 
 
 def setelan(spbe: str) -> dict:
@@ -360,16 +372,16 @@ def setelan(spbe: str) -> dict:
 
 
 def segarkan(spbe: str) -> None:
-	"""`spbe`'s switch just went on: its gate-made masters (and their trucks' tags) get a new `modified`, so the other
-	PCs of its MOR, whose cursors are past them, pull them now (`bengkel.atur_daftar_tablet`). The change log records
-	the replicated ones; Tag RFID SPBE is not replicated."""
+	"""`spbe`'s switch just went on: its gate-made masters are shared for good (`dibagi_mor`) and, with their trucks'
+	tags, get a new `modified`, so the other PCs of its MOR, whose cursors are past them, pull them now
+	(`bengkel.atur_daftar_tablet`). The change log records the replicated ones; Tag RFID SPBE is not replicated."""
 	from bpt.replikasi import log
 
 	kini = now_datetime()
 	for jenis in ("perusahaan", "kendaraan", "awak"):
 		nama = frappe.get_all(DT[jenis], {"spbe": spbe}, pluck="name")
 		if nama:
-			frappe.db.sql(f"update `tab{DT[jenis]}` set modified = %s where name in %s", (kini, nama))
+			frappe.db.sql(f"update `tab{DT[jenis]}` set modified = %s, dibagi_mor = 1 where name in %s", (kini, nama))
 			log.catat_banyak(DT[jenis], nama)
 	frappe.db.sql(
 		"update `tabTag RFID SPBE` t join `tabKendaraan SPBE` k on k.name = t.vehicle_id set t.modified = %s where k.spbe = %s",
@@ -417,10 +429,11 @@ def tarik(jaga, kursor=None, batas=TARIK_MAKS) -> dict:
 	bagian, nilai = [], []
 	for jenis in ("perusahaan", "kendaraan", "awak", "tag"):
 		# a gate-made master stays its own SPBE's until the MOR edits it (security review 2026-12-17), unless its SPBE's
-		# "Daftar dari tablet" is on now (C4): one PC never adds trucks or companies to every gate of the MOR otherwise
-		milik = f" and {_milik('spbe')}"
+		# "Daftar dari tablet" is on now or the row was shared once (C4, `dibagi_mor`): one PC never adds trucks or
+		# companies to every gate of the MOR otherwise
+		milik = f" and {_milik()}"
 		if jenis == "tag":  # nor the tag of such a truck (leak hunt 2026-12-19); a MOR takeover re-saves its tags
-			milik = f" and not exists (select 1 from `tabKendaraan SPBE` k where k.name = vehicle_id and not {_milik('k.spbe')})"
+			milik = f" and not exists (select 1 from `tabKendaraan SPBE` k where k.name = vehicle_id and not {_milik('k.')})"
 		bagian.append(f"select modified, %s as jenis, name from `tab{DT[jenis]}` where mor = %s{milik}")
 		nilai += [jenis, mor, jaga.spbe, mor]
 	sql = " union all ".join(bagian)
@@ -489,16 +502,16 @@ def cari(jaga, tid=None, epc=None, plate=None) -> dict:
 		# 2026-12-17, design 2026-12-22)
 		baris = frappe.db.sql(
 			f"""select name from `tabKendaraan SPBE` where plate_key = %s and deleted_at is null and ifnull(mor, '') != ''
-			and {_milik("spbe")} order by modified desc limit 1""",
+			and {_milik()} order by modified desc limit 1""",
 			(kunci, jaga.spbe, _mor_pc(jaga)),
 		)
 		kendaraan = baris[0][0] if baris else None
 	hasil = {"ada": False}
 	k = kendaraan and frappe.db.get_value(
-		"Kendaraan SPBE", kendaraan, ["name", "mor", "plate_display", "type", "company_name", "status", "spbe"], as_dict=True
+		"Kendaraan SPBE", kendaraan, ["name", "mor", "plate_display", "type", "company_name", "status", "spbe", "dibagi_mor"], as_dict=True
 	)
 	lain = k and k.spbe not in (None, "", jaga.spbe)
-	if k and (not _boleh_baca(k.spbe, jaga, _mor_pc(jaga)) or (lain and k.mor != _mor_pc(jaga))):
+	if k and (not _boleh_baca(k.spbe, jaga, _mor_pc(jaga), k.dibagi_mor) or (lain and k.mor != _mor_pc(jaga))):
 		# another SPBE's gate-made truck stays unknown through its tag too, as through its plate; a shared one only
 		# while it is still of the PC's MOR (its gate row's MOR may have moved since it was stored)
 		k = None
@@ -532,9 +545,9 @@ def daftar_tag(jaga, vehicle_id=None, tid=None, epc=None, oleh=None) -> dict:
 			spbe_mod._tolak_parameter(jaga, "daftar_tag")
 	mor = _mor_pc(jaga)
 	k = frappe.db.get_value(
-		"Kendaraan SPBE", {"name": vehicle_id, "mor": mor, "deleted_at": ("is", "not set")}, ["name", "plate_display", "spbe"], as_dict=True
+		"Kendaraan SPBE", {"name": vehicle_id, "mor": mor, "deleted_at": ("is", "not set")}, ["name", "plate_display", "spbe", "dibagi_mor"], as_dict=True
 	)
-	if not k or not _boleh_baca(k.spbe, jaga, mor):
+	if not k or not _boleh_baca(k.spbe, jaga, mor, k.dibagi_mor):
 		spbe_mod.audit(hasil="tolak:kendaraan", aksi="daftar_tag", id=jaga.id, user=jaga.user, spbe=jaga.spbe)
 		return {"hasil": "tolak", "alasan": "kendaraan-tidak-ada"}
 	with _kunci("tag"):  # one lock for every tag write: TID and EPC are unique network-wide
@@ -852,7 +865,9 @@ def _uji(cnr, setup):
 def _uji_berbagi(jaga, m3, asing: str, epc_asing: str, hx):
 	"""C1 and C4 (design 2026-12-22, inside `_check`'s rollback): `tarik`'s `setelan` is the caller's own switch;
 	another gate's companies, trucks, tags and crews reach this PC (tarik, cari, daftar_tag) only while that gate's
-	"Daftar dari tablet" is on, and never from another MOR's gate; `segarkan` makes them pass an old cursor."""
+	"Daftar dari tablet" is on or once shared (`dibagi_mor`: a later LOST tag or BLOCKED truck still reaches them after
+	the switch goes off, Abel 2026-12-22), never a row made after it went off, and never from another MOR's gate;
+	`segarkan` makes them pass an old cursor."""
 
 	def semua(j) -> set:
 		kursor, hasil = "", set()
@@ -917,10 +932,42 @@ def _uji_berbagi(jaga, m3, asing: str, epc_asing: str, hx):
 	assert c["ada"] and c["kendaraan"]["id"] == k_b and c["mor_sendiri"], c
 	assert cari(jaga, epc=epc_b)["ada"] is True
 	assert daftar_tag(jaga, k_b, hx(), hx()) == {"hasil": "tolak", "alasan": "tag-ada"}
-	# off again: new pulls, lookups and tag registrations stop (rows already pulled stay on the PC)
+	# a row the gate saves while on is marked shared before its save (spbe._tulis calls this)
+	pt_on = frappe.get_doc({"doctype": DT["perusahaan"], **umum, "code": "UJB-8", "nama": "PT Saat Nyala", "kind": "AGENT", "status": "ACTIVE"})
+	tandai_dibagi(pt_on)
+	pt_on = pt_on.insert(ignore_permissions=True, set_name=str(uuid.uuid4())).name
+	assert frappe.db.get_value(DT["perusahaan"], pt_on, "dibagi_mor") == 1
+	# off again (Abel 2026-12-22): what was shared keeps reaching the MOR's PCs, so a later LOST tag or a blocked
+	# truck reaches the gates that hold it; a row made after switching off stays the gate's own
 	nyala("CEK-M3B", 0)
-	assert not milik_b & semua(jaga) and cari(jaga, plate="ZZ 5151 GB") == {"ada": False}
-	assert daftar_tag(jaga, k_b, hx(), hx()) == {"hasil": "tolak", "alasan": "kendaraan-tidak-ada"}
+	assert milik_b | {("perusahaan", pt_on)} <= semua(jaga), "a once-shared row stopped reaching the MOR's PCs"
+	kursor = f"{now_datetime().isoformat(sep='T')}|awak|00000000-0000-0000-0000-000000000000"
+	frappe.db.set_value("Tag RFID SPBE", t_b["id"], {"status": "LOST", "modified": now_datetime() + timedelta(seconds=1)})
+	kb = frappe.get_doc(DT["kendaraan"], k_b)
+	kb.status = "BLOCKED"
+	tandai_dibagi(kb)  # off: changes nothing, the mark stays
+	kb.save(ignore_permissions=True)
+	h = tarik(jaga, kursor)
+	baru = {(j, x["id"]): x for j in DT for x in h[j]}
+	assert baru[("tag", t_b["id"])]["status"] == "LOST" and baru[("kendaraan", k_b)]["status"] == "BLOCKED", sorted(baru)
+	assert frappe.db.get_value(DT["kendaraan"], k_b, "dibagi_mor") == 1, "the mark was cleared"
+	c = cari(jaga, plate="ZZ 5151 GB")
+	assert c["ada"] and c["kendaraan"]["status"] == "BLOCKED", c
+	k_baru = frappe.get_doc(
+		{
+			"doctype": DT["kendaraan"], **umum, "plate_display": "ZZ 6161 GB", "plate_key": "ZZ6161GB", "type": "AGENT_TRUCK",
+			"status": "ACTIVE", "company_id": pt_b,
+		}
+	)
+	tandai_dibagi(k_baru)
+	k_baru = k_baru.insert(ignore_permissions=True, set_name=str(uuid.uuid4())).name
+	assert ("kendaraan", k_baru) not in semua(jaga) and cari(jaga, plate="ZZ 6161 GB") == {"ada": False}
+	assert daftar_tag(jaga, k_baru, hx(), hx()) == {"hasil": "tolak", "alasan": "kendaraan-tidak-ada"}
+	assert ("kendaraan", k_baru) in semua(jb), "the gate lost its own new truck"
+	# another MOR's PC never sees them, shared or not
+	jm1 = frappe._dict(jaga, spbe="CEK-M1")
+	assert not (milik_b | {("kendaraan", k_baru)}) & semua(jm1), "a shared row crossed into another MOR"
+	assert cari(jm1, plate="ZZ 5151 GB") == {"ada": False}
 
 
 def _uji_tarik(jaga, jaga_m1, milik: set, lain: set):

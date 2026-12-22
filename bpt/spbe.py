@@ -653,14 +653,16 @@ def _pt_awak(jaga: frappe._dict, company_id: str) -> dict:
 	from bpt import master_spbe
 
 	mor = frappe.db.get_value("SPBE", jaga.spbe, "mor")
-	pt = mor and frappe.db.get_value("Perusahaan SPBE", {"name": company_id, "mor": mor}, ["spbe", "code", "nama"], as_dict=True)
-	if not pt or not master_spbe._boleh_baca(pt.spbe, jaga, mor):
+	pt = mor and frappe.db.get_value("Perusahaan SPBE", {"name": company_id, "mor": mor}, ["spbe", "code", "nama", "dibagi_mor"], as_dict=True)
+	if not pt or not master_spbe._boleh_baca(pt.spbe, jaga, mor, pt.dibagi_mor):
 		raise _Tolak("perusahaan-tidak-ada")
 	return {"company_code": pt.code, "company_name": pt.nama}
 
 
 def _tulis(jaga: frappe._dict, d: dict) -> str:
 	"""Apply one checked item (inside the caller's savepoint): `baru` or `sudah`, or _Tolak."""
+	from bpt import master_spbe
+
 	dt = JENIS[d["jenis"]]
 	dok = dt == "Dokumen SPBE"
 	nilai = {k: v for k, v in d["nilai"].items() if k not in EDIT}  # a gate's edit fields live in the history only
@@ -684,6 +686,7 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 			doc.mor = frappe.db.get_value("SPBE", jaga.spbe, "mor")  # a gate-made master belongs to its SPBE's MOR
 			if dt == "Perusahaan SPBE":
 				doc.status = "ACTIVE"
+			master_spbe.tandai_dibagi(doc)
 		if dok and d["nilai"].get("edited_at"):
 			doc.diubah_di_gate = 1
 		doc.insert(ignore_permissions=True, set_name=d["id"])
@@ -726,6 +729,8 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 			nilai.update(_pt_awak(jaga, nilai["company_id"]))
 	doc.update(nilai)
 	doc.seq = d["seq"]
+	if dt in MASTER:
+		master_spbe.tandai_dibagi(doc)
 	doc.save(ignore_permissions=True)
 	if dok:
 		tandai_bentrok(d["id"])
@@ -2406,11 +2411,19 @@ def _uji_awak(ja, jb, contoh, lagi, pt_a: str):
 	assert kode(proses(ja, [w])) == ["baru"] and frappe.db.get_value("Awak SPBE", w["data"]["id"], "spbe") == "CEK-A"
 	# CEK-C switched off again: an edit of that crew keeping its company still lands (never a stuck temporary code),
 	# moving it to that company does not
+	# CEK-C resends its company while on: marked shared for good (`dibagi_mor`), so crews may still name it after off
+	t1 = (datetime.now(UTC) - timedelta(seconds=4)).isoformat()
+	assert kode(proses(jc, [lagi(pt_c, updated_at=t1)])) == ["baru"]
+	assert frappe.db.get_value("Perusahaan SPBE", pt_c["data"]["id"], "dibagi_mor") == 1
 	c.daftar_tablet = 0
 	c.save(ignore_permissions=True)
 	t2 = (datetime.now(UTC) - timedelta(seconds=3)).isoformat()
 	assert kode(proses(ja, [lagi(w, status="INACTIVE", updated_at=t2)])) == ["baru"], "an edit with its company unchanged"
-	assert kode(proses(ja, [lagi(a, company_id=pt_c["data"]["id"], updated_at=t2)])) == ["perusahaan-tidak-ada"]
+	pt_c2 = contoh("perusahaan")  # made after switching off: CEK-C's own
+	assert kode(proses(jc, [pt_c2])) == ["baru"]
+	assert not frappe.db.get_value("Perusahaan SPBE", pt_c2["data"]["id"], "dibagi_mor")
+	assert kode(proses(ja, [lagi(a, company_id=pt_c2["data"]["id"], updated_at=t2)])) == ["perusahaan-tidak-ada"]
+	assert kode(proses(ja, [lagi(a, company_id=pt_c["data"]["id"], updated_at=t2)])) == ["baru"], "a once-shared company"
 	# a MOR-made crew (no spbe): the cloud's row wins, a PC's copy changes nothing
 	mor_pt = master_spbe._simpan("perusahaan", None, {"mor": "MOR 3", "nama": "PT MOR Uji", "code": "MOR-UJ", "kind": "AGENT", "status": "ACTIVE"})
 	mor_w = master_spbe._simpan(

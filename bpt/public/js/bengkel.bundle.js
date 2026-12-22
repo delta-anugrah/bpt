@@ -1166,7 +1166,7 @@ bpt.bengkel.pasang = function (page) {
 		const nyala = !b.daftar_tablet;
 		const teks = nyala
 			? `Nyalakan Daftar dari tablet untuk ${esc(b.gerbang)}? Tablet gerbang ini bisa mendaftarkan agen, kendaraan, tag RFID, driver dan SPA/LO. Risikonya: kalau PC ini dicuri atau rusak, data palsu dari PC ini dipercaya semua SPBE di MOR ${esc(b.mor ?? "")}. Nyalakan hanya selama perlu.`
-			: `Matikan Daftar dari tablet untuk ${esc(b.gerbang)}? Data yang sudah ditarik SPBE lain tetap ada di sana sampai MOR mengubah atau menonaktifkannya.`;
+			: `Matikan Daftar dari tablet untuk ${esc(b.gerbang)}? Data yang sudah dibagi tetap dibagi ke SPBE lain di MOR ini, termasuk perubahannya (misalnya tag hilang). Data baru dari tablet ini tidak dibagi lagi.`;
 		frappe.confirm(teks, async () => {
 			try {
 				await panggil("atur_daftar_tablet", { spbe: b.gerbang, aktif: nyala ? 1 : 0 });
