@@ -460,9 +460,11 @@ limit, a PC may call it 3000 times a day (`bpt_spbe_harian_cari`); past that, 42
 **`bpt.spbe.daftar_tag(vehicle_id, epc, tid?, oleh?)`**: our team binds a truck's sticker from the gate's developer page.
 The truck must be in the caller's MOR and made by the MOR, by the caller's own SPBE, or by another gate of the MOR and shared, as `tarik_master` (else `{hasil: "tolak", alasan:
 "kendaraan-tidak-ada"}`); a TID or EPC active on another truck is `{hasil: "tolak", alasan: "tag-dipakai"}`; the same
-pair again is `{hasil: "sudah"}`; a truck that already has another active tag is `{hasil: "tolak", alasan: "tag-ada"}`
-(the MOR marks the old tag lost or replaced on Master SPBE first, so a stolen PC cannot take over a tagged truck);
-otherwise `{hasil: "baru", id}`. `epc` and `tid` are hex, 8..64 (any case, trimmed); a bad one is refused (417).
+pair again is `{hasil: "sudah"}`; a truck holds at most 2 active tags (Abel 2026-12-22: the second needs no MOR,
+and either active tag read passes the gate), so a truck that already has 2 is `{hasil: "tolak", alasan: "tag-ada"}`,
+as is the truck's own active TID or EPC sent in another pair (the MOR marks a tag lost or replaced on Master SPBE
+first, so a stolen PC cannot pile tags on a truck); otherwise `{hasil: "baru", id}`. `tarik_master` sends each tag
+as its own row, so a truck may come with two ACTIVE tag rows. `epc` and `tid` are hex, 8..64 (any case, trimmed); a bad one is refused (417).
 `tid` is optional (2026-12-19; absent, null or empty): an `epc` alone registers a tag without a TID; the
 same EPC again is `sudah` with or without a TID, and a TID for a truck whose active tag has none is `tag-ada` (no
 silent upgrade). At most 50 calls a day per PC
