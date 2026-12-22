@@ -2,6 +2,8 @@
 // scopes everything (Pertamina every SPBE, a MOR user its MOR's); this only draws. Every value goes in with textContent
 // or .text(): `&`, quotes and backtick are stored by design (company names, reasons). Calls are silent: an error is one
 // inline line, never a dialog (a kept screen).
+import { pilihUrut, urutkan } from "./urut.js";
+
 frappe.provide("bpt.kendaraan");
 
 // The look is Fiori (fiori_kendaraan.bundle.css with the shared fio- blocks, Abel 2026-12-19).
@@ -38,7 +40,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 	const isi = $(`<div class="bpt-kendaraan fio-halaman">
 		<div class="fio-kepala"><div><h2 class="fio-judul judul-spbe">Data Kendaraan</h2>
 			<div class="fio-subjudul">Kunjungan dan kendaraan di gate SPBE, diperbarui langsung.</div></div></div>
-		<div class="fio-filter"><label class="label-spbe">SPBE:<select class="form-control input-sm pilih-spbe"></select></label></div>
+		<div class="fio-filter"><label class="label-spbe">SPBE:<select class="form-control input-sm pilih-spbe"></select></label>${pilihUrut()}</div>
 		<div class="galat fio-galat" style="display:none"></div>
 		<div class="fio-ubin-baris ringkas"></div>
 		<div class="fio-kartu">
@@ -66,6 +68,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 	const galat = isi.find(".galat");
 	let pilih = null; // the SPBE shown, whose doc room we join
 	let giliran = 0; // only the newest answer is drawn
+	let terakhir = null; // the last answer, drawn again when Urutkan changes
 	let tampak = true;
 	let coba = null;
 
@@ -219,6 +222,11 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 	}
 
 	function gambar(d) {
+		terakhir = d;
+		// shortcut: the visits sort only the 200 newest the server sends (KUNJUNGAN_MAKS); a server sort if more are needed
+		const u = isi.find(".f-urut").val();
+		const urutKj = urutkan(d.kunjungan || [], u, (k) => k.gate_in_at, (k) => k.plate);
+		const urutKd = urutkan(d.kendaraan || [], u, (k) => k.dibuat, (k) => k.plate_display);
 		const daftar = d.spbe || [];
 		pilihan.empty();
 		for (const s of daftar)
@@ -228,7 +236,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		tabel(
 			".kunjungan",
 			["Plat", "Perusahaan", "Pengemudi", "Jenis", "Status", "Masuk", "Keluar", "Durasi", "Foto masuk", "Foto keluar", "Dokumen", "Hold/Override"],
-			(d.kunjungan || []).map((k) => [
+			urutKj.map((k) => [
 				k.plate,
 				k.company_name,
 				k.driver_name,
@@ -247,7 +255,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		tabel(
 			".kendaraan",
 			["Plat", "Perusahaan", "Jenis", "Status"],
-			(d.kendaraan || []).map((k) => [
+			urutKd.map((k) => [
 				k.plate_display,
 				k.company_name,
 				JENIS[k.type] || k.type,
@@ -313,6 +321,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		muat();
 	};
 	frappe.realtime.on("connect", sambung);
+	isi.find(".f-urut").on("change", () => terakhir && gambar(terakhir));
 	pilihan.on("change", () => {
 		const baru = pilihan.val() || null;
 		if (baru === pilih) return;

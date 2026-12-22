@@ -3,6 +3,8 @@
 // quotes), and every code is shown by its label from LABEL (the same words as setup.TERJEMAHAN). Calls are silent: an
 // error is one inline line, never a dialog (a kept screen). Row actions live in AKSI, so Ubah and Riwayat (Task 2b) are
 // one entry each. The look is a Fiori List Report (fiori_dasar's fio- blocks, fiori_dokumen.bundle.css).
+import { pilihUrut } from "./urut.js";
+
 frappe.provide("bpt.dokumen");
 
 const LABEL = {
@@ -103,6 +105,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			<label>Jenis:<select class="form-control input-sm f-type"></select></label>
 			<label>Status:<select class="form-control input-sm f-status"></select></label>
 			<label>Sumber:<select class="form-control input-sm f-sumber"></select></label>
+			${pilihUrut()}
 			<div class="fio-filter-ujung"><label class="centang"><input type="checkbox" class="f-belum"> Hanya belum lengkap</label>
 			<label class="centang"><input type="checkbox" class="f-bentrok"> Hanya bentrok</label></div>
 		</div>
@@ -235,7 +238,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		panggil("bpt.dokumen_spbe.daftar", {
 			spbe: q(".f-spbe"), jenis: q(".f-type"), status: q(".f-status"), sumber: q(".f-sumber"),
 			bentrok: isi.find(".f-bentrok").prop("checked") ? 1 : 0, belum: isi.find(".f-belum").prop("checked") ? 1 : 0,
-			cari: (isi.find(".f-cari").val() || "").trim() || null, mulai,
+			cari: (isi.find(".f-cari").val() || "").trim() || null, mulai, urut: q(".f-urut") || "baru",
 		}).then(
 			(r) => {
 				if (nomor !== giliran) return;

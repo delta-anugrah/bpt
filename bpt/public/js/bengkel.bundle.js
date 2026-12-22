@@ -10,6 +10,8 @@
 //   BPT on a bengkel's row, a PC SPBE on a SPBE (`lokasi`, picked from `daftar().spbe`); SPBE PCs list in their
 //   own "PC SPBE" section (`pc_spbe`), since they belong to no bengkel.
 // - Every name is escaped (`esc`) or written with .text()/.val().
+import { URUT, urutkan } from "./urut.js";
+
 frappe.provide("bpt.bengkel");
 
 const M = "bpt.bengkel.";
@@ -71,6 +73,7 @@ const CSS = `
 .bpt-bengkel .angka.awas .nilai{color:var(--bk-merah)}
 .bpt-bengkel .alat{display:flex;gap:8px;align-items:center;margin-bottom:12px}
 .bpt-bengkel .alat input{max-width:320px}
+.bpt-bengkel .alat select.urut{width:auto}
 .bpt-bengkel .alat .hidup{margin-left:auto;color:var(--text-muted);font-size:var(--text-xs);white-space:nowrap}
 .bpt-bengkel .bagian{display:flex;align-items:center;gap:8px;margin:0 0 12px}
 .bpt-bengkel .bagian .catatan{color:var(--text-muted);font-size:var(--text-sm);margin-right:auto}
@@ -294,6 +297,7 @@ bpt.bengkel.pasang = function (page) {
 		<div class="galat"></div>
 		<div class="ringkas"></div>
 		<div class="alat"><input type="search" class="form-control cari" placeholder="Cari PT, kode atau kota…">
+			<select class="form-control urut" aria-label="Urutkan">${URUT.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>
 			<button class="btn btn-sm tombol" data-a="spbebaru" title="Lokasi SPBE yang sudah ada tapi belum punya gerbang">+ Daftar SPBE</button>
 			<button class="btn btn-sm tombol" data-a="pcspbe">Tambah PC SPBE</button>
 			<span class="hidup">Diperbarui otomatis saat PC aktivasi, lapor atau dicabut</span></div>
@@ -341,7 +345,9 @@ bpt.bengkel.pasang = function (page) {
 			if (!peta.has(b.company)) peta.set(b.company, []);
 			peta.get(b.company).push(b);
 		}
-		return [...peta.entries()].map(([company, situs]) => ({ company, situs })).sort((a, b) => a.company.localeCompare(b.company));
+		// a PT is as new as its first site (`dibuat`, the site's creation); Urutkan picks the order (Abel 2026-12-22)
+		const pt = [...peta.entries()].map(([company, situs]) => ({ company, situs, dibuat: situs.map((b) => b.dibuat).sort()[0] }));
+		return urutkan(pt, isi.find("select.urut").val(), (g) => g.dibuat, (g) => g.company);
 	}
 
 	function gambar() {
@@ -1281,6 +1287,7 @@ bpt.bengkel.pasang = function (page) {
 		if (situs.length > 1) frappe.confirm(`Paket berlaku untuk BPT dan SPBE PT ini. Ubah paket ${esc(b.company)} jadi ${esc(paket)}?`, ubah, () => muat(true));
 		else ubah();
 	});
+	isi.on("change", "select.urut", () => gambar());
 	isi.on("input", "input.cari", function () {
 		cari = this.value;
 		gambar();

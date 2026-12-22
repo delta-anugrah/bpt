@@ -1267,8 +1267,8 @@ def daftar() -> list[dict]:
 	for u in frappe.get_all(
 		"User",
 		filters={"name": ("in", boleh or [""])},
-		fields=["name", "full_name", "bpt_mor", "enabled", "last_login"],
-		order_by="full_name asc, name asc",
+		fields=["name", "full_name", "bpt_mor", "enabled", "last_login", "creation"],
+		order_by="creation desc, name desc",  # newest first; the screen re-sorts (Abel 2026-12-22)
 		limit_page_length=DAFTAR_MAKS,
 	):
 		hasil.append(
@@ -1279,6 +1279,7 @@ def daftar() -> list[dict]:
 				"mor": u.bpt_mor or "",
 				"aktif": int(bool(u.enabled)),
 				"login_terakhir": str(u.last_login) if u.last_login else None,
+				"dibuat": str(u.creation),  # the screen's Urutkan Terbaru/Terlama
 			}
 		)
 	return hasil
@@ -3420,6 +3421,7 @@ def _check_admin():
 				"mor",
 				"aktif",
 				"login_terakhir",
+				"dibuat",
 			}
 			assert baris[c]["nama"] == "Budi Santoso"
 
