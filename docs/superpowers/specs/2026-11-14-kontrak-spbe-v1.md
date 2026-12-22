@@ -425,9 +425,11 @@ Pertamina MOR on the Master SPBE page, page by page on one cursor. `batas` 1..50
 too, so the PC learns a deactivation; rows deleted at the gate carry `deleted_at` (a tag has none). A company,
 vehicle or crew another SPBE's gate made is not sent until the MOR edits it (then the MOR owns it), **unless that SPBE's
 "Daftar dari tablet" switch is on** (2026-12-22, set by our team on the Bengkel page): then its gate-made rows, and the
-tags of its gate-made trucks, are shared with every SPBE of the same MOR, never another MOR. Switching it off stops
-sharing (rows already pulled stay on the other PCs). Switching it on re-stamps that SPBE's gate-made rows, so PCs whose
-cursor is past them get them on the next pull. Rows changed in the last 60 seconds are sent at once but the cursor stops before them, so they come again until they settle (the same settle line as 4.8a, `spbe.potong_settle`).
+tags of its gate-made trucks, are shared with every SPBE of the same MOR, never another MOR. A row shared once stays
+shared for good (the cloud marks it): after the switch goes off its later changes (a truck BLOCKED, a crew INACTIVE,
+a tag LOST or REPLACED, a delete) still reach every PC of the MOR, so a blocked truck or lost tag never stays valid at
+another gate; only rows the gate makes after switching off stay its own. Switching it on re-stamps that SPBE's
+gate-made rows, so PCs whose cursor is past them get them on the next pull. Rows changed in the last 60 seconds are sent at once but the cursor stops before them, so they come again until they settle (the same settle line as 4.8a, `spbe.potong_settle`).
 
 | Key | Type | Rule |
 |---|---|---|
@@ -444,7 +446,7 @@ is null for a tag registered without one (2026-12-19: the gate's reader sends th
 matches the EPC alone.
 
 **`bpt.spbe.cari(tid, epc, plate)`** (read only): a tag or plate the PC does not know. Give `tid` and `epc` together
-(hex, 8..64), `epc` alone (finds only a tag registered without a TID), or `plate` (a MOR-made truck or the caller's own SPBE's, or another gate's of the same MOR while its switch is on, as `tarik_master`). A `tid` without `epc` is refused. Answers `{ada: false}` (unknown, an EPC alone for a tag that has a TID, or a TID registered with another EPC: a likely clone, the
+(hex, 8..64), `epc` alone (finds only a tag registered without a TID), or `plate` (a MOR-made truck or the caller's own SPBE's, or another gate's of the same MOR that is shared, as `tarik_master`). A `tid` without `epc` is refused. Answers `{ada: false}` (unknown, an EPC alone for a tag that has a TID, or a TID registered with another EPC: a likely clone, the
 same answer so a TID is no oracle; the cloud's audit line tells them apart), or `{ada: true, mor, mor_sendiri,
 kendaraan: {id, plate_display, type, company_name, status}, awak: null}`. Never an EPC. `awak` is always null since
 2026-12-17: a crew belongs to its company, not a truck (kept for v1 readers). `mor_sendiri`
@@ -452,7 +454,7 @@ false means another MOR's truck: the gate asks the Manager SPBE's PIN (visit `ot
 limit, a PC may call it 3000 times a day (`bpt_spbe_harian_cari`); past that, 429.
 
 **`bpt.spbe.daftar_tag(vehicle_id, epc, tid?, oleh?)`**: our team binds a truck's sticker from the gate's developer page.
-The truck must be in the caller's MOR and made by the MOR, by the caller's own SPBE, or by another gate of the MOR whose switch is on (else `{hasil: "tolak", alasan:
+The truck must be in the caller's MOR and made by the MOR, by the caller's own SPBE, or by another gate of the MOR and shared, as `tarik_master` (else `{hasil: "tolak", alasan:
 "kendaraan-tidak-ada"}`); a TID or EPC active on another truck is `{hasil: "tolak", alasan: "tag-dipakai"}`; the same
 pair again is `{hasil: "sudah"}`; a truck that already has another active tag is `{hasil: "tolak", alasan: "tag-ada"}`
 (the MOR marks the old tag lost or replaced on Master SPBE first, so a stolen PC cannot take over a tagged truck);
@@ -535,7 +537,8 @@ Pertamina MOR the rows whose `spbe` has its MOR, nobody else.
 **Temporary:** `batas-harian`, `bentrok`, `waktu-depan`, `tunda`, `perusahaan-tidak-ada`.
 
 `perusahaan-tidak-ada` (2026-12-22): an `awak` whose `company_id` the caller may not read (unknown, another MOR's, or
-another gate's company while that gate's switch is off, 4.12). Temporary because the company may arrive later in the
+another gate's company while that gate's switch is off and the company was never shared, `dibagi_mor`, 4.12). An
+edit that keeps the crew's stored company is not judged again. Temporary because the company may arrive later in the
 queue; like every temporary code it makes the rest of the batch `tunda`.
 
 **Permanent** (agent: karantina + alarm):
@@ -922,7 +925,8 @@ SPBE `daftar_tablet` ("Daftar dari tablet", off by default, our team's on the Be
 - 4.9: `awak` is stored again, now with the crew's `name` (required); `code`, `company_code` and `company_name`
   become optional (the display fields are ignored). `license_no` and face keys stay `field-asing`.
 - 4.12: `tarik_master` answers `setelan`; a gate whose switch is on shares its gate-made companies, trucks, crews and
-  tags with its MOR (`tarik_master`, `cari`, `daftar_tag`), never another MOR.
+  tags with its MOR (`tarik_master`, `cari`, `daftar_tag`), never another MOR; a row shared once keeps reaching the
+  MOR's PCs after the switch goes off (its later status changes must reach every gate that holds it).
 - 7: new temporary code `perusahaan-tidak-ada`.
 - Why still v1: `setelan` is a new answer key, `awak` was already a jenis. **The cloud first**: a crew with `name`
   reaching an older cloud is answered `sudah` and dropped (retired jenis), so bpt v0.0.131 ships before the PC sends

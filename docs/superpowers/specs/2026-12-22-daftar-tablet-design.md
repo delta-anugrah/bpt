@@ -22,7 +22,9 @@ Second part: when the RFID tag is read but the plate camera fails, the lane alre
 4. Drivers made on the tablet go to the cloud (jenis `awak` comes back, without face data) under the same id, so the
    cloud and the tablet hold one row. A tablet warns when a driver of the same name already exists in that company.
 5. While an SPBE's switch is on, the companies, vehicles, their tags and drivers its gate made are shared with every
-   SPBE of the same MOR (tarik_master and cari), not only the maker's.
+   SPBE of the same MOR (tarik_master, cari and daftar_tag), not only the maker's. A row shared once stays shared after
+   the switch goes off, so its later changes (a tag LOST, a truck BLOCKED) still reach every gate that holds it (Abel
+   2026-12-22); rows made after switching off stay the maker's.
 6. Master SPBE (cloud page) marks gate-made rows "Dari tablet" so MOR sees where they came from.
 7. Gate switch "Plat dari RFID (sembunyikan gagal baca)" (local, Setelan Gate, default off): when on and the lane is
    identified by the tag alone, the screen shows the tag vehicle's plate as normal (small note "dari RFID"), not red,
@@ -33,15 +35,16 @@ Second part: when the RFID tag is read but the plate camera fails, the lane alre
 ## Non-goals
 
 - Face templates never leave the PC (UU PDP). No licence number to the cloud.
-- No change when the switch is off: gate-made rows stay private to their SPBE (security review 2026-12-17/19) and the
-  tablet shows the old pages with their old permissions.
+- No change when the switch is off: gate-made rows never shared stay private to their SPBE (security review
+  2026-12-17/19) and the tablet shows the old pages with their old permissions.
 - No offline RFID registration (a tag still needs the cloud online: `TAG_CLOUD_OFFLINE`).
 
 ## Risk (accepted by Abel 2026-12-22)
 
 While the switch is on, a stolen or broken PC of that SPBE can push companies, trucks and tags that every SPBE of its
-MOR will trust. Keep it on only where needed; off returns to the old rule for new pulls (rows already pulled by other
-SPBEs stay there until MOR edits or deactivates them).
+MOR will trust. Keep it on only where needed; off returns to the old rule for rows made after it, while rows shared
+before keep reaching the MOR's PCs with their later changes (a LOST tag or BLOCKED truck must not stay valid at
+another gate).
 
 ## Approaches considered
 
@@ -95,13 +98,18 @@ the same way only if the switch is on (MOR owns MOR-made rows; the cloud would a
 ### C4. Cloud sharing rule
 
 `tarik_master`, `cari` (plate) and `daftar_tag` treat a gate-made company, vehicle, crew and tag as the MOR's when
-its SPBE's `daftar_tablet` is on now, else as before (the maker's SPBE only). Implemented in the queries that
-today exclude "another SPBE's gate-made row".
+its SPBE's `daftar_tablet` is on now or the row was shared once (`dibagi_mor`), else as before (the maker's SPBE
+only). Same MOR only; `cari` also wants the truck's own `mor` to be the PC's. `dibagi_mor` is set by `segarkan` on
+the gate's existing gate-made masters when the switch goes on, and by `tandai_dibagi` when `spbe._tulis` saves a
+gate-made master while it is on; it is never cleared (Abel 2026-12-22: rows shared once keep updating after
+switch-off). A tag follows its truck's mark. Rows made after switch-off stay private. Implemented in the queries
+that today exclude "another SPBE's gate-made row" (`master_spbe._milik`, `_boleh_baca`).
 
 ## Cloud (bpt) parts
 
 - `SPBE.daftar_tablet` (Check, default 0, label "Daftar dari tablet"); classify it `tidak` in `skema` (no row-hash
-  change, the copy need not upgrade with it).
+  change, the copy need not upgrade with it). A hidden Check `dibagi_mor` (permlevel 1, skema `tidak`) on
+  Perusahaan, Kendaraan and Awak SPBE marks a row shared once (C4).
 - Set only by `bengkel` (new method, e.g. `atur_daftar_tablet(spbe, aktif)`, `_jaga`, mode sumber, audit line, rate
   limited like its siblings); the Lokasi page's SPBE section gets a toggle with a one-line warning of the risk above.
 - `master_spbe.tarik` adds `setelan`; sharing rule C4; `spbe.kirim` stores `awak` (C3).

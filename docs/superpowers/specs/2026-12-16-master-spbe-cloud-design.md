@@ -73,7 +73,7 @@ two trucks for cross-lane reads). Reminder for Abel: replace the PT NEXIO data w
 - **Visits.** New optional visit keys: `driver_pengganti`, `alasan_pengganti`, `penyetuju_kode`, `penyetuju_nama`,
   `mor_lain`; the substitute photo (dropped 2026-12-17: a crew belongs to its PT, not a truck) through an upload door like `kamera.unggah`, stored encrypted in Spaces.
 - **Migration.** Existing company and vehicle rows get `mor` from their SPBE; ids kept (the PC already uses them).
-- **Kept compatible.** A gate still sending `perusahaan`/`kendaraan` gets `sudah` (as `awak` since 2026-11-17), so
+- **Kept compatible.** A gate still sending `perusahaan`/`kendaraan` gets `sudah` (as `awak` from 2026-11-17 until 2026-12-22, when it was stored again: `2026-12-22-daftar-tablet-design.md`), so
   field PCs never park their queues. Cloud ships before the PCs: an older cloud answers `field-asing` to new keys.
 
 ## 4. agen-lokasi, phase 2

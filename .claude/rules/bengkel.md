@@ -181,7 +181,7 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   `pembaruan_hasil`, `pembaruan_waktu`, `pembaruan_pesan` (2026-12-20), read from `Perangkat Lokasi` by `PC_KOLOM`
   (`KUNCI_PC`); never `kode_hash` or `sidik`, and `_check` asserts no code
   or hash is anywhere in the answer), each with `jenis`; `situs_spbe`, one entry per SPBE site with the same keys plus
-  `gerbang` (its gate row, or None); the registered PTs not yet a bengkel, the gate rows (`spbe`: `nama`, `nama_spbe`,
+  `gerbang` (its gate row, or None) and `daftar_tablet` (0/1, its gate row's switch; 0 with no gate row); the registered PTs not yet a bengkel, the gate rows (`spbe`: `nama`, `nama_spbe`,
   `mor`, `plant_floor`), `lokasi_spbe` (SPBE sites with no gate row) and the SPBE PCs (`pc_spbe`), and `pc_aktif` (whether the device host's gate secret `bpt_perangkat_gerbang` is set and
   `perangkat.ca_siap()`, the device CA usable; never the values). The page warns
   "Aktivasi PC belum aktif di server ini." when it is false.
@@ -206,7 +206,9 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
     SPBE like the other methods and an `aktif` other than 0/1 or "0"/"1" ("Status tidak valid."), saves
     `SPBE.daftar_tablet` (permlevel 1, so only through this method) with `ignore_permissions`, runs
     `master_spbe.segarkan` when switched on, and writes audit `bengkel:atur_daftar_tablet` with before and after.
-    `daftar`'s `situs_spbe` cards carry `daftar_tablet`. Off by default: masters come from the cloud only. Check
+    `daftar`'s `situs_spbe` cards carry `daftar_tablet`. Off by default: masters come from the cloud only. Switching
+    it off keeps what was shared shared (`dibagi_mor`, replikasi.md SPBE data), its later changes included; the
+    Matikan confirm says so. Check
     `_cek_daftar_tablet` in `bengkel._check`.
   The owner dialog has "Pakai akun pemilik yang sudah ada" (`akun_lama`: hides name and password).
   Per PC a dot and a chip: Aktif (green; yellow before its first report, "Lapor terakhir
