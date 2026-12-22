@@ -332,6 +332,10 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		1,
 		"_uji_tarik: ages the check's own rows past SETTLE, inside _check_kirim's rollback",
 	),
+	("bpt/spbe.py", 'frappe.db.set_value("Dokumen SPBE"'): (
+		2,
+		"_uji_cek: flips belum_lengkap (`tidak` in skema, never sent) and back, inside _check_kirim's rollback",
+	),
 	("bpt/spbe.py", "frappe.db.set_value(INDUK,"): (
 		4,
 		"Kunjungan SPBE's foto_masuk/foto_keluar, `tidak` in skema (never sent), update_modified=False: "

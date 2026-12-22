@@ -354,6 +354,7 @@ oldest live one answers:
 | `di_spbe_ini` | bool | that document is the caller's SPBE's |
 | `status` | enum or null | its status (`OPEN`, `IN_USE`, `CONSUMED`) |
 | `spbe_nama` | text or null | its SPBE's display name, only when `ada` |
+| `belum_lengkap` | bool | (2026-12-22, added; an older gate ignores it) that document is an Import Excel draft still missing its type, company, product or validity: `tarik_dokumen` does not send it until the SPBE's MOR or Admin SPBE completes it (Lengkapi on Dokumen SPA/LO), so the tablet should say "belum lengkap" instead of waiting for it |
 
 No company, vehicle or maker is returned. Call limit per account: 30 per 60 s (site config `bpt_spbe_batas_cek`). The
 audit line holds the type and the result, never the number.
