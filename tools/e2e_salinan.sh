@@ -74,9 +74,9 @@
 #      Company with its gudang, and the registered PT's Alokasi row put back unlinked.
 #  11. SPBE data (bpt/spbe.py, Phase 4): perangkat._uji_siapkan (the gate secret from <folder>/per/gerbang_perangkat),
 #      spbe.siapkan_uji makes the test SPBE UJI-E2E11 (MOR 3), its PC row Aktif and account (<folder>/spbe11.key and
-#      .sertifikat, 0600); tools/spbe_tiruan.py posts 3 visits with --perbarui --lama (`baru 15, sudah 6`: company,
-#      vehicle, document, visit with its driver_name, the visit COMPLETED; an old sender's awak and bongkar answered
-#      sudah and not stored), --ulang (`sudah 21`), --basi (the first IN_SITE state, higher seq: `sudah 1`, still
+#      .sertifikat, 0600); tools/spbe_tiruan.py posts 3 visits with --perbarui --lama (`baru 18, sudah 3`: company,
+#      vehicle, document, visit with its driver_name, a crew of the company, the visit COMPLETED; an old sender's
+#      bongkar answered sudah and not stored), --ulang (`sudah 21`), --basi (the first IN_SITE state, higher seq: `sudah 1`, still
 #      COMPLETED); putaran -> the copy holds 3 COMPLETED visits with the driver's name and no langkah row, the `&`
 #      company name as sent, every seq 0 or empty (never replicated), and cocokkan of today repairs 0. Cleanup (also on failure, and
 #      before the run): the SPBE and its rows on the copy (flag bpt_replikasi, deleted not archived), then
@@ -1770,8 +1770,8 @@ for coba in $(seq 1 10); do
 	sleep 10
 done
 echo "$KIRIM11"
-# 3 x (company, vehicle, document, visit) + 3 visits COMPLETED; an old sender's awak and bongkar per visit: sudah 6
-[ "$KIRIM11" = "baru 15, sudah 6, tolak 0" ] || { echo "GAGAL: the first batch did not answer baru 15, sudah 6"; exit 1; }
+# 3 x (company, vehicle, document, visit, crew) + 3 visits COMPLETED; an old sender's bongkar per visit: sudah 3
+[ "$KIRIM11" = "baru 18, sudah 3, tolak 0" ] || { echo "GAGAL: the first batch did not answer baru 18, sudah 3"; exit 1; }
 ULANG11=$(tiruan11 --ulang) || true
 echo "$ULANG11"
 [ "$ULANG11" = "baru 0, sudah 21, tolak 0" ] || { echo "GAGAL: the resend did not answer sudah 21"; exit 1; }
@@ -1783,10 +1783,10 @@ py "$CLOUD" <<'PY'
 s = os.environ["E2E_SPBE11"]
 k = frappe.get_all("Kunjungan SPBE", filters={"spbe": s}, fields=["name", "state"])
 cek(len(k) == 3 and all(x.state == "COMPLETED" for x in k), f"the cloud's visits of {s}: {k}")
-# the retired jenis (contract 11): answered sudah, nothing stored
-cek(not frappe.db.count("Awak SPBE", {"spbe": s}), f"the cloud stored an old sender's awak of {s}")
+# a crew is stored again (contract 4.9, 2026-12-22); the retired bongkar (contract 11): answered sudah, nothing stored
+cek(frappe.db.count("Awak SPBE", {"spbe": s}) == 3, f"the cloud's crews of {s}")
 cek(not frappe.db.count("Langkah Kunjungan", {"parent": ("in", [x.name for x in k])}), "the cloud stored a bongkar")
-print("cloud:", len(k), "visits COMPLETED, no awak or bongkar stored")
+print("cloud:", len(k), "visits COMPLETED, 3 crews, no bongkar stored")
 PY
 putaran
 py "$ONPREM" <<'PY'

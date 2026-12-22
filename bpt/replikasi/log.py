@@ -337,7 +337,11 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"Kunjungan SPBE's foto_masuk/foto_keluar, `tidak` in skema (never sent), update_modified=False: "
 		"unggah_foto and _check_foto_lihat (rolled back); _check_foto sets and clears deleted_at inside its rollback",
 	),
-	("bpt/master_spbe.py", "update `tab{"): (1, "_uji_tarik: ages the check's own master rows past SETTLE, inside _check's rollback"),
+	("bpt/master_spbe.py", "update `tab{"): (
+		2,
+		"_uji_tarik: ages the check's own master rows past SETTLE, inside _check's rollback; segarkan: logged by"
+		" catat_banyak right after",
+	),
 	("bpt/setup.py", '_bulk("Tabung LPG"'): (1, "seed: _bulk logs its rows"),
 	("bpt/setup.py", '_bulk("Retest Tabung"'): (1, "seed: _bulk logs its rows"),
 	("bpt/setup.py", '_bulk("Jejak Proses Tabung"'): (1, "seed: a child row; its parent is logged by _bulk"),

@@ -123,7 +123,8 @@ REPLIKA = {
 	},
 	# SPBE Gate data (Phase 4; contract kontrak-spbe-v1.md): the SPBE, then its data. `seq` is the PC's sync
 	# bookkeeping, not data: never sent
-	"SPBE": {"field": ("kode", "nama_spbe", "mor", "kota", "plant_floor"), "tidak": ()},
+	# daftar_tablet (design 2026-12-22): the cloud's switch for its PC, not data the copy shows
+	"SPBE": {"field": ("kode", "nama_spbe", "mor", "kota", "plant_floor"), "tidak": ("daftar_tablet",)},
 	"Perusahaan SPBE": {
 		"field": ("spbe", "mor", "created_at", "updated_at", "deleted_at", "code", "nama", "kind", "status"),
 		"tidak": ("seq",),
@@ -329,6 +330,8 @@ def _check(kosong=False):
 
 	# Downtime Entry is not replicated (design rev 3 §5): the on-prem copy has no downtime screen.
 	assert "Downtime Entry" not in REPLIKA, "Downtime Entry must not be in REPLIKA"
+	# the cloud's tablet switch never reaches the copy: an older copy needs no upgrade with it (design 2026-12-22)
+	assert "daftar_tablet" in REPLIKA["SPBE"]["tidak"] and "daftar_tablet" not in kolom("SPBE"), "SPBE.daftar_tablet must be tidak"
 	from bpt.replikasi import konfig_uji, log
 
 	with konfig_uji(bpt_mode="sumber"):
