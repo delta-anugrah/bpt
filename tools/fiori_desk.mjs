@@ -145,7 +145,7 @@ for (const [nama, user, path, fiori] of LAYAR) {
       for (const d of dialog) gagal.push(`${tanda}: dialog "${d.slice(0, 80)}"`);
       // at 1440: Master SPBE's sidebar marks its own tab only (Frappe alone marked the last link, Awak), and a dialog
       // field without its own placeholder gets one (fiori_spbe.bundle.js)
-      const TAB = {'master-perusahaan': 'Perusahaan Angkutan', 'master-kendaraan': 'Kendaraan', 'master-awak': 'Awak'};
+      const TAB = {'master-perusahaan': 'Transportir & Agen', 'master-kendaraan': 'Kendaraan', 'master-awak': 'Awak'};
       if (w === 1440 && TAB[nama]) {
         const aktif = await page.$$eval('.body-sidebar .active-sidebar .sidebar-item-label', (l) => l.map((e) => e.textContent.trim()));
         if (aktif.join('|') !== TAB[nama]) gagal.push(`${tanda}: sidebar aktif ${JSON.stringify(aktif)}, harus "${TAB[nama]}"`);
