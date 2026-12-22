@@ -745,7 +745,8 @@ bpt.master.pasang = function (page, wrapper) {
 						const atas = document.createElement("div");
 						const tid = document.createElement("span");
 						tid.className = "tid";
-						tid.textContent = t.tid ? `TID ${t.tid}` : "Tanpa TID";
+						const sisi = { SOPIR: "Sisi Sopir", KENEK: "Sisi Kenek" }[t.sisi] || "Sisi belum diisi";
+						tid.textContent = `${sisi}: ${t.tid ? `TID ${t.tid}` : "Tanpa TID"}`;
 						atas.append(tid, pil(t.status));
 						kotak.appendChild(atas);
 						const daftar = document.createElement("div");

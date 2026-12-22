@@ -1198,13 +1198,13 @@ def cari(tid=None, epc=None, plate=None, **kwargs):
 
 
 @frappe.whitelist(methods=["POST"])
-def daftar_tag(vehicle_id=None, tid=None, epc=None, oleh=None, **kwargs):
-	"""Our team binds a truck's RFID tag (EPC key, TID optional) from the gate's developer page."""
+def daftar_tag(vehicle_id=None, tid=None, epc=None, oleh=None, sisi=None, **kwargs):
+	"""Our team binds a truck's RFID tag (EPC key, TID optional, side SOPIR/KENEK optional) from the gate's developer page."""
 	from bpt import master_spbe, perangkat
 
 	perangkat._kosongkan_form()
 	baris = {"id": secrets.token_hex(8), "ip": perangkat._info()["ip"]}
-	return perangkat._tanpa_galat(baris, lambda: master_spbe.daftar_tag(_jaga("tag"), vehicle_id, tid, epc, oleh))
+	return perangkat._tanpa_galat(baris, lambda: master_spbe.daftar_tag(_jaga("tag"), vehicle_id, tid, epc, oleh, sisi))
 
 
 # ---------- the gate CCTV photo door `bpt.spbe.unggah_foto` (spec 2026-12-21-spbe-foto-gate-twin, section 2) ----------
