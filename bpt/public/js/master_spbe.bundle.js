@@ -214,7 +214,7 @@ bpt.master.pasang = function (page, wrapper) {
 	isi.find(".f-mor").on("change", () => muat());
 	// the tab comes from the sidebar's link (?tab=, Abel 2026-12-17: one sidebar entry per list); Frappe matches the
 	// sidebar's active entry by path only, so the one with this tab is marked here
-	const JUDUL = { perusahaan: "Perusahaan Angkutan", kendaraan: "Kendaraan", awak: "Awak" };
+	const JUDUL = { perusahaan: "Transportir & Agen", kendaraan: "Kendaraan", awak: "Awak" };
 	function tandaiSidebar() {
 		const a = $(`.item-anchor[href$="master-spbe?tab=${tab}"]`).first();
 		if (!a.length) return;

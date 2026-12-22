@@ -38,7 +38,7 @@ on the diff.
   `boot` drops Manufacturing and Stock, and BPT's for Pro owners and operators (Pertamina keeps BPT Live alone). Paket Max
   alone is no BPT's: `boot` drops BPT's icon, sidebar, BPT Live (`page_info`) and Beranda workspace for a user with no
   BPT role, and "spbe" for anyone with no SPBE role, except who holds Setelan Akses `spbe_live` (Pertamina and Pertamina MOR
-  by default), `dokumen_spbe` or `cctv`, who keeps it with SPBE Live, Dokumen SPA/LO, CCTV Gate and the three Master SPBE items (Perusahaan Angkutan, Kendaraan, Awak) only, each by its switch (CCTV Gate by `cctv`, the Master SPBE items by `dokumen_spbe`) (2026-11-30: one SPBE icon, as BPT's sidebar is BPT Live alone for them;
+  by default), `dokumen_spbe` or `cctv`, who keeps it with SPBE Live, Dokumen SPA/LO, CCTV Gate and the three Master SPBE items (Transportir & Agen, Kendaraan, Awak) only, each by its switch (CCTV Gate by `cctv`, the Master SPBE items by `dokumen_spbe`) (2026-11-30: one SPBE icon, as BPT's sidebar is BPT Live alone for them;
   any role switched on keeps it too, as long as Frappe sends it the sidebar: it reads Plant Floor; the SPBE icon follows
   the same four switches, `akses.IKON_FITUR` `spbe`, `spbe_live`, `dokumen_spbe`, `cctv`). `boot` also drops
   the `Laporan SPBE` sidebar (module Manufacturing, so every Plant Floor reader got it) for anyone without `spbe_live`.
@@ -195,7 +195,7 @@ on the diff.
   edited permission, the tier, Pertamina, Alokasi, `_isi_kunci`, `_siapkan_perusahaan` and ERPNext's default
   warehouses. Then `_cek_spbe_contoh` (the seeded CNR, skipped with a note when unseeded: its owner reads both PTs and
   BPT screens SMD only, its Max operator its 8 stations and nothing of BPT's, Laporan and BPT Live refuse an SPBE, an
-  MBD owner gets no SPBE sidebar or icon, Pertamina gets them with SPBE Live, Dokumen SPA/LO, CCTV Gate and the three Master SPBE items (Perusahaan Angkutan, Kendaraan, Awak) only), `_cek_spbe_kosong` (a Max operator whose site has no station
+  MBD owner gets no SPBE sidebar or icon, Pertamina gets them with SPBE Live, Dokumen SPA/LO, CCTV Gate and the three Master SPBE items (Transportir & Agen, Kendaraan, Awak) only), `_cek_spbe_kosong` (a Max operator whose site has no station
   yet: Downtime by site, lists, Downtime Analysis and its export, then its first station's downtime; before that, another company's station sent with its own `plant_floor` is
   refused, `peran.tersimpan`), `_cek_tulis_max` (Paket Max's writes and the 2026-12-09 bypasses, below, including the DO form's `ERPNEXT_DO`/`DOK_DO` calls with own and foreign values, a Supplier party, the address overrides (`detail_pihak` and `cek_tautan` without `saring`'s mark, a client's `ignore_permissions`, MBD's address on SMD's DO, the Item search's `customer` filter), `savedocs`/`bulk_update` of a child row, a station's discard, a decoy `method` field and a station with no site; `_cek_spbe_kosong` replays that an SPBE-only Max gets no DO), `_cek_dua_pemilik`
   (an owner holding both owner roles: the union, one default each, Max while either PT is Max), all through the

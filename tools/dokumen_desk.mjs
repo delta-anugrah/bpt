@@ -168,7 +168,7 @@ async function ikon(user, siapa, ada) {
 async function master(user, siapa) {
   const page = await open(SITE, user, '/desk/dokumen-spa-lo');
   await page.waitForSelector('.item-anchor[href*="master-spbe?tab=awak"]', {timeout: 30000}).catch(() => fails.push(`${siapa}: no Awak item in the sidebar`));
-  for (const [tab, judul] of [['perusahaan', 'Perusahaan Angkutan'], ['kendaraan', 'Kendaraan'], ['awak', 'Awak']]) {
+  for (const [tab, judul] of [['perusahaan', 'Transportir & Agen'], ['kendaraan', 'Kendaraan'], ['awak', 'Awak']]) {
     await page.click(`.item-anchor[href*="master-spbe?tab=${tab}"]`);
     await page.waitForURL(new RegExp(`master-spbe\\?tab=${tab}`), {timeout: 15000}).catch(() => fails.push(`${siapa}: ${judul} opened ${page.url()}`));
     // Desk's head shows the breadcrumb "Master SPBE"; set_title names the list in the browser tab
