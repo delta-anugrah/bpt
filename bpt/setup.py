@@ -1044,9 +1044,13 @@ def _ensure_brand():
 		oauth.enable_dynamic_client_registration = 0
 		oauth.save(ignore_permissions=True)
 	# a new User form takes the "time_zone" default (frappe.sys_defaults), not System Settings: a demo account got
-	# Asia/Kolkata while the site ran Asia/Jakarta, and its DO times were 1.5 h off (demo 2026-12-09)
+	# Asia/Kolkata while the site ran Asia/Jakarta, and its DO times were 1.5 h off (demo 2026-12-09). Only WIB, WITA
+	# or WIT (pengguna.ZONA, Abel 2026-12-22): another System Settings zone gives WIB, System Settings itself untouched
+	from bpt.pengguna import ZONA
+
 	zona = frappe.db.get_single_value("System Settings", "time_zone")
-	if zona and frappe.db.get_default("time_zone") != zona:
+	zona = zona if zona in ZONA else ZONA[0]
+	if frappe.db.get_default("time_zone") != zona:
 		frappe.db.set_default("time_zone", zona)
 	# email and boot read these two as defaults, which save() only writes when the field itself changed
 	for key in ("disable_standard_email_footer", "disable_change_log_notification"):

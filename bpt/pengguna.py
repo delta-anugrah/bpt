@@ -35,6 +35,10 @@ TOLAK_PEMILIK = "Pemilik dibuat dari halaman Lokasi (menu Developer)."
 # as System Manager (never an owner: `BENGKEL_SAJA`)
 SANDI_CLOUD = frozenset({peran.PERTAMINA, peran.PERTAMINA_MOR, peran.OPERATOR, peran.OPERATOR_SPBE, peran.MAX})
 SANDI_BARU = SANDI_CLOUD | {"System Manager"}
+# Indonesia's three zones only (Abel 2026-12-22): a demo account got Asia/Kolkata and its DO times were 1.5 h off;
+# `public/js/user.js` offers the same three, `setup._ensure_brand` makes the first the new-form default
+ZONA = ("Asia/Jakarta", "Asia/Makassar", "Asia/Jayapura")
+TOLAK_ZONA = "Zona waktu hanya WIB, WITA atau WIT."
 
 
 def _aktif(doc) -> bool:
@@ -73,6 +77,7 @@ def isi(doc, method=None):
 
 def sebelum(doc, method=None):
 	"""doc_events User `before_validate`, before Frappe's validate sets the user type and asks for a role."""
+	cek_zona(doc)
 	# never stored: they only feed Frappe's own new_password
 	sandi, ulang = doc.get("bpt_sandi"), doc.get("bpt_sandi_ulang")
 	doc.bpt_sandi = doc.bpt_sandi_ulang = None
@@ -130,6 +135,16 @@ def sebelum(doc, method=None):
 	buang = set(PERAN) | ({peran.MAX} if pilih not in TERCAKUP else set())
 	doc.set("roles", [r for r in doc.get("roles", []) if r.role not in buang])
 	doc.append("roles", {"role": pilih})
+
+
+def cek_zona(doc):
+	"""Every mode, every save path: an empty zone becomes WIB (before Frappe's `set_time_zone` copies System Settings'),
+	a new or changed zone must be one of `ZONA`; an old account keeping another stored zone still saves."""
+	if not doc.get("time_zone"):
+		doc.time_zone = ZONA[0]
+	lama = doc.get_doc_before_save()
+	if doc.time_zone not in ZONA and (not lama or lama.get("time_zone") != doc.time_zone):
+		frappe.throw(TOLAK_ZONA)
 
 
 def _tersimpan(doc) -> set[str]:
@@ -386,6 +401,7 @@ def _check():
 				pass
 			assert not admin.get("new_password")
 			frappe.set_user("Administrator")
+			_cek_zona()
 
 		_cek_cloud(pf)
 		# the copy: a typed password is refused, never dropped, and the fields change nothing
@@ -410,6 +426,36 @@ def _check():
 	assert not frappe.db.exists("User", email), "pengguna._check left its test account"
 	_cek_daftar()
 	print("ok")
+
+
+def _cek_zona():
+	"""Zona Waktu: WIB, WITA or WIT only; a new user gets WIB; an old account keeping another stored zone still saves.
+	Runs inside `_check`'s no-commit, rolled-back block."""
+	assert frappe.db.get_default("time_zone") in ZONA, "the new-form time zone default is not WIB/WITA/WIT: run migrate"
+	def baru(email, **f):
+		return frappe.get_doc({"doctype": "User", "email": email, "first_name": "Uji", "send_welcome_email": 0} | f)
+
+	u = baru("uji-pengguna-zona@contoh.test").insert()
+	assert u.time_zone == "Asia/Jakarta", f"a new user got {u.time_zone}, not Asia/Jakarta"
+	for langkah, simpan in (
+		("a new user", lambda: baru("uji-pengguna-zona-lain@contoh.test", time_zone="Asia/Kolkata").insert()),
+		("a change", lambda: frappe.get_doc("User", u.name).update({"time_zone": "Asia/Kolkata"}).save()),
+	):
+		try:
+			simpan()
+			raise AssertionError(f"Asia/Kolkata saved on {langkah}")
+		except frappe.ValidationError as e:
+			assert TOLAK_ZONA in str(e), f"{langkah} refused for another reason: {e}"
+	assert not frappe.db.exists("User", "uji-pengguna-zona-lain@contoh.test")
+	u = frappe.get_doc("User", u.name)
+	u.time_zone = "Asia/Makassar"
+	u.save()
+	# an account made before this rule keeps its zone as long as a save leaves it alone
+	frappe.db.set_value("User", u.name, "time_zone", "Asia/Kolkata")
+	u = frappe.get_doc("User", u.name)
+	u.first_name = "Uji Lama"
+	u.save()
+	assert frappe.db.get_value("User", u.name, "time_zone") == "Asia/Kolkata", "an old account's zone changed"
 
 
 def _cek_cloud(pf):
