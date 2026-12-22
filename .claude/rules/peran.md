@@ -171,7 +171,7 @@ on the diff.
   replication accounts first; `sesudah` calls `akun.beri_sandi_sementara`: 24 h, changed at the first sign-in, which shows
   the OTP QR only for a role that needs the OTP (System Manager always, others by Setelan Akses `otp`); audit `pengguna:sandi_sementara` after commit, never the password). Whoever types it enrols the phone, so
   (leak hunt 2026-12-16) an existing account gets one only when its STORED and sent roles are all in
-  `pengguna.SANDI_CLOUD` (Pertamina, Pertamina MOR, BPT User, SPBE User, Paket Max; a new account also System Manager),
+  `pengguna.SANDI_CLOUD` (Pertamina, Pertamina MOR, BPT User, SPBE User, Admin SPBE, Paket Max; a new account also System Manager),
   never an owner-made account or the caller itself, and Frappe's web "Reset OTP Secret" is refused outside tunggal
   (`blokir.TUNGGAL_METODE`): together they let a System Manager take over a peer. The PC and Admin Pertamina refusal
   judges the stored roles too. An existing owner's form saves (its role is held, nothing re-scoped); the owner roles are refused as a new pick ("Pemilik dibuat dari
