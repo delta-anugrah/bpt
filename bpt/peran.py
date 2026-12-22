@@ -11,6 +11,8 @@
 - Pemilik SPBE and SPBE User: the same for an SPBE (Jesse 2026-10-30). An owner of a BPT and an SPBE holds both owner
   roles and reads the union. Without a BPT role (`PERAN_BPT`) there is no BPT screen, Paket Max or not: no BPT icon,
   sidebar, BPT Live, Beranda or Asisten (`boot`, asisten), no Retest Tabung or Tabung LPG. Their sidebar is SPBE's.
+- Admin SPBE (Abel 2026-12-22): one SPBE site's own admin, scoped like SPBE User, never Paket Max (`PERAN_PAKET`). It
+  writes its own SPBE's Master SPBE rows and SPA/LO and nothing else; its SPBE sidebar keeps those pages only.
 
 A site is a Plant Floor with a code (`LOKASI`), one per company: a BPT or an SPBE (Plant Floor.bpt_jenis). Scope covers
 every site; BPT-only screens (BPT Live, the map, Alokasi, Laporan) filter on `BPT`.
@@ -43,19 +45,27 @@ OPERATOR = "BPT User"
 # an SPBE's owner and operator (Jesse 2026-10-30): scoped like a BPT's, on the SPBE sidebar, no BPT screen
 PEMILIK_SPBE = "Pemilik SPBE"
 OPERATOR_SPBE = "SPBE User"
+# one SPBE's own admin (Abel 2026-12-22, design 2026-12-22-admin-spbe): scoped to one SPBE site like SPBE User, writes
+# its own SPBE's Master SPBE rows and SPA/LO only (master_spbe.boleh_tulis, dokumen_spbe._boleh_tulis); never Paket Max,
+# never made by an owner (akun_pemilik), cloud only (akun.PERAN_CLOUD)
+ADMIN_SPBE = "Admin SPBE"
 # owners and operators of a company on the Max package (Company.bpt_paket; blank counts as Max): BPT Live, Asisten PERTA PAS,
 # stations, downtime, stock and DOs. Pro keeps retests, cylinders and Laporan (Jesse 2026-10-22). Given only by `atur`.
 MAX = "Paket Max"
 # "Perusahaan (Paket)" and the demo switches live in the Developer sidebar since 2026-11-19 (System Manager only, by mode:
 # `blokir.DEVELOPER_MODE`), no longer in the BPT and System sidebars
 DIATUR = ("Company", "Warehouse", "Plant Floor", "Workstation")  # the User Permissions this module owns
-TERCAKUP = (PEMILIK, OPERATOR, PEMILIK_SPBE, OPERATOR_SPBE)  # the roles `atur` scopes by company
+TERCAKUP = (PEMILIK, OPERATOR, PEMILIK_SPBE, OPERATOR_SPBE, ADMIN_SPBE)  # the roles `atur` scopes by company
+# the roles a company's package applies to (Paket Max): an Admin SPBE alone never gets it, so no stations or DOs
+PERAN_PAKET = (PEMILIK, OPERATOR, PEMILIK_SPBE, OPERATOR_SPBE)
 PERAN_GUDANG = (PEMILIK, OPERATOR)  # the roles that get the company's root Warehouse permission (an SPBE has no gudang)
 PEMILIK_SEMUA = (PEMILIK, PEMILIK_SPBE)  # owners read the union of their companies' sites; operators keep their site(s)
 # the roles with BPT screens. Paket Max alone (an SPBE-only owner or operator) is no BPT's: no BPT Live, Beranda, BPT
 # icon or Asisten, though their pages and icon take Max (Phase 2, 2026-10-30)
 PERAN_BPT = (PEMILIK, OPERATOR, PERTAMINA, PERTAMINA_MOR)
-PERAN_SPBE = (PEMILIK_SPBE, OPERATOR_SPBE)  # the SPBE icon and sidebar (Pertamina's hold SPBE Live alone)
+PERAN_SPBE = (PEMILIK_SPBE, OPERATOR_SPBE, ADMIN_SPBE)  # SPBE-site roles: scope (`lingkup_spbe`), no stock or DOs
+# the SPBE icon and the whole SPBE sidebar; anyone else (Pertamina's, an Admin SPBE) keeps only its pages' items (`boot`)
+PERAN_SPBE_SIDEBAR = (PEMILIK_SPBE, OPERATOR_SPBE)
 # every site, BPT or SPBE (scope), and a BPT only (BPT Live, the map, Alokasi, Laporan). Plant Floor.bpt_jenis, 2026-10-30
 LOKASI = {"bpt_kode": ("is", "set")}
 BPT = LOKASI | {"bpt_jenis": "BPT"}
@@ -113,7 +123,9 @@ def atur(user: str, company: str | list, plant_floor: str | list | None = None):
 	_tulis(user, ingin)
 	# no Paket Max without a site, owner or operator (J4, K1): with no Workstation permission Max's downtime
 	# list would be every site's, and its screens filter stations by those permissions
-	_paket(user, any(c.bpt_paket != "Pro" for c in perusahaan) and bool(pfs))
+	# an Admin SPBE alone has no package (Abel 2026-12-22): Max would give it stations and their screens
+	berpaket = bool(set(PERAN_PAKET) & set(frappe.get_roles(user)))
+	_paket(user, berpaket and any(c.bpt_paket != "Pro" for c in perusahaan) and bool(pfs))
 
 
 def _paket(user: str, maks: bool):
@@ -810,10 +822,10 @@ def boot(bootinfo):
 		# its module): everyone else reading Plant Floor got it too. Pertamina's keep it with SPBE Live alone, as BPT's
 		# sidebar is BPT Live alone for them (Abel 2026-11-30: one SPBE icon, like BPT); akses.pangkas then drops it
 		# with `spbe_live` off
-		if not roles & set(PERAN_SPBE):
+		if not roles & set(PERAN_SPBE_SIDEBAR):
 			from bpt import akses
 
-			# anyone given `spbe_live` (Pertamina's by default; a role a System Manager switched it on for, else the SPBE
+			# an Admin SPBE (Abel 2026-12-22) the same way: its SPA/LO and Master SPBE pages only. Anyone given `spbe_live` (Pertamina's by default; a role a System Manager switched it on for, else the SPBE
 			# icon it then gets would point at no sidebar, leak hunt 2026-11-30): the page alone, never Plant Floor or stations
 			# (and the SPA/LO page behind `dokumen_spbe`)
 			halaman = {
@@ -1152,7 +1164,7 @@ MASTER_MOR = ("Perusahaan SPBE", "Kendaraan SPBE", "Awak SPBE", "Tag RFID SPBE")
 
 def lingkup_spbe(user: str) -> None | str | list[str]:
 	"""The SPBE gate rows `user` reads: None every one (Administrator, System Manager, Pertamina); a MOR ("MOR 3") for
-	a Pertamina MOR user whose `bpt_mor` is one of MOR ("" without a valid one); for Pemilik SPBE and SPBE User the
+	a Pertamina MOR user whose `bpt_mor` is one of MOR ("" without a valid one); for Pemilik SPBE, SPBE User and Admin SPBE the
 	codes of the gate rows whose `plant_floor` is one of the user's Plant Floor permissions (a list, maybe empty);
 	"" none for anyone else (a BPT-only owner or operator included)."""
 	roles = set(frappe.get_roles(user))
@@ -1166,6 +1178,17 @@ def lingkup_spbe(user: str) -> None | str | list[str]:
 		# a gate row without plant_floor never matches `in`: Pertamina's, MOR's and System Manager's only
 		return sorted(frappe.get_all("SPBE", filters={"plant_floor": ("in", sorted(situs))}, pluck="name")) if situs else []
 	return ""
+
+
+def gerbang_admin(user: str) -> list[str]:
+	"""The SPBE gate rows an Admin SPBE writes at (Abel 2026-12-22): those linked to its own Plant Floor permissions,
+	judged by its own Has Role rows (never `frappe.get_roles`: Administrator holds every role). [] for anyone else."""
+	from bpt.replikasi import akun
+
+	if ADMIN_SPBE not in akun.peran_user(user):
+		return []
+	situs = {p.doc for p in frappe.permissions.get_user_permissions(user).get("Plant Floor", [])}
+	return sorted(frappe.get_all("SPBE", filters={"plant_floor": ("in", sorted(situs))}, pluck="name")) if situs else []
 
 
 def _spbe_di(kolom: str, lingkup: str | list[str]) -> str:
@@ -2769,6 +2792,7 @@ def _cek_spbe_contoh(minta):
 	bi = _boot()
 	assert "bpt" in bi.workspace_sidebar_item and "BPT" in bi.ikon, f"{user}: no BPT sidebar or icon (boot unbuilt?): the next assert proves nothing"
 	assert "spbe" not in bi.workspace_sidebar_item and "SPBE" not in bi.ikon, f"{user} got the SPBE sidebar or icon"
+	_cek_admin_spbe(spbe)
 	# Pertamina (Abel 2026-11-30): the SPBE icon, its sidebar holding SPBE Live alone (no Plant Floor, stations, downtime)
 	frappe.set_user(setup.PERTAMINA_USER)
 	bi = _boot()
@@ -2776,6 +2800,41 @@ def _cek_spbe_contoh(minta):
 	assert items == ["spbe-live", "dokumen-spa-lo", "cctv-gate"] + ["master-spbe"] * 3 and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
 	cctv = [i.get("link_to") for i in bi.workspace_sidebar_item.get("cctv gate", {}).get("items") or []]
 	assert cctv == ["cctv-gate"] and "CCTV Gate" in bi.ikon, f"Pertamina's CCTV Gate icon and sidebar: {cctv}, icon {'CCTV Gate' in bi.ikon}"
+	frappe.set_user("Administrator")
+
+
+def _cek_admin_spbe(spbe: dict) -> None:
+	"""Admin SPBE (Abel 2026-12-22) on the sample SPBE, inside `_check`'s rollback: scoped to its site and gate row, no
+	Paket Max, no BPT screen, CCTV or SPBE tile; its Master SPBE tile and sidebar hold Dokumen SPA/LO and Master SPBE."""
+	from bpt import akses
+
+	frappe.set_user("Administrator")
+	gerbang = frappe.db.get_value("SPBE", {"plant_floor": spbe["pf"]})
+	if not gerbang:
+		gerbang = "CEK-ADM"
+		frappe.get_doc({"doctype": "SPBE", "kode": gerbang, "nama_spbe": "SPBE Uji Admin", "mor": "MOR 3", "plant_floor": spbe["pf"]}).insert(
+			ignore_permissions=True
+		)
+	user = "cek-admin-spbe-peran@contoh.invalid"
+	assert not frappe.db.exists("User", user), f"{user} exists: delete the leftover test user"
+	frappe.get_doc({
+		"doctype": "User", "email": user, "first_name": "Cek Admin SPBE", "user_type": "System User",
+		"send_welcome_email": 0, "roles": [{"role": ADMIN_SPBE}],
+	}).insert(ignore_permissions=True)  # fmt: skip
+	atur(user, spbe["company"], spbe["pf"])
+	akses.lupa()
+	assert MAX not in frappe.get_roles(user), "Admin SPBE got Paket Max (peran.PERAN_PAKET)"
+	assert not _tanpa_cakupan_saya(user), "Admin SPBE has no scope: peran.atur wrote no Company and Plant Floor permission"
+	assert lingkup_spbe(user) == [gerbang] and gerbang_admin(user) == [gerbang], (lingkup_spbe(user), gerbang_admin(user))
+	assert not akses.boleh("cctv", user) and not akses.boleh("stok", user), "Admin SPBE got cctv or stok"
+	frappe.set_user(user)
+	assert frappe.get_list("SPBE", pluck="name") == [gerbang], "Admin SPBE reads another gate row"
+	bi = _boot()
+	assert "Dokumen SPA LO" in bi.ikon and "SPBE" not in bi.ikon and "BPT" not in bi.ikon, f"Admin SPBE's tiles: {bi.ikon}"
+	items = [i.get("link_to") for i in bi.workspace_sidebar_item.get("dokumen spa lo", {}).get("items") or [] if i.get("type") == "Link"]
+	assert items == ["dokumen-spa-lo"] + ["master-spbe"] * 3, f"Admin SPBE's Master SPBE sidebar: {items}"
+	assert "bpt" not in bi.workspace_sidebar_item and "cctv gate" not in bi.workspace_sidebar_item, "Admin SPBE got BPT or CCTV"
+	assert "cctv-gate" not in bi.page_info and "spbe-live" not in bi.page_info, "Admin SPBE is offered CCTV Gate or SPBE Live"
 	frappe.set_user("Administrator")
 
 

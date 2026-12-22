@@ -1,7 +1,8 @@
 """SPBE master data on the cloud (page "Master SPBE", Abel 2026-12-16/17; spec 2026-12-16-master-spbe-cloud-design.md).
 
 A Pertamina MOR user creates and edits its own MOR's transport companies, vehicles and crews (a crew
-belongs to its company and drives any of its trucks); a System Manager any MOR's. Pertamina, Admin Pertamina and an SPBE's owner and operator only view (their
+belongs to its company and drives any of its trucks); a System Manager any MOR's; an Admin SPBE (Abel 2026-12-22)
+its own gate's rows only, stamped like a tablet's (`gerbang_admin`), never a tag. Pertamina, Admin Pertamina and an SPBE's owner and operator only view (their
 scope: `peran.lingkup_spbe`, by MOR). Every SPBE of a MOR knows its masters: the PC SPBE pulls them through
 `spbe.tarik_master` (`tarik`), looks up a tag or plate of another MOR through `spbe.cari` (`cari`) and our team
 registers a truck's RFID tag through `spbe.daftar_tag` (`daftar_tag`). A tag is TID (the chip's factory id) + EPC
@@ -64,9 +65,10 @@ def mor_baca(user: str | None = None) -> list[str]:
 	return list(MORS) if lingkup is None else peran.mor_lingkup(lingkup)
 
 
-def boleh_tulis(mor, user: str | None = None) -> bool:
+def penulis_mor(mor, user: str | None = None) -> bool:
 	"""System Manager (and Administrator) any MOR; a Pertamina MOR user its own `bpt_mor` only, whatever other role it
-	holds (a hand-made Pertamina + MOR mix reads every SPBE but writes its MOR alone, leak hunt 2026-12-16)."""
+	holds (a hand-made Pertamina + MOR mix reads every SPBE but writes its MOR alone, leak hunt 2026-12-16). These write
+	every row of the MOR and own what they edit."""
 	user = user or frappe.session.user
 	if mor not in MORS:
 		return False
@@ -74,6 +76,20 @@ def boleh_tulis(mor, user: str | None = None) -> bool:
 	if user == "Administrator" or "System Manager" in roles:
 		return True
 	return peran.PERTAMINA_MOR in roles and frappe.db.get_value("User", user, "bpt_mor") == mor
+
+
+def gerbang_admin(mor, user: str | None = None) -> str | None:
+	"""The gate row an Admin SPBE writes at in `mor` (Abel 2026-12-22), else None: its rows are stamped with it like a
+	tablet's (`spbe`), and it edits only rows whose stored `spbe` is that gate."""
+	for g in peran.gerbang_admin(user or frappe.session.user):
+		if mor in MORS and frappe.db.get_value("SPBE", g, "mor") == mor:
+			return g
+	return None
+
+
+def boleh_tulis(mor, user: str | None = None) -> bool:
+	"""May `user` create in `mor`: a MOR writer (`penulis_mor`), or an Admin SPBE at a gate of that MOR."""
+	return penulis_mor(mor, user) or bool(gerbang_admin(mor, user))
 
 
 def _wajib_tulis(mor) -> None:
@@ -84,12 +100,13 @@ def _wajib_tulis(mor) -> None:
 
 
 def _tersimpan(jenis: str, name) -> frappe._dict:
-	"""The stored row (its MOR decides the write, never what the client sends); a missing and a foreign row alike are
-	"Tidak diizinkan."."""
+	"""The stored row (its MOR, and for an Admin SPBE its gate, decide the write, never what the client sends); a
+	missing and a foreign row alike are "Tidak diizinkan.". A tag is a MOR writer's only."""
 	if not isinstance(name, str) or not name:
 		frappe.throw(TOLAK, frappe.PermissionError)
-	row = frappe.db.get_value(DT[jenis], name, ["name", "mor"], as_dict=True, for_update=True)
-	if not row or not boleh_tulis(row.mor):
+	kolom = ["name", "mor"] if jenis == "tag" else ["name", "mor", "spbe"]
+	row = frappe.db.get_value(DT[jenis], name, kolom, as_dict=True, for_update=True)
+	if not row or not (penulis_mor(row.mor) or (jenis != "tag" and row.spbe and row.spbe == gerbang_admin(row.mor))):
 		frappe.throw(TOLAK, frappe.PermissionError)
 	return row
 
@@ -131,8 +148,11 @@ def _angka(nama: str, x, bulat: bool, maks: float):
 def _pt(mor: str, company_id) -> frappe._dict:
 	pt = frappe.db.get_value(
 		"Perusahaan SPBE", {"name": company_id if isinstance(company_id, str) else "", "mor": mor, "deleted_at": ("is", "not set")},
-		["name", "code", "nama", "status"], as_dict=True,
+		["name", "code", "nama", "status", "spbe", "dibagi_mor"], as_dict=True,
 	)
+	# an Admin SPBE picks only a company its gate's PC may read (`_boleh_baca`): another gate's unshared one stays its own
+	if pt and not penulis_mor(mor) and not _boleh_baca(pt.spbe, frappe._dict(spbe=gerbang_admin(mor)), mor, pt.dibagi_mor):
+		pt = None
 	if not pt:
 		frappe.throw("Perusahaan tidak ada di MOR ini.")
 	return pt
@@ -154,18 +174,28 @@ def _oleh() -> str:
 
 def _simpan(jenis: str, name, isi: dict) -> str:
 	"""Insert (name None: a new uuid7) or update one master row with `isi`; `updated_at` follows. An edit of a gate-made
-	row clears its `spbe`: the MOR owns it from then on, and the gate's later copy answers `sudah` (spbe._tulis)."""
+	row by a MOR writer clears its `spbe`: the MOR owns it from then on, and the gate's later copy answers `sudah`
+	(spbe._tulis). An Admin SPBE's row is its gate's, like a tablet's (Abel 2026-12-22): a new one is stamped with the
+	gate, an edit keeps it, and while the gate's "Daftar dari tablet" is on it is shared for good (`tandai_dibagi`)."""
 	kini = now_datetime()
+	mor = isi.get("mor")
 	if name:
 		doc = frappe.get_doc(DT[jenis], name, for_update=True)
 		doc.update(isi)
-		if jenis != "tag":
+		if jenis != "tag" and penulis_mor(doc.mor):
 			doc.spbe = None
+		if jenis != "tag":
+			tandai_dibagi(doc)
 		doc.updated_at = kini
 		doc.flags.bpt_master = True
 		doc.save(ignore_permissions=True)
 	else:
 		doc = frappe.get_doc({"doctype": DT[jenis], **isi, "seq": 0, "created_at": kini, "updated_at": kini})
+		if jenis != "tag" and not penulis_mor(mor):
+			doc.spbe = gerbang_admin(mor)
+			if not doc.spbe:  # a caller that skipped `_wajib_tulis`: never a row without a writer
+				frappe.throw(TOLAK, frappe.PermissionError)
+			tandai_dibagi(doc)
 		doc.flags.bpt_master = True
 		doc.insert(ignore_permissions=True, set_name=str(uuid.uuid7()))
 	return doc.name
@@ -189,6 +219,9 @@ def daftar(mor=None) -> dict:
 		return {"mor": None, "mor_pilihan": boleh, "perusahaan": [], "kendaraan": [], "awak": [], "bisa_ubah": False}
 	hasil = {"mor": mor, "mor_pilihan": boleh}
 	lingkup = peran.lingkup_spbe(frappe.session.user)
+	tulis = replikasi.mode() in ("tunggal", "sumber")
+	penuh = tulis and penulis_mor(mor)
+	gerbang = None if penuh or not tulis else gerbang_admin(mor)
 	for jenis, urut in (("perusahaan", "nama asc"), ("kendaraan", "plate_display asc"), ("awak", "nama asc")):
 		hasil[jenis] = frappe.get_all(
 			DT[jenis], filters={"mor": mor, "deleted_at": ("is", "not set")},
@@ -198,13 +231,16 @@ def daftar(mor=None) -> dict:
 			hasil[jenis] = [x for x in hasil[jenis] if peran.awak_boleh(x.spbe, x.dibagi_mor, lingkup)]
 		for x in hasil[jenis]:
 			x.pop("dibagi_mor")
-			x["dari_tablet"] = bool(x.pop("spbe"))  # gate-made ("Dari tablet" pill); the maker's code stays off the page
+			milik = x.pop("spbe")
+			x["dari_tablet"] = bool(milik)  # gate-made ("Dari tablet" pill); the maker's code stays off the page
+			x["bisa_ubah"] = bool(penuh or (gerbang and milik == gerbang))  # an Admin SPBE edits its own gate's rows only
 	aktif = {}
 	for t in frappe.get_all("Tag RFID SPBE", {"mor": mor, "status": "ACTIVE"}, ["vehicle_id", "tid"]):
 		aktif[t.vehicle_id] = t.tid or "Tanpa TID"  # never the EPC on this page
 	for k in hasil["kendaraan"]:
 		k["tag_aktif"] = aktif.get(k.name)
-	hasil["bisa_ubah"] = bool(replikasi.mode() in ("tunggal", "sumber") and boleh_tulis(mor))
+	hasil["bisa_ubah"] = bool(penuh or gerbang)
+	hasil["bisa_tag"] = bool(penuh)  # Tandai hilang/diganti: a MOR writer's only
 	return hasil
 
 
@@ -720,7 +756,7 @@ def _check() -> str:
 	cnr = next(s for s in setup.SITUS if s["jenis"] == "SPBE")
 	assert frappe.db.exists("Plant Floor", cnr["pf"]), f"{cnr['pf']} is not seeded: run bpt.setup.seed_demo first"
 	assert frappe.db.exists("User", setup.MOR_USER), f"no {setup.MOR_USER}: run bpt.setup.seed_demo first"
-	for kode in ("CEK-M1", "CEK-M3B"):
+	for kode in ("CEK-M1", "CEK-M3B", "CEK-M3C"):
 		assert not frappe.db.exists("SPBE", kode), f"SPBE {kode} exists: delete the leftover test row"
 	sebelum = {t: frappe.db.count(t) for t in (*DT.values(), "SPBE", "Has Role")}
 	akses.lupa()
@@ -998,6 +1034,66 @@ def _uji(cnr, setup):
 	}
 	lain = {("perusahaan", pt_m1), ("kendaraan", k_m1), ("kendaraan", k_m1b), ("tag", t_m1)}
 	_uji_tarik(jaga, jaga_m1, milik, lain)
+	_uji_admin(a, cnr, pt, k, t3, sebagai, ditolak)
+
+
+ADMIN_UJI = "cek-admin-spbe@contoh.invalid"
+
+
+def _uji_admin(a: str, cnr: dict, pt_mor: str, k_mor: str, tag: str, sebagai, ditolak) -> None:
+	"""Admin SPBE (Abel 2026-12-22) at CNR's gate `a`: it creates rows stamped with its gate, edits only those, and is
+	refused MOR-made rows, another gate's rows, another MOR and tags. Inside `_uji`'s rollback."""
+	m3, tolak = "MOR 3", frappe.PermissionError
+	assert not frappe.db.exists("User", ADMIN_UJI), f"{ADMIN_UJI} exists: delete the leftover test user"
+	frappe.get_doc({
+		"doctype": "User", "email": ADMIN_UJI, "first_name": "Cek Admin SPBE", "user_type": "System User",
+		"send_welcome_email": 0, "roles": [{"role": peran.ADMIN_SPBE}],
+	}).insert(ignore_permissions=True)  # fmt: skip
+	peran.atur(ADMIN_UJI, frappe.db.get_value("Plant Floor", cnr["pf"], "company"), cnr["pf"])
+	akses.lupa()
+	adm = ADMIN_UJI
+	assert peran.gerbang_admin(adm) == [a], f"Admin SPBE's gate: {peran.gerbang_admin(adm)}, want [{a}] (peran.atur)"
+	assert peran.MAX not in frappe.get_roles(adm), "Admin SPBE got Paket Max (peran.PERAN_PAKET)"
+	assert not akses.boleh("cctv", adm), "Admin SPBE got cctv (akses.TANPA_CAKUPAN)"
+	assert akses.boleh("dokumen_spbe", adm), "Admin SPBE has no dokumen_spbe: run bench migrate (patch akses_admin_spbe)"
+	lain = frappe.get_doc({"doctype": "SPBE", "kode": "CEK-M3C", "nama_spbe": "SPBE Uji M3 C", "mor": m3})
+	lain.flags.tanpa_lokasi = True
+	lain.insert(ignore_permissions=True)
+	kini = now_datetime()
+	asing = frappe.get_doc({
+		"doctype": DT["perusahaan"], "mor": m3, "spbe": "CEK-M3C", "nama": "PT Gerbang Lain", "code": "UJA-9", "kind": "AGENT",
+		"status": "ACTIVE", "seq": 0, "created_at": kini, "updated_at": kini,
+	})  # fmt: skip
+	asing.flags.bpt_master = True
+	asing.insert(ignore_permissions=True, set_name=str(uuid.uuid7()))
+	# creates: stamped with its gate and MOR; a MOR-made company may carry its vehicle, another gate's unshared one not
+	frappe.db.set_value("SPBE", a, "daftar_tablet", 0)
+	pt = sebagai(adm, simpan_perusahaan, m3, "PT Admin Uji", "UJA-1", "AGENT")["name"]
+	assert frappe.db.get_value(DT["perusahaan"], pt, ["mor", "spbe", "dibagi_mor"]) == (m3, a, 0), "Admin SPBE's row not its gate's"
+	kd = sebagai(adm, simpan_kendaraan, m3, "ZZ 7101 AD", "AGENT_TRUCK", pt)["name"]
+	sebagai(adm, simpan_kendaraan, m3, "ZZ 7102 AD", "AGENT_TRUCK", pt_mor)
+	assert "tidak ada di MOR ini" in ditolak(adm, simpan_kendaraan, m3, "ZZ 7103 AD", "AGENT_TRUCK", asing.name)
+	w = sebagai(adm, simpan_awak, m3, "Dedi Uji", "DRIVER", pt)["name"]
+	# edits: its own rows keep its gate; MOR-made, another gate's and missing rows the same refusal
+	sebagai(adm, simpan_kendaraan, m3, "ZZ 7101 AD", "AGENT_TRUCK", pt, status="BLOCKED", name=kd)
+	assert frappe.db.get_value(DT["kendaraan"], kd, ["spbe", "status"]) == (a, "BLOCKED"), "an Admin SPBE edit lost its gate"
+	ditolak(adm, simpan_perusahaan, m3, "PT X", "UJA-8", "AGENT", name=pt_mor, jenis=tolak)
+	ditolak(adm, simpan_kendaraan, m3, "ZZ 1", "OWNER", pt, name=k_mor, jenis=tolak)
+	ditolak(adm, simpan_perusahaan, m3, "PT X", "UJA-8", "AGENT", name=asing.name, jenis=tolak)
+	ditolak(adm, simpan_awak, m3, "X", "DRIVER", pt, name=str(uuid.uuid4()), jenis=tolak)
+	ditolak(adm, simpan_perusahaan, "MOR 1", "PT X", "UJA-8", "AGENT", jenis=tolak)
+	ditolak(adm, lepas_tag, tag, "LOST", "hilang di jalan tol", jenis=tolak)
+	# with the gate's "Daftar dari tablet" on, a new row is shared for good, like a tablet's
+	frappe.db.set_value("SPBE", a, "daftar_tablet", 1)
+	w2 = sebagai(adm, simpan_awak, m3, "Eko Uji", "DRIVER", pt)["name"]
+	assert frappe.db.get_value(DT["awak"], w2, "dibagi_mor") == 1, "an Admin SPBE row was not shared (tandai_dibagi)"
+	frappe.db.set_value("SPBE", a, "daftar_tablet", 0)
+	# the page: create yes, tags no, per row only its own
+	d = sebagai(adm, daftar, m3)
+	assert d["bisa_ubah"] and not d["bisa_tag"], (d["bisa_ubah"], d["bisa_tag"])
+	ubah = {x.name: x["bisa_ubah"] for j in ("perusahaan", "kendaraan", "awak") for x in d[j]}
+	assert ubah.get(pt) and ubah.get(kd) and ubah.get(w) and not ubah.get(pt_mor) and not ubah.get(k_mor), ubah
+	assert asing.name not in ubah or not ubah[asing.name], "another gate's row editable for an Admin SPBE"
 
 
 def _uji_paket(m3, m1, mor, pert, pt, pt_m1, sebagai, ditolak):

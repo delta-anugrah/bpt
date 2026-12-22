@@ -20,12 +20,13 @@ from bpt.replikasi import mode
 # an SPBE's owner and operator too (Jesse 2026-10-30), scoped by `atur` like a BPT's
 PERAN = (
 	peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK, peran.OPERATOR, peran.PEMILIK_SPBE, peran.OPERATOR_SPBE,
-	"System Manager",
+	peran.ADMIN_SPBE, "System Manager",
 )
 TERCAKUP = peran.TERCAKUP
-OPERATOR = (peran.OPERATOR, peran.OPERATOR_SPBE)  # given one site
-JENIS_OPERATOR = {peran.OPERATOR: "BPT", peran.OPERATOR_SPBE: "SPBE"}  # the site kind each operator role may be given
-TOLAK_LOKASI = "Lokasi tidak cocok dengan peran: BPT User di BPT, SPBE User di SPBE."
+OPERATOR = (peran.OPERATOR, peran.OPERATOR_SPBE, peran.ADMIN_SPBE)  # given one site (Admin SPBE: Abel 2026-12-22)
+# the site kind each operator role may be given
+JENIS_OPERATOR = {peran.OPERATOR: "BPT", peran.OPERATOR_SPBE: "SPBE", peran.ADMIN_SPBE: "SPBE"}
+TOLAK_LOKASI = "Lokasi tidak cocok dengan peran: BPT User di BPT, SPBE User dan Admin SPBE di SPBE."
 DIPILIH = ("bpt_peran", "bpt_perusahaan", "bpt_bpt", "bpt_mor")
 MODE_FORM = ("tunggal", "sumber")
 # the cloud's owners come from the Bengkel page (one owner per bengkel, its company and package), never this form
@@ -33,7 +34,9 @@ BENGKEL_SAJA = tuple(peran.PEMILIK_SEMUA)
 TOLAK_PEMILIK = "Pemilik dibuat dari halaman Lokasi (menu Developer)."
 # who may get a typed (temporary) password on the cloud: an existing account only with these roles, a new one also
 # as System Manager (never an owner: `BENGKEL_SAJA`)
-SANDI_CLOUD = frozenset({peran.PERTAMINA, peran.PERTAMINA_MOR, peran.OPERATOR, peran.OPERATOR_SPBE, peran.MAX})
+SANDI_CLOUD = frozenset(
+	{peran.PERTAMINA, peran.PERTAMINA_MOR, peran.OPERATOR, peran.OPERATOR_SPBE, peran.ADMIN_SPBE, peran.MAX}
+)
 SANDI_BARU = SANDI_CLOUD | {"System Manager"}
 # Indonesia's three zones only (Abel 2026-12-22): a demo account got Asia/Kolkata and its DO times were 1.5 h off;
 # `public/js/user.js` offers the same three, `setup._ensure_brand` makes the first the new-form default
@@ -235,7 +238,7 @@ def daftar(users):
 			baru(u.name)["pt"].append(u.bpt_mor)
 	for h in hasil.values():
 		# one tier per owner (peran.atur): Paket Max or not; Pertamina's own plan isn't a package
-		if set(h["peran"]) & set(TERCAKUP):
+		if set(h["peran"]) & set(peran.PERAN_PAKET):  # an Admin SPBE has no package
 			h["paket"] = "Max" if peran.MAX in h["peran"] else "Pro"
 		h["peran"] = ", ".join(r for r in h["peran"] if r != peran.MAX)
 		h["pt"] = ", ".join(dict.fromkeys(h["pt"]))
@@ -339,6 +342,23 @@ def _check():
 				u.update({"bpt_peran": peran.OPERATOR_SPBE, "bpt_perusahaan": spbe[0].company, "bpt_bpt": spbe[0].name})
 				u.save()
 				assert izin("Plant Floor") == [spbe[0].name], "an SPBE User on its SPBE is not scoped to it"
+				# Admin SPBE (Abel 2026-12-22): an SPBE site only, scoped like SPBE User, never Paket Max
+				u.reload()
+				u.update({"bpt_peran": peran.ADMIN_SPBE, "bpt_perusahaan": pf[0].company, "bpt_bpt": pf[0].name})
+				try:
+					u.save()
+					raise AssertionError("Admin SPBE saved on a BPT")
+				except frappe.ValidationError as e:
+					assert TOLAK_LOKASI in str(e), f"Admin SPBE on a BPT: refused for another reason: {e}"
+				u.reload()
+				u.update({"bpt_peran": peran.ADMIN_SPBE, "bpt_perusahaan": spbe[0].company, "bpt_bpt": spbe[0].name})
+				u.save()
+				roles = set(frappe.get_roles(u.name))
+				assert roles & set(PERAN) == {peran.ADMIN_SPBE} and peran.MAX not in roles, roles
+				assert izin("Plant Floor") == [spbe[0].name], "an Admin SPBE on its SPBE is not scoped to it"
+				u.reload()
+				u.update({"bpt_peran": peran.OPERATOR_SPBE, "bpt_perusahaan": spbe[0].company, "bpt_bpt": spbe[0].name})
+				u.save()
 
 			# a mistyped confirmation saves nothing; a System Manager is made like any other role (demo 2026-11-09:
 			# Frappe's new form had marked every Desk-made account as an owner's, which refused this)
@@ -493,6 +513,13 @@ def _cek_cloud(pf):
 		assert frappe.db.get_value("User", o.name, akun.FIELD_SANDI), "operator without the marker"
 		assert set(frappe.get_all("User Permission", filters={"user": o.name, "allow": "Plant Floor"},
 			pluck="for_value")) == {pf[0].name}
+		# an Admin SPBE (Abel 2026-12-22) gets a temporary password like SPBE User, on an SPBE site
+		spbe = frappe.get_all("Plant Floor", filters=peran.LOKASI | {"bpt_jenis": "SPBE"}, fields=["name", "company"], limit=1)
+		assert spbe, "needs the sample SPBE (seed_demo)"
+		ad = baru("uji-pengguna-cloud-adm@contoh.test", bpt_peran=peran.ADMIN_SPBE, bpt_perusahaan=spbe[0].company,
+			bpt_bpt=spbe[0].name).insert()
+		assert frappe.db.get_value("User", ad.name, akun.FIELD_SANDI), "Admin SPBE without the marker"
+		assert peran.MAX not in frappe.get_roles(ad.name), "Admin SPBE got Paket Max on the cloud"
 
 		# owners come from the Bengkel page only: nothing is written
 		for r in (peran.PEMILIK, peran.PEMILIK_SPBE):
