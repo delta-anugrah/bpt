@@ -3,6 +3,8 @@
 // `&` and quotes), and every code is shown by its label from LABEL. Calls are silent: an error is one inline line, never
 // a dialog (a kept screen). Write buttons show only when `daftar` answers `bisa_ubah` (the server refuses anyway).
 // The look is Fiori Horizon's List Report (fiori_dasar.bundle.css's fio- blocks, fiori_master.bundle.css).
+import { pilihUrut, urutkan } from "./urut.js";
+
 frappe.provide("bpt.master");
 
 const LABEL = {
@@ -109,6 +111,7 @@ bpt.master.pasang = function (page, wrapper) {
 		<div class="fio-filter atas">
 			<label>MOR:<select class="form-control input-sm f-mor"></select></label>
 			<label class="cari">Cari:<input type="search" class="form-control input-sm f-cari" autocomplete="off"></label>
+			${pilihUrut()}
 		</div>
 		<div class="fio-galat galat"></div>
 		<div class="fio-kartu">
@@ -130,6 +133,7 @@ bpt.master.pasang = function (page, wrapper) {
 			judul: "Perusahaan",
 			sub: "Transportir dan agen yang membawa truk ke SPBE di MOR ini.",
 			cari: (b) => [b.nama, b.code],
+			teks: (b) => b.nama, // what A - Z goes by
 			petunjuk: "Nama atau kode perusahaan",
 			kolom: ["Perusahaan", "Jenis", "Status", ""],
 			sel: (b) => [dariTablet(dua(b.nama, b.code, "nomor fio-utama"), b), lbl(b.kind), pil(b.status)],
@@ -141,6 +145,7 @@ bpt.master.pasang = function (page, wrapper) {
 			judul: "Kendaraan",
 			sub: "Skid tank dan truk agen, dengan tag RFID yang terpasang.",
 			cari: (b) => [b.plate_display, b.company_name, b.company_code],
+			teks: (b) => b.plate_display,
 			petunjuk: "Pelat atau perusahaan",
 			kolom: ["Pelat", "Perusahaan", "Kapasitas", "Tag RFID aktif", "Status", ""],
 			angka: [2],
@@ -156,6 +161,7 @@ bpt.master.pasang = function (page, wrapper) {
 			judul: "Awak",
 			sub: "AMT dan driver; awak boleh membawa truk mana saja milik perusahaannya.",
 			cari: (b) => [b.nama, b.company_name, b.company_code],
+			teks: (b) => b.nama,
 			petunjuk: "Nama awak atau perusahaan",
 			kolom: ["Nama", "Perusahaan", "Persetujuan", "Status", ""],
 			sel: (b) => [dariTablet(dua(b.nama, lbl(b.role), "nomor fio-utama"), b), b.company_name, tanggal(b.consent_at), pil(b.status)],
@@ -170,7 +176,8 @@ bpt.master.pasang = function (page, wrapper) {
 		const semua = data[tab] || [];
 		// search in the browser over what `daftar` sent (the MOR's whole list); spaces ignored, so "B1234" finds "B 1234 XY"
 		const q = rapat(cari);
-		const baris = q ? semua.filter((b) => t.cari(b).some((v) => rapat(v).includes(q))) : semua;
+		const saring = q ? semua.filter((b) => t.cari(b).some((v) => rapat(v).includes(q))) : semua;
+		const baris = urutkan(saring, isi.find(".f-urut").val(), (b) => b.dibuat, t.teks);
 		isi.find(".fio-toolbar-judul").text(!data.mor ? t.judul : q ? `${t.judul} (${baris.length} dari ${semua.length})` : `${t.judul} (${semua.length})`);
 		const tombolKepala = isi.find(".fio-kepala .fio-aksi").empty();
 		if (data.bisa_ubah && data.mor)
@@ -236,6 +243,7 @@ bpt.master.pasang = function (page, wrapper) {
 		);
 	}
 	isi.find(".f-mor").on("change", () => muat());
+	isi.find(".f-urut").on("change", () => gambar());
 	isi.find(".f-cari").on("input", (e) => {
 		cari = e.target.value;
 		gambar();

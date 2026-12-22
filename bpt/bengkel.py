@@ -271,7 +271,7 @@ def _situs(jenis: str) -> list:
 		filters=peran.LOKASI | {"bpt_jenis": jenis},
 		fields=[
 			"name", "company", "bpt_kode", "bpt_mor", "bpt_kota", "bpt_wilayah", "bpt_lintang", "bpt_bujur",
-			"bpt_nonaktif",
+			"bpt_nonaktif", "creation",
 		],
 		order_by="name asc",
 	)
@@ -328,6 +328,7 @@ def _kartu(pf, jenis: str, peta: dict[str, list], gerbang: str | None = None) ->
 		"singkatan": c.abbr or "",
 		"paket": c.bpt_paket or "Max",  # blank counts as Max (CLAUDE.md, Packages)
 		"plant_floor": pf.name,
+		"dibuat": pf.creation,  # the page's Urutkan Terbaru/Terlama
 		"lokasi": pf.name,  # the site's own name (the PT's name for its first site, `<PT> - SPBE`/`- BPT` for the second)
 		"saudara": saudara,
 		# from the site's own code (UJB -> UJBS), the PT's abbreviation only when it has none
@@ -1291,7 +1292,7 @@ def _cek_gagal_lain():
 
 KUNCI_BARIS = {
 	"company", "singkatan", "paket", "plant_floor", "kode", "mor", "kota", "wilayah", "lintang", "bujur", "nonaktif",
-	"pemilik", "operator", "operator_email", "pc", "jenis", "lokasi", "saudara", "saran_kode",
+	"pemilik", "operator", "operator_email", "pc", "jenis", "lokasi", "saudara", "saran_kode", "dibuat",
 }  # a `daftar` row: `pc` replaced the old machine column (Task 2.2c); the last three: the PT's two sites (2026-12-17)
 KUNCI_PC = {
 	"nama", "jenis", "status", "kode_berlaku_sampai", "sertifikat_sampai", "terakhir_lapor", "antrian", "karantina",

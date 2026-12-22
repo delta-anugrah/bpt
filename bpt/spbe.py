@@ -1465,8 +1465,8 @@ def data(spbe: str | None = None) -> dict:
 	hasil["kendaraan"] = frappe.get_list(
 		"Kendaraan SPBE",
 		filters={"mor": mor or "", **HIDUP},
-		fields=["plate_display", "company_name", "type", "status"],
-		order_by="plate_display asc",
+		fields=["plate_display", "company_name", "type", "status", "creation as dibuat"],
+		order_by="creation desc",  # newest first (Abel 2026-12-22); the page re-sorts by its Urutkan choice
 		limit_page_length=KENDARAAN_MAKS,
 	)
 	return hasil

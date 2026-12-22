@@ -29,6 +29,11 @@ from bpt import spbe as spbe_mod
 
 DT = "Dokumen SPBE"
 HALAMAN = 100
+# the list's sort choices (Abel 2026-12-22), newest first by default; the page sends one of these keys
+URUT = {
+	"baru": "creation desc, name desc", "lama": "creation asc, name asc",
+	"az": "number asc, name asc", "za": "number desc, name desc",
+}
 CARI_MAKS = 500  # rows a search matches before the page (newest first)
 JENIS = ("SPA", "LO")
 STATUS = ("OPEN", "IN_USE", "CONSUMED", "CANCELLED")
@@ -286,11 +291,15 @@ def pilihan(spbe: str) -> dict:
 
 @frappe.whitelist(methods=["POST"])
 def daftar(
-	spbe=None, jenis=None, status=None, sumber=None, bentrok=0, dari=None, sampai=None, mulai=0, belum=0, cari=None
+	spbe=None, jenis=None, status=None, sumber=None, bentrok=0, dari=None, sampai=None, mulai=0, belum=0, cari=None,
+	urut="baru",
 ) -> dict:
-	"""SPA/LO rows (and Excel drafts of any type), newest first, 100 a page; `cari` matches number, company or plate.
+	"""SPA/LO rows (and Excel drafts of any type), 100 a page in `urut` order (`URUT`, newest first by default);
+	`cari` matches number, company or plate.
 	Scope is `frappe.get_list` (`peran.kondisi_data_spbe`)."""
 	akses.wajib("dokumen_spbe")
+	if not isinstance(urut, str) or urut not in URUT:
+		frappe.throw("Urutan tidak dikenal.")
 	filter_ = [[DT, "deleted_at", "is", "not set"]]
 	if str(belum) in ("1", "true", "True"):
 		filter_.append([DT, "belum_lengkap", "=", 1])
@@ -326,7 +335,7 @@ def daftar(
 		frappe.clear_messages()
 		frappe.throw("Tanggal tidak valid.")
 	baris = frappe.get_list(
-		DT, filters=filter_, fields=[*KOLOM, "company_id"], order_by="creation desc, name desc",
+		DT, filters=filter_, fields=[*KOLOM, "company_id"], order_by=URUT[urut],
 		or_filters=[[DT, "type", "in", JENIS], [DT, "belum_lengkap", "=", 1]],  # a draft may not have its type yet
 		limit_start=mulai, limit_page_length=HALAMAN + 1,
 	)
@@ -1288,6 +1297,14 @@ def _uji(tpm, setup):
 	assert not sebagai(mor, daftar, spbe=b)["baris"], "mor3 lists MOR 1's documents"
 	assert all(x.bentrok_dengan for x in sebagai(pert, daftar, bentrok=1)["baris"])
 	ditolak(pert, daftar, status="X")
+	# Urutkan (Abel 2026-12-22): newest first by default, the four keys only
+	for u in URUT:
+		nama = [x.name for x in sebagai(pert, daftar, spbe=a, urut=u)["baris"]]
+		harap = frappe.get_all(DT, {"name": ("in", nama or [""])}, pluck="name", order_by=URUT[u])
+		assert len(nama) > 1 and nama == harap, (u, nama, harap)
+	assert [x.name for x in sebagai(pert, daftar, spbe=a)["baris"]] == [x.name for x in sebagai(pert, daftar, spbe=a, urut="baru")["baris"]]
+	for salah in ("x", "creation desc", ["baru"]):
+		assert "Urutan tidak dikenal" in ditolak(pert, daftar, urut=salah)
 	assert set(sebagai(pert, pilihan, a)) == {"perusahaan", "kendaraan"}
 	ditolak(mor, pilihan, b, jenis=frappe.PermissionError)
 	_uji_ubah(a, b, isi, sebagai, ditolak, adm, mor, pemilik, operator, master, spbe_mod, pert)
@@ -1400,13 +1417,14 @@ def _uji_impor(a, b, master, sebagai, ditolak, adm, mor, pert, pemilik, operator
 	assert all(x["qty"] in (0, None) for x in sebagai(mor, impor_pratinjau, a, csv_, "export.csv", peta)["baris"])
 	for salah in ('{"number": 99}', '{"x": 1}', "[1]", '{"number": true}'):
 		assert "Pemetaan" in ditolak(mor, impor_pratinjau, a, csv_, "x.csv", salah), salah
-	# import: every usable row stored, drafts included
+	# import: every usable row stored, drafts included (rows a committed Desk test left, e.g. IMP/PW/..., not counted)
+	lama = set(frappe.get_all(DT, {"spbe": a, "sumber": IMPOR}, pluck="name"))
 	r = sebagai(mor, impor, a, csv_, "export.csv")
 	assert {k: r[k] for k in ("dibuat", "belum_lengkap", "sudah_ada", "gagal")} == {
 		"dibuat": 2, "belum_lengkap": 2, "sudah_ada": 2, "gagal": 1}, r
 	baris = {x.number: x for x in frappe.get_all(
 		DT, {"spbe": a, "sumber": IMPOR}, ["name", "number", "type", "qty", "uom", "product", "company_id", "vehicle_id",
-		"belum_lengkap", "nomor_kunci", "baris_excel", "status", "dibuat_oleh"])}
+		"belum_lengkap", "nomor_kunci", "baris_excel", "status", "dibuat_oleh"]) if x.name not in lama}
 	assert set(baris) == {"IMP/LO/1", "IMP/LO/2", "IMP/DO/3", "IMP/SPA/5"}, baris
 	assert baris["IMP/LO/1"].qty == 1000 and baris["IMP/LO/1"].uom == "CYL" and not baris["IMP/LO/1"].belum_lengkap
 	assert baris["IMP/SPA/5"].company_id == master[a][0] and baris["IMP/SPA/5"].product == "LPG_BULK", baris["IMP/SPA/5"]
@@ -1420,7 +1438,7 @@ def _uji_impor(a, b, master, sebagai, ditolak, adm, mor, pert, pemilik, operator
 	r2 = sebagai(mor, impor, a, csv_, "export.csv")
 	assert r2["dibuat"] == r2["belum_lengkap"] == 0 and r2["sudah_ada"] == 6, r2
 	# the list: search by number, company or plate; drafts with what they lack, never an id
-	assert {x.number for x in sebagai(pert, daftar, spbe=a, cari="imp/")["baris"]} == set(baris)
+	assert {x.number for x in sebagai(pert, daftar, spbe=a, cari="imp/")["baris"] if x.name not in lama} == set(baris)
 	assert {x.number for x in sebagai(pert, daftar, spbe=a, cari=plat)["baris"]} >= {"IMP/SPA/5"}
 	assert "IMP/LO/2" in {x.number for x in sebagai(pert, daftar, spbe=a, cari="belum terdaftar")["baris"]}
 	draf = {x.number: x for x in sebagai(pert, daftar, spbe=a, belum=1)["baris"]}
@@ -1537,7 +1555,7 @@ def _uji_simulasi(a, b, sebagai, ditolak, adm, mor, pert, pemilik, operator):
 		assert sebagai(adm, sim, a, {"LO": 1}) == {"dibuat": 1}
 	finally:
 		SIMULASI_SPBE = asli
-		frappe.cache.delete_value([frappe.cache.make_key(f"bpt_simulasi_mysap:{u}") for u in (adm, mor)])
+		frappe.cache.delete_value([f"bpt_simulasi_mysap:{u}" for u in (adm, mor)])  # delete_value adds the key prefix itself
 
 
 def _uji_aturan_gate(a, master, isi, sebagai, ditolak, pert):

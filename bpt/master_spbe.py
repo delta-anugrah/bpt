@@ -222,10 +222,12 @@ def daftar(mor=None) -> dict:
 	tulis = replikasi.mode() in ("tunggal", "sumber")
 	penuh = tulis and penulis_mor(mor)
 	gerbang = None if penuh or not tulis else gerbang_admin(mor)
-	for jenis, urut in (("perusahaan", "nama asc"), ("kendaraan", "plate_display asc"), ("awak", "nama asc")):
+	for jenis in ("perusahaan", "kendaraan", "awak"):
+		# newest first; the page sorts them again by its Urutkan choice (`dibuat`, Abel 2026-12-22)
 		hasil[jenis] = frappe.get_all(
 			DT[jenis], filters={"mor": mor, "deleted_at": ("is", "not set")},
-			fields=[*KOLOM[jenis][:-1], "spbe", "dibagi_mor"], order_by=urut, limit_page_length=0,
+			fields=[*KOLOM[jenis][:-1], "spbe", "dibagi_mor", "creation as dibuat"], order_by="creation desc, name desc",
+			limit_page_length=0,
 		)
 		if jenis == "awak" and isinstance(lingkup, list):  # an SPBE role: another gate's unshared crew stays its own
 			hasil[jenis] = [x for x in hasil[jenis] if peran.awak_boleh(x.spbe, x.dibagi_mor, lingkup)]

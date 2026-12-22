@@ -2,6 +2,8 @@
 // bpt/replikasi/akun.py) and Pengguna Bengkel (Pemilik BPT or Pemilik SPBE, cloud, bpt/replikasi/akun_pemilik.py: the owner's
 // operators). The server refuses everything else, so this only draws what `daftar` returns and calls the POST
 // methods. Errors show inside the screen, never as a dialog; a temporary password shows once in a dialog of its own.
+import { URUT, urutkan } from "./urut.js";
+
 frappe.provide("bpt.pengguna");
 
 const PERAN = ["Pertamina", "Pertamina MOR", "Admin Pertamina"];
@@ -58,6 +60,8 @@ const JENIS = {
 const CSS = `
 .bpt-pengguna{padding:0 15px 24px}
 .bpt-pengguna .galat{color:var(--red-600);margin:8px 0;min-height:1.2em}
+.bpt-pengguna .alat{display:flex;gap:8px;align-items:center;margin:8px 0;color:var(--text-muted);font-size:var(--text-sm)}
+.bpt-pengguna .alat select{width:auto}
 .bpt-pengguna table{width:100%;background:var(--card-bg);border:1px solid var(--border-color);border-radius:var(--border-radius-lg)}
 .bpt-pengguna th,.bpt-pengguna td{padding:8px 12px;border-bottom:1px solid var(--border-color);vertical-align:middle}
 .bpt-pengguna th{color:var(--text-muted);font-weight:500;font-size:var(--text-sm)}
@@ -101,7 +105,9 @@ bpt.pengguna.pasang = function (page, jenis = "pertamina") {
 	const J = JENIS[jenis] || JENIS.pertamina;
 	const kirim = (metode, args, tipe) => panggil(J.metode, metode, args, tipe);
 	if (!document.getElementById("bpt-pengguna-css")) $(`<style id="bpt-pengguna-css">${CSS}</style>`).appendTo(document.head);
-	const isi = $('<div class="bpt-pengguna"><div class="galat"></div><div class="tabel"></div></div>').appendTo(page.main);
+	const isi = $(`<div class="bpt-pengguna"><div class="galat"></div>
+		<label class="alat">Urutkan:<select class="form-control input-sm urut">${URUT.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></label>
+		<div class="tabel"></div></div>`).appendTo(page.main);
 	const galat = (e) => isi.find(".galat").text(e ? e.message : "");
 	let baris = [];
 	let daftar = null;
@@ -116,6 +122,12 @@ bpt.pengguna.pasang = function (page, jenis = "pertamina") {
 			return galat(e);
 		}
 		galat();
+		gambar();
+	}
+
+	// the rows in Urutkan's order (newest first by default); `data-i` indexes this sorted `baris`
+	function gambar() {
+		baris = urutkan(baris, isi.find("select.urut").val(), (b) => b.dibuat, (b) => b.nama || b.email);
 		if (!baris.length) return isi.find(".tabel").html(`<div class="pesan">${esc(J.kosong)}</div>`);
 		const kode = Object.fromEntries((daftar?.bpt || []).map((x) => [x.nama, x.kode ? `${x.nama} (${x.kode})` : x.nama]));
 		const tr = baris
@@ -211,6 +223,7 @@ bpt.pengguna.pasang = function (page, jenis = "pertamina") {
 		});
 	}
 
+	isi.on("change", "select.urut", () => gambar());
 	page.set_primary_action(J.tambah, () => form(), "add");
 	isi.on("click", "button[data-a]", function () {
 		const b = baris[+this.dataset.i];

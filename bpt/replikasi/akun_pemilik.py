@@ -203,8 +203,8 @@ def daftar() -> dict:
 	for u in frappe.get_all(
 		"User",
 		filters={"name": ("in", boleh or [""])},
-		fields=["name", "full_name", "enabled", "last_login"],
-		order_by="full_name asc, name asc",
+		fields=["name", "full_name", "enabled", "last_login", "creation"],
+		order_by="creation desc, name desc",  # newest first; the screen re-sorts (Abel 2026-12-22)
 		limit_page_length=akun.DAFTAR_MAKS,
 	):
 		pengguna.append(
@@ -217,6 +217,7 @@ def daftar() -> dict:
 				# False: the operator signs in by password alone (Setelan Akses `otp` off, Abel 2026-12-20)
 				"otp_wajib": akun.perlu_otp(u.name),
 				"login_terakhir": str(u.last_login) if u.last_login else None,
+				"dibuat": str(u.creation),  # the screen's Urutkan Terbaru/Terlama
 			}
 		)
 	return {"bpt": bpt, "pengguna": pengguna}
@@ -792,7 +793,7 @@ def _check():
 			assert op_smd in op_seed, op_seed
 			assert {p["email"] for p in d["pengguna"]} == op_seed | {baru}, d["pengguna"]
 			for p in d["pengguna"]:
-				assert set(p) == {"email", "nama", "bpt", "aktif", "otp", "otp_wajib", "login_terakhir"}, p
+				assert set(p) == {"email", "nama", "bpt", "aktif", "otp", "otp_wajib", "login_terakhir", "dibuat"}, p
 				assert p["otp_wajib"] == akun.perlu_otp(p["email"]), p
 			assert next(p for p in d["pengguna"] if p["email"] == baru)["bpt"] == pf_smd.name
 
