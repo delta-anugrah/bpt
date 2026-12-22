@@ -145,7 +145,10 @@ on the diff.
   `bpt_jenis` counts as BPT), and acts only when `bpt_peran`, `bpt_perusahaan`,
   `bpt_bpt` or `bpt_mor` changed in that save (a stale stored choice, e.g. scope moved by User Permissions, must not
   come back on a list toggle or an `add_roles` save, leak hunt 2026-11-09); `bpt_sandi` (must equal `bpt_sandi_ulang`) feeds
-  `new_password` in tunggal and is never stored. On the cloud (sumber, Abel 2026-12-16) it becomes a temporary password
+  `new_password` in tunggal and is never stored. In every mode `pengguna.cek_zona` (first in `sebelum`, every save
+  path) gives an empty Zona Waktu Asia/Jakarta and refuses a new or changed zone outside `pengguna.ZONA` (WIB, WITA,
+  WIT; "Zona waktu hanya WIB, WITA atau WIT.", Abel 2026-12-22); an old account keeping another stored zone still
+  saves, and `user.js` offers only those three. On the cloud (sumber, Abel 2026-12-16) it becomes a temporary password
   after the save (`pengguna._cek_sandi_cloud` judges it by `akun.sandi_lemah` and refuses PC, Admin Pertamina and
   replication accounts first; `sesudah` calls `akun.beri_sandi_sementara`: 24 h, changed at the first sign-in, which shows
   the OTP QR only for a role that needs the OTP (System Manager always, others by Setelan Akses `otp`); audit `pengguna:sandi_sementara` after commit, never the password). Whoever types it enrols the phone, so
