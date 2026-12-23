@@ -20,7 +20,8 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
    `bpt/rilis.py`.
 2. A new PC has `update_otomatis` on; the default target moves only after the pilot PC has passed 48 h on a release.
 3. Window: 02:00-04:45 WIB by default, retried every 15 min while a lane is busy, else the next night. "Update
-   sekarang" waits up to 60 min for an empty lane. Since 2026-12-20 the window is Setelan Rilis's `jendela_mulai` /
+   sekarang" waits up to 60 min for an empty lane, and since 2026-12-24 empties the lanes itself (passes whose barrier
+   has not opened end, their trucks start again; agen-lokasi 1.6.0). Since 2026-12-20 the window is Setelan Rilis's `jendela_mulai` /
    `jendela_selesai` (Developer menu, 30 min to 23 h, may cross midnight) and reaches the PC in `lapor`'s answer.
 4. No remote downgrade: fix forward with a new signed release; only the PC's own automatic rollback goes back.
 5. Releases are tagged on spbe-gate's `dev` (2026-12-20): manifest `cabang` is `dev` (`CABANG_RILIS`).
@@ -81,7 +82,7 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
   alias location), `render.py periksa`, the contract §4 and `.claude/rules/replikasi.md`.
 - Alarm reason `pembaruan-gagal` in `perangkat.alarm` when a rollback failed.
 - Bengkel page (`pcHtml`): installed version, target (Siap releases only), auto switch, last result and time, "Update
-  sekarang" (still waits for an empty lane); a Rilis panel with "Terapkan ke semua" and the pause switch.
+  sekarang" (empties the lanes since 2026-12-24); a Rilis panel with "Terapkan ke semua" and the pause switch.
 
 ## `lapor` contract: additive addendum, still v1 (dated, like 2026-12-02's)
 

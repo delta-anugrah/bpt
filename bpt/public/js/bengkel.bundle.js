@@ -1301,7 +1301,7 @@ bpt.bengkel.pasang = function (page) {
 				),
 			"pc-atur": () => aturPc(this.dataset.pc),
 			"pc-sekarang": () =>
-				aksiRilis("bpt.rilis.sekarang", { pc: this.dataset.pc }, `Update ${esc(this.dataset.pc)} sekarang? Dipasang di lapor berikutnya, tetap menunggu lajur kosong.`, "Update dijadwalkan.", this),
+				aksiRilis("bpt.rilis.sekarang", { pc: this.dataset.pc }, `Update ${esc(this.dataset.pc)} sekarang? Setelah unduhan siap, lajur langsung dikosongkan: truk yang sedang diperiksa harus mengulang, truk yang palangnya sudah terbuka diselesaikan dulu.`, "Update dijadwalkan.", this),
 		}[this.dataset.a];
 		if (aksiR) return aksiR();
 		const b = situsDari(this.dataset.pf);
