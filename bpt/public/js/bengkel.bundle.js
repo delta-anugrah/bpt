@@ -22,6 +22,8 @@ const PAKET = ["Pro", "Max"];
 const JENIS_PC = ["BPT", "SPBE"]; // perangkat.JENIS
 const MOR = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => ({ value: String(n), label: `MOR ${n}` }));
 const SANDI = ["Acak", "Ketik sendiri"];
+const STATUS_RILIS = ["Uji", "Siap", "Ditarik"]; // rilis.STATUS
+const RILIS_BARU = 5; // the newest releases always shown on the Rilis panel; older ones fold away
 const esc = (s) => frappe.utils.escape_html(String(s ?? ""));
 const waktu = (s) => (s ? frappe.datetime.str_to_user(s) : "belum pernah");
 const jam = (s) => String(s ?? "").slice(11, 16); // "YYYY-MM-DD HH:MM:SS" -> "HH:MM"
@@ -138,12 +140,26 @@ const CSS = `
 .bpt-bengkel .pc .aksi-pc .btn{padding:3px 10px;font-size:var(--text-xs)}
 .bpt-bengkel .rilis{margin-bottom:14px}
 .bpt-bengkel .rilis table{width:100%;font-size:var(--text-sm)}
-.bpt-bengkel .rilis td,.bpt-bengkel .rilis th{padding:6px 16px;border-top:1px solid var(--border-color);vertical-align:middle}
+.bpt-bengkel .rilis td,.bpt-bengkel .rilis th{padding:5px 16px;border-top:1px solid var(--border-color);vertical-align:middle}
 .bpt-bengkel .rilis th{color:var(--text-muted);font-weight:400;font-size:var(--text-xs)}
 .bpt-bengkel .rilis td.aksi{text-align:right;white-space:nowrap}
 .bpt-bengkel .rilis td.aksi .btn{padding:2px 8px;font-size:var(--text-xs);margin-left:4px}
+.bpt-bengkel .rilis td.nama .chip:not(.aktif){background:var(--blue-100,#dbeafe);color:var(--blue-800,#1e40af)}
+.bpt-bengkel .rilis td .chip.status{margin-left:0}
+.bpt-bengkel .rilis td.lipat{padding:0}
+.bpt-bengkel .rilis td.lipat .btn{width:100%;padding:7px 16px;text-align:left;color:var(--text-muted);font-size:var(--text-sm);border-radius:0;box-shadow:none}
+.bpt-bengkel .rilis td.lipat .btn:hover,.bpt-bengkel .rilis td.lipat .btn:focus-visible{background:var(--gray-50,#f9fafb);color:var(--text-color)}
+.bpt-bengkel .saring-rilis{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:0 16px 10px}
+.bpt-bengkel .saring-rilis label{display:flex;align-items:center;gap:6px;margin:0;color:var(--text-muted);font-size:var(--text-sm);font-weight:400}
+.bpt-bengkel .saring-rilis select{width:auto}
+.bpt-bengkel .saring-rilis input{flex:1;min-width:140px;max-width:220px}
 .bpt-bengkel .chip.jeda{background:var(--red-100,#fee2e2);color:var(--red-700,#b91c1c)}
-@media (max-width:767px){.bpt-bengkel .kaki{flex-wrap:wrap}.bpt-bengkel .kisi{grid-template-columns:1fr}.bpt-bengkel .alat{flex-wrap:wrap}.bpt-bengkel .alat input{max-width:none}}
+@media (max-width:767px){.bpt-bengkel .kaki{flex-wrap:wrap}.bpt-bengkel .kisi{grid-template-columns:1fr}.bpt-bengkel .alat{flex-wrap:wrap}.bpt-bengkel .alat input{max-width:none}
+.bpt-bengkel .rilis .kepala{flex-wrap:wrap}.bpt-bengkel .rilis .kepala .kanan{margin-left:0}
+.bpt-bengkel .rilis tr.kop{display:none}.bpt-bengkel .rilis tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:7px 16px;border-top:1px solid var(--border-color)}
+.bpt-bengkel .rilis td{padding:0;border:0}.bpt-bengkel .rilis td.tgl{margin-left:auto;color:var(--text-muted);font-size:var(--text-xs)}
+.bpt-bengkel .rilis td.aksi{flex-basis:100%;text-align:left}.bpt-bengkel .rilis td.aksi:empty{display:none}.bpt-bengkel .rilis td.aksi .btn{margin:0 4px 0 0}
+.bpt-bengkel .rilis tr.lipat-baris{padding:0}.bpt-bengkel .rilis td.lipat{flex:1}}
 .bpt-bengkel-dialog .bpt-salah{color:var(--red-600);font-size:var(--text-sm);margin-top:4px}
 .bpt-bengkel-dialog .bpt-galat .form-control{border:1px solid var(--red-500,#ef4444)!important}
 .bpt-bengkel-dialog input[data-fieldname=singkatan],.bpt-bengkel-dialog input[data-fieldname=kode]{text-transform:uppercase}
@@ -301,6 +317,10 @@ bpt.bengkel.pasang = function (page) {
 			<button class="btn btn-sm tombol" data-a="spbebaru" title="Lokasi SPBE yang sudah ada tapi belum punya gerbang">+ Daftar SPBE</button>
 			<button class="btn btn-sm tombol" data-a="pcspbe">Tambah PC SPBE</button>
 			<span class="hidup">Diperbarui otomatis saat PC aktivasi, lapor atau dicabut</span></div>
+		<div class="blok rilis" hidden><div class="kepala"></div>
+			<div class="saring-rilis" hidden><label>Status <select class="form-control input-sm status-rilis">${["Semua", ...STATUS_RILIS].map((x) => `<option>${x}</option>`).join("")}</select></label>
+				<input type="search" class="form-control input-sm cari-rilis" placeholder="Cari versi…" aria-label="Cari versi rilis"></div>
+			<div class="isi-rilis"></div></div>
 		<div class="daftar"></div>
 	</div>`).appendTo(page.main);
 	const galat = (e) => isi.find(".galat").text(e ? e.message : "");
@@ -308,6 +328,7 @@ bpt.bengkel.pasang = function (page) {
 	let dimuat = false;
 	let cari = "";
 	let rilis = null; // bpt.rilis.daftar: {rilis, bawaan, jeda, jendela, token}
+	let rilisLama = false; // the Rilis panel's older versions are unfolded
 
 	// `diam`: a refresh from a PC's change or the clock, no "Memuat…" flash
 	async function muat(diam = false) {
@@ -354,6 +375,7 @@ bpt.bengkel.pasang = function (page) {
 		isi.find(".peringatan").prop("hidden", !!data.pc_aktif).text("Aktivasi PC belum aktif di server ini.");
 		const pt = ptTerbuka();
 		isi.find(".ringkas, .alat").prop("hidden", !!pt);
+		isi.find(".rilis").prop("hidden", !!pt || !rilis);
 		if (pt) return isi.find(".daftar").html(halamanPt(pt));
 		const semuaPc = [...(data.bengkel || []).flatMap((b) => b.pc || []), ...(data.pc_spbe || [])];
 		const bengkel = data.bengkel || [];
@@ -370,6 +392,7 @@ bpt.bengkel.pasang = function (page) {
 				.map(([l, n, awas]) => `<div class="angka${awas && n ? " awas" : ""}"><div class="nilai">${esc(n)}</div><div class="label">${esc(l)}</div></div>`)
 				.join("")
 		);
+		panelRilis();
 		isi.find(".daftar").html(daftarPt());
 	}
 
@@ -400,7 +423,7 @@ bpt.bengkel.pasang = function (page) {
 		const daftar = baris
 			? `<div class="daftar-pt">${baris}</div>`
 			: `<div class="pesan">${semua.length ? "Tidak ada yang cocok." : "Belum ada PT. Klik PT Baru."}</div>`;
-		return panelRilis() + daftar + gerbangLama();
+		return daftar + gerbangLama();
 	}
 
 	// ---- site PC updates (bpt/rilis.py; design 2026-12-16-pembaruan-pc) ----
@@ -408,31 +431,49 @@ bpt.bengkel.pasang = function (page) {
 	const versiDari = (nama) => (rilis?.rilis || []).find((r) => r.nama === nama)?.versi || "";
 	const siapSpbe = () => (rilis?.rilis || []).filter((r) => r.produk === PRODUK_SPBE && r.status === "Siap");
 
-	// the Rilis panel on the PT list: default, window, pause, then every release with its next steps
+	// the Rilis panel on the PT list: default, window, pause, then the releases with their next steps. On top the
+	// default, every version a PC runs and the newest few; the older ones fold away (a search shows every match).
+	// Its filter row is never redrawn, so the minute's tick or a PC's report keeps what is typed there.
 	function panelRilis() {
-		if (!rilis) return "";
+		if (!rilis) return;
+		const semua = rilis.rilis || []; // newest first (rilis.daftar)
 		const bawaan = versiDari(rilis.bawaan?.[PRODUK_SPBE]);
+		const terpasang = (r) => (r.produk === PRODUK_SPBE ? semuaPcSpbe().filter((p) => p.status !== "Dicabut" && p.versi_app === r.versi) : []);
 		const tombolR = (a, label, r, kelas = "") =>
 			`<button class="btn btn-xs tombol ${kelas}" data-a="${a}" data-rilis="${esc(r.nama)}" data-versi="${esc(r.versi)}">${label}</button>`;
-		const baris = (rilis.rilis || [])
-			.map((r) => {
-				const aksi = [];
-				if (r.status === "Uji" && r.berkas) aksi.push(tombolR("rilis-siap", "Jadikan Siap", r));
-				if (r.status === "Siap" && r.versi !== bawaan) aksi.push(tombolR("rilis-bawaan", "Jadikan bawaan", r));
-				if (r.status === "Siap") aksi.push(tombolR("rilis-semua", "Terapkan ke semua", r, "utama"));
-				if (r.status !== "Ditarik") aksi.push(tombolR("rilis-tarik", "Tarik", r, "bahaya-kecil"));
-				const chip = r.status === "Siap" ? "aktif" : r.status === "Ditarik" ? "dicabut" : "";
-				return `<tr><td>${esc(r.produk)} ${esc(r.versi)}${r.versi === bawaan ? ' <span class="chip aktif">bawaan</span>' : ""}</td>
-					<td><span class="chip ${chip}">${esc(r.status)}</span>${r.berkas ? "" : ' <span class="text-muted">bundel belum di server</span>'}</td>
-					<td>${esc(tanggal(r.creation))}</td><td class="aksi">${aksi.join("")}</td></tr>`;
-			})
-			.join("");
+		const baris = (r) => {
+			const aksi = [];
+			if (r.status === "Uji" && r.berkas) aksi.push(tombolR("rilis-siap", "Jadikan Siap", r));
+			if (r.status === "Siap" && r.versi !== bawaan) aksi.push(tombolR("rilis-bawaan", "Jadikan bawaan", r));
+			if (r.status === "Siap") aksi.push(tombolR("rilis-semua", "Terapkan ke semua", r, "utama"));
+			if (r.status !== "Ditarik") aksi.push(tombolR("rilis-tarik", "Tarik", r, "bahaya-kecil"));
+			const chip = r.status === "Siap" ? "aktif" : r.status === "Ditarik" ? "dicabut" : "";
+			const pcs = terpasang(r);
+			return `<tr data-versi="${esc(r.versi)}"><td class="nama">${esc(r.produk)} ${esc(r.versi)}${r.versi === bawaan ? '<span class="chip aktif">bawaan</span>' : ""}${
+				pcs.length ? `<span class="chip" title="${esc(pcs.map((p) => p.nama).join(", "))}">terpasang di ${pcs.length} PC</span>` : ""
+			}</td>
+				<td><span class="chip status ${chip}">${esc(r.status)}</span>${r.berkas ? "" : ' <span class="text-muted">bundel belum di server</span>'}</td>
+				<td class="tgl">${esc(tanggal(r.creation))}</td><td class="aksi">${aksi.join("")}</td></tr>`;
+		};
 		const j = rilis.jendela || {};
-		return `<div class="blok rilis"><div class="kepala"><div><div class="judul">Rilis PC SPBE${rilis.jeda ? '<span class="chip jeda">Dijeda</span>' : ""}</div>
+		isi.find(".rilis .kepala").html(`<div><div class="judul">Rilis PC SPBE${rilis.jeda ? '<span class="chip jeda">Dijeda</span>' : ""}</div>
 				<div class="sub">Bawaan: ${bawaan ? esc(bawaan) : "belum ada"} · Jendela ${esc(j.mulai)}-${esc(j.selesai)} WIB${rilis.token ? "" : " · token GitHub belum diisi (Kunci API)"}</div></div>
 				<div class="kanan"><button class="btn btn-sm tombol" data-a="rilis-ambil">Ambil rilis</button>
-				<button class="btn btn-sm tombol${rilis.jeda ? " utama" : ""}" data-a="rilis-jeda">${rilis.jeda ? "Lanjutkan pembaruan" : "Jeda semua"}</button></div></div>
-			${baris ? `<table><tr><th>Rilis</th><th>Status</th><th>Diambil</th><th></th></tr>${baris}</table>` : '<div class="kosong" style="padding:0 16px 12px">Belum ada rilis. Klik Ambil rilis.</div>'}</div>`;
+				<button class="btn btn-sm tombol${rilis.jeda ? " utama" : ""}" data-a="rilis-jeda">${rilis.jeda ? "Lanjutkan pembaruan" : "Jeda semua"}</button></div>`);
+		isi.find(".saring-rilis").prop("hidden", semua.length <= RILIS_BARU);
+		const status = isi.find(".status-rilis").val();
+		const kata = isi.find(".cari-rilis").val().trim().toLowerCase();
+		const cocokR = semua.filter((r) => (status === "Semua" || r.status === status) && (!kata || `v${r.versi}`.includes(kata)));
+		const utama = cocokR.filter((r, i) => kata || i < RILIS_BARU || r.versi === bawaan || terpasang(r).length);
+		const lama = cocokR.filter((r) => !utama.includes(r));
+		const lipat = lama.length
+			? `<tr class="lipat-baris"><td class="lipat" colspan="4"><button class="btn btn-xs" data-a="rilis-lama" aria-expanded="${rilisLama}">${rilisLama ? "Sembunyikan" : "Tampilkan"} versi lama (${lama.length}) ${rilisLama ? "▴" : "▾"}</button></td></tr>`
+			: "";
+		isi.find(".isi-rilis").html(
+			cocokR.length
+				? `<table><tr class="kop"><th>Rilis</th><th>Status</th><th>Diambil</th><th></th></tr>${utama.map(baris).join("")}${lipat}${rilisLama ? lama.map(baris).join("") : ""}</table>`
+				: `<div class="kosong" style="padding:0 16px 12px">${semua.length ? "Tidak ada versi yang cocok." : "Belum ada rilis. Klik Ambil rilis."}</div>`
+		);
 	}
 
 	const urutVersi = (a, b) => {
@@ -491,9 +532,13 @@ bpt.bengkel.pasang = function (page) {
 		else jalan();
 	}
 
-	// the signed releases on GitHub as a dropdown (`rilis.daftar_tag`); typed by hand when the list fails or is empty
+	// the signed releases on GitHub as a dropdown (`rilis.daftar_tag`), only those `rilis.tarik` still has work for: newer
+	// than every stored one, or stored without its bundle. Typed by hand when the list fails or nothing is left
 	async function ambilRilis() {
-		const tag = await panggil("bpt.rilis.daftar_tag", { produk: PRODUK_SPBE }).catch(() => null);
+		const semua = await panggil("bpt.rilis.daftar_tag", { produk: PRODUK_SPBE }).catch(() => null);
+		const ada = (rilis?.rilis || []).filter((r) => r.produk === PRODUK_SPBE);
+		const tertinggi = ada.map((r) => r.versi).sort(urutVersi).pop() || "0";
+		const tag = semua?.filter((t) => (t.sudah ? !ada.find((r) => `v${r.versi}` === t.tag)?.berkas : urutVersi(t.tag.slice(1), tertinggi) > 0));
 		const ketik = "Contoh v1.4.0. Rilis harus sudah ditandatangani (manifest.json.sig).";
 		const kolom = tag?.length
 			? {
@@ -501,11 +546,11 @@ bpt.bengkel.pasang = function (page) {
 					label: "Versi",
 					fieldtype: "Select",
 					reqd: 1,
-					options: tag.map((t) => ({ value: t.tag, label: t.sudah ? `${t.tag} (sudah diambil)` : t.tag })),
+					options: tag.map((t) => ({ value: t.tag, label: t.sudah ? `${t.tag} (ambil ulang bundel)` : t.tag })),
 					default: tag[0].tag,
 					description: "Rilis yang sudah ditandatangani di GitHub, terbaru dulu.",
 			  }
-			: { fieldname: "tag", label: "Versi", fieldtype: "Data", reqd: 1, description: tag ? `Belum ada rilis bertanda tangan di GitHub. ${ketik}` : ketik };
+			: { fieldname: "tag", label: "Versi", fieldtype: "Data", reqd: 1, description: semua ? `${semua.length ? "Tidak ada rilis baru" : "Belum ada rilis bertanda tangan"} di GitHub. ${ketik}` : ketik };
 		const d = dialog({
 			title: "Ambil rilis dari GitHub",
 			fields: [kolom],
@@ -527,6 +572,9 @@ bpt.bengkel.pasang = function (page) {
 		const p = semuaPcSpbe().find((x) => x.nama === nama);
 		if (!p) return;
 		const IKUT = "Ikut bawaan";
+		const sendiri = versiDari(p.versi_tujuan);
+		// rilis.atur never downgrades: versions below the installed one are left out (the stored target stays)
+		const pilihan = siapSpbe().map((r) => r.versi).filter((v) => !p.versi_app || v === sendiri || urutVersi(v, p.versi_app) >= 0);
 		const d = dialog({
 			title: `Pembaruan ${nama}`,
 			fields: [
@@ -534,8 +582,8 @@ bpt.bengkel.pasang = function (page) {
 					fieldname: "versi",
 					label: "Versi tujuan",
 					fieldtype: "Select",
-					options: [IKUT, ...siapSpbe().map((r) => r.versi)].join("\n"),
-					default: versiDari(p.versi_tujuan) || IKUT,
+					options: [IKUT, ...pilihan].join("\n"),
+					default: sendiri || IKUT,
 					description: `Terpasang: ${p.versi_app || "belum diketahui"}. Hanya rilis Siap; turun versi tidak bisa.`,
 				},
 				{ fieldname: "otomatis", label: "Update otomatis di jendela malam", fieldtype: "Check", default: p.update_otomatis ? 1 : 0 },
@@ -1225,6 +1273,11 @@ bpt.bengkel.pasang = function (page) {
 		const v = this.dataset.versi;
 		const aksiR = {
 			"rilis-ambil": () => ambilRilis(),
+			"rilis-lama": () => {
+				rilisLama = !rilisLama;
+				panelRilis();
+				isi.find("[data-a=rilis-lama]").trigger("focus"); // redrawn: the keyboard stays on it
+			},
 			"rilis-jeda": () =>
 				aksiRilis(
 					"bpt.rilis.jeda",
@@ -1288,6 +1341,8 @@ bpt.bengkel.pasang = function (page) {
 		else ubah();
 	});
 	isi.on("change", "select.urut", () => gambar());
+	isi.on("change", ".status-rilis", () => panelRilis());
+	isi.on("input", ".cari-rilis", () => panelRilis());
 	isi.on("input", "input.cari", function () {
 		cari = this.value;
 		gambar();

@@ -292,6 +292,11 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   Nonaktifkan text (owner stops too) is read and cancelled. `*.localhost` sites only. Deletes what it made (also before the run and on failure; its
   Log Replikasi rows stay, the count is printed); fails on a dialog, JS error or
   4xx/5xx. Stills `out/bengkel_dua_*.jpg`; last line `bengkel_dua_desk: lulus`.
+- `node rilis_desk.mjs`: the Lokasi page's Rilis PC SPBE panel with 42 releases (Abel 2026-12-23; needs `bench start` and
+  a mode sumber `*.localhost` site; env `CRAWL_SITE`, `BPT_PORT`, `BPT_BENCH`, `BPT_CHROME`). The page's reads are answered
+  by the test, so nothing is stored but Administrator's session (deleted at the end). Checks the folded list, the toggle, the
+  status filter, the version search, each status's buttons, Tarik's confirm (No), the Atur and Ambil rilis dropdowns and that
+  nothing is wider than the screen at 1440 and 390 px. Stills `out/rilis_*.jpg`; last line `rilis_desk: lulus`.
 - `node profil_desk.mjs`: the short profile form (`user.js` `ringkas`, Abel 2026-12-20) as pertamina, mor3, SMD's owner
   and operator and CNR's operator (tabs, Pengaturan holding Change Password alone, no comments, timeline, side panel or
   Reset items), then 14 hidden screens (User list, another user, Comment, Version, User Permission, Workspace, ...) must
