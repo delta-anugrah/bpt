@@ -65,11 +65,12 @@ async function kirim(opsi, format) {
 		try {
 			const j = await r.json();
 			const m = j._server_messages && JSON.parse(JSON.parse(j._server_messages)[0]).message;
-			if (m) pesan = $("<div>").html(m).text();
+			// an inert document: no script or image runs while the message becomes plain text
+			if (m) pesan = new DOMParser().parseFromString(String(m), "text/html").body.textContent;
 		} catch (e) {
 			// keep the generic text
 		}
-		return frappe.show_alert({ message: pesan, indicator: "red" });
+		return frappe.show_alert({ message: frappe.utils.escape_html(pesan), indicator: "red" });
 	}
 	const nama = /filename="?([^";]+)/.exec(r.headers.get("Content-Disposition") || "")?.[1] || `laporan.${format}`;
 	const a = document.createElement("a");

@@ -271,7 +271,11 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		tabel: () => isi.find(".bungkus table")[0],
 		// every page of the list first, not only the ones shown (5000 at most, bpt.unduh.MAKS_BARIS)
 		siapkan: async () => {
-			while (isi.find(".lagi button").length && mulai < 5000) await muat(true);
+			while (isi.find(".lagi button").length && mulai < 5000) {
+				const n = mulai;
+				await muat(true);
+				if (mulai <= n) throw new Error("muat"); // a failed read moves nothing: stop, never a request loop
+			}
 		},
 		keterangan: () => [
 			["SPBE", pilihanTeks(".f-spbe")], ["Jenis", pilihanTeks(".f-type")], ["Status", pilihanTeks(".f-status")],

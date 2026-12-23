@@ -11,7 +11,6 @@ import re
 
 import frappe
 from frappe.core.doctype.access_log.access_log import make_access_log
-from frappe.rate_limiter import rate_limit
 from frappe.utils.xlsxutils import ILLEGAL_CHARACTERS_RE
 
 from bpt import akses
@@ -19,16 +18,25 @@ from bpt import laporan as berkas
 
 MAKS_KOLOM = 40
 MAKS_BARIS = 5000
-MAKS_PDF = 1000  # WeasyPrint takes ~10 ms a row: 5,000 rows held a web worker 50 s
+# WeasyPrint's time and memory follow the cells: 1,000 rows x 12 took 10 s and 400 MB over the baseline, past a small
+# server's 450 MB container (leak hunt 2026-12-23), so a PDF is capped by cells and text, one at a time per site
+MAKS_PDF_SEL = 3000
+MAKS_PDF_HURUF = 200_000
+KUNCI_PDF = "bpt_unduh_pdf"
+BATAS = 30  # calls per user per 5 minutes (per user: an office shares one IP)
 MAKS_SEL = 500  # characters per cell
 MAKS_JSON = 3_000_000  # bytes of the rows' JSON
 JENIS = {"spbe": "Laporan SPBE", "bpt": "Laporan BPT"}
 
 
 def _teks(v, maks: int, nama: str) -> str:
-	if not isinstance(v, str) or not v.strip() or len(v) > maks:
+	if not isinstance(v, str) or not _bersih(v) or len(v) > maks:
 		raise ValueError(f"{nama} tidak sah.")
-	return v.strip()
+	return _bersih(v)
+
+
+def _bersih(v: str) -> str:
+	return ILLEGAL_CHARACTERS_RE.sub("", v).strip()  # openpyxl refuses control characters
 
 
 def _sel(v):
@@ -36,7 +44,7 @@ def _sel(v):
 	if v is None or isinstance(v, int | float) and not isinstance(v, bool) and abs(v) < 1e15:  # NaN fails this too
 		return v
 	if isinstance(v, str):
-		return ILLEGAL_CHARACTERS_RE.sub("", v)[:MAKS_SEL]  # openpyxl refuses control characters
+		return _bersih(v)[:MAKS_SEL]
 	raise ValueError("Isi tabel tidak sah.")
 
 
@@ -57,7 +65,7 @@ def susun(judul, kolom, angka, baris, keterangan=None, jenis="spbe", contoh=Fals
 		isi.append([_sel(v) if a or v is None else str(_sel(v)) for v, a in zip(r, angka, strict=True)])
 	# one text cell ("–", "8.000 kg") makes the whole column text: Excel's number format would fail on it
 	angka = [a and not any(isinstance(r[j], str) for r in isi) for j, a in enumerate(angka)]
-	ket = keterangan.strip()[:300] if isinstance(keterangan, str) and keterangan.strip() else ""
+	ket = _bersih(keterangan)[:300] if isinstance(keterangan, str) else ""
 	return {
 		"judul": judul,
 		"jenis": JENIS.get(jenis, JENIS["spbe"]),
@@ -76,11 +84,40 @@ def susun(judul, kolom, angka, baris, keterangan=None, jenis="spbe", contoh=Fals
 	}
 
 
+def _batas(user: str) -> bool:
+	k = frappe.cache.make_key(f"bpt_unduh:{user}")
+	n = frappe.cache.incrby(k, 1)
+	if n == 1 or frappe.cache.ttl(k) == -1:
+		frappe.cache.expire(k, 300)
+	return n <= BATAS
+
+
+def _periksa_pdf(lap) -> None:
+	b = lap["bagian"][0]
+	huruf = sum(len(str(v)) for r in b["baris"] for v in r if v is not None)
+	if len(b["baris"]) * len(b["kolom"]) > MAKS_PDF_SEL or huruf > MAKS_PDF_HURUF:
+		raise ValueError(f"Tabel terlalu besar untuk PDF (paling banyak {MAKS_PDF_SEL // len(b['kolom'])} baris). Persempit filter atau unduh Excel.")
+
+
+def _pdf(lap) -> bytes:
+	"""One PDF at a time: two large ones together could pass the container's memory."""
+	k = frappe.cache.make_key(KUNCI_PDF)
+	tanda = frappe.generate_hash(length=16)
+	if not frappe.cache.set(k, tanda, nx=True, ex=120):
+		frappe.throw("PDF lain sedang dibuat. Coba lagi sebentar.")
+	try:
+		return berkas.pdf(lap)
+	finally:
+		if frappe.cache.get(k) == tanda.encode():  # not a lock another request took after ours expired
+			frappe.cache.delete(k)
+
+
 @frappe.whitelist(methods=["POST"])
-@rate_limit(limit=60, seconds=300)  # per IP: an office shares one
 def tabel(judul, kolom, angka, baris, format, keterangan=None, jenis="spbe", contoh=0):
 	"""Download the table as xlsx or pdf; `kolom`, `angka`, `baris` arrive as JSON text."""
 	akses.wajib("unduh")
+	if not _batas(frappe.session.user):
+		frappe.throw("Terlalu banyak unduhan. Coba lagi dalam 5 menit.")
 	if format not in ("xlsx", "pdf"):
 		frappe.throw("Format harus xlsx atau pdf.")
 	try:
@@ -88,14 +125,14 @@ def tabel(judul, kolom, angka, baris, format, keterangan=None, jenis="spbe", con
 			raise ValueError("Tabel terlalu besar.")
 		try:
 			kolom, angka, baris = (json.loads(x) if isinstance(x, str) else x for x in (kolom, angka, baris))
-		except ValueError:
+		except (ValueError, RecursionError):  # deeply nested JSON
 			raise ValueError("Tabel tidak sah.") from None
 		lap = susun(judul, kolom, angka, baris, keterangan, jenis, frappe.utils.cint(contoh))
-		if format == "pdf" and len(lap["bagian"][0]["baris"]) > MAKS_PDF:
-			raise ValueError(f"PDF paling banyak {MAKS_PDF} baris. Persempit filter atau unduh Excel.")
+		if format == "pdf":
+			_periksa_pdf(lap)
 	except ValueError as e:
 		frappe.throw(str(e))
-	content = getattr(berkas, format)(lap)
+	content = _pdf(lap) if format == "pdf" else berkas.xlsx(lap)
 	make_access_log(file_type=format.upper(), method="Export", page=lap["judul"])
 	nama = re.sub(r"[^A-Za-z0-9]+", "-", lap["judul"]).strip("-") or "Laporan"  # ASCII: Frappe escapes the name
 	frappe.response.filename = f"{nama}-{frappe.utils.today()}.{format}"
@@ -105,7 +142,7 @@ def tabel(judul, kolom, angka, baris, format, keterangan=None, jenis="spbe", con
 
 def _check():
 	"""bench --site bpt.localhost execute bpt.unduh._check: shapes refused, a real xlsx and pdf built, HTML stays text,
-	a formula stays text in Excel, the method sits behind `unduh`. No writes."""
+	a formula stays text in Excel, the PDF caps and lock, the method sits behind `unduh`. Redis keys only."""
 	import io
 
 	from openpyxl import load_workbook
@@ -140,6 +177,31 @@ def _check():
 	assert campur["bagian"][0]["angka"] == [False] and berkas.xlsx(campur) and berkas.pdf(campur)
 	wide = susun("Lebar", [f"K{i}" for i in range(8)], [False] * 8, [["x"] * 8])
 	assert wide["mendatar"] and berkas.pdf(wide)[:5] == b"%PDF-"
+	kotor = susun("T\x07x", ["A\x07"], [False], [["a"]], "k\x07")
+	assert berkas.xlsx(kotor) and kotor["judul"] == "Tx"
+	_periksa_pdf(susun("T", ["A"] * 10, [False] * 10, [["a"] * 10] * 300))
+	for besar in ([["a"] * 10] * 301, [["x" * 500] * 10] * 41):
+		try:
+			_periksa_pdf(susun("T", ["A"] * 10, [False] * 10, besar))
+		except ValueError:
+			continue
+		raise AssertionError("a PDF past the caps was accepted")
+	k = frappe.cache.make_key(KUNCI_PDF)
+	assert _pdf(ok)[:5] == b"%PDF-" and not frappe.cache.get(k), "the PDF lock stays held"
+	assert frappe.cache.set(k, "lain", nx=True, ex=30), "another PDF is being made now, run again"
+	try:
+		_pdf(ok)
+		raise AssertionError("two PDFs at once")
+	except frappe.ValidationError:
+		assert frappe.cache.get(k) == b"lain", "released another request's lock"
+	finally:
+		frappe.cache.delete(k)
+	frappe.clear_messages()
+	try:
+		tabel("T", "[" * 100000, "[]", "[]", "xlsx")
+		raise AssertionError("nested JSON accepted")
+	except frappe.ValidationError:
+		frappe.clear_messages()
 	from bpt import peran
 
 	assert peran.METODE_FITUR.get("bpt.unduh.tabel") == "unduh", "the download skips Setelan Akses"
