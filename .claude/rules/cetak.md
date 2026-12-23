@@ -3,6 +3,8 @@ paths:
   - "bpt/cetak.py"
   - "bpt/templates/**"
   - "bpt/setup.py"
+  - "bpt/unduh.py"
+  - "bpt/public/js/unduh.bundle.js"
   - "bpt/public/js/delivery_note.js"
 ---
 
@@ -17,7 +19,8 @@ paths:
   dialog (the realtime notice needs socket.io). Self-check: `bench --site bpt.localhost execute bpt.cetak._check`.
 - Downloads follow Setelan Akses `unduh` (`bpt/akses.py`, Abel 2026-11-24): `cetak.pdf`, `_banyak` and `laporan` start with
   `akses.wajib("unduh")`, and `peran.METODE_FITUR` refuses a report's and a list's Excel export (`query_report.export_query`,
-  `reportview.export_query`) the same way. Every owner, operator, SPBE and Pertamina role has it by default (`akses.BAWAAN`).
+  `reportview.export_query`) the same way. Every owner, operator, SPBE and Pertamina role has it by default (`akses.BAWAAN`). A screen's table (`unduh.tabel`, `bpt/unduh.py`) does both; its PDF is WeasyPrint
+  through `laporan.pdf` (landscape above 6 columns, at most 1,000 rows: ~10 ms a row).
 - A DO prints as "Surat Jalan BPT" (`bpt/templates/surat_jalan.html`, installed by `setup._cetak`, the DO's
   default format): its cylinders 90 to a page in blocks (72 under the header), because WeasyPrint re-lays out a
   table it splits across pages (one 1,100-row table took a minute; now ~14 pages in seconds); every page's top

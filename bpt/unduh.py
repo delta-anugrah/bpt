@@ -77,7 +77,7 @@ def susun(judul, kolom, angka, baris, keterangan=None, jenis="spbe", contoh=Fals
 
 
 @frappe.whitelist(methods=["POST"])
-@rate_limit(limit=30, seconds=300)
+@rate_limit(limit=60, seconds=300)  # per IP: an office shares one
 def tabel(judul, kolom, angka, baris, format, keterangan=None, jenis="spbe", contoh=0):
 	"""Download the table as xlsx or pdf; `kolom`, `angka`, `baris` arrive as JSON text."""
 	akses.wajib("unduh")

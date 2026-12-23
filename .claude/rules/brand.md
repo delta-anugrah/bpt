@@ -106,6 +106,8 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   (`bpt.fiori.placeholder`: "Pilih …" Select, "Cari …" Link, "Tulis …" text, "Ketik …" typed, fixed texts for dates;
   a "(…)" note dropped; read-only fields left alone). `brand.bundle.js` also patches `Sidebar.is_route_in_sidebar`
   (blokir.md, SPBE's sidebar).
+  A `.fio-gulir` table scrolls in its own box (at most `100vh - 8rem`) with a sticky header, so the sideways scrollbar stays
+  on screen (Abel 2026-12-23). The "Unduh" button is `unduh.bundle.js` (`bpt.unduh.pasang`).
   Colours apply in the light theme only; in dark mode these screens keep the shadcn colours. Never SAP's logo or name
   in the UI: PERTA PAS stays the brand. A new SPBE page or sidebar goes in `HALAMAN`/`SIDEBAR`. A relative `@import`
   in a bundle CSS fails Frappe's build (postcss plugin), hence one bundle per file. Test: `node tools/fiori_desk.mjs`.
