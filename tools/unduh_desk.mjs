@@ -3,25 +3,29 @@
 // the page never grows wider than the window, a wide table scrolls inside its own box with that box's bottom (the
 // scrollbar) reachable on screen; then an Excel and a PDF of each table really download (first bytes PK / %PDF), and
 // no person is called driver or pengemudi. Fails on a JS error or HTTP 4xx/5xx. Last line `unduh_desk: lulus`.
-// Usage: WEB=http://bpt.localhost:8001 node tools/unduh_desk.mjs. Stills to out/unduh_*.png.
+// Usage: WEB=http://bpt.localhost:8001 node tools/unduh_desk.mjs. UNDUH_USER and
+// UNDUH_HALAMAN (comma lists, part of a page name) run one part, so parts can run side by side. Stills to out/unduh_*.png.
 import {chromium} from 'playwright-core';
 import {execFileSync} from 'child_process';
 import {mkdirSync, readFileSync} from 'fs';
 
 const BENCH = process.env.BPT_BENCH || process.env.HOME + '/Desktop/bpt-bench', OUT = new URL('out/', import.meta.url).pathname;
 const SITE = process.env.CRAWL_SITE || 'bpt.localhost', WEB = process.env.WEB || `http://${SITE}:8001`;
-const login = (user) => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe
+// parts run side by side sign the same user in at once: MariaDB's 1020 then, so try again
+const login = (user, sisa = 6) => { try { return masuk(user); } catch (e) { if (!sisa) throw e; return login(user, sisa - 1); } };
+const masuk = (user) => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe
 frappe.init(site=${JSON.stringify(SITE)}, sites_path=".")
 frappe.connect()
 from frappe.auth import CookieManager, LoginManager
 frappe.utils.set_request(path="/"); frappe.local.cookie_manager = CookieManager(); frappe.local.login_manager = LoginManager()
 frappe.flags.bpt_sesi_bench = True
 frappe.local.login_manager.login_as(${JSON.stringify(user)}); frappe.db.commit(); print(frappe.session.sid)`],
-  {cwd: BENCH + '/sites'}).toString().trim().split('\n').pop();
+  {cwd: BENCH + '/sites', stdio: ['ignore', 'pipe', 'pipe']}).toString().trim().split('\n').pop();
 mkdirSync(OUT, {recursive: true});
 const fails = [], check = (ok, what) => { if (!ok) { fails.push(what); console.log('GAGAL ' + what); } };
 const HALAMAN = ['laporan-spbe', 'data-kendaraan', 'dokumen-spa-lo', 'master-spbe?tab=perusahaan', 'master-spbe?tab=kendaraan', 'master-spbe?tab=awak'];
 const LAPORAN = ['query-report/Rekap Harian', 'query-report/Status Stasiun'];
+const pilih = (a) => a.filter(h => !process.env.UNDUH_HALAMAN || process.env.UNDUH_HALAMAN.split(',').some(x => h.includes(x)));
 const browser = await chromium.launch({executablePath: process.env.BPT_CHROME || undefined});
 
 async function jalan(user) {
@@ -32,7 +36,7 @@ async function jalan(user) {
   let di = '';
   p.on('pageerror', e => check(false, `${user} ${di}: js ${e.message}`));
   p.on('response', r => r.status() >= 400 && !/socket\.io/.test(r.url()) && check(false, `${user} ${di}: ${r.status()} ${r.url()}`));
-  for (const h of HALAMAN) {
+  for (const h of pilih(HALAMAN)) {
     di = h;
     for (const lebar of [1280, 768, 390]) {
       await p.setViewportSize({width: lebar, height: 800});
@@ -70,7 +74,7 @@ async function jalan(user) {
       check(menu && menu.x >= 0 && menu.x + menu.width <= 390, `${user} ${h}: menu off screen`);
       const d = await Promise.all([p.waitForEvent('download', {timeout: 60000}), p.locator(`.bpt-unduh:visible [data-format=${f}]`).click()]).then(x => x[0], () => null);
       if (!d) { check(false, `${user} ${h}: no ${f}`); continue; }
-      const jalur = `${OUT}unduh_${h.replace(/\W+/g, '-')}.${f}`;
+      const jalur = `${OUT}unduh_${user.split('@')[0]}_${h.replace(/\W+/g, '-')}.${f}`;
       await d.saveAs(jalur);
       check(readFileSync(jalur).subarray(0, 4).toString('latin1') === (f === 'pdf' ? '%PDF' : 'PK\x03\x04'), `${user} ${h}: bad ${f}`);
       check(d.suggestedFilename().endsWith('.' + f), `${user} ${h}: name ${d.suggestedFilename()}`);
@@ -80,14 +84,14 @@ async function jalan(user) {
     check(!kata, `${user} ${h}: still says ${kata}`);
   }
   await p.setViewportSize({width: 1280, height: 800});
-  for (const h of LAPORAN) {
+  for (const h of pilih(LAPORAN)) {
     di = h;
     await p.goto(`${WEB}/desk/${h}`);
     const b = p.locator('.inner-group-button:visible', {hasText: 'Unduh'});
     check(await b.waitFor({timeout: 30000}).then(() => true, () => false), `${user} ${h}: no Unduh`);
     await p.locator('.datatable .dt-row:visible').nth(1).waitFor({timeout: 30000}).catch(() => check(false, `${user} ${h}: no rows`));
     await b.locator('button').first().click();
-    await p.screenshot({path: `${OUT}unduh_${h.replace(/\W+/g, '-')}.png`});
+    await p.screenshot({path: `${OUT}unduh_${user.split('@')[0]}_${h.replace(/\W+/g, '-')}.png`});
     await p.locator('.inner-group-button .dropdown-item:visible', {hasText: 'PDF'}).click();
     check(await p.locator('.modal.show').waitFor({timeout: 8000}).then(() => true, () => false), `${user} ${h}: PDF opens nothing`);
   }
