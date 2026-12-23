@@ -10,7 +10,7 @@ frappe.provide("bpt.master");
 const LABEL = {
 	TRANSPORTER: "Transportir", AGENT: "Agen",
 	SKID_TANK: "Skid tank", AGENT_TRUCK: "Truk agen", OWNER: "Owner",
-	AMT: "AMT", DRIVER: "Driver",
+	AMT: "AMT (skid tank)", DRIVER: "AMT (truk agen)",
 	ACTIVE: "Aktif", INACTIVE: "Nonaktif", BLOCKED: "Diblokir", LOST: "Hilang", REPLACED: "Diganti",
 };
 const lbl = (k) => LABEL[k] || k || "";
@@ -115,7 +115,7 @@ bpt.master.pasang = function (page, wrapper) {
 		</div>
 		<div class="fio-galat galat"></div>
 		<div class="fio-kartu">
-			<div class="fio-toolbar"><h3 class="fio-toolbar-judul"></h3><div class="fio-aksi"></div></div>
+			<div class="fio-toolbar"><h3 class="fio-toolbar-judul"></h3><div class="fio-aksi"><span class="ms-unduh"></span><span class="fio-aksi ms-alat"></span></div></div>
 			<div class="fio-gulir bungkus"></div>
 		</div></div>`).appendTo(page.main);
 	const tampil = (m) => isi.find(".galat").text(m || "");
@@ -159,7 +159,7 @@ bpt.master.pasang = function (page, wrapper) {
 		awak: {
 			nama: "awak",
 			judul: "Awak",
-			sub: "AMT dan driver; awak boleh membawa truk mana saja milik perusahaannya.",
+			sub: "AMT skid tank dan truk agen; AMT boleh membawa truk mana saja milik perusahaannya.",
 			cari: (b) => [b.nama, b.company_name, b.company_code],
 			teks: (b) => b.nama,
 			petunjuk: "Nama awak atau perusahaan",
@@ -183,7 +183,7 @@ bpt.master.pasang = function (page, wrapper) {
 		if (data.bisa_ubah && data.mor)
 			$('<button class="fio-tombol utama tambah-data"></button>').text("Tambah Data").on("click", tambahData).appendTo(tombolKepala);
 		// Tambah sits in the table toolbar (Fiori: a list's create action), only for a writer (the server refuses anyway)
-		const alat = isi.find(".fio-toolbar .fio-aksi").empty();
+		const alat = isi.find(".ms-alat").empty();
 		if (data.bisa_ubah)
 			$('<button class="fio-tombol utama tambah"></button>').text(`+ Tambah ${t.nama}`).on("click", t.tambah).appendTo(alat);
 		const tempat = isi.find(".bungkus").empty();
@@ -243,6 +243,11 @@ bpt.master.pasang = function (page, wrapper) {
 		);
 	}
 	isi.find(".f-mor").on("change", () => muat());
+	bpt.unduh.pasang(isi.find(".ms-unduh"), {
+		judul: () => `${JUDUL[tab]} ${data.mor || ""}`.trim(),
+		tabel: () => isi.find(".bungkus table")[0],
+		keterangan: () => [data.mor, cari.trim() && `Cari: ${cari.trim()}`].filter(Boolean).join(" · "),
+	});
 	isi.find(".f-urut").on("change", () => gambar());
 	isi.find(".f-cari").on("input", (e) => {
 		cari = e.target.value;
@@ -362,7 +367,7 @@ bpt.master.pasang = function (page, wrapper) {
 			b ? `Ubah awak ${b.nama}` : `Tambah awak di ${data.mor}`,
 			[
 				{ fieldname: "nama", fieldtype: "Data", label: "Nama", reqd: 1, default: b?.nama },
-				{ fieldname: "role", fieldtype: "Select", label: "Peran", reqd: 1, options: kode(["AMT", "DRIVER"]), default: b?.role || "AMT", description: "AMT untuk skid tank, Driver untuk truk agen." },
+				{ fieldname: "role", fieldtype: "Select", label: "Peran", reqd: 1, options: kode(["AMT", "DRIVER"]), default: b?.role || "AMT", description: "AMT skid tank untuk transportir, AMT truk agen untuk agen." },
 				{
 					fieldname: "company_id", fieldtype: "Select", label: "Perusahaan", reqd: 1, options: ptPilihan(b?.company_id),
 					default: b?.company_id || data.perusahaan.find((p) => p.status === "ACTIVE")?.name,
@@ -380,8 +385,8 @@ bpt.master.pasang = function (page, wrapper) {
 	// `simpan_paket` (all or nothing). Each step is checked here first with a plain message; the server checks again,
 	// and its refusal (it names the row) shows inline. Built from DOM nodes only: names and plates are typed by people.
 	const JENIS_TRUK = [["SKID_TANK", "Skid tank"], ["AGENT_TRUCK", "Truk agen"], ["OWNER", "Milik sendiri"]];
-	const PERAN_SUPIR = [["DRIVER", "Driver"], ["AMT", "AMT"]];
-	const LANGKAH = ["Perusahaan", "Kendaraan", "Driver", "Ringkasan"];
+	const PERAN_SUPIR = [["DRIVER", "AMT (truk agen)"], ["AMT", "AMT (skid tank)"]];
+	const LANGKAH = ["Perusahaan", "Kendaraan", "AMT", "Ringkasan"];
 	const BATAS_BARIS = 50; // master_spbe.BATAS_PAKET
 	const kunciPlat = (p) => String(p || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 	// a number typed the Indonesian way: "16.000" is sixteen thousand, "2,5" two and a half
@@ -463,7 +468,7 @@ bpt.master.pasang = function (page, wrapper) {
 		}
 
 		function langkahPt(b) {
-			b.appendChild(el("p", "petunjuk", "Pilih perusahaan pemilik truk dan driver, atau daftarkan perusahaan baru."));
+			b.appendChild(el("p", "petunjuk", "Pilih perusahaan pemilik truk dan AMT, atau daftarkan perusahaan baru."));
 			const saklar = el("div", "saklar");
 			for (const [m, t] of [["ada", "Sudah terdaftar"], ["baru", "Perusahaan baru"]]) {
 				const tombol = el("button", `fio-tombol${s.mode === m ? " aktif" : ""}`, t);
@@ -540,7 +545,7 @@ bpt.master.pasang = function (page, wrapper) {
 			const daftar = truk_ ? s.truk : s.supir;
 			b.appendChild(el("p", "petunjuk", truk_
 				? `Truk milik ${namaPt()}. Kapasitas boleh dikosongkan. Belum ada truk? Tekan Lanjut untuk melewati.`
-				: `Driver dan AMT ${namaPt()}; mereka boleh membawa truk mana saja milik perusahaan ini. Belum ada? Tekan Lanjut untuk melewati.`));
+				: `AMT ${namaPt()}; mereka boleh membawa truk mana saja milik perusahaan ini. Belum ada? Tekan Lanjut untuk melewati.`));
 			const tabel = el("div", `baris-isian ${jenis}`);
 			const kolom = truk_ ? ["", "Pelat", "Jenis", "Kapasitas (kg)", "Kapasitas (tabung)", ""] : ["", "Nama", "Peran", ""];
 			const kepala = el("div", "baris kepala");
@@ -568,8 +573,8 @@ bpt.master.pasang = function (page, wrapper) {
 				ref[i] = sel;
 				tabel.appendChild(baris);
 			});
-			if (!daftar.length) tabel.appendChild(el("div", "kosong", truk_ ? "Belum ada kendaraan." : "Belum ada driver."));
-			const tambah = el("button", "fio-tombol tambah-baris", truk_ ? "+ Tambah kendaraan" : "+ Tambah driver");
+			if (!daftar.length) tabel.appendChild(el("div", "kosong", truk_ ? "Belum ada kendaraan." : "Belum ada AMT."));
+			const tambah = el("button", "fio-tombol tambah-baris", truk_ ? "+ Tambah kendaraan" : "+ Tambah AMT");
 			tambah.type = "button";
 			tambah.disabled = daftar.length >= BATAS_BARIS;
 			tambah.onclick = () => {
@@ -602,7 +607,7 @@ bpt.master.pasang = function (page, wrapper) {
 					[JENIS_TRUK.find(([v]) => v === r.type)[1], kapasitas({ capacity_kg: angkaId(r.capacity_kg), capacity_cylinders: angkaId(r.capacity_cylinders) })]
 						.filter(Boolean).join(" · "),
 				])),
-				bagian(`Driver (${s.supir.length})`, s.supir.map((r) => [r.nama.trim(), lbl(r.role)]))
+				bagian(`AMT (${s.supir.length})`, s.supir.map((r) => [r.nama.trim(), lbl(r.role)]))
 			);
 		}
 
@@ -661,11 +666,11 @@ bpt.master.pasang = function (page, wrapper) {
 			if (s.langkah === 2) {
 				for (const [i, r] of s.supir.entries()) {
 					const nama = r.nama.trim();
-					if (nama.length > 100) return pesanLangkah(`Driver baris ${i + 1}: nama paling banyak 100 huruf.`, ref[i].nama);
-					if (tanpaSudut.test(nama)) return pesanLangkah(`Driver baris ${i + 1}: nama tidak boleh memuat tanda < atau >.`, ref[i].nama);
+					if (nama.length > 100) return pesanLangkah(`AMT baris ${i + 1}: nama paling banyak 100 huruf.`, ref[i].nama);
+					if (tanpaSudut.test(nama)) return pesanLangkah(`AMT baris ${i + 1}: nama tidak boleh memuat tanda < atau >.`, ref[i].nama);
 				}
 				if (s.mode === "ada" && !s.truk.length && !s.supir.length)
-					return pesanLangkah("Tambahkan minimal satu kendaraan atau driver, atau kembali dan pilih perusahaan baru.");
+					return pesanLangkah("Tambahkan minimal satu kendaraan atau AMT, atau kembali dan pilih perusahaan baru.");
 				return true;
 			}
 			return true;
@@ -711,7 +716,7 @@ bpt.master.pasang = function (page, wrapper) {
 					cari = "";
 					isi.find(".f-cari").val("");
 					muat();
-					const teks = [`${r.kendaraan.length} kendaraan`, `${r.awak.length} driver`].join(" dan ");
+					const teks = [`${r.kendaraan.length} kendaraan`, `${r.awak.length} AMT`].join(" dan ");
 					frappe.show_alert({ message: frappe.utils.escape_html(`Tersimpan: ${pt}, ${teks}.`), indicator: "green" }, 6);
 				},
 				(m) => {

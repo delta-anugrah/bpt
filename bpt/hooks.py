@@ -11,7 +11,7 @@ required_apps = ["erpnext"]
 # brand: the PERTA PAS whitelabel (bpt/brand.py, setup._ensure_brand) and the shadcn/ui theme on Desk and /login.
 # blokir: what BPT doesn't use is unreachable (bpt/blokir.py)
 # fiori_spbe: the SPBE screens in the look of SAP Fiori Horizon, as in Pertamina's mySAP (body.bpt-fiori only)
-app_include_js = ["warna.bundle.js", "asisten.bundle.js", "brand.bundle.js", "blokir.bundle.js", "fiori_spbe.bundle.js"]
+app_include_js = ["warna.bundle.js", "asisten.bundle.js", "brand.bundle.js", "blokir.bundle.js", "fiori_spbe.bundle.js", "unduh.bundle.js"]
 app_include_css = ["bpt_theme.bundle.css"] + [
 	f"fiori_{b}.bundle.css" for b in ("dasar", "shell", "dokumen", "master", "kendaraan", "laporan", "cctv")
 ]

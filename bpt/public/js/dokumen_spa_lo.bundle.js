@@ -111,7 +111,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		</div>
 		<div class="galat fio-galat"></div>
 		<div class="fio-kartu">
-			<div class="fio-toolbar"><h2 class="fio-toolbar-judul jumlah">Dokumen</h2><div class="fio-aksi"></div></div>
+			<div class="fio-toolbar"><h2 class="fio-toolbar-judul jumlah">Dokumen</h2><div class="fio-aksi"><span class="dok-unduh"></span><span class="fio-aksi dok-alat"></span></div></div>
 			<div class="fio-gulir bungkus"></div>
 			<div class="lagi"></div>
 		</div></div>`).appendTo(page.main);
@@ -235,7 +235,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		const nomor = ++giliran;
 		const q = (s) => isi.find(s).val() || null;
 		if (!tambah) isi.find(".bungkus").html('<div class="fio-kosong">Memuat…</div>');
-		panggil("bpt.dokumen_spbe.daftar", {
+		return panggil("bpt.dokumen_spbe.daftar", {
 			spbe: q(".f-spbe"), jenis: q(".f-type"), status: q(".f-status"), sumber: q(".f-sumber"),
 			bentrok: isi.find(".f-bentrok").prop("checked") ? 1 : 0, belum: isi.find(".f-belum").prop("checked") ? 1 : 0,
 			cari: (isi.find(".f-cari").val() || "").trim() || null, mulai, urut: q(".f-urut") || "baru",
@@ -249,7 +249,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				if (r.bisa_ubah !== bisaBuat || JSON.stringify(sim) !== JSON.stringify(simulasiSpbe)) {
 					bisaBuat = r.bisa_ubah;
 					simulasiSpbe = sim;
-					const alat = isi.find(".fio-toolbar .fio-aksi").empty();
+					const alat = isi.find(".dok-alat").empty();
 					if (sim.length) $('<button class="fio-tombol simulasi"></button>').text("Simulasi mySAP").on("click", simulasi).appendTo(alat);
 					if (bisaBuat) $('<button class="fio-tombol impor"></button>').text("Import Excel").on("click", impor).appendTo(alat);
 					if (bisaBuat) $('<button class="fio-tombol utama buat"></button>').text("+ Buat SPA/LO").on("click", buat).appendTo(alat);
@@ -265,6 +265,19 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		);
 	}
 	isi.find("select, .f-bentrok, .f-belum").on("change", () => muat(false));
+	const pilihanTeks = (s) => isi.find(`${s} option:selected`).text();
+	bpt.unduh.pasang(isi.find(".dok-unduh"), {
+		judul: () => "Dokumen SPA LO",
+		tabel: () => isi.find(".bungkus table")[0],
+		// every page of the list first, not only the ones shown (5000 at most, bpt.unduh.MAKS_BARIS)
+		siapkan: async () => {
+			while (isi.find(".lagi button").length && mulai < 5000) await muat(true);
+		},
+		keterangan: () => [
+			["SPBE", pilihanTeks(".f-spbe")], ["Jenis", pilihanTeks(".f-type")], ["Status", pilihanTeks(".f-status")],
+			["Sumber", pilihanTeks(".f-sumber")], ["Cari", isi.find(".f-cari").val()],
+		].filter(([, v]) => v && v !== "Semua").map(([k, v]) => `${k}: ${v}`).join(" · ") || "Semua dokumen",
+	});
 	// search as the admin types, once it pauses
 	let tundaCari;
 	isi.find(".f-cari").on("input", () => {

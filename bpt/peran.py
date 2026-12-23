@@ -684,6 +684,7 @@ METODE_FITUR = {
 	"frappe.desk.query_report.export_query": "unduh",
 	"frappe.desk.reportview.export_query": "unduh",
 	"bpt.spbe.data": "data_kendaraan",
+	"bpt.unduh.tabel": "unduh",  # a screen's table as Excel/PDF (bpt/unduh.py)
 	"bpt.spbe_laporan.data": "spbe_live",
 	"bpt.spbe_laporan.situs": "spbe_live",
 	"bpt.spbe_live.": "spbe_live",  # the twin's real-visit feed and Simulasi truk (each method checks again)
@@ -783,6 +784,9 @@ def boot(bootinfo):
 		from bpt import cctv
 
 		bootinfo.bpt_cctv = cctv._terbuka()  # the CCTV Gate page's "only on the cloud" line (a relay URL is set)
+		from bpt import akses
+
+		bootinfo.bpt_unduh = akses._lolos("unduh")  # the screens' Unduh button (bpt/unduh.py; the server checks again)
 	except Exception:
 		try:
 			frappe.log_error("BPT: peran.boot kunci")
@@ -795,6 +799,7 @@ def boot(bootinfo):
 		bootinfo.setdefault("bpt_hanya_baca", [])
 		bootinfo.setdefault("bpt_sandi_sementara", False)
 		bootinfo.setdefault("bpt_cctv", False)
+		bootinfo.setdefault("bpt_unduh", False)
 	try:  # boot must never fail: any error (a sidebar or doc of an unexpected shape, a permission check) fails closed
 		if _bebas(frappe.session.user):
 			return

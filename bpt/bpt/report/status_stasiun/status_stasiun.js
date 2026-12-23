@@ -3,4 +3,5 @@
 frappe.query_reports["Status Stasiun"] = {
 	// BPTs only: an owner of a BPT and an SPBE reads both sites (an SPBE typed in gives no rows)
 	filters: [{ fieldname: "plant_floor", label: "BPT", fieldtype: "Link", options: "Plant Floor", get_query: () => ({ filters: { bpt_jenis: "BPT" } }) }],
+	onload: (report) => bpt.unduh.laporan(report),
 };

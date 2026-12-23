@@ -419,13 +419,13 @@ def simpan_paket(mor, perusahaan, kendaraan=None, awak=None) -> dict:
 	_wajib_tulis(mor)
 	p = _json("perusahaan", perusahaan, dict)
 	ks = _json("kendaraan", kendaraan, list)
-	ws = _json("driver", awak, list)
+	ws = _json("AMT", awak, list)
 	if len(ks) > BATAS_PAKET or len(ws) > BATAS_PAKET:
-		frappe.throw(f"Paling banyak {BATAS_PAKET} kendaraan dan {BATAS_PAKET} driver sekali simpan.")
+		frappe.throw(f"Paling banyak {BATAS_PAKET} kendaraan dan {BATAS_PAKET} AMT sekali simpan.")
 	if p.get("name"):
 		pt, isi_pt = _baris("Perusahaan", _pt, mor, p["name"]), None
 		if not ks and not ws:
-			frappe.throw("Tambahkan minimal satu kendaraan atau driver.")
+			frappe.throw("Tambahkan minimal satu kendaraan atau AMT.")
 	else:
 		isi_pt = _baris("Perusahaan", _isi_perusahaan, mor, p.get("nama"), p.get("code"), p.get("kind"), "ACTIVE")
 		pt = frappe._dict(name=None, code=isi_pt["code"], nama=isi_pt["nama"])
@@ -434,7 +434,7 @@ def simpan_paket(mor, perusahaan, kendaraan=None, awak=None) -> dict:
 		_baris(f"Kendaraan baris {i}", _isi_kendaraan, mor, pt, b.get("plate"), b.get("type"), "ACTIVE", b.get("capacity_kg"), b.get("capacity_cylinders"))
 		for i, b in enumerate(ks, 1)
 	]
-	isi_w = [_baris(f"Driver baris {i}", _isi_awak, mor, pt, b.get("nama"), b.get("role"), "ACTIVE", None) for i, b in enumerate(ws, 1)]
+	isi_w = [_baris(f"AMT baris {i}", _isi_awak, mor, pt, b.get("nama"), b.get("role"), "ACTIVE", None) for i, b in enumerate(ws, 1)]
 	plat = [x["plate_key"] for x in isi_k]
 	for i, k in enumerate(plat, 1):
 		if k in plat[: i - 1]:
@@ -458,7 +458,7 @@ def simpan_paket(mor, perusahaan, kendaraan=None, awak=None) -> dict:
 			nama_w = []
 			for i, x in enumerate(isi_w, 1):
 				x["company_id"] = pt.name
-				nama_w.append(_baris(f"Driver baris {i}", _simpan, "awak", None, x))
+				nama_w.append(_baris(f"AMT baris {i}", _simpan, "awak", None, x))
 		except Exception:
 			frappe.db.rollback(save_point=sp)  # the company too (a `_check` runs with commit and rollback faked)
 			raise
@@ -1184,8 +1184,8 @@ def _uji_paket(m3, m1, mor, pert, pt, pt_m1, sebagai, ditolak):
 		(dict(kendaraan=[{"plate": "ZZ 9302 UP", "type": "TRUK"}]), "Kendaraan baris 1: Jenis kendaraan tidak dikenal"),
 		(dict(kendaraan=[{"plate": "ZZ 9303 UP", "type": "OWNER"}, {"plate": "zz-9303-up", "type": "OWNER"}]), "Kendaraan baris 2: pelat ZZ-9303-UP sudah ada di baris 1"),
 		(dict(kendaraan=[{"plate": "ZZ 9304 UP", "type": "OWNER", "capacity_kg": "-1"}]), "Kendaraan baris 1: Kapasitas (kg)"),
-		(dict(awak=[ws[0], {"nama": "Fajar", "role": "SOPIR"}]), "Driver baris 2: Peran tidak dikenal"),
-		(dict(awak=[{"nama": "<b>", "role": "AMT"}]), "Driver baris 1:"),
+		(dict(awak=[ws[0], {"nama": "Fajar", "role": "SOPIR"}]), "AMT baris 2: Peran tidak dikenal"),
+		(dict(awak=[{"nama": "<b>", "role": "AMT"}]), "AMT baris 1:"),
 		(dict(perusahaan={"nama": "PT Lain", "code": "UJP-1", "kind": "AGENT"}), "Perusahaan: Kode UJP-1 sudah dipakai"),
 		(dict(perusahaan={"nama": "PT Lain", "code": "a b", "kind": "AGENT"}), "Perusahaan: Kode perusahaan"),
 		(dict(perusahaan={"name": pt_m1}), "Perusahaan: Perusahaan tidak ada di MOR ini"),
