@@ -102,14 +102,17 @@ bpt.unduh.pasang = function (tempat, opsi) {
 bpt.unduh.laporan = function (report) {
 	if (!frappe.boot.bpt_unduh || report.__bpt_unduh) return;
 	report.__bpt_unduh = true;
-	report.page.add_inner_button("Excel", () => report.export_report(), "Unduh");
+	// Frappe's own export and PDF fail with a JS error while the table is still loading or empty
+	const siap = (f) => () =>
+		report.datatable && report.data?.length ? f() : frappe.show_alert({ message: "Laporan belum siap atau kosong.", indicator: "orange" });
+	report.page.add_inner_button("Excel", siap(() => report.export_report()), "Unduh");
 	report.page.add_inner_button(
 		"PDF",
-		() => {
+		siap(() => {
 			const d = frappe.ui.get_print_settings(false, (s) => report.pdf_report(s), report.report_doc.letter_head,
 				report.get_visible_columns(), true, "PDF");
 			report.add_portrait_warning && report.add_portrait_warning(d);
-		},
+		}),
 		"Unduh"
 	);
 };

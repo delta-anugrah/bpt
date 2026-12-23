@@ -259,13 +259,15 @@ tbody tr:nth-child(even) td {{ background: #F5F7F9; }}
 """
 	logos = "".join(f'<img src="{_data_uri(i)}">' for i in range(len(LOGOS)))
 	info = "".join(f"<tr><td>{html.escape(k)}</td><td>{html.escape(v)}</td></tr>" for k, v in info_sampul(lap))
-	daftar = "".join(f"<li>{html.escape(b['judul'])}</li>" for b in lap["bagian"])
+	# one section needs no contents list; on a landscape cover it spilled onto an almost empty page
+	daftar = "".join(f"<li>{html.escape(b['judul'])}</li>" for b in lap["bagian"]) if len(lap["bagian"]) > 1 else ""
 	isi = [
 		f"<html><head><meta charset='utf-8'><style>{css}</style></head><body>",
 		f"<div class='sampul'><div class='logo'>{logos}</div><div class='jenis'>{html.escape(lap.get('jenis', 'Laporan BPT'))}</div>",
 		f"<h1>{html.escape(lap['judul'])}</h1><div class='garis'></div><table class='info'>{info}</table>",
 		"<div class='contoh'>DATA CONTOH</div>" if lap["data_contoh"] else "",
-		f"<div class='daftar'><h3>Isi laporan</h3><ol>{daftar}</ol></div></div>",
+		f"<div class='daftar'><h3>Isi laporan</h3><ol>{daftar}</ol></div>" if daftar else "",
+		"</div>",
 	]
 	if lap["ringkasan"]:
 		isi.append(f"<h2>Ringkasan</h2><div class='ringkasan'>{html_aman(lap['ringkasan'])}</div>")
