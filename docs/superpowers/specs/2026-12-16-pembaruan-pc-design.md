@@ -122,7 +122,7 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
 
 ## spbe-gate
 
-- Edge `POST /api/pemeliharaan {aktif, ttl}` (serah-token bearer): while on, refuses a new `arrive` and `rfid` on an
+- Edge `POST /api/pemeliharaan {aktif, ttl, kosongkan?}` (serah-token bearer): while on, refuses a new `arrive` and `rfid` on an
   IDLE lane ("Sedang pembaruan, tunggu sebentar"), the tablet shows a banner; answers `{siap: every lane IDLE}`. TTL 20
   min, refreshed by the updater, so a crashed updater never locks the lanes.
 - `install.sh --perbarui <versi>`, no prompts: builds into `/opt/spbe-gate/rilis/<versi>` while the old version runs;
@@ -147,7 +147,8 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
    greater than installed; free disk ≥ 3 × `ukuran` + DB size + 1 GB; `ukuran` ≤ 1 GB. Failure: `ditolak` + code.
 3. UNDUH: resume the `.part`, check sha256, delete the `.part` on a mismatch.
 4. SIAPKAN: `tarfile` with `filter="data"`, `install.sh --perbarui` build stage; the gate still runs.
-5. TUNGGU_LAJUR: hold on, poll every 10 s, up to 60 min ("Update sekarang") or the window's end. Timeout: hold off,
+5. TUNGGU_LAJUR: hold on, poll every 10 s, up to 60 min ("Update sekarang", which also sends `kosongkan` to end the passes whose
+   barrier has not opened, 2026-12-24) or the window's end. Timeout: hold off,
    `menunggu-lajur`, next run.
 6. CADANGAN: baseline `cek.sh --mesin`, `pg_dump -Fc` into `/var/lib/spbe-gate/cadangan/` (keep 3), checked with
    `pg_restore -l`.
