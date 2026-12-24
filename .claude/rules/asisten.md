@@ -254,7 +254,7 @@ Gemini ask the same and call `unduh_laporan` on a yes, and never announce a tool
   - Files are built in memory and downloaded; nothing is saved. `unduh` re-checks the spec, which comes back from
     the browser.
   - Template (Samuel via Abel 2026-11-09: clean, professional, every fact on the page): a cover with the facts
-    (`laporan.info_sampul`: Cakupan, Periode, Dibuat, Oleh, Isi) and the list of sections; numbered sections, each with
+    (`laporan.info_sampul`: Cakupan, Periode, Dibuat, Oleh, Isi) and, with two or more sections, the list of sections (`bpt/unduh.py` reuses these builders with its own `jenis`, `max_baris` and `mendatar`, A4 landscape); numbered sections, each with
     `keterangan` under its title ("Sumber: Retest Tabung · BPT: … · Tanggal: …", `asisten._keterangan`, from the
     validated filters through `_baca_daftar`'s wording, control characters stripped: one broke the xlsx/pptx write), also in the chat preview, the slide and the Excel "Isi
     laporan" table; the PDF has a running header and zebra tables. The cover's Cakupan is the one BPT every section

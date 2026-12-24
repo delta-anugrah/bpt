@@ -154,7 +154,9 @@ async function imporAlur(user, siapa) {
   const nama = py(SITE, `import datetime, openpyxl
 from bpt.dokumen_spbe import _master
 pt = _master(${JSON.stringify(SPBE_UJI)})[0]
-assert pt, "no active Master SPBE company in the SPBE's MOR: run bpt.spbe.isi_uji first (header)"
+kode = [x.code for x in pt if x.code]
+pt = [x for x in pt if kode.count(x.code) == 1]  # a code two test companies share is ambiguous, so never Siap
+assert pt, "no active Master SPBE company with a code of its own in the SPBE's MOR: run bpt.spbe.isi_uji first (header)"
 wb = openpyxl.Workbook(); ws = wb.active
 ws.append(["No. SPA/LO", "Tipe", "Sold-to Party", "Material", "Qty", "Berlaku Dari", "Kadaluarsa"])
 d0 = datetime.date.today(); d1 = d0 + datetime.timedelta(days=3)

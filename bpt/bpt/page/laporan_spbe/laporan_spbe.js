@@ -18,13 +18,20 @@ frappe.pages["laporan-spbe"].on_page_load = function (wrapper) {
 		<div class="ls-kartu fio-ubin-baris"></div>
 		<div class="fio-kartu ls-grafik-kartu" style="display:none"><div class="fio-toolbar"><h3 class="fio-toolbar-judul">Dimuat ke truk per hari</h3></div>
 			<div class="ls-grafik"></div></div>
-		<div class="fio-kartu"><div class="fio-toolbar"><h3 class="fio-toolbar-judul ls-judul-tabel">Rekap harian</h3></div>
+		<div class="fio-kartu"><div class="fio-toolbar"><h3 class="fio-toolbar-judul ls-judul-tabel">Rekap harian</h3><div class="fio-aksi ls-unduh"></div></div>
 			<div class="ls-tabel fio-gulir"></div></div></div>`).appendTo(page.body);
 	const dari = body.find(".ls-dari");
 	const sampai = body.find(".ls-sampai");
 	const spbe = body.find(".ls-spbe");
 	body.find(".ls-dari, .ls-sampai, .ls-spbe").on("change", () => load());
 	let sibuk = false;
+	const tanggal = (v) => (v ? frappe.datetime.str_to_user(v) : "");
+	bpt.unduh.pasang(body.find(".ls-unduh"), {
+		judul: () => "Rekap timbangan SPBE",
+		tabel: () => body.find(".ls-tabel table")[0],
+		keterangan: () => `${tanggal(dari.val())} s/d ${tanggal(sampai.val())} · ${spbe.val() || "Semua SPBE"}`,
+		contoh: true,
+	});
 
 	function load() {
 		if (sibuk) return;

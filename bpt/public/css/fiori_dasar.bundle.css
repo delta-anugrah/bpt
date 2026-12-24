@@ -479,9 +479,17 @@ body.bpt-fiori .fio-toolbar .fio-aksi {
 	flex-wrap: wrap;
 	align-items: center;
 }
+/* its own height, so the sideways scrollbar sits on screen, not under a long table's last row (Abel 2026-12-23) */
 body.bpt-fiori .fio-gulir {
-	overflow-x: auto;
+	overflow: auto;
+	max-height: calc(100vh - 8rem);
 	-webkit-overflow-scrolling: touch;
+	overscroll-behavior-x: contain;
+}
+body.bpt-fiori .fio-gulir > table.fio-tabel th {
+	position: sticky;
+	top: 0;
+	z-index: 1;
 }
 body.bpt-fiori table.fio-tabel {
 	width: 100%;

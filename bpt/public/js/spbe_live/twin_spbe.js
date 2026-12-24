@@ -184,7 +184,7 @@ const STASIUN_STD = [
   {k: 'gerbang', no: 'G1', gate: true, n: 'Gate SPBE', sub: 'IN / OUT · RFID + kamera plat', p: [GERBANG.x, 4.6, GERBANG.jalur], cam: [12, 9, -14],
     d: 'Satu lajur 8 m dipakai bergantian: truk masuk dari barat, truk keluar dari timur, tidak pernah berpapasan. Tiang RFID (ungu) di sisi sopir membaca stiker RFID saat truk mendekat; truk berhenti di garis stop 2,5 m sebelum palang dan kamera plat (biru) membaca plat nomor. Tiap alat punya lampu kecil: abu siaga, kuning membaca, hijau terbaca. Lampu gate: merah kosong atau HOLD, kuning memeriksa, hijau baru setelah semua alat hijau; dua palang 4 m lalu buka bersama. Gagal: HOLD, gate keeper memilih Izinkan (wajib alasan) atau Tolak. Keluar tanpa Face ID.'},
   {k: 'pos', no: 'G2', gate: true, n: 'Pos Gate Keeper', sub: 'Face ID tablet · APD', p: [POS_X, 4, POS_Z], cam: [9, 6, -12],
-    d: 'Pos di sisi selatan, sejajar garis palang. Pengemudi truk masuk turun, berjalan ke tablet Face ID di dinding barat pos tanpa melewati alat lain (dicocokkan hanya ke kru kendaraan itu), gate keeper mencentang APD di tablet yang sama, lalu pengemudi kembali ke truk.'},
+    d: 'Pos di sisi selatan, sejajar garis palang. AMT truk masuk turun, berjalan ke tablet Face ID di dinding barat pos tanpa melewati alat lain (dicocokkan hanya ke kru kendaraan itu), gate keeper mencentang APD di tablet yang sama, lalu AMT kembali ke truk.'},
   {k: 'bongkar', n: 'Bongkar', mode: 'OPERATOR', p: [-6, 1, -13.5], cam: [4, 7, -9],
     d: 'Tabung kosong dibongkar dari truk ke konveyor ekstensi oleh dua operator. Truk yang sudah kosong pergi, truk berikutnya datang dan mundur ke dok.'},
   {k: 'kosong', n: 'Timbang Kosong', sub: '2 timbangan PERTA PAS', auto: true, p: [-6, 1.6, Z_SKALA], cam: [3, 6, 2],
@@ -222,7 +222,7 @@ const STASIUN_UJB = [
   {k: 'satpam', no: 'K', gate: true, n: 'Pos Keamanan', sub: 'security', p: [UJB.pos[0], 4, UJB.pos[1]], cam: [10, 8, -12],
     d: 'Pos security di samping pintu masuk, menghadap lajur.'},
   {k: 'tangga', no: 'TP', gate: true, n: 'Tangga Pengawas', sub: 'cek tabung di bak truk', p: [UJB.tangga[0], 4.6, UJB.tangga[1]], cam: [8, 8, -12],
-    d: 'Panggung bertangga di samping tiang RFID, dengan CCTV ke arah dalam. Saat truk keluar, palang sudah terbuka dan truk berhenti di tengah gate: gate keeper naik untuk melihat muatan di bak truk (CCTV ikut merekam), turun, memberi dokumen ke pengemudi, lalu truk keluar.'},
+    d: 'Panggung bertangga di samping tiang RFID, dengan CCTV ke arah dalam. Saat truk keluar, palang sudah terbuka dan truk berhenti di tengah gate: gate keeper naik untuk melihat muatan di bak truk (CCTV ikut merekam), turun, memberi dokumen ke AMT, lalu truk keluar.'},
   // no gate keeper's post here (Abel 2026-12-20): the Face ID tablet hangs on the RFID pole
   ...STASIUN_STD.filter((st) => st.k !== 'pos').map((st) => st.k === 'gerbang' ? {...st, p: [GERBANG.x, 4.6, GERBANG.z0 - 1], d: st.d.replace('truk masuk dari barat, truk keluar dari timur', 'truk masuk dari pintu jalan raya, truk keluar ke arah yang sama')}
     : st.k === 'tangki' ? {...st, n: 'Tangki Timbun', sub: '2 tangki', p: [-29, 5, -50], cam: [-24, 18, 26],
@@ -887,7 +887,7 @@ export function mount(host, opt = {}) {
   // up). About 1 in 12 arrivals is held (a plate that doesn't match the tag, or a face that doesn't match the crew) until
   // the gate keeper allows it with a reason; the logbook keeps each visit's in and out time
   // 1 and 4 are the driver's walk to the post's window and back (drawn in the frame loop)
-  const LANGKAH_MASUK = [['Kamera plat (RFID terbaca saat mendekat)', 1.6], [ujb ? 'Pengemudi turun, gate keeper datang ke tablet' : 'Pengemudi turun ke pos', 2.4], ['Face ID pengemudi', 3], ['Centang APD', 2.2], ['Pengemudi kembali ke truk', 2.4]];
+  const LANGKAH_MASUK = [['Kamera plat (RFID terbaca saat mendekat)', 1.6], [ujb ? 'AMT turun, gate keeper datang ke tablet' : 'AMT turun ke pos', 2.4], ['Face ID AMT', 3], ['Centang APD', 2.2], ['AMT kembali ke truk', 2.4]];
   const logbook = [];
   const jam = () => new Date(mulaiJam + stat.t * 1000).toLocaleTimeString('id-ID', {hour: '2-digit', minute: '2-digit'});
   const gerbang = {
@@ -1519,7 +1519,7 @@ export function mount(host, opt = {}) {
     const gkl = gerbang.keluar.langkah, tahapPj = pj?.tahap;
     kk.append(el('span', 'st ' + (k ? 'ok' : 'diam'), !k ? 'Kosong' : !ujb ? (palang.buka > 0.5 ? 'Palang buka' : 'Baca plat')
       : gkl === 'baca' ? (palang.buka > 0.5 ? 'Palang buka' : 'Baca RFID') : gkl === 'maju' ? 'Maju ke gate'
-      : tahapPj === 'lihat' ? 'Cek muatan (CCTV)' : 'Dokumen ke pengemudi'));
+      : tahapPj === 'lihat' ? 'Cek muatan (CCTV)' : 'Dokumen ke AMT'));
     gk.replaceChildren(kk, el('div', 'sub', k ? `${k.plat} · kunjungan ditemukan` : `${angka(stat.keluarGate)} truk keluar sejak dibuka`));
     lb.replaceChildren(...(asli ? logAsli() : logbook).slice(0, 5).map((v) => { const r = el('tr'); r.append(el('td', null, v.plat), el('td', null, `${v.masuk} → ${v.keluar || 'di dalam'}`)); return r; }));
   }

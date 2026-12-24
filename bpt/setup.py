@@ -930,6 +930,7 @@ def _sidebar_sistem():
 
 # Labels Frappe/ERPNext pass through __() that still name them; the site language is Indonesian.
 TERJEMAHAN = {
+	"DRIVER": "AMT (truk agen)",  # Awak SPBE's stored role code (Abel 2026-12-23)
 	"Frappe Light": "Terang",
 	"Timeless Night": "Gelap",
 	"Frappe Framework": BRAND,

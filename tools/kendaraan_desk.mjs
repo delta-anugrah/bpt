@@ -5,7 +5,7 @@
 // at the end), as peta_desk.mjs does.
 //   Pertamina: its boot has the "Data Kendaraan" desktop icon; /desk/data-kendaraan, picks SPBE-UJI3, a new visit stored meanwhile shows within 5 s without a reload,
 //     then the same visit turned COMPLETED reads "Selesai" within 5 s; company names with `&` and a quote show as text;
-//     the Pengemudi column shows isi_uji's driver (a quote) as text, Durasi in minutes.
+//     the AMT column shows isi_uji's driver (a quote) as text, Durasi in minutes.
 //   mor3: the select lists MOR 3's SPBEs only; bpt.spbe.data for SPBE-UJI1 answers empty lists.
 //   Operator CNR (SPBE User, Task 7 2026-11-24): the icon; the select lists only the gate row linked to its SPBE site
 //     (SPBE-UJI-CNR, linked here when no gate row is), its visits show; bpt.spbe.data for SPBE-UJI3 answers empty lists.
@@ -86,7 +86,7 @@ try {
   check(pt === "PT Uji & Angkut 'Gas'", 'the company name shows as text: ' + pt);
   // the driver's name (2026-11-17) in its own column, as text; the duration beside Keluar
   const kepala = await page.$$eval('.bpt-kendaraan .kunjungan tr:first-child th', t => t.map(x => x.textContent));
-  check(kepala[2] === 'Pengemudi' && kepala[4] === 'Status' && kepala[7] === 'Durasi', 'the visit columns: ' + kepala);
+  check(kepala[2] === 'AMT' && kepala[4] === 'Status' && kepala[7] === 'Durasi', 'the visit columns: ' + kepala);
   const supir = (await baris(page))[0]?.[2];
   check(supir === "Ujang Ma'ruf", "the driver's name shows as text: " + supir);
   check(/menit$/.test((await baris(page))[0]?.[7] || ''), 'no duration: ' + (await baris(page))[0]?.[7]);

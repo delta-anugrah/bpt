@@ -225,7 +225,7 @@ def pdf(lap) -> bytes:
 	kaki = f"{lap['bpt']}{' · DATA CONTOH' if lap['data_contoh'] else ''}"
 	huruf = "8pt Helvetica, Arial, sans-serif"
 	css = f"""
-@page {{ size: A4; margin: 22mm 16mm 20mm;
+@page {{ size: A4{" landscape" if lap.get("mendatar") else ""}; margin: 22mm 16mm 20mm;
   @top-left {{ content: "{_css(lap['judul'])}"; font: {huruf}; color: {ABU}; }}
   @top-right {{ content: "PERTA PAS"; font: bold {huruf}; color: {BIRU}; }}
   @bottom-left {{ content: "{_css(kaki)}"; font: {huruf}; color: {ABU}; }}
@@ -263,17 +263,19 @@ tbody tr:nth-child(even) td {{ background: #F5F7F9; }}
 """
 	logos = "".join(f'<img src="{_data_uri(i)}">' for i in range(len(LOGOS)))
 	info = "".join(f"<tr><td>{html.escape(k)}</td><td>{html.escape(v)}</td></tr>" for k, v in info_sampul(lap))
-	daftar = "".join(f"<li>{html.escape(b['judul'])}</li>" for b in lap["bagian"])
+	# one section needs no contents list; on a landscape cover it spilled onto an almost empty page
+	daftar = "".join(f"<li>{html.escape(b['judul'])}</li>" for b in lap["bagian"]) if len(lap["bagian"]) > 1 else ""
 	isi = [
 		f"<html><head><meta charset='utf-8'><style>{css}</style></head><body>",
-		f"<div class='sampul'><div class='logo'>{logos}</div><div class='jenis'>Laporan BPT</div>",
+		f"<div class='sampul'><div class='logo'>{logos}</div><div class='jenis'>{html.escape(lap.get('jenis', 'Laporan BPT'))}</div>",
 		f"<h1>{html.escape(lap['judul'])}</h1><div class='garis'></div><table class='info'>{info}</table>",
 		"<div class='contoh'>DATA CONTOH</div>" if lap["data_contoh"] else "",
-		f"<div class='daftar'><h3>Isi laporan</h3><ol>{daftar}</ol></div></div>",
+		f"<div class='daftar'><h3>Isi laporan</h3><ol>{daftar}</ol></div>" if daftar else "",
+		"</div>",
 	]
 	if lap["ringkasan"]:
 		isi.append(f"<h2>Ringkasan</h2><div class='ringkasan'>{html_aman(lap['ringkasan'])}</div>")
-	isi += [html_bagian(b, MAX_PDF_BARIS, nomor=i) for i, b in enumerate(lap["bagian"], 1)]
+	isi += [html_bagian(b, lap.get("max_baris", MAX_PDF_BARIS), nomor=i) for i, b in enumerate(lap["bagian"], 1)]
 	isi.append("</body></html>")
 	return HTML(string="".join(isi), url_fetcher=_fetcher()).write_pdf()
 
@@ -326,7 +328,7 @@ def xlsx(lap) -> bytes:
 	ws.column_dimensions["B"].width = 34
 	ws.column_dimensions["C"].width = 90
 	abu, biru, atas = Font(color=ABU[1:]), Font(bold=True, color=BIRU[1:]), Alignment(wrap_text=True, vertical="top")
-	tulis(ws, 4, 1, "LAPORAN BPT", font=abu)
+	tulis(ws, 4, 1, lap.get("jenis", "Laporan BPT").upper(), font=abu)
 	tulis(ws, 5, 1, lap["judul"], font=Font(size=18, bold=True, color=BIRU[1:]))
 	baris = 6
 	for k, v in info_sampul(lap):

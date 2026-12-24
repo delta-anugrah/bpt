@@ -343,7 +343,7 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
 - **Laporan SPBE** (Abel 2026-11-30): page `laporan-spbe` (`bpt/bpt/page/laporan_spbe/`), its own desktop icon and sidebar
   (`laporan_spbe.json`; SPBE Live hides every sidebar),
   `bpt/spbe_laporan.py` (`hari`, `data`, `situs`, `_check`). A daily recap of the PERTA PAS scales per SPBE from sample figures (DATA
-  CONTOH, nothing stored), fixed per SPBE and day (crc32 seed), in line with the twin's rates (empties under 4,95 kg 2-4 %,
+  CONTOH, nothing stored; its table has Unduh Excel/PDF, marked DATA CONTOH, `bpt/unduh.py`), fixed per SPBE and day (crc32 seed), in line with the twin's rates (empties under 4,95 kg 2-4 %,
   short fills 3-6 %, leaks a few in a thousand, Sundays about 60 %); no ID, so totals and averages only. `data` and `situs` (SPBE Live's list of SPBEs, with `nonaktif`)
   are behind Setelan Akses `spbe_live` like the twin (`peran.METODE_FITUR`, `akses.HALAMAN_FITUR`). A range the page can send is fixed, never refused (no
   error dialog on a kept screen): reversed dates swapped, cut to 92 days and 5,000 rows (`BARIS_MAKS`, 600 SPBEs planned);

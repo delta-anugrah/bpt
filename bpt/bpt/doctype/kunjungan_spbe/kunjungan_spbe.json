@@ -194,7 +194,7 @@
   {
    "fieldname": "driver_name",
    "fieldtype": "Data",
-   "label": "Pengemudi",
+   "label": "AMT",
    "read_only": 1
   },
   {
@@ -332,7 +332,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-12-21 14:00:00.000000",
+ "modified": "2026-12-23 23:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Kunjungan SPBE",

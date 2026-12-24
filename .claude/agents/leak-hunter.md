@@ -327,6 +327,9 @@ Check every change against the bypass classes found so far:
     (`BerkasKunci.create_attachment_record` skips Kunjungan SPBE), `frappe.client.get_value` (permlevel 1),
     `get_list` LIKE filters on `foto_*` (accepted: the URL only, never the image), Data Kendaraan
     (`spbe.data` blanks them) and the Asisten (`TANPA_FIELD`). Replayed in `spbe._check_foto_lihat`.
+31. Unduh (`bpt/unduh.py`, `unduh.tabel`, 2026-12-23): refused with Setelan Akses `unduh` off and to Guest by every route;
+    renders only what the caller sent (no read, no URL fetch); HTML and formulas stay text; the size caps and rate limit hold;
+    a crafted `judul` cannot break the file name or the PDF's CSS. Partly replayed in `unduh._check`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`

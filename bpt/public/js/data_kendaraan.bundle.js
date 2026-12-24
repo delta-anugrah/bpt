@@ -48,7 +48,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 			<div class="tab fio-tab" role="tablist"><button type="button" role="tab" data-tab="kunjungan" class="aktif">Kunjungan<span class="n"></span></button>
 				<button type="button" role="tab" data-tab="kendaraan">Kendaraan<span class="n"></span></button></div>
 			<div class="fio-toolbar"><h3 class="fio-toolbar-judul judul-tab">Kunjungan</h3>
-				<div class="fio-aksi"><span class="fio-status info">Langsung</span></div></div>
+				<div class="fio-aksi dk-unduh"><span class="fio-status info">Langsung</span></div></div>
 			<div class="fio-gulir bungkus kunjungan"></div><div class="fio-gulir bungkus kendaraan" style="display:none"></div></div></div>`).appendTo(page.main);
 	// the P mark until the data is in (Abel 2026-11-19): first load and a switch to another SPBE
 	const memuat = () => isi.find(".bungkus").html('<div class="bpt-memuat">Memuat…</div>');
@@ -67,6 +67,11 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		if (terakhir) gambar(terakhir);
 	});
 	const pilihan = isi.find(".pilih-spbe");
+	bpt.unduh.pasang(isi.find(".dk-unduh"), {
+		judul: () => `${tabAktif === "kunjungan" ? "Kunjungan" : "Kendaraan"} ${pilihan.find("option:selected").text() || "SPBE"}`,
+		tabel: () => isi.find(`.bungkus.${tabAktif} table`)[0],
+		keterangan: () => `SPBE: ${pilihan.find("option:selected").text() || "-"}`,
+	});
 	const galat = isi.find(".galat");
 	let pilih = null; // the SPBE shown, whose doc room we join
 	let giliran = 0; // only the newest answer is drawn
@@ -240,7 +245,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		hapus.mulai(d.bisa_hapus && tabAktif === "kunjungan", "kunjungan"); // vehicles are deleted on Master SPBE
 		tabel(
 			".kunjungan",
-			["Plat", "Perusahaan", "Pengemudi", "Jenis", "Status", "Masuk", "Keluar", "Durasi", "Foto masuk", "Foto keluar", "Dokumen", "Hold/Override"],
+			["Plat", "Perusahaan", "AMT", "Jenis", "Status", "Masuk", "Keluar", "Durasi", "Foto masuk", "Foto keluar", "Dokumen", "Hold/Override"],
 			urutKj.map((k) => [
 				k.plate,
 				k.company_name,
