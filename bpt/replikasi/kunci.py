@@ -123,7 +123,16 @@ class BerkasKunci(File):
 
 		tolak_tulis(self, "on_trash")
 		spk.jaga_berkas(self, "on_trash")  # an SPK's PDF (bpt/spk.py)
+		# a gate photo leaves the disk only once the delete is committed: a refusal later in the same request rolls the
+		# visits back, never the files (leak hunt 2026-12-24)
+		self.flags.bpt_nanti = self.attached_to_doctype == "Kunjungan SPBE"
 		super().on_trash()
+
+	def _delete_file_on_disk(self):
+		if self.flags.pop("bpt_nanti", None):
+			frappe.db.after_commit.add(self._delete_file_on_disk)
+		else:
+			super()._delete_file_on_disk()
 
 
 def hanya_baca() -> list[str]:

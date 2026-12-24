@@ -347,9 +347,11 @@ def daftar(
 		b["kurang"] = kurang(b) if b.belum_lengkap else []
 		b.pop("company_id")  # labels only leave the server
 	# whether the page offers Buat and Batalkan (the server refuses them anyway): the switch on and not the read-only copy
+	from bpt import hapus
+
 	cloud = replikasi.mode() in ("tunggal", "sumber")
 	return {
-		"baris": baris, "ada_lagi": ada_lagi, "bisa_ubah": bool(cloud and akses._lolos("dokumen_spbe_ubah")),
+		"baris": baris, "bisa_hapus": hapus.boleh(), "ada_lagi": ada_lagi, "bisa_ubah": bool(cloud and akses._lolos("dokumen_spbe_ubah")),
 		"bisa_edit": bool(cloud and akses._lolos("dokumen_spbe_edit")), "bisa_simulasi": _simulasi_spbe(),
 	}
 
@@ -1285,7 +1287,7 @@ def _uji(tpm, setup):
 	k = sebagai(adm, buat, **isi(b, number="LO/CEK/9"))["name"]
 	ditolak(pemilik, batal, k, "alasan cukup panjang", jenis=frappe.PermissionError)
 	# SPBE User: reads, never writes (feature off)
-	d = sebagai(operator, daftar, spbe=a)
+	d = sebagai(operator, daftar, spbe=a, cari="LO/CEK")  # a dev site may hold pages of older test rows
 	assert d["baris"] and not d["ada_lagi"], d
 	ditolak(operator, buat, **isi(a, number="LO/CEK/4"), jenis=frappe.PermissionError)
 	ditolak(operator, batal, spa["name"], "alasan cukup panjang", jenis=frappe.PermissionError)

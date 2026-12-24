@@ -5,7 +5,9 @@ every minute one truck leaves and one comes in (`spbe.demo_langkah`, through `sp
 `spbe.kirim`, realtime by `publish_spbe`). Only in mode tunggal (the demo), and it switches itself off after its
 Durasi. The data is invented (DEMO_PT, DEMO_KENDARAAN in `bpt/spbe.py`); `refresh-demo.sh` removes it on the droplet.
 Lokasi SPBE (Abel 2026-12-09): with an SPBE site picked, the data goes to that site's gate row (made and linked when
-missing, `_gerbang`), so its owner and operator see it too; without one, a test gate row by code, linked to no site."""
+missing, `_gerbang`), so its owner and operator see it too; without one, a test gate row by code, linked to no site.
+The demo ids are fixed per SPBE code (uuid5): what `bpt.hapus` deleted never comes back for that code, so after deleting a
+whole demo SPBE use a new code."""
 
 import re
 

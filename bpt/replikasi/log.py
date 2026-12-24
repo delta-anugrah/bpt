@@ -534,9 +534,13 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"aktivasi, jaga (sidik_lama cleared), lapor; _check_umur's alarm fixture: Perangkat Lokasi is not replicated"
 		" (skema)",
 	),
+	("bpt/hapus.py", "frappe.db.set_value(perangkat.DOCTYPE,"): (
+		2,
+		"_check (rolled back): Perangkat Lokasi is not replicated (skema)",
+	),
 	("bpt/perangkat.py", "frappe.db.set_value(DOCTYPE,"): (
-		7,
-		"perpanjang, cabut; _check_aktivasi and _check_umur (rolled back, the alarm's drain race included): Perangkat"
+		8,
+		"perpanjang, cabut; _check, _check_aktivasi and _check_umur (rolled back, the alarm's drain race included): Perangkat"
 		" Lokasi is not replicated (skema)",
 	),
 	("bpt/bengkel.py", "frappe.db.set_value( perangkat.DOCTYPE,"): (

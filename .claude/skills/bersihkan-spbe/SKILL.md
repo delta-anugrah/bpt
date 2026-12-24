@@ -28,7 +28,7 @@ Test masters (PT NEXIO, TESTING ...) are not deleted: the user deactivates them 
    With an on-prem copy connected (`bpt_replikasi_klien` set), expect a `batas-arsip` stop on the copy afterwards
    and approve it (`.claude/rules/replikasi.md`, archive).
 2. **Stop the gate** (PC, `sudo -i`): `systemctl stop agen-lokasi spbe-edge spbe-web`. Nothing may write while
-   both sides are emptied, or a queued event brings a deleted visit back.
+   both sides are emptied, or the PC is wiped under a running app (the cloud answers late copies of deleted rows `sudah`).
 3. **Back up both.**
    - PC: `sudo -u postgres pg_dump -Fc spbe_edge > /root/cadangan/spbe_edge-sebelum-bersih-$(date +%Y%m%d%H%M).dump`
      and `cp /var/lib/perta-pas/antrian.sqlite /root/cadangan/antrian-sebelum-bersih.sqlite`.
