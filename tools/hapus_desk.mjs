@@ -50,7 +50,7 @@ const ke = async (page, path) => {
 };
 // tick the row holding `teks`, press Hapus (1), confirm; `cek` reads the confirmation's words
 async function centangHapus(page, akar, teks, cek) {
-  const baris = page.locator(`${akar} table tbody tr`, {hasText: teks});
+  const baris = page.locator(`${akar} table tbody tr:visible`, {hasText: teks});
   await baris.first().waitFor({timeout: 30000});
   await baris.first().locator('input[type=checkbox]').check();
   await page.locator(`${akar} .hapus-terpilih`, {hasText: 'Hapus (1)'}).click();

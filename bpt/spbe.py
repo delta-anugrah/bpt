@@ -673,7 +673,7 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 	dt = JENIS[d["jenis"]]
 	dok = dt == "Dokumen SPBE"
 	nilai = {k: v for k, v in d["nilai"].items() if k not in EDIT}  # a gate's edit fields live in the history only
-	kolom = ["spbe", "updated_at", "seq", *(["status"] if dok else []), *(["deleted_at"] if dok or dt in MASTER else [])]
+	kolom = ["spbe", "updated_at", "seq", *(["status"] if dok else []), *(["deleted_at"] if dok or dt == INDUK or dt in MASTER else [])]
 	ada = frappe.db.get_value(dt, d["id"], kolom, as_dict=True, for_update=True)
 	if not ada:
 		if _terhapus(dt, d["id"]) or (dt in ("Ketidaksesuaian SPBE", "Event Palang SPBE") and _terhapus(INDUK, nilai.get("visit_id"))):
@@ -708,7 +708,9 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 	if ada.spbe != jaga.spbe:
 		raise _Tolak("id-spbe-lain")  # a PC never writes another site's row
 	if ada.get("deleted_at") and not nilai.get("deleted_at"):
-		return "sudah"  # a document or master deleted on the cloud (bpt.hapus): the gate's later copy does not revive it
+		# a document or master deleted on the cloud (bpt.hapus), or a visit deleted at the gate (its stock rows are gone):
+		# a later copy does not revive it
+		return "sudah"
 	doc = frappe.get_doc(dt, d["id"], for_update=dok)
 	# before the race: a losing edit stays recorded
 	catat = dok and _riwayat_gate(d, {f: doc.get(f) for f in (*RIWAYAT_FIELD, "company_id", "company_code")})
@@ -1118,8 +1120,9 @@ def catat_gr(jaga: frappe._dict, visit) -> None:
 	"""A visit carrying a BAST's kg (skid tank unloaded, the SOP's 6.3) books one GR for it, once. A later BAST with
 	another kg (a typo fixed) moves the same GR, never books a second. Runs inside `_tulis`'s savepoint."""
 	if visit.get("deleted_at"):  # deleted at the gate (a Developer, 2026-12-24): its GR and GI leave the book too
-		for n in frappe.get_all(STOK, {"spbe": jaga.spbe, "visit_id": visit.name}, pluck="name"):
-			frappe.delete_doc(STOK, n, ignore_permissions=True, flags={"bpt_stok": True})
+		for m in frappe.get_all(STOK, {"spbe": jaga.spbe, "visit_id": visit.name}, ["name", "jenis", "kg"]):
+			frappe.delete_doc(STOK, m.name, ignore_permissions=True, flags={"bpt_stok": True})  # Deleted Document keeps it
+			audit(hasil="ok", aksi="stok-hapus", id=jaga.id, user=jaga.user, spbe=jaga.spbe, visit=visit.name, mutasi=m.name, jenis=m.jenis, kg=str(m.kg))
 		return
 	if not visit.get("bast_kg"):
 		return

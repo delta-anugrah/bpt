@@ -297,6 +297,8 @@ def _check() -> str:
 			spbe_mod.catat_gr(jaga, frappe.get_doc("Kunjungan SPBE", gd))
 			assert spbe_mod._gi(jaga, gd, next(iter(spbe_mod.KG_PRODUK)), 1)["gi_number"] == spbe_mod.GI_DIHAPUS
 			assert not frappe.db.exists("Mutasi Stok SPBE", {"visit_id": gd}), "a gate-deleted visit left stock behind"
+			d = {"jenis": "visit", "id": gd, "seq": 9, "updated_at": nanti, "nilai": {"state": "COMPLETED", "bast_kg": 5}}
+			assert spbe_mod._tulis(jaga, d) == "sudah" and frappe.db.get_value("Kunjungan SPBE", gd, "deleted_at"), "a gate-deleted visit came back"
 			frappe.delete_doc("Kunjungan SPBE", gd)
 
 			# a visit's photo leaves the disk only after the commit

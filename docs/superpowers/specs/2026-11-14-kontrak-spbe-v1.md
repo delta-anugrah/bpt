@@ -90,8 +90,8 @@ Field codes as in the retest core (`retest.periksa_retest`, formerly `mesin.kiri
    `seq` sorts first and keeps its permanent code.
 4. Apply = **upsert by `data.id`** (Frappe `name` = the id) in the jenis's DocType (section 6):
    - no row: insert -> `baru`;
-   - a row the cloud deleted (no row but a Deleted Document, or a master or document marked `deleted_at` while the item
-     has none), or a `ketidaksesuaian` or `palang` of such a visit: nothing stored -> `sudah`;
+   - a row the cloud deleted (no row but a Deleted Document, or a master, document or visit marked `deleted_at` while the
+     item has none), or a `ketidaksesuaian` or `palang` of such a visit: nothing stored -> `sudah`;
    - a row of **another SPBE** with that name: `tolak` `id-spbe-lain` (permanent; a PC never writes another site's
      row);
    - a row of this SPBE: compare `(updated_at, seq)` of the item with the row's stored `(updated_at, seq)`. Item
