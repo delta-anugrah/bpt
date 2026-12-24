@@ -88,7 +88,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   streamed, captions under the orb and in the thread (question, tool chip, answer), a tool relayed to `alat` and its record sent back, typed text going into
   the session, a second tap ending it, the spoken turn in the next typed history; a report bringing the thread back with the session on, `unduh_laporan`
   answered by the panel (the spoken answer as the report's `ringkasan`), camera moves and screens while talking, a cancelled call unanswered, an unknown tool's
-  error, goAway's "Mulai lagi", Tutup and Percakapan baru ending it, a typed "bacakan" asked by voice; no key, a denied microphone and plain http each say why in
+  error, goAway's "Mulai lagi", the chat's last messages sent first into a new session, the end after 3 silent minutes (`DIAM`), the SPBE picked on
+  a SPBE page's own select and sent back as `layar`, Tutup and Percakapan baru ending it, a typed "bacakan" asked by voice; no key, a denied microphone and plain http each say why in
   the chat. "Halo Perta": `?suara=1` (boot `bpt_asisten_suara`, `session.user`) shows the header's mic button, hidden without it; a
   second Chromium plays a `say` (Damayanti) "Halo Perta" on a loop through `--use-file-for-fake-audio-capture`: the 5 takes record
   themselves in the mic button's modal (a backdrop click keeps the recording), the optional name left empty and only the features go to

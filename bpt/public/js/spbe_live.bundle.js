@@ -390,6 +390,7 @@ bpt.spbe_live.halaman = (host) => {
 			}
 			return siap.then(() => daftar && pilih(ro));
 		},
+		layar: () => (twin && aktif) || "", // the SPBE on the screen, for the Asisten's "SPBE ini"; "" on the map
 		jeda: () => {
 			twin?.pause();
 			peta?.pause();

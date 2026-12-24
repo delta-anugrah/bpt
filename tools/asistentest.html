@@ -25,6 +25,7 @@ window.frappe = {
     LOG.answersAtRoute.push(document.getElementById('bpt-asisten').shadowRoot.querySelectorAll('.msg.b').length);
     if (s === 'bpt-live') setTimeout(() => { window.bpt = {live: {twin: {perintah: (c) => (LOG.twin.push(c), true)}}}; }, 400); },
   route_options: null,
+  pages: {},
   // an owner on Max: the panel needs Paket Max with a BPT role (asisten.bundle.js); Frappe takes a role or a list
   user: {has_role: (r) => P.get('role') !== 'none' && [].concat(r).some((x) => ['Paket Max', 'Pemilik BPT'].includes(x))},
   utils: {copy_to_clipboard: (t) => LOG.copied.push(t), is_mac: () => P.get('mac') === '1'},
@@ -71,6 +72,7 @@ const ALAT = {
   tidak_ada: {hasil: "Alat 'tidak_ada' tidak ada.", salah: true},
   kendali_twin: {hasil: '{"ok":true}', salah: false, twin: [{aksi: 'stasiun', stasiun: 5}]},
   buka_halaman: {hasil: '{"ok":true}', salah: false, buka: {route: ['List', 'Retest Tabung'], route_options: {status: ['=', 'Afkir']}}},
+  ringkasan_spbe: {hasil: '{"ok":true}', salah: false, buka: {route: ['dokumen-spa-lo'], pilih: 'UJBS'}},
   buat_laporan: {hasil: '{"ok":true}', salah: false,
     html: '<h3>Afkir</h3><section><h2>Per hari</h2><table><thead><tr><th>Tanggal</th></tr></thead><tbody><tr><td>16 Okt</td></tr></tbody></table></section>',
     laporan: JSON.stringify({judul: 'Afkir suara', bagian: [], ringkasan: ''})},
@@ -81,7 +83,7 @@ window.fetch = (url, opt) => {
   if (u.endsWith('bpt.suara.sesi')) {
     LOG.sesi.push({...JSON.parse(opt.body), csrf: opt.headers['X-Frappe-CSRF-Token']});
     return new Promise(ok => setTimeout(() => ok(json(P.get('sesi') === 'error' ? {error: 'Asisten sedang tidak tersedia. Coba lagi nanti atau hubungi admin.'}
-      : {token: 'auth_tokens/uji', model: 'gemini-4-live', config: {responseModalities: ['AUDIO']}})), 150));
+      : {token: 'auth_tokens/uji', model: 'gemini-4-live', config: {responseModalities: ['AUDIO']}, riwayat: true})), 150));
   }
   if (u.endsWith('bpt.suara.alat')) {
     const body = JSON.parse(opt.body);
