@@ -104,7 +104,7 @@ sekarang" (`pembaruan_sekarang` off).
 - `id`: the row's `pembaruan_id`, bumped on every order (a new target, "Update sekarang", the switch). The first order
   a PC sees is 1. The PC treats a
   new `id` as a new order: it lifts its own block on a rolled-back version (3.3) and, with `sekarang`, starts now.
-- `sekarang`: "Update sekarang" is pending. `otomatis`: the row's `update_otomatis`. `jeda`: Setelan Rilis's global
+- `sekarang`: "Update sekarang" is pending; the PC empties its lanes for it (agen-lokasi 1.6.0). `otomatis`: the row's `update_otomatis`. `jeda`: Setelan Rilis's global
   pause; while true the PC starts nothing (one already in PASANG or later finishes or rolls back).
 - `jendela`: Setelan Rilis's update window, `HH:MM` 24 h in WIB (Asia/Jakarta), present whenever `pembaruan` is not
   null. At least 30 minutes, at most 23 h; `selesai` earlier than `mulai` crosses midnight (`23:00`-`03:00`). A
@@ -179,7 +179,7 @@ Errors as the device contract: 403 `Ditolak. ID <id>`, 409, 417, 429, 503. The a
 
 ## 5. Device contract tables this adds to
 
-- 1.1 Paths: `/api/method/bpt.perangkat.unduh`, client cert yes, token yes, PC SPBE and PC BPT; the answer can be up to
+- 1.1 Paths: `/api/v1/devices/releases/download` (`bpt.perangkat.unduh`), client cert yes, token yes, PC SPBE and PC BPT; the answer can be up to
   1 GiB (the request body stays 1 MB).
 - 1.4 step 2: both roles may also call `perangkat.unduh`.
 - 1.6 Rate limits: `perangkat.unduh` per account, 10 calls per hour, 429.

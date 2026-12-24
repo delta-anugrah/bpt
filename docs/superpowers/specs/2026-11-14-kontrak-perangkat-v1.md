@@ -36,25 +36,30 @@ with a zone (`2026-11-14T09:12:30+07:00` or `...Z`); a naive time is refused. Al
 
 ### 1.1 Paths
 
-Host `perangkat.<domain>`, HTTPS only (server certificate from a public CA), POST only (but `unduh`, GET), `Content-Type:
+Host `perangkat.<domain>`, HTTPS only (server certificate from a public CA), POST only (reads too: the methods take a JSON body), `Content-Type:
 application/json`, body at most **1 MB** (nginx answers 413 above it; the app checks again).
 
-| Path | Client cert | Token | Who |
-|---|---|---|---|
-| `/api/method/bpt.perangkat.aktivasi` | no | no (Guest) | an unactivated PC |
-| `/api/method/bpt.perangkat.perpanjang` | yes | yes | PC SPBE, PC BPT |
-| `/api/method/bpt.perangkat.lapor` | yes | yes | PC SPBE, PC BPT (role `PC BPT`) |
-| `/api/method/bpt.spbe.kirim` | yes | yes | PC SPBE (role `Gate SPBE`) |
-| `/api/method/bpt.spbe.tarik_dokumen` | yes | yes | PC SPBE (2026-12-16; `kontrak-spbe-v1.md` 4.8a) |
-| `/api/method/bpt.spbe.cek_dokumen` | yes | yes | PC SPBE (2026-12-16; `kontrak-spbe-v1.md` 4.8a) |
-| `/api/method/bpt.spbe.tarik_master` | yes | yes | PC SPBE (v0.0.102; `kontrak-spbe-v1.md`) |
-| `/api/method/bpt.spbe.cari` | yes | yes | PC SPBE (v0.0.102; `kontrak-spbe-v1.md`) |
-| `/api/method/bpt.spbe.daftar_tag` | yes | yes | PC SPBE (v0.0.102; `kontrak-spbe-v1.md`) |
-| `/api/method/bpt.spbe.gi` | yes | yes | PC SPBE (v0.0.102; `kontrak-spbe-v1.md`) |
-| `/api/method/bpt.spbe.unggah_foto` | yes | yes | PC SPBE (2026-12-21; multipart, one gate CCTV WebP of at most 200 KB; `kontrak-spbe-v1.md` 12) |
-| `/api/method/bpt.retest.kirim` | yes | yes | PC BPT (2026-12-02) |
-| `/api/method/bpt.kamera.unggah` | yes | yes | PC BPT (2026-12-02; multipart, 12 MB) |
-| `/api/method/bpt.perangkat.unduh` | yes | yes | PC SPBE (v0.0.116; GET, a release bundle up to 1 GiB with Range, `kontrak-pembaruan-v1.md`; a PC BPT is allowed by role but answered 409: no PC BPT product yet) |
+| Path | Method | Client cert | Token | Who |
+|---|---|---|---|---|
+| `/api/v1/devices/activations` | `bpt.perangkat.aktivasi` | no | no (Guest) | an unactivated PC |
+| `/api/v1/devices/certificates` | `bpt.perangkat.perpanjang` | yes | yes | PC SPBE, PC BPT |
+| `/api/v1/devices/heartbeats` | `bpt.perangkat.lapor` | yes | yes | PC SPBE, PC BPT (role `PC BPT`) |
+| `/api/v1/spbe/events` | `bpt.spbe.kirim` | yes | yes | PC SPBE (role `Gate SPBE`) |
+| `/api/v1/spbe/documents/sync` | `bpt.spbe.tarik_dokumen` | yes | yes | PC SPBE (2026-12-16; `kontrak-spbe-v1.md` 4.8a) |
+| `/api/v1/spbe/documents/lookup` | `bpt.spbe.cek_dokumen` | yes | yes | PC SPBE (2026-12-16; `kontrak-spbe-v1.md` 4.8a) |
+| `/api/v1/spbe/master-data/sync` | `bpt.spbe.tarik_master` | yes | yes | PC SPBE (v0.0.102; `kontrak-spbe-v1.md`) |
+| `/api/v1/spbe/master-data/lookup` | `bpt.spbe.cari` | yes | yes | PC SPBE (v0.0.102; `kontrak-spbe-v1.md`) |
+| `/api/v1/spbe/rfid-tags` | `bpt.spbe.daftar_tag` | yes | yes | PC SPBE (v0.0.102; `kontrak-spbe-v1.md`) |
+| `/api/v1/spbe/goods-issues` | `bpt.spbe.gi` | yes | yes | PC SPBE (v0.0.102; `kontrak-spbe-v1.md`) |
+| `/api/v1/spbe/visit-photos` | `bpt.spbe.unggah_foto` | yes | yes | PC SPBE (2026-12-21; multipart, one gate CCTV WebP of at most 200 KB; `kontrak-spbe-v1.md` 12) |
+| `/api/v1/bpt/retests` | `bpt.retest.kirim` | yes | yes | PC BPT (2026-12-02) |
+| `/api/v1/bpt/retest-photos` | `bpt.kamera.unggah` | yes | yes | PC BPT (2026-12-02; multipart, 12 MB) |
+| `/api/v1/devices/releases/download` | `bpt.perangkat.unduh` | yes | yes | PC SPBE (v0.0.116; a release bundle up to 1 GiB with Range, `kontrak-pembaruan-v1.md`; a PC BPT is allowed by role but answered 409: no PC BPT product yet) |
+
+The paths are the public names since 2026-12-24 (v0.0.138), pinned in `deploy/nginx/render.py` `JALUR_V1`. The old
+`/api/method/<method>` of each still answers, for a PC whose agen-lokasi is older than 1.6.0, and nginx proxies both to that
+same fixed upstream path, so the app and its layer 0 only ever see `/api/method/<method>`. agen-lokasi asks the new path first
+and the old one on a 404 that is not JSON (a cloud not updated yet). Remove the old ones once every PC runs 1.6.0.
 
 Any other path or method on this host (the removed `bpt.mesin.kirim` included): nginx 404. No `cmd` or `sid` (query,
 form, JSON or cookie) on any of the fourteen (`perangkat_gerbang.METODE`; thirteen before 2026-12-21, twelve before v0.0.116, nine before v0.0.102, six before 2026-12-16,
@@ -93,7 +98,7 @@ replication gate does (`deploy/nginx/render.py`).
 In order; any failure answers **403 `Ditolak. ID <16 hex>`** (`frappe.PermissionError`), the reason only in the audit
 log, throttled like `replikasi.tolak_terbatas`:
 
-1. Layer 0 (`perangkat_gerbang.saring`, `before_request`): exactly one of the fourteen paths, with its method (POST; `unduh` GET), `X-BPT-Gerbang-Perangkat`
+1. Layer 0 (`perangkat_gerbang.saring`, `before_request`): exactly one of the fourteen paths, with its method (POST), `X-BPT-Gerbang-Perangkat`
    equal to site config `bpt_perangkat_gerbang` (`hmac.compare_digest`), no `cmd`/`sid`, no session,
    `blokir.panggilan()` equal to the path's method, and a non-empty `X-BPT-Sertifikat` on every path but aktivasi. Audit
    codes `tolak:0m:<alasan>`.
