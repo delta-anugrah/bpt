@@ -115,6 +115,7 @@ changed files.
 | `bengkel._check_paralel` (function name; a second DB connection commits throwaway users and deletes them; refuses unless the real config is mode tunggal and Log Replikasi is empty) | `cd "$BENCH" && bench --site bpt.localhost execute bpt.bengkel._check_paralel` |
 | `spbe._check` (read only), `spbe._check_kirim` and `spbe._check_data` (function names; rolled back, frappe.db.commit a no-op inside; need `migrate`; `_check_kirim` makes and drops the test SPBEs `CEK-A`, `CEK-B`, `CEK-C`, `_check_data` needs seed_demo's `mor3` and SMD owner users, and the test SPBEs `CEK-SPBE-1`, `CEK-SPBE-3` absent) | `cd "$BENCH" && bench --site bpt.localhost execute bpt.spbe._check` then `... bpt.spbe._check_kirim` and `... bpt.spbe._check_data` |
 | `spbe_laporan` (no writes; needs `migrate`) | `cd "$BENCH" && bench --site bpt.localhost execute bpt.spbe_laporan._check` |
+| `hapus` (rolled back, throwaway SPBEs ZZHPA and ZZHPB; needs `migrate`; for `bpt/hapus.py`, `perangkat.hapus_ikutan`/`hapus_akun`, `spbe._tulis`'s deleted rows, `public/js/hapus.js`, `public/js/spbe.js`; also `spbe._check_kirim`, `perangkat`, `bersihkan_spbe`, `node tools/hapus_desk.mjs`, `leak-hunter`) | `cd "$BENCH" && bench --site bpt.localhost execute bpt.hapus._check` |
 | `bersihkan_spbe` (rolled back, throwaway SPBEs ZZBSH and ZZBSL; needs `migrate`; for `bpt/bersihkan_spbe.py` and the `/bersihkan-spbe` skill) | `cd "$BENCH" && bench --site bpt.localhost execute bpt.bersihkan_spbe._check` |
 | `beranda` (no writes; needs `migrate` and `seed_demo`) | `cd "$BENCH" && bench --site bpt.localhost execute bpt.beranda._check` |
 | `spbe.isi_uji` (dev helper: sample SPBE visits in tunggal for `kendaraan_desk.mjs`; commits, rows stay; dev `*.localhost` sites only) | `cd "$BENCH" && bench --site bpt.localhost execute bpt.spbe.isi_uji --kwargs "{'kode': 'SPBE-UJI1', 'mor': 'MOR 1'}"` |
@@ -161,3 +162,5 @@ points at.
 - `replikasi.akun._check` failed "part 1 left rows behind" on `Sessions` (68 -> 70) while another session's Desk test
   signed in demo users on the same bench (2026-12-20): it counts every Sessions row. Before reading that as a leak, look
   at the newest `tabSessions` rows (`order by lastupdate desc`); rerun only on a quiet bench.
+- Three groups of `_check`s ran at once on ONE site (2026-12-24): lock wait timeouts and false failures. Run them one
+  after another per site, and look for another session's `bench … execute bpt.*` first (`ps aux | grep "[e]xecute bpt"`).

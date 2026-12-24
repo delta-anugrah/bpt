@@ -146,6 +146,10 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   cloud.localhost (migrated) as Administrator the Bengkel
   page's toolbar "Tambah PC SPBE" shows the SPBE field (closed with Batal, nothing made) and "+ Daftar SPBE" its "SPBE (lokasi)" pick (closed, nothing made); a BPT's Tambah PC sits in its PT view, `bengkel_dua_desk.mjs`.
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
+- `node hapus_desk.mjs` (2026-12-24): deleting SPBE data in real Desk on a tunggal dev site with seed_demo's users
+  (`CRAWL_SITE`, `HAPUS_PORT`): the checkboxes on Data Kendaraan, Master SPBE and Dokumen SPA/LO as Administrator, none as
+  mor3 (its own call 403), a revoked PC deleted from the list while a living one is refused, a whole SPBE after its code is
+  typed. Commits a throwaway SPBE ZZPWH and removes it. Stills `out/hapus_*.jpg`; last line `hapus_desk: lulus`.
 - `node dokumen_desk.mjs`: the page `dokumen-spa-lo` in real Desk (2026-12-15/16; needs `bench start`, seed_demo's users and a gate
   row linked to PT Chunur, made once with `bench execute bpt.spbe.isi_uji`, see its header). As pertamina, mor3 and pemilik.smd:
   the list, Buat an LO through the dialog (the toolbar's "+ Buat SPA/LO", `.buat`; a row is found by `.nomor[data-nomor]`,

@@ -262,6 +262,7 @@ doctype_js = {
 	"Stock Entry": "public/js/stock_entry.js",
 	"User": "public/js/user.js",
 	"Surat Perintah Kerja": "public/js/surat_perintah_kerja.js",
+	"SPBE": "public/js/spbe.js",
 }
 doctype_list_js = {
 	"Warehouse": "public/js/warehouse_list.js",

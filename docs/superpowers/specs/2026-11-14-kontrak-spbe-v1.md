@@ -90,6 +90,8 @@ Field codes as in the retest core (`retest.periksa_retest`, formerly `mesin.kiri
    `seq` sorts first and keeps its permanent code.
 4. Apply = **upsert by `data.id`** (Frappe `name` = the id) in the jenis's DocType (section 6):
    - no row: insert -> `baru`;
+   - a row the cloud deleted (no row but a Deleted Document, or a master, document or visit marked `deleted_at` while the
+     item has none), or a `ketidaksesuaian` or `palang` of such a visit: nothing stored -> `sudah`;
    - a row of **another SPBE** with that name: `tolak` `id-spbe-lain` (permanent; a PC never writes another site's
      row);
    - a row of this SPBE: compare `(updated_at, seq)` of the item with the row's stored `(updated_at, seq)`. Item
@@ -278,7 +280,7 @@ Pertamina needs it), `signature_ref`.
 | `company_code` | code | R | display |
 | `company_name` | text 1..100 | R | display |
 | `plate` | text 1..20 | O | display: the document's vehicle |
-| `source` | enum | O | `CLOUD`, `GATE`: where the document came from (absent: unknown); set when the cloud first stores the row and never changed by a later item; a new id with `CLOUD` is refused `source-cloud` (a cloud document already exists in the cloud), except an id the cloud has hard-deleted (a Deleted Document row): answered `sudah`, nothing stored |
+| `source` | enum | O | `CLOUD`, `GATE`: where the document came from (absent: unknown); set when the cloud first stores the row and never changed by a later item; a new id with `CLOUD` is refused `source-cloud` (a cloud document already exists in the cloud), except an id the cloud has deleted: answered `sudah`, nothing stored (since 2026-12-24 for every jenis: a row deleted on the cloud is never brought back by a later item) |
 | `created_by_name` | text 1..140 | O | who typed a `GATE` document |
 | `reason` | text 1..500 | O | why a `GATE` document was typed |
 | `cloud_checked` | bool | O | the gate asked the cloud for this number and got its answer |
@@ -426,7 +428,8 @@ parameter is 417 "Parameter tidak valid. ID <id>". An older cloud answers 403 or
 
 **`bpt.spbe.tarik_master(kursor, batas)`** (read only): the master data of **the caller's SPBE's MOR**, made by
 Pertamina MOR on the Master SPBE page, page by page on one cursor. `batas` 1..500. Inactive and replaced rows are sent
-too, so the PC learns a deactivation; rows deleted at the gate carry `deleted_at` (a tag has none). A company,
+too, so the PC learns a deactivation; rows deleted at the gate or on the cloud carry `deleted_at` (a tag has none; a deleted vehicle's active tags arrive
+REPLACED), and only a PC that could read the row receives its delete. A company,
 vehicle or crew another SPBE's gate made is not sent until the MOR edits it (then the MOR owns it), **unless that SPBE's
 "Daftar dari tablet" switch is on** (2026-12-22, set by our team on the Bengkel page): then its gate-made rows, and the
 tags of its gate-made trucks, are shared with every SPBE of the same MOR, never another MOR. A row shared once stays
@@ -479,7 +482,8 @@ keeps the stored side whatever `sisi` the repeat sends. At most 50 calls a day p
 `qty x size` kg out of the SPBE's stock book (Mutasi Stok SPBE). Answers `{versi, hasil: "baru" | "sudah", gi_number,
 kg}`; a resend for the same visit answers the same number with `sudah`. The visit need not have reached the cloud yet;
 if it has, it must be the caller's SPBE's. The balance may go negative: filling happens inside the SPBE and never
-blocks a truck.
+blocks a truck. A deleted visit (on the cloud, or by the gate's `deleted_at`) answers `sudah` with
+`gi_number` `GI-DIHAPUS` and books nothing; a visit item with `deleted_at` also takes its booked GR and GI out.
 
 ---
 
@@ -970,7 +974,7 @@ Answer (200): `{"versi": 1, "id": "<16 hex>", "hasil": "ok" | "sudah" | "tunda" 
 | `hasil` | `alasan` | Meaning, what the agent does |
 |---|---|---|
 | `ok` | | stored as a private File on the visit, field `foto_masuk` or `foto_keluar`, bytes as sent; done |
-| `sudah` | | that field already holds a photo (a resend); done |
+| `sudah` | | that field already holds a photo (a resend), or the visit was deleted on the cloud (2026-12-24); done |
 | `tunda` | `visit-tidak-ada` | the visit is not stored yet (still in the outbox); retry later |
 | `tunda` | `batas-harian` | the SPBE's daily budget is spent; retry tomorrow |
 | `tunda` | `sibuk` | the visit's row is locked by another upload; retry |

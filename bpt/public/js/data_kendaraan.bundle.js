@@ -2,6 +2,7 @@
 // scopes everything (Pertamina every SPBE, a MOR user its MOR's); this only draws. Every value goes in with textContent
 // or .text(): `&`, quotes and backtick are stored by design (company names, reasons). Calls are silent: an error is one
 // inline line, never a dialog (a kept screen).
+import { alatHapus } from "./hapus.js";
 import { pilihUrut, urutkan } from "./urut.js";
 
 frappe.provide("bpt.kendaraan");
@@ -63,6 +64,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		isi.find(".bungkus.kunjungan").toggle(t === "kunjungan");
 		isi.find(".bungkus.kendaraan").toggle(t === "kendaraan");
 		judulTab();
+		if (terakhir) gambar(terakhir);
 	});
 	const pilihan = isi.find(".pilih-spbe");
 	bpt.unduh.pasang(isi.find(".dk-unduh"), {
@@ -93,18 +95,20 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 	};
 
 	// `kelas`: one class per column (the plate bold)
-	function tabel(sel, kolom, baris, kelas = []) {
+	function tabel(sel, kolom, baris, kelas = [], nama = null) {
 		const t = document.createElement("table");
 		t.className = "fio-tabel";
 		const kepala = t.createTHead().insertRow();
+		if (nama) hapus.kepala(kepala);
 		for (const k of kolom) {
 			const th = document.createElement("th");
 			th.textContent = k;
 			kepala.appendChild(th);
 		}
 		const badan = t.createTBody();
-		for (const b of baris) {
+		for (const [n, b] of baris.entries()) {
 			const tr = badan.insertRow();
+			if (nama) hapus.sel(tr, nama[n]);
 			b.forEach((v, i) => {
 				const td = tr.insertCell();
 				if (kelas[i]) td.className = kelas[i];
@@ -238,6 +242,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 			pilihan.append($("<option></option>").val(s.name).text(`${s.nama_spbe || s.name} (${s.mor || "-"})`));
 		if (!daftar.length) pilihan.append($("<option></option>").val("").text("Belum ada SPBE"));
 		pilihan.val(d.pilih || "");
+		hapus.mulai(d.bisa_hapus && tabAktif === "kunjungan", "kunjungan"); // vehicles are deleted on Master SPBE
 		tabel(
 			".kunjungan",
 			["Plat", "Perusahaan", "AMT", "Jenis", "Status", "Masuk", "Keluar", "Durasi", "Foto masuk", "Foto keluar", "Dokumen", "Hold/Override"],
@@ -255,8 +260,10 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 				selDokumen(k),
 				override(k.override || []),
 			]),
-			["dk-plat"]
+			["dk-plat"],
+			urutKj.map((k) => k.name)
 		);
+		hapus.segar();
 		tabel(
 			".kendaraan",
 			["Plat", "Perusahaan", "Jenis", "Status"],
@@ -316,6 +323,12 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		});
 	}
 
+	const hapus = alatHapus({
+		judul: isi.find(".judul-tab"),
+		pesan: (_, nama) =>
+			`${nama.length} kunjungan akan dihapus dari cloud, beserta mutasi stok, override, ketidaksesuaian dan catatan palangnya. Catatan di tablet gate tidak ikut terhapus.`,
+		sesudah: muat,
+	});
 	const segar = (e) => e && e.spbe === pilih && tampak && muat();
 	frappe.realtime.on("bpt_spbe", segar);
 	// a reconnect gives a new socket with no rooms while open_docs still says joined (as BPT Live, twin.md)
