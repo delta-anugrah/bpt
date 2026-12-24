@@ -293,6 +293,11 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   Nonaktifkan text (owner stops too) is read and cancelled. `*.localhost` sites only. Deletes what it made (also before the run and on failure; its
   Log Replikasi rows stay, the count is printed); fails on a dialog, JS error or
   4xx/5xx. Stills `out/bengkel_dua_*.jpg`; last line `bengkel_dua_desk: lulus`.
+- `node rilis_desk.mjs`: the Lokasi page's Rilis PC SPBE panel with 42 releases (Abel 2026-12-23; needs `bench start` and
+  a mode sumber `*.localhost` site; env `CRAWL_SITE`, `BPT_PORT`, `BPT_BENCH`, `BPT_CHROME`). The page's reads are answered
+  by the test, so nothing is stored but Administrator's session (deleted at the end). Checks the folded list, the toggle, the
+  status filter, the version search, each status's buttons, Tarik's confirm (No), the Atur and Ambil rilis dropdowns and that
+  nothing is wider than the screen at 1440 and 390 px. Stills `out/rilis_*.jpg`; last line `rilis_desk: lulus`.
 - `node profil_desk.mjs`: the short profile form (`user.js` `ringkas`, Abel 2026-12-20) as pertamina, mor3, SMD's owner
   and operator and CNR's operator (tabs, Pengaturan holding Change Password alone, no comments, timeline, side panel or
   Reset items), then 14 hidden screens (User list, another user, Comment, Version, User Permission, Workspace, ...) must
@@ -385,14 +390,14 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   until 2026-11-17): the device host's
   nginx checks, echo upstream only in Phase 1 (`naik --gema --perangkat`; Phase 2 extends it for the real flow). Proves:
   `aktivasi` passes without a certificate (fixed upstream path, no certificate header, the secret in
-  `X-BPT-Gerbang-Perangkat`); the other methods it tests (its list `BERSERTIFIKAT`: `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `spbe.unggah_foto`, `lapor`, `perpanjang`, `unduh`; not yet the jalur
-  retest's `retest.kirim` and `kamera.unggah`, whose locations `render.py periksa` covers) are 403 without one and pass with `klien-uji` (header set, `Authorization`
+  `X-BPT-Gerbang-Perangkat`); the other methods it tests (its list `BERSERTIFIKAT`: `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `spbe.unggah_foto`, `lapor`, `perpanjang`, `unduh`; all fourteen,
+  `retest.kirim` and `kamera.unggah` included, on their `/api/v1` path, read from `render.py` `JALUR_V1`, each reaching its own method) are 403 without one and pass with `klien-uji` (header set, `Authorization`
   forwarded); forged `X-BPT-Sertifikat`/`X-BPT-Gerbang-Perangkat`/`X-BPT-IP`/`X-BPT-Gerbang`/`X-Forwarded-For` are overwritten
   or emptied; a certificate of another CA (device CA's `liar` and the replication CA's), expired or revoked is 400 (on
   `aktivasi` and `lapor`); TLS 1.2 fails (curl 35); every other path (suffix, trailing slash, encoded or dotted, v2, a replication
   method, the removed `bpt.mesin.kirim`) is 404 and `%6capor` is matched but proxied as the fixed `lapor`; a `cmd`/`sid` query field is 404; GET/PUT
   on `lapor` 403; a 2 MB body 413; the rate limits give a 429 (`aktivasi` 12 parallel, `lapor` 60 parallel). Run it at
-  most once a minute: `aktivasi` allows 6 requests a minute and the functional checks spend 2 of them. Ends
+  most once a minute: `aktivasi` allows 6 requests a minute and the functional checks spend 5 of them. Ends
   `uji_gerbang_perangkat: semua lulus` (exit 1 on a failure, 2 on usage); never prints the secret. Fixtures: a
   `ca_replikasi.sh init` + `klien <f> onprem` folder, and `ca_perangkat.sh root`, `turunan`, `uji` on a device folder.
   Its header checks read nginx's echo, so it passes only behind `naik --gema`; behind the bench (`naik` without
@@ -423,7 +428,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   --json F` posts the JSON list in F to `bpt.retest.kirim` and prints `<hasil> <id_mesin> <nama or alasan>` per item
   (exit 1 on a `tolak`); `unggah --dir D --id-mesin X --stasiun N --berkas F` posts one photo to `bpt.kamera.unggah`
   (multipart, part `berkas`) and prints `<hasil> [alasan]`. The release door (site PC updates, 2026-12-20): `unduh --dir D
-  --versi X.Y.Z --keluar F [--lanjut]` GETs `bpt.perangkat.unduh` into F (`--lanjut` sends `Range: bytes=<size of F>-`
+  --versi X.Y.Z --keluar F [--lanjut]` POSTs `bpt.perangkat.unduh` into F (`--lanjut` sends `Range: bytes=<size of F>-`
   and appends a 206) and prints `unduh <status> <size> <sha256>` of the whole file. Run by hand 2026-12-20 through the
   nginx device host: 200 and 206 gave the bundle's SHA-256, another version 409, no client certificate 403.
 - `tools/uji_perangkat.sh <rep folder> <per folder>` (Task 2.3c): the PC flow over real HTTP through the device host

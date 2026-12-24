@@ -20,7 +20,8 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
    `bpt/rilis.py`.
 2. A new PC has `update_otomatis` on; the default target moves only after the pilot PC has passed 48 h on a release.
 3. Window: 02:00-04:45 WIB by default, retried every 15 min while a lane is busy, else the next night. "Update
-   sekarang" waits up to 60 min for an empty lane. Since 2026-12-20 the window is Setelan Rilis's `jendela_mulai` /
+   sekarang" waits up to 60 min for an empty lane, and since 2026-12-24 empties the lanes itself (passes whose barrier
+   has not opened end, their trucks start again; agen-lokasi 1.6.0). Since 2026-12-20 the window is Setelan Rilis's `jendela_mulai` /
    `jendela_selesai` (Developer menu, 30 min to 23 h, may cross midnight) and reaches the PC in `lapor`'s answer.
 4. No remote downgrade: fix forward with a new signed release; only the PC's own automatic rollback goes back.
 5. Releases are tagged on spbe-gate's `dev` (2026-12-20): manifest `cabang` is `dev` (`CABANG_RILIS`).
@@ -81,7 +82,7 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
   alias location), `render.py periksa`, the contract §4 and `.claude/rules/replikasi.md`.
 - Alarm reason `pembaruan-gagal` in `perangkat.alarm` when a rollback failed.
 - Bengkel page (`pcHtml`): installed version, target (Siap releases only), auto switch, last result and time, "Update
-  sekarang" (still waits for an empty lane); a Rilis panel with "Terapkan ke semua" and the pause switch.
+  sekarang" (empties the lanes since 2026-12-24); a Rilis panel with "Terapkan ke semua" and the pause switch.
 
 ## `lapor` contract: additive addendum, still v1 (dated, like 2026-12-02's)
 
@@ -121,7 +122,7 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
 
 ## spbe-gate
 
-- Edge `POST /api/pemeliharaan {aktif, ttl}` (serah-token bearer): while on, refuses a new `arrive` and `rfid` on an
+- Edge `POST /api/pemeliharaan {aktif, ttl, kosongkan?}` (serah-token bearer): while on, refuses a new `arrive` and `rfid` on an
   IDLE lane ("Sedang pembaruan, tunggu sebentar"), the tablet shows a banner; answers `{siap: every lane IDLE}`. TTL 20
   min, refreshed by the updater, so a crashed updater never locks the lanes.
 - `install.sh --perbarui <versi>`, no prompts: builds into `/opt/spbe-gate/rilis/<versi>` while the old version runs;
@@ -146,7 +147,8 @@ no vehicle is in a lane, backs up first, checks itself and rolls back on failure
    greater than installed; free disk ≥ 3 × `ukuran` + DB size + 1 GB; `ukuran` ≤ 1 GB. Failure: `ditolak` + code.
 3. UNDUH: resume the `.part`, check sha256, delete the `.part` on a mismatch.
 4. SIAPKAN: `tarfile` with `filter="data"`, `install.sh --perbarui` build stage; the gate still runs.
-5. TUNGGU_LAJUR: hold on, poll every 10 s, up to 60 min ("Update sekarang") or the window's end. Timeout: hold off,
+5. TUNGGU_LAJUR: hold on, poll every 10 s, up to 60 min ("Update sekarang", which also sends `kosongkan` to end the passes whose
+   barrier has not opened, 2026-12-24) or the window's end. Timeout: hold off,
    `menunggu-lajur`, next run.
 6. CADANGAN: baseline `cek.sh --mesin`, `pg_dump -Fc` into `/var/lib/spbe-gate/cadangan/` (keep 3), checked with
    `pg_restore -l`.

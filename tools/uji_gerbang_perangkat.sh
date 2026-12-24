@@ -9,7 +9,7 @@
 #                     certificate of ANOTHER CA, which the device host must refuse)
 #   <device ca folder> a tools/ca_perangkat.sh folder with `turunan` and `uji` made, and gerbang_perangkat
 #   --tanpa-batas     skip the two rate-limit checks (12 and 60 parallel requests)
-# Run it at most once a minute: `aktivasi` allows 6 requests a minute and the functional checks spend 2 of them.
+# Run it at most once a minute: `aktivasi` allows 6 requests a minute and the functional checks spend 5 of them.
 # One line per check (`ok` or `GAGAL` and what); exit 1 on any failure, 2 on a usage error. Never prints the secret.
 set -euo pipefail
 export LC_ALL=C
@@ -65,6 +65,10 @@ M=/api/method/
 # the methods behind a client certificate (all but aktivasi) this script probes
 BERSERTIFIKAT=(bpt.spbe.kirim bpt.spbe.tarik_dokumen bpt.spbe.cek_dokumen bpt.spbe.tarik_master bpt.spbe.cari bpt.spbe.daftar_tag bpt.spbe.gi bpt.spbe.unggah_foto bpt.perangkat.lapor bpt.perangkat.perpanjang bpt.perangkat.unduh)
 AKTIVASI=${M}bpt.perangkat.aktivasi
+# "<public path> <upstream path>" of every device method under /api/v1 (deploy/nginx/render.py JALUR_V1)
+V1=$(PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(dirname "$0")/../deploy/nginx" python3 -c '
+import render
+for m, j in render.JALUR_V1.items(): print(j, "/api/method/" + m)')
 SAH=(--cert "$P/klien-uji.crt" --key "$P/klien-uji.key")
 GAGAL=0
 KODE=000
@@ -168,6 +172,20 @@ for m in "${BERSERTIFIKAT[@]}"; do
 	fi
 done
 
+# --- v1: every /api/v1 path reaches its own method, with the same certificate rule ---
+while read -r jalur hulu; do
+	minta -X POST -d "" "$BASE$jalur"
+	if [ "$hulu" = "$AKTIVASI" ]; then harap "v1 tanpa-sertifikat $jalur" 200; else harap "v1 tanpa-sertifikat $jalur" 403; fi
+	minta -X POST -d "" "${SAH[@]}" "$BASE$jalur"
+	baca_gema
+	sama "v1 $jalur" "200 $hulu 1" "$KODE $g_uri $g_sert" "diteruskan ke $hulu"
+	sama "v1 $jalur X-BPT-Gerbang-Perangkat" "$RAHASIA" "$g_perangkat" "rahasia gerbang perangkat" rahasia
+	minta -X POST -d "" "${SAH[@]}" "$BASE$jalur?cmd=ping"
+	harap "v1 kueri $jalur?cmd" 404
+	minta -X GET "${SAH[@]}" "$BASE$jalur"
+	harap "v1 metode GET $jalur" 403
+done <<<"$V1"
+
 # --- timpa: forged headers are overwritten or emptied ---
 minta -X POST -d "" -H 'X-BPT-Sertifikat: palsu' -H 'X-BPT-Gerbang-Perangkat: palsu' -H 'X-BPT-IP: 1.2.3.4' \
 	-H 'X-BPT-Gerbang: palsu' -H 'X-Forwarded-For: 1.2.3.4' "$BASE$AKTIVASI"
@@ -214,10 +232,11 @@ else
 	gagal "tls12: harap jabat tangan gagal (curl 35), dapat curl $KELUAR status $KODE"
 fi
 
-# --- jalur: anything but the four exact paths is 404 ---
+# --- jalur: anything but the exact paths is 404 ---
 for jalur in /api/method/ping /login "${M}bpt.perangkat.laporx" "${M}bpt.perangkat.lapor/" \
 	"${M}bpt.perangkat.%6capor%2f..%2fping" /api/v2/method/bpt.perangkat.lapor "${M}bpt.replikasi.sumber.tarik" \
-	"${M}bpt.perangkat.aktivasi/../../ping" "${M}bpt.mesin.kirim"; do  # the last: the removed retest path
+	"${M}bpt.perangkat.aktivasi/../../ping" /api/v1/method/bpt.perangkat.lapor /api/v1/devices/heartbeats/ /api/v1/spbe \
+	/api/v2/devices/heartbeats "${M}bpt.mesin.kirim"; do  # the last: the removed retest path
 	minta -X POST -d "" "${SAH[@]}" --path-as-is "$BASE$jalur"
 	harap "jalur $jalur" 404
 done

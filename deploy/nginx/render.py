@@ -76,6 +76,24 @@ METODE_PERANGKAT_SAH = (
 	"bpt.perangkat.aktivasi",
 )
 TANPA_SERTIFIKAT_SAH = ("bpt.perangkat.aktivasi",)
+# the public path of each device method (Abel 2026-12-24). It lives in nginx only: both this and the old
+# /api/method/<method> (PCs with an older agen-lokasi) go to the same fixed upstream path, so the app sees no new path.
+JALUR_V1 = {
+	"bpt.spbe.kirim": "/api/v1/spbe/events",
+	"bpt.spbe.tarik_dokumen": "/api/v1/spbe/documents/sync",
+	"bpt.spbe.cek_dokumen": "/api/v1/spbe/documents/lookup",
+	"bpt.spbe.tarik_master": "/api/v1/spbe/master-data/sync",
+	"bpt.spbe.cari": "/api/v1/spbe/master-data/lookup",
+	"bpt.spbe.daftar_tag": "/api/v1/spbe/rfid-tags",
+	"bpt.spbe.gi": "/api/v1/spbe/goods-issues",
+	"bpt.spbe.unggah_foto": "/api/v1/spbe/visit-photos",
+	"bpt.retest.kirim": "/api/v1/bpt/retests",
+	"bpt.kamera.unggah": "/api/v1/bpt/retest-photos",
+	"bpt.perangkat.lapor": "/api/v1/devices/heartbeats",
+	"bpt.perangkat.perpanjang": "/api/v1/devices/certificates",
+	"bpt.perangkat.unduh": "/api/v1/devices/releases/download",
+	"bpt.perangkat.aktivasi": "/api/v1/devices/activations",
+}
 UKURAN_PERANGKAT = "1m"  # the device server block's client_max_body_size (device contract 1.1)
 # per device location: the photo door takes one WebP lossless panorama, at most 10 MB (kamera.UNGGAH_FOTO_MAKS), plus
 # the multipart envelope (kamera.UNGGAH_BADAN_MAKS 12 MB)
@@ -311,8 +329,13 @@ KEPALA_PERANGKAT = """        proxy_pass @SKEMA@://bpt_perangkat_hulu/api/method
         proxy_set_header Cookie "";"""
 
 
+def jalur_perangkat(nama: str) -> tuple[str, str]:
+	"""Both public paths of a device method: the /api/v1 one first, then the old one."""
+	return JALUR_V1[nama], f"/api/method/{nama}"
+
+
 def perangkat(host: str, port: int, situs: str, hulu: str, dir_: str) -> str:
-	"""The device host block (bpt-perangkat.conf.in): one `location =` per perangkat_gerbang.METODE."""
+	"""The device host block (bpt-perangkat.conf.in): two `location =` (jalur_perangkat) per perangkat_gerbang.METODE."""
 	daftar = metode_perangkat()
 	sertifikat = tanpa_sertifikat()
 	http = whitelist_perangkat()
@@ -329,18 +352,26 @@ def perangkat(host: str, port: int, situs: str, hulu: str, dir_: str) -> str:
 		m.group(1)
 		.replace("@KEPALA@", KEPALA_PERANGKAT + ("\n" + TAMBAHAN_PERANGKAT[nama] if nama in TAMBAHAN_PERANGKAT else ""))
 		.replace("@METODE@", nama)
+		.replace("@JALUR@", jalur)
 		.replace("@HTTP@", http[nama][0])
 		.replace("@BADAN@", UKURAN_BADAN_PERANGKAT.get(nama, UKURAN_PERANGKAT))
 		for nama in daftar
 		if nama not in sertifikat
+		for jalur in jalur_perangkat(nama)
 	)
 	teks = teks[: m.start()] + lokasi + teks[m.end() :]
 	akt = sertifikat[0]
-	teks = (
-		teks.replace("@KEPALA_AKTIVASI@", KEPALA_PERANGKAT.replace("@METODE@", akt))
+	m = re.search(r"^@ULANG_AKTIVASI@\n(.*?)^@ULANG_AKTIVASI_SELESAI@\n", teks, re.M | re.S)
+	if not m:
+		raise Tolak("bpt-perangkat.conf.in: bagian @ULANG_AKTIVASI@ ... @ULANG_AKTIVASI_SELESAI@ tidak ditemukan")
+	lokasi = "".join(
+		m.group(1)
+		.replace("@KEPALA_AKTIVASI@", KEPALA_PERANGKAT.replace("@METODE@", akt))
 		.replace("@HTTP_AKTIVASI@", http[akt][0])
-		.replace("@AKTIVASI@", akt)
+		.replace("@JALUR@", jalur)
+		for jalur in jalur_perangkat(akt)
 	)
+	teks = teks[: m.start()] + lokasi + teks[m.end() :]
 	return _isi(
 		teks,
 		{
@@ -697,6 +728,12 @@ def periksa() -> int:
 		sorted(mp) == sorted(METODE_PERANGKAT_SAH) and len(set(mp)) == len(mp),
 		"perangkat_gerbang.METODE = empat belas nama yang disematkan",
 	)
+	v1 = list(JALUR_V1.values())
+	cek(sorted(JALUR_V1) == sorted(METODE_PERANGKAT_SAH), "JALUR_V1: satu jalur per METODE")
+	cek(
+		len(set(v1)) == len(v1) and all(re.fullmatch(r"/api/v1/(spbe|bpt|devices)(/[a-z]+(-[a-z]+)*)+", j) for j in v1),
+		"JALUR_V1: unik, huruf kecil, kebab-case",
+	)
 	cek(tanpa_sertifikat() == TANPA_SERTIFIKAT_SAH, "perangkat_gerbang.TANPA_SERTIFIKAT = aktivasi saja")
 	wl = whitelist_perangkat()
 	cek(
@@ -709,8 +746,8 @@ def periksa() -> int:
 	for nama, t, port, alamat in (("perangkat", mz, 443, None), ("perangkat lokal", mg, 8445, "127.0.0.1:8099")):
 		lok = _blok(t, "location")
 		persis = sorted(k for k, _ in lok if k.startswith("location ="))
-		harap = sorted(f"location = /api/method/{m}" for m in METODE_PERANGKAT_SAH)
-		cek(persis == harap, f"{nama}: tepat empat belas `location =` (satu per METODE)")
+		harap = sorted(f"location = {j}" for m in METODE_PERANGKAT_SAH for j in jalur_perangkat(m))
+		cek(persis == harap, f"{nama}: tepat 28 `location =` (jalur v1 dan lama per METODE)")
 		cek(
 			sorted(k for k, _ in lok) == sorted([*harap, "location /"]),
 			f"{nama}: selain itu hanya `location /`",
@@ -720,8 +757,9 @@ def periksa() -> int:
 			if k == "location /":
 				cek(b == ["return 404;"], f"{nama}: `location /` hanya return 404")
 				continue
-			n = k.rsplit(" ", 1)[1].replace("/api/method/", "")
-			kepala = f"{nama} {n}"
+			jalur = k.rsplit(" ", 1)[1]
+			n = next(m for m in METODE_PERANGKAT_SAH if jalur in jalur_perangkat(m))
+			kepala = f"{nama} {jalur}"
 			cek("limit_except POST {" in b and "deny all;" in b, f"{kepala}: limit_except POST saja")
 			i = b.index(pola_kueri) if pola_kueri in b else -1
 			cek(i >= 0 and b[i + 1 : i + 2] == ["return 404;"], f"{kepala}: kueri cmd/sid ke 404")
@@ -807,7 +845,7 @@ def periksa() -> int:
 		cek(all(z in _baris(t) for z in zona), f"{nama}: dua zona limit_req")
 		gm = [x for x in _baris(t) if x.lower().startswith("proxy_set_header x-bpt-gerbang-perangkat ")]
 		cek(
-			gm == ["proxy_set_header X-BPT-Gerbang-Perangkat $bpt_gerbang_perangkat;"] * len(METODE_PERANGKAT_SAH),
+			gm == ["proxy_set_header X-BPT-Gerbang-Perangkat $bpt_gerbang_perangkat;"] * (2 * len(METODE_PERANGKAT_SAH)),
 			f"{nama}: X-BPT-Gerbang-Perangkat hanya dari $bpt_gerbang_perangkat, satu per location",
 		)
 		cek(

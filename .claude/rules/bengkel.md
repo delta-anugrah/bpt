@@ -256,13 +256,18 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   relative times and stale marks without a call. Check: `perangkat._check_umur` asserts lapor's event.
 - **Site PC updates** (2026-12-20, `bpt/rilis.py`, `replikasi.md` Site PC updates): `muat` also calls
   `bpt.rilis.daftar`; a refusal there only hides the update parts. The PT list starts with a "Rilis PC SPBE" panel
-  (Ambil rilis, a dropdown of the signed GitHub releases from `bpt.rilis.daftar_tag`, not yet pulled first, typed by
-  hand when that list fails or is empty; Jeda semua / Lanjutkan, per release Jadikan Siap, Jadikan bawaan, Terapkan ke semua, Tarik) and
-  each PC SPBE that is not Dicabut or Menunggu aktivasi adds Versi (a "terbaru" chip when it is the newest Siap release), Tujuan ("(bawaan)" when it follows the
+  (Ambil rilis, a dropdown of the signed GitHub releases from `bpt.rilis.daftar_tag` that `tarik` still has work for:
+  newer than every stored one, or stored without its bundle; typed by hand when that list fails or nothing is left;
+  Jeda semua / Lanjutkan, per release Jadikan Siap, Jadikan bawaan, Terapkan ke semua, Tarik). With 40+ releases
+  (Abel 2026-12-23) it shows the newest `RILIS_BARU` (5), the default ("bawaan" chip) and every version a PC runs
+  ("terpasang di N PC", their names in the tooltip); the rest sits behind "Tampilkan versi lama (N)". Above 5 releases a
+  status filter (Semua / Uji / Siap / Ditarik) and a version search (it shows every match) appear, all in the browser;
+  that row is never redrawn, so a minute's tick or a PC's report keeps what is typed. Test `node tools/rilis_desk.mjs`.
+  Each PC SPBE that is not Dicabut or Menunggu aktivasi adds Versi (a "terbaru" chip when it is the newest Siap release), Tujuan ("(bawaan)" when it follows the
   default), Update otomatis and Hasil update (the step only when it differs from the result; while `berjalan`
   "memeriksa gate" in the 180 s post-update check, else "memasang (<langkah>)"; a "menunggu update" chip before the PC
   picks it up) to that grid, and Atur and Update sekarang as buttons (Update sekarang only for an Aktif PC with no pending order whose version is below its target: `rilis.atur` never downgrades). The Ambil rilis field is labelled "Versi"
-  (Frappe translated "Tag" to "Menandai"). Those buttons call `bpt.rilis.*`
+  (Frappe translated "Tag" to "Menandai"); Atur offers no version below the PC's installed one, except its stored target. Those buttons call `bpt.rilis.*`
   (guarded by this page's own `_jaga`), never a method here; a PC BPT gets no update facts or buttons.
 
 ## Checks

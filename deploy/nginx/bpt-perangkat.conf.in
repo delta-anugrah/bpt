@@ -3,6 +3,7 @@
 # CA (root + intermediate, CRLs of both) is asked for and verified when presented: `optional`, because a PC that is not
 # activated has none and may call aktivasi only. A presented certificate that fails (another CA, expired, revoked) is
 # answered 400 by nginx on every path. Exactly the fourteen `bpt.perangkat_gerbang.METODE` endpoints, POST only, each
+# under two paths (render.py `JALUR_V1`: /api/v1/..., and the old /api/method/<method> for PCs not updated yet) and
 # proxied to a FIXED upstream path; all but aktivasi also need a verified certificate. Bodies 1m, the photo door
 # (`bpt.kamera.unggah`, one WebP lossless panorama of up to 10 MB) 12m. The release door (`bpt.perangkat.unduh`) answers
 # a bundle of up to 1 GiB, unbuffered here (the app's frontend serves it from the site's private folder, Range included). The headers the cloud
@@ -50,7 +51,8 @@ server {
     }
 
     # the one method without a certificate: a stricter rate (a location's limit_req replaces the server's, so both)
-    location = /api/method/@AKTIVASI@ {
+@ULANG_AKTIVASI@
+    location = @JALUR@ {
         limit_except @HTTP_AKTIVASI@ {
             deny all;
         }
@@ -61,8 +63,9 @@ server {
         }
 @KEPALA_AKTIVASI@
     }
+@ULANG_AKTIVASI_SELESAI@
 @ULANG@
-    location = /api/method/@METODE@ {
+    location = @JALUR@ {
         limit_except @HTTP@ {
             deny all;
         }

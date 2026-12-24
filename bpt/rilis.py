@@ -617,7 +617,8 @@ def atur(pc=None, versi=None, otomatis=None) -> dict:
 @frappe.whitelist(methods=["POST"])
 def sekarang(pc=None) -> dict:
 	""""Update sekarang": the PC installs its effective target at its next lapor, outside the window and with the auto
-	switch off, still waiting up to 60 min for an empty lane; a new order (`pembaruan_id`+1)."""
+	switch off. The PC empties its lanes for it (agen-lokasi 1.6.0; a truck whose barrier is open still finishes, tried
+	for up to 60 min); a new order (`pembaruan_id`+1)."""
 	oleh = _jaga("rilis:sekarang", str(pc)[:140])
 	row = _pc(pc, "sekarang")
 	r = tujuan(row)

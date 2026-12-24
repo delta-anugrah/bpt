@@ -94,6 +94,12 @@ harap "perangkat: sertifikat dicabut ditolak nginx" 400 html
 minta "$PER" -X POST --cert "$T/klien-uji.crt" --key "$T/klien-uji.key" "$U/bpt.perangkat.lapor"
 [[ $JENIS == application/json* ]]
 cek "perangkat: lapor bersertifikat sampai ke aplikasi (dapat $KODE $JENIS)" $?
+V1=https://$PER/api/v1 # the public names (deploy/nginx/render.py JALUR_V1)
+minta "$PER" -X POST "$V1/devices/heartbeats"
+harap "perangkat: v1 lapor tanpa sertifikat ditolak nginx" 403 html
+minta "$PER" -X POST --cert "$T/klien-uji.crt" --key "$T/klien-uji.key" "$V1/devices/heartbeats"
+[[ $JENIS == application/json* ]]
+cek "perangkat: v1 lapor bersertifikat sampai ke aplikasi (dapat $KODE $JENIS)" $?
 minta "$PER" -X POST -H 'Content-Type: application/json' -d '{}' "$U/bpt.perangkat.aktivasi"
 [[ $JENIS == application/json* ]]
 cek "perangkat: aktivasi tanpa sertifikat sampai ke aplikasi (dapat $KODE $JENIS)" $?

@@ -145,7 +145,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   (restart `bench start` and clear-cache after pulling: `hooks.py` gained it). Tables: `METODE`
   (`bpt.spbe.kirim`, `bpt.spbe.tarik_dokumen`, `bpt.spbe.cek_dokumen`, `bpt.spbe.tarik_master`, `bpt.spbe.cari`,
   `bpt.spbe.daftar_tag`, `bpt.spbe.gi`, `bpt.spbe.unggah_foto`, `bpt.retest.kirim`, `bpt.kamera.unggah`, `bpt.perangkat.lapor`, `bpt.perangkat.perpanjang`, `bpt.perangkat.unduh`, `bpt.perangkat.aktivasi`; nginx's `location =`
-  list must match, `render.py periksa`), `JALUR` (`/api/method/` + each), `TANPA_SERTIFIKAT` (`aktivasi` only: a PC not
+  list must match, `render.py periksa`; each has a public name under `/api/v1/` there, `JALUR_V1`, e.g. `spbe.kirim` at
+  `/api/v1/spbe/events`, beside the old `/api/method/<method>`, both proxied to the latter, so layer 0 never sees a v1 path, Abel 2026-12-24), `JALUR` (`/api/method/` + each), `TANPA_SERTIFIKAT` (`aktivasi` only: a PC not
   yet activated has no certificate), `MODE` (tunggal, sumber). It judges a request that carries `X-BPT-Gerbang-Perangkat`,
   uses a `JALUR` path, or resolves (`blokir.panggilan()`) to a `METODE` method by any spelling (`cmd` on any path, v2,
   a trailing slash); then, in this order, refusing `tolak_terbatas` with `0m:<alasan>`: mode in `MODE` (`0m:mode`),
@@ -996,9 +997,9 @@ refuses those (it needs the gate secret, which that vhost empties); a PC token a
 (`mesin.<domain>` until 2026-11-17). Built since integrasi-lokasi Phase 1: its app layer 0, keyed on
 `X-BPT-Gerbang-Perangkat` (`perangkat_gerbang.py`, Device host layer 0 above), its nginx config source and local harness
 (`deploy/nginx/bpt-perangkat.conf.in`, `render.py perangkat`, `nginx_lokal.sh --perangkat`, `uji_gerbang_perangkat.sh`;
-the fourteen `perangkat_gerbang.METODE` locations each carry their own `client_max_body_size`, `kamera.unggah` 12m and the
+the fourteen `perangkat_gerbang.METODE` methods have two locations each (`JALUR_V1` and the old path) that carry their own `client_max_body_size`, `kamera.unggah` 12m and the
 others 1m, `render.py` `UKURAN_BADAN_PERANGKAT`; `unduh` also `proxy_buffering off` (`TAMBAHAN_PERANGKAT`, `periksa` asserts it); `uji_gerbang_perangkat.sh`'s certificate list `BERSERTIFIKAT` covers `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`,
-`spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `spbe.unggah_foto`, `lapor`, `perpanjang` and `unduh`; it does not test `retest.kirim` and `kamera.unggah` yet) and the
+`spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `spbe.unggah_foto`, `lapor`, `perpanjang` and `unduh` on their old paths, and its `v1` check all fourteen on the new ones) and the
 device CA split, offline root + `pathlen:0` intermediate (`tools/ca_perangkat.sh`; the replication CA stays a single
 CA). What is left: the device host's install on the demo droplet (`nginx-bpt.sh` does not render it yet; `deploy/droplet/README.md`,
 CA perangkat; on a bptauto server the Ansible role `app` installs it, `deploy/ansible/`), CRL automation for both CAs, and the load test at 600 BPTs.
