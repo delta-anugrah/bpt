@@ -478,7 +478,7 @@ widens a scope. Read this before changing a whitelisted method, a list hook, a r
      needs (a set: any one; a tuple: every one, e.g. `bpt.asisten.unduh` needs `asisten` and `unduh`), and every route to it (v1, v2,
      `cmd`) because it resolves through `blokir.panggilan`; a report run or export by name through `LAPORAN_FITUR`. A refusal is a
      403 with `akses.TOLAK`. `akses.wajib(fitur)` is the same refusal first in the method itself: `cetak.pdf`, `_banyak` and `laporan`
-     (`unduh`), `unduh.tabel` (`unduh`; boot `bpt_unduh` only hides the button), `suara` (`suara`), `asisten._penanya` and `unduh` (`asisten`, `unduh`), `dasbor.data` (`dasbor`), `api.twin_snapshot`
+     (`unduh`), `unduh.buat` (`unduh`, then the screen's own switch in `laporan_layar`; the visit report also holds the gate's typed reasons, BAST/GI and stock totals, which Data Kendaraan does not draw but its roles read by DocPerm; boot `bpt_unduh` only hides the button), `suara` (`suara`), `asisten._penanya` and `unduh` (`asisten`, `unduh`), `dasbor.data` (`dasbor`), `api.twin_snapshot`
      and `peta` (`bpt_live`). The Asisten's `laporan_boleh` offers a report in `LAPORAN_FITUR` only with one of its features on, and
      `suara.sesi`, `alat`, `pilihan` and `pilih` refuse with `suara` off (`akses.wajib("suara")`; `bpt.suara.` needs `asisten` and `suara` in `METODE_FITUR`).
      `bpt.beranda.angka` (Desk home's figures) is not in `METODE_FITUR`: it checks `akses.boleh` per tile inside, so a feature that

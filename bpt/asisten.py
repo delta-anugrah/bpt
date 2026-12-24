@@ -1232,7 +1232,7 @@ def _kolom(meta, fields) -> list[tuple[str, str, bool, bool]]:
 
 # the gate's codes as a report shows them (Data Kendaraan's words, public/js/data_kendaraan.bundle.js)
 KATA_KODE = {
-	"RECEIVING": "Bongkar (penerimaan)", "DISPATCH": "Muat (pengiriman)", "IN_SITE": "Di dalam", "COMPLETED": "Selesai",
+	"RECEIVING": "Bongkar (penerimaan)", "DISPATCH": "Muat (pengiriman)", "IN_SITE": "Di dalam", "COMPLETED": "Selesai", "CANCELLED": "Batal",
 	"SKID_TANK": "Skid tank", "AGENT_TRUCK": "Truk agen", "ALLOW": "Diizinkan", "REJECT": "Ditolak", "GR": "Masuk (GR)", "GI": "Keluar (GI)",
 	"QTY_MISMATCH": "Selisih jumlah", "LICENSE_EXPIRED": "SIM awak kedaluwarsa", "DOCUMENT_NOT_FOUND": "Dokumen tidak ditemukan",
 	"DOC_NOT_FOUND": "Dokumen tidak ada", "UNLOADING_INCOMPLETE": "Bongkar belum selesai", "QC_MISSING": "QC belum dilakukan", "DOC_EXPIRED": "Dokumen kedaluwarsa", "VEHICLE_BLOCKED": "Kendaraan diblokir",
@@ -1370,6 +1370,7 @@ def isi(spec) -> dict:
 	return {
 		"judul": _teks(spec.get("judul"), 120, "Judul") or "Laporan PERTA PAS",
 		"ringkasan": _teks(spec.get("ringkasan"), 6000, "Ringkasan"),
+		"jenis": f"Laporan {' dan '.join(jenis) or 'BPT'}",
 		"bpt": (bpt or _sampul_bpt(terlihat, sisi)).upper(),
 		"cakupan": bpt or _sampul_bpt(terlihat, sisi),
 		"periode": _rentang(*tanggal) if tanggal else "",
@@ -1469,6 +1470,11 @@ def _harian(sisi, tanggal=None, lokasi=None) -> tuple[str, list[dict], str]:
 		}
 		return {"judul": judul, "tampil": tampil, "data": {**data, **({"limit": limit} if limit else {})}}
 
+	def rincian(judul, fields, *lagi):  # what the recaps count, row by row
+		b = bagian(judul, "tabel", dt, kolom, [], *lagi)
+		data = {"doctype": dt, "fields": fields, "filters": b["data"]["filters"], "order_by": [{"field": kolom, "arah": "asc"}], "limit": MAX_ROWS}
+		return {**b, "data": data}
+
 	if spbe:
 		isi_ = [
 			*([] if saring else [bagian("Kunjungan truk per SPBE", "batang", dt, kolom, ["spbe"], limit=15)]),
@@ -1477,6 +1483,7 @@ def _harian(sisi, tanggal=None, lokasi=None) -> tuple[str, list[dict], str]:
 			bagian("Keputusan petugas gerbang (override)", "tabel", "Override SPBE", "created_at", ["hold_code", "action"]),
 			bagian("Ketidaksesuaian", "tabel", "Ketidaksesuaian SPBE", "created_at", ["check_code", "decision"]),
 			bagian("Stok masuk dan keluar (kg)", "tabel", "Mutasi Stok SPBE", "waktu", ["jenis", "product"], hitung=("sum", "kg")),
+			rincian("Rincian kunjungan", [*([] if saring else ["spbe"]), "gate_in_at", "gate_out_at", "plate", "company_name", "flow", "document_number", "state"]),
 		]
 	else:
 		afkir = {"field": "status", "op": "=", "value": "Afkir"}
@@ -1485,6 +1492,9 @@ def _harian(sisi, tanggal=None, lokasi=None) -> tuple[str, list[dict], str]:
 			*([] if saring or len(bpt_terlihat()) < 2 else [bagian("BPT dengan retest terbanyak", "batang", dt, kolom, ["plant_floor"], limit=15)]),
 			bagian("Alasan afkir", "batang", dt, kolom, ["alasan_afkir"], afkir),
 			bagian("Jalur PERTA PAS", "batang", dt, kolom, ["jalur_pas"]),
+			# one BPT: its cylinders; over many a day holds thousands, so a count per BPT
+			bagian("Afkir per BPT", "tabel", dt, kolom, ["plant_floor"], afkir, limit=MAX_ROWS) if not saring and len(bpt_terlihat()) > 1
+			else rincian("Rincian tabung afkir", ["tabung", "alasan_afkir", "berat_aktual", "tebal_plat", "persen_pengembangan"], afkir),
 		]
 	return f"Laporan harian {nama or sisi.upper()}, {_baca("Date", None, pakai)}", isi_, catatan
 
@@ -3150,6 +3160,8 @@ def _check_laporan(snap, pf):
 			lap_harian = buat_laporan(harian="BPT", lokasi=lokasi)
 			judul = [b["judul"] for b in lap_harian["bagian"]]
 			assert judul[0] == "Lulus dan afkir" and ("BPT dengan retest terbanyak" in judul) == (not lokasi and len(bpt_terlihat()) > 1), (lokasi, judul)
+			if "Alasan afkir" in judul:
+				assert judul[-1] == ("Afkir per BPT" if "BPT dengan retest terbanyak" in judul else "Rincian tabung afkir"), judul
 		frappe.local.cache.pop("bpt_laporan", None)
 		assert [b["tampil"] for b in isi({"bagian": [{**dua, "tampil": "table"}]})["bagian"]] == ["tabel"], "an English word for a table"
 		for b in (  # what the review found: too many columns, NaN, huge ints

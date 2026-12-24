@@ -28,8 +28,8 @@ Input: the changed files and, if given, a summary. With none, take `git status -
 | `auth_hooks`, `bpt/replikasi/auth.py`, OAuth/traceback in `setup._ensure_brand` | CLAUDE.md App map, `.claude/rules/peran.md`, `blokir.md`, `brand.md`, `leak-hunter`, `/run-checks`; design `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md` |
 | `bpt/brand.py`, theme, translations, icons, logos | `.claude/rules/brand.md` |
 | `bpt/beranda.py`, `brand.bundle.js` `KETERANGAN`/`sapa`/`isiUbin`, the theme's `.bpt-beranda` (Desk home) | `.claude/rules/brand.md`, CLAUDE.md App map and Commands, `peran.md` (Setelan Akses), `/run-checks`, `leak-hunter` |
-| `bpt/unduh.py`, `public/js/unduh.bundle.js` | CLAUDE.md App map and Commands, `.claude/rules/cetak.md`, `peran.md` (Setelan Akses), `brand.md`, `tools.md`, `/run-checks`, `leak-hunter` |
-| `bpt/asisten.py`, `bpt/laporan.py`, `bpt/suara.py`, `asisten.bundle.js` | `.claude/rules/asisten.md` |
+| `bpt/unduh.py`, `bpt/laporan_layar.py`, `public/js/unduh.bundle.js` | CLAUDE.md App map and Commands, `.claude/rules/cetak.md`, `peran.md` (Setelan Akses), `brand.md`, `tools.md`, `/run-checks`, `leak-hunter` |
+| `bpt/asisten.py`, `bpt/laporan.py`, `bpt/suara.py`, `asisten.bundle.js` | `.claude/rules/asisten.md`; `laporan.py` also `cetak.md` |
 | `bpt/pengguna.py`, `public/js/user.js`, `public/js/user_list.js`, `public/js/plant_floor.js` | CLAUDE.md App map (`bpt/hooks.py`, `bpt/setup.py`), `.claude/rules/peran.md` (plant_floor.js: the `stasiun_lantai` note), `leak-hunter` |
 | `bpt/uji_model.py`, `bpt/bpt/page/uji_model/` | CLAUDE.md App map and Commands, `.claude/rules/kamera.md` (Choosing the model), `.claude/rules/blokir.md` (Developer menu), `.claude/rules/tools.md` (developer_desk), `/run-checks`, `leak-hunter` |
 | `bpt/kunci_api.py`, `bpt/bpt/page/kunci_api/` | CLAUDE.md App map and Commands, `.claude/rules/blokir.md` (Developer menu), `asisten.md` and `kamera.md` (key setup), `/run-checks`, `leak-hunter`, `deploy/droplet/README.md`, `docs/deploy-prep.md`, `tools/lokal.sh` `KUNCI_API` and README |

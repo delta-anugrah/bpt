@@ -684,7 +684,7 @@ METODE_FITUR = {
 	"frappe.desk.query_report.export_query": "unduh",
 	"frappe.desk.reportview.export_query": "unduh",
 	"bpt.spbe.data": "data_kendaraan",
-	"bpt.unduh.tabel": "unduh",  # a screen's table as Excel/PDF (bpt/unduh.py)
+	"bpt.unduh.buat": "unduh",  # a screen's report as Excel/PDF (bpt/unduh.py; each report also asks its screen's switch)
 	"bpt.spbe_laporan.data": "spbe_live",
 	"bpt.spbe_laporan.situs": "spbe_live",
 	"bpt.spbe_live.": "spbe_live",  # the twin's real-visit feed and Simulasi truk (each method checks again)

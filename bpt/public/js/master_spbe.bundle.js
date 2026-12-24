@@ -259,9 +259,8 @@ bpt.master.pasang = function (page, wrapper) {
 	}
 	isi.find(".f-mor").on("change", () => muat());
 	bpt.unduh.pasang(isi.find(".ms-unduh"), {
-		judul: () => `${JUDUL[tab]} ${data.mor || ""}`.trim(),
-		tabel: () => isi.find(".bungkus table")[0],
-		keterangan: () => [data.mor, cari.trim() && `Cari: ${cari.trim()}`].filter(Boolean).join(" · "),
+		laporan: () => tab,
+		saringan: () => ({ mor: data.mor, cari: cari.trim() }),
 	});
 	isi.find(".f-urut").on("change", () => gambar());
 	isi.find(".f-cari").on("input", (e) => {

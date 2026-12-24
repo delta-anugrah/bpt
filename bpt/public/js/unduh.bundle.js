@@ -1,61 +1,15 @@
-// "Unduh" (Excel / PDF) on the screens' tables (Abel 2026-12-23): bpt.unduh.pasang(place, opsi) adds the button,
-// which reads the table as drawn (after the page's filters and search) and posts it to bpt.unduh.tabel. A failure is
-// a toast, never a dialog (no error dialog on a kept screen). bpt.unduh.laporan(report) adds the same button to a
-// script report, wired to Frappe's own Export and PDF.
+// "Unduh" (Excel / PDF) on the screens (Abel 2026-12-23): bpt.unduh.pasang(place, opsi) adds the button, which asks
+// bpt.unduh.buat for the screen's report under its current filters; the server reads the rows and lays it out
+// (bpt/laporan_layar.py). A failure is a toast, never a dialog (no error dialog on a kept screen).
+// bpt.unduh.laporan(report, name) adds the same button to a script report.
 frappe.provide("bpt.unduh");
 
-const SEL_ABAI = "button, .btn, .fio-tombol, input, select, textarea, svg, .sr-only";
-
-/** One cell as text: buttons and inputs left out, line breaks as " · ". */
-function teks(el) {
-	const c = el.cloneNode(true);
-	c.querySelectorAll(SEL_ABAI).forEach((x) => x.remove());
-	c.style.cssText = "position:absolute;left:-99999px;top:0;white-space:normal";
-	document.body.appendChild(c);
-	const t = c.innerText;
-	c.remove();
-	return t.split(/\n+/).map((s) => s.trim()).filter(Boolean).join(" · ");
-}
-
-/** "1.234,56" -> 1234.56; a unit or any other text ("8.000 kg · 120 tabung") stays text. */
-function angka(s) {
-	if (!/^-?(\d{1,3}(\.\d{3})+|\d+)(,\d+)?$/.test(s)) return s || null;
-	return Number(s.replace(/\./g, "").replace(",", "."));
-}
-
-/** {kolom, angka, baris} of a table: columns with no header (action buttons) are left out, so are placeholder rows. */
-bpt.unduh.baca = function (tabel) {
-	const th = [...tabel.querySelectorAll("thead th")];
-	const pakai = th.map((h) => teks(h) !== "");
-	const kolom = th.map(teks).filter((_, i) => pakai[i]);
-	const isAngka = th.map((h) => h.classList.contains("fio-angka")).filter((_, i) => pakai[i]);
-	const baris = [];
-	for (const tr of tabel.querySelectorAll("tbody tr")) {
-		const td = [...tr.children].filter((c) => c.tagName === "TD");
-		if (td.length !== th.length || tr.offsetParent === null) continue; // "Memuat…", an empty state, a hidden row
-		const r = td.filter((_, i) => pakai[i]).map(teks);
-		baris.push(r.map((v, j) => (isAngka[j] ? angka(v) : v || null)));
-	}
-	return { kolom, angka: isAngka, baris };
-};
-
+/** opsi: laporan() the report's name, saringan() its filters, tanya() optional: more filters asked first (null: cancelled). */
 async function kirim(opsi, format) {
-	if (opsi.siapkan) await opsi.siapkan();
-	const tabel = opsi.tabel();
-	if (!tabel) return frappe.show_alert({ message: "Belum ada tabel untuk diunduh.", indicator: "orange" });
-	const t = bpt.unduh.baca(tabel);
-	if (!t.baris.length) return frappe.show_alert({ message: "Tabel kosong, tidak ada yang diunduh.", indicator: "orange" });
-	const isi = new URLSearchParams({
-		judul: opsi.judul(),
-		kolom: JSON.stringify(t.kolom),
-		angka: JSON.stringify(t.angka),
-		baris: JSON.stringify(t.baris),
-		format,
-		keterangan: opsi.keterangan ? opsi.keterangan() : "",
-		jenis: opsi.jenis || "spbe",
-		contoh: opsi.contoh ? 1 : 0,
-	});
-	const r = await fetch("/api/method/bpt.unduh.tabel", {
+	const lagi = opsi.tanya ? await opsi.tanya() : {};
+	if (!lagi) return;
+	const isi = new URLSearchParams({ laporan: opsi.laporan(), saringan: JSON.stringify({ ...opsi.saringan(), ...lagi }), format });
+	const r = await fetch("/api/method/bpt.unduh.buat", {
 		method: "POST",
 		headers: { "X-Frappe-CSRF-Token": frappe.csrf_token, Accept: "application/json" },
 		body: isi,
@@ -99,21 +53,34 @@ bpt.unduh.pasang = function (tempat, opsi) {
 	return el;
 };
 
-/** A script report's visible "Unduh" group: Frappe's own Export (Excel) and PDF, the same as its menu. */
-bpt.unduh.laporan = function (report) {
+/** A period asked before the download; resolves to {dari, sampai}, or null when closed. */
+bpt.unduh.tanya_periode = (dari, sampai) =>
+	new Promise((selesai) => {
+		const dlg = new frappe.ui.Dialog({
+			title: "Periode laporan",
+			fields: [
+				{ fieldtype: "Date", fieldname: "dari", label: "Dari", reqd: 1, default: dari },
+				{ fieldtype: "Column Break" },
+				{ fieldtype: "Date", fieldname: "sampai", label: "Sampai", reqd: 1, default: sampai },
+			],
+			primary_action_label: "Unduh",
+			primary_action: (v) => {
+				selesai(v);
+				dlg.hide();
+			},
+		});
+		dlg.onhide = () => selesai(null); // after an answer this changes nothing
+		dlg.show();
+	});
+
+/** A script report's visible "Unduh" group; `nama` is its laporan_layar name. */
+bpt.unduh.laporan = function (report, nama) {
 	if (!frappe.boot.bpt_unduh || report.__bpt_unduh) return;
 	report.__bpt_unduh = true;
-	// Frappe's own export and PDF fail with a JS error while the table is still loading or empty
-	const siap = (f) => () =>
-		report.datatable && report.data?.length ? f() : frappe.show_alert({ message: "Laporan belum siap atau kosong.", indicator: "orange" });
-	report.page.add_inner_button("Excel", siap(() => report.export_report()), "Unduh");
-	report.page.add_inner_button(
-		"PDF",
-		siap(() => {
-			const d = frappe.ui.get_print_settings(false, (s) => report.pdf_report(s), report.report_doc.letter_head,
-				report.get_visible_columns(), true, "PDF");
-			report.add_portrait_warning && report.add_portrait_warning(d);
-		}),
-		"Unduh"
-	);
+	const opsi = { laporan: () => nama, saringan: () => report.get_filter_values() || {} };
+	for (const [label, format] of [["Excel", "xlsx"], ["PDF", "pdf"]])
+		report.page.add_inner_button(label, () => {
+			frappe.show_alert({ message: "Menyiapkan laporan…", indicator: "blue" });
+			kirim(opsi, format).catch(() => frappe.show_alert({ message: "Gagal membuat berkas. Coba lagi.", indicator: "red" }));
+		}, "Unduh");
 };

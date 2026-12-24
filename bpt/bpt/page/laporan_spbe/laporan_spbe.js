@@ -25,12 +25,9 @@ frappe.pages["laporan-spbe"].on_page_load = function (wrapper) {
 	const spbe = body.find(".ls-spbe");
 	body.find(".ls-dari, .ls-sampai, .ls-spbe").on("change", () => load());
 	let sibuk = false;
-	const tanggal = (v) => (v ? frappe.datetime.str_to_user(v) : "");
 	bpt.unduh.pasang(body.find(".ls-unduh"), {
-		judul: () => "Rekap timbangan SPBE",
-		tabel: () => body.find(".ls-tabel table")[0],
-		keterangan: () => `${tanggal(dari.val())} s/d ${tanggal(sampai.val())} · ${spbe.val() || "Semua SPBE"}`,
-		contoh: true,
+		laporan: () => "timbangan",
+		saringan: () => ({ dari: dari.val(), sampai: sampai.val(), plant_floor: spbe.val() }),
 	});
 
 	function load() {

@@ -240,16 +240,21 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		sesudah: () => muat(false),
 	});
 
+	// the list's filters, for the list and its download
+	function saringan() {
+		const q = (s) => isi.find(s).val() || null;
+		return {
+			spbe: q(".f-spbe"), jenis: q(".f-type"), status: q(".f-status"), sumber: q(".f-sumber"),
+			bentrok: isi.find(".f-bentrok").prop("checked") ? 1 : 0, belum: isi.find(".f-belum").prop("checked") ? 1 : 0,
+			cari: (isi.find(".f-cari").val() || "").trim() || null, urut: q(".f-urut") || "baru",
+		};
+	}
+
 	function muat(tambah) {
 		if (!tambah) mulai = 0;
 		const nomor = ++giliran;
-		const q = (s) => isi.find(s).val() || null;
 		if (!tambah) isi.find(".bungkus").html('<div class="fio-kosong">Memuat…</div>');
-		return panggil("bpt.dokumen_spbe.daftar", {
-			spbe: q(".f-spbe"), jenis: q(".f-type"), status: q(".f-status"), sumber: q(".f-sumber"),
-			bentrok: isi.find(".f-bentrok").prop("checked") ? 1 : 0, belum: isi.find(".f-belum").prop("checked") ? 1 : 0,
-			cari: (isi.find(".f-cari").val() || "").trim() || null, mulai, urut: q(".f-urut") || "baru",
-		}).then(
+		return panggil("bpt.dokumen_spbe.daftar", { ...saringan(), mulai }).then(
 			(r) => {
 				if (nomor !== giliran) return;
 				tampil("");
@@ -276,22 +281,9 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		);
 	}
 	isi.find("select, .f-bentrok, .f-belum").on("change", () => muat(false));
-	const pilihanTeks = (s) => isi.find(`${s} option:selected`).text();
 	bpt.unduh.pasang(isi.find(".dok-unduh"), {
-		judul: () => "Dokumen SPA LO",
-		tabel: () => isi.find(".bungkus table")[0],
-		// every page of the list first, not only the ones shown (5000 at most, bpt.unduh.MAKS_BARIS)
-		siapkan: async () => {
-			while (isi.find(".lagi button").length && mulai < 5000) {
-				const n = mulai;
-				await muat(true);
-				if (mulai <= n) throw new Error("muat"); // a failed read moves nothing: stop, never a request loop
-			}
-		},
-		keterangan: () => [
-			["SPBE", pilihanTeks(".f-spbe")], ["Jenis", pilihanTeks(".f-type")], ["Status", pilihanTeks(".f-status")],
-			["Sumber", pilihanTeks(".f-sumber")], ["Cari", isi.find(".f-cari").val()],
-		].filter(([, v]) => v && v !== "Semua").map(([k, v]) => `${k}: ${v}`).join(" · ") || "Semua dokumen",
+		laporan: () => "dokumen",
+		saringan,
 	});
 	// search as the admin types, once it pauses
 	let tundaCari;

@@ -68,9 +68,14 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 	});
 	const pilihan = isi.find(".pilih-spbe");
 	bpt.unduh.pasang(isi.find(".dk-unduh"), {
-		judul: () => `${tabAktif === "kunjungan" ? "Kunjungan" : "Kendaraan"} ${pilihan.find("option:selected").text() || "SPBE"}`,
-		tabel: () => isi.find(`.bungkus.${tabAktif} table`)[0],
-		keterangan: () => `SPBE: ${pilihan.find("option:selected").text() || "-"}`,
+		laporan: () => (tabAktif === "kunjungan" ? "kunjungan" : "kendaraan_spbe"),
+		saringan: () => ({ spbe: pilihan.val() }),
+		// the page has no period: ask one, by default the 7 days up to the newest visit
+		tanya: () => {
+			if (tabAktif !== "kunjungan") return {};
+			const akhir = (terakhir?.kunjungan || []).map((k) => k.gate_in_at || "").sort().pop()?.slice(0, 10) || frappe.datetime.get_today();
+			return bpt.unduh.tanya_periode(frappe.datetime.add_days(akhir, -6), akhir);
+		},
 	});
 	const galat = isi.find(".galat");
 	let pilih = null; // the SPBE shown, whose doc room we join

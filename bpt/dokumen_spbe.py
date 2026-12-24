@@ -298,6 +298,25 @@ def daftar(
 	`cari` matches number, company or plate.
 	Scope is `frappe.get_list` (`peran.kondisi_data_spbe`)."""
 	akses.wajib("dokumen_spbe")
+	baris = _baris(spbe, jenis, status, sumber, bentrok, dari, sampai, mulai, belum, cari, urut, HALAMAN + 1)
+	ada_lagi = len(baris) > HALAMAN
+	baris = baris[:HALAMAN]
+	# whether the page offers Buat and Batalkan (the server refuses them anyway): the switch on and not the read-only copy
+	from bpt import hapus
+
+	cloud = replikasi.mode() in ("tunggal", "sumber")
+	return {
+		"baris": baris, "bisa_hapus": hapus.boleh(), "ada_lagi": ada_lagi, "bisa_ubah": bool(cloud and akses._lolos("dokumen_spbe_ubah")),
+		"bisa_edit": bool(cloud and akses._lolos("dokumen_spbe_edit")), "bisa_simulasi": _simulasi_spbe(),
+	}
+
+
+def _baris(
+	spbe=None, jenis=None, status=None, sumber=None, bentrok=0, dari=None, sampai=None, mulai=0, belum=0, cari=None,
+	urut="baru", batas=HALAMAN, kolom=(),
+) -> list:
+	"""`daftar`'s filtered rows with their labels, at most `batas` of them; `bpt/laporan_layar.py` reads the same
+	selection for its report, with `kolom` more fields."""
 	if not isinstance(urut, str) or urut not in URUT:
 		frappe.throw("Urutan tidak dikenal.")
 	filter_ = [[DT, "deleted_at", "is", "not set"]]
@@ -314,11 +333,11 @@ def daftar(
 				order_by="creation desc",
 			)
 			filter_.append([DT, "name", "in", cocok or [""]])
-	for kolom, nilai, sah in (("type", jenis, JENIS), ("status", status, STATUS), ("sumber", sumber, SUMBER)):
+	for field, nilai, sah in (("type", jenis, JENIS), ("status", status, STATUS), ("sumber", sumber, SUMBER)):
 		if nilai not in (None, ""):
 			if nilai not in sah:
 				frappe.throw("Filter tidak dikenal.")
-			filter_.append([DT, kolom, "=", nilai])
+			filter_.append([DT, field, "=", nilai])
 	if spbe not in (None, ""):
 		if not isinstance(spbe, str):
 			frappe.throw("Filter tidak dikenal.")
@@ -335,25 +354,16 @@ def daftar(
 		frappe.clear_messages()
 		frappe.throw("Tanggal tidak valid.")
 	baris = frappe.get_list(
-		DT, filters=filter_, fields=[*KOLOM, "company_id"], order_by=URUT[urut],
+		DT, filters=filter_, fields=[*KOLOM, "company_id", *kolom], order_by=URUT[urut],
 		or_filters=[[DT, "type", "in", JENIS], [DT, "belum_lengkap", "=", 1]],  # a draft may not have its type yet
-		limit_start=mulai, limit_page_length=HALAMAN + 1,
+		limit_start=mulai, limit_page_length=batas,
 	)
-	ada_lagi = len(baris) > HALAMAN
-	baris = baris[:HALAMAN]
 	nama = {s.name: s.nama_spbe for s in frappe.get_list("SPBE", fields=["name", "nama_spbe"], limit_page_length=0)}
 	for b in baris:
 		b["spbe_nama"] = nama.get(b.spbe, b.spbe)
 		b["kurang"] = kurang(b) if b.belum_lengkap else []
 		b.pop("company_id")  # labels only leave the server
-	# whether the page offers Buat and Batalkan (the server refuses them anyway): the switch on and not the read-only copy
-	from bpt import hapus
-
-	cloud = replikasi.mode() in ("tunggal", "sumber")
-	return {
-		"baris": baris, "bisa_hapus": hapus.boleh(), "ada_lagi": ada_lagi, "bisa_ubah": bool(cloud and akses._lolos("dokumen_spbe_ubah")),
-		"bisa_edit": bool(cloud and akses._lolos("dokumen_spbe_edit")), "bisa_simulasi": _simulasi_spbe(),
-	}
+	return baris
 
 
 @frappe.whitelist(methods=["POST"])

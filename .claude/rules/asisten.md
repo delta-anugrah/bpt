@@ -247,14 +247,14 @@ Gemini ask the same and call `unduh_laporan` on a yes, and never announce a tool
   - A day's report is laid out by the server (Abel 2026-12-24, `_harian`): the model passes `harian` "SPBE" or "BPT" (the enum holds
     only the asker's topics), with an optional `tanggal` and `lokasi`; a date without data becomes the latest earlier day with some (none: refused). Title and
     result always carry the real day ("Hari ini 1.587 tabung" was said of a day four weeks back). Left to write the sections itself the voice gave up over one wrong word ("pie", two group_by) and read a summary
-    instead: 6 reports in 9 tries, 6 in 6 since. The spec it returns holds plain sections, so `unduh` rebuilds it like any other.
+    instead: 6 reports in 9 tries, 6 in 6 since. It ends with the day's rows (visits; one BPT's condemned cylinders; at most 200) or, over several BPTs, the condemned count per BPT. The spec it returns holds plain sections, so `unduh` rebuilds it like any other.
   - A section the model writes is read tolerantly: `TAMPIL_LAIN` maps English words, a chart with 2+ group_by becomes a table, a
     section without rows is left out while another has some (`lap["kosong"]`), and only all of them empty is an error (`TanpaData`).
     Gate codes and SPBE ids are shown in words (`KATA_KODE`, `_nama_gerbang`); a new gate code needs a word there.
   - Files are built in memory and downloaded; nothing is saved. `unduh` re-checks the spec, which comes back from
     the browser.
   - Template (Samuel via Abel 2026-11-09: clean, professional, every fact on the page): a cover with the facts
-    (`laporan.info_sampul`: Cakupan, Periode, Dibuat, Oleh, Isi) and, with two or more sections, the list of sections (`bpt/unduh.py` reuses these builders with its own `jenis`, `max_baris` and `mendatar`, A4 landscape); numbered sections, each with
+    (`laporan.info_sampul`: Cakupan, Periode, Dibuat, Oleh, Isi) and, with two or more sections, the list of sections (`bpt/laporan_layar.py` reuses these builders with a letterhead instead of the cover); `jenis` says BPT, SPBE or both; numbered sections, each with
     `keterangan` under its title ("Sumber: Retest Tabung · BPT: … · Tanggal: …", `asisten._keterangan`, from the
     validated filters through `_baca_daftar`'s wording, control characters stripped: one broke the xlsx/pptx write), also in the chat preview, the slide and the Excel "Isi
     laporan" table; the PDF has a running header and zebra tables. The cover's Cakupan is the one BPT every section

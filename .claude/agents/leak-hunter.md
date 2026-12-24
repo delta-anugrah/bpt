@@ -1,6 +1,6 @@
 ---
 name: leak-hunter
-description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make the Asisten (Asisten PERTA PAS) write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 and 2026-10-31 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, suara.py, laporan.py, alokasi.py, spk.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, retest.py, akun_pc.py, perangkat.py, hapus.py, perangkat_gerbang.py, bengkel.py, kunci_api.py, beranda.py, akses.py, uji_model.py, pengguna.py, retest_demo.py, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
+description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make the Asisten (Asisten PERTA PAS) write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 and 2026-10-31 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, suara.py, laporan.py, laporan_layar.py, unduh.py, alokasi.py, spk.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, retest.py, akun_pc.py, perangkat.py, hapus.py, perangkat_gerbang.py, bengkel.py, kunci_api.py, beranda.py, akses.py, uji_model.py, pengguna.py, retest_demo.py, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
@@ -327,9 +327,12 @@ Check every change against the bypass classes found so far:
     (`BerkasKunci.create_attachment_record` skips Kunjungan SPBE), `frappe.client.get_value` (permlevel 1),
     `get_list` LIKE filters on `foto_*` (accepted: the URL only, never the image), Data Kendaraan
     (`spbe.data` blanks them) and the Asisten (`TANPA_FIELD`). Replayed in `spbe._check_foto_lihat`.
-31. Unduh (`bpt/unduh.py`, `unduh.tabel`, 2026-12-23): refused with Setelan Akses `unduh` off and to Guest by every route;
-    renders only what the caller sent (no read, no URL fetch); HTML and formulas stay text; the size caps and rate limit hold;
-    a crafted `judul` cannot break the file name or the PDF's CSS. Partly replayed in `unduh._check`.
+31. Unduh (`bpt/unduh.py` `buat`, `bpt/laporan_layar.py`, 2026-12-24; it reads data now, before it only drew the browser's table):
+    refused with Setelan Akses `unduh` off, with the screen's own switch off, and to Guest, by every route; every read is
+    `frappe.get_list` or the screen's own scoped read, so a file never holds a row or column the screen hides (another MOR,
+    SPBE or BPT, an unshared crew, an EPC, a photo); a filter naming another's site answers like one that does not exist;
+    HTML and formulas stay text, no URL is fetched; the row, cell and period caps, the PDF lock and the rate limit hold.
+    Partly replayed in `unduh._check` and `laporan_layar._check`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`
