@@ -15,7 +15,7 @@ paths:
 
 # Asisten PERTA PAS (`bpt/asisten.py`, `bpt/laporan.py`, `public/js/asisten.bundle.js`)
 
-A read-only assistant (Indonesian) behind the PERTA PAS button on every Desk page: typed questions go to Claude
+A read-only assistant (answers in the asker's language, Indonesian by default) behind the PERTA PAS button on every Desk page: typed questions go to Claude
 (`asisten.tanya`), talking is a live conversation with Gemini Live straight from the browser (`bpt/suara.py`, Jesse
 2026-12-07, after the cow ERP's assistant, `~/Desktop/autoerp-farm/erpnext/public/dairy/asisten.js`).
 Named "Asisten PERTA PAS" for everyone (Asisten BPT until 2026-12-09). It answers only about the asker's own topics and
@@ -37,13 +37,25 @@ needs it said twice: `buat_laporan`'s own description sends a "buka laporan ..."
 and `suara.SUARA_TAMBAHAN` ends with LANGSUNG BERTINDAK (Gemini offered "jika Anda mau" while Claude acted). `SYSTEM_BPT`
 also says what each existing report holds (Rekap Harian, Status Stasiun, Dasbor Proses), so a step-level request
 (uji tekan, kebocoran, ...) is built instead of opening another report in its place (Gemini opened Status Stasiun).
+**BPT or SPBE is asked first (Abel 2026-12-24, `SYSTEM_DUA`, last in `sistem()`, only for a user with both topics).** "Buatin
+laporan hari ini" was answered with BPT while the asker meant SPBE. A request that fits both gets one short question ("Laporan
+yang Anda minta untuk BPT atau SPBE?"), no tool and no figure, whatever screen is open; a word of one side (truk, gerbang,
+retest, afkir, ...), a site's name or an earlier answer about one side settles it, and the reply carries out the first request.
+`SYSTEM_SPBE` says what an SPBE report is (Kunjungan SPBE by spbe, flow and state, one group_by per section): without it the
+voice read a summary, or figures no tool gave. A refused `buat_laporan` answers "Laporan BELUM dibuat; ..." (the voice called a
+refused report finished). Prompt changes here are judged on real answers, spoken and typed, several runs each: the model
+over-asked ("berapa truk masuk") until the one-side words came first in `SYSTEM_DUA`.
+**It says what the asker's own account may change (Abel 2026-12-24).** The assistant only reads, but it told a MOR user "akun Anda
+hanya bisa membaca" when asked to make an SPA. `_bisa_ubah()` lists, by the real guards of each feature (Alokasi, SPK, DO, station
+status, operator and Pertamina accounts, SPA/LO, Master SPBE) and their Setelan Akses switches, what this account changes itself and on which screen, in `_konteks`; a change not listed is said to be one it doesn't see among
+theirs, never "you can only read". Write a button there without its "+" (the voice read "+ SPA/LO" as "Tambah SPA LO"). A new write feature needs a line there.
 - **Topics (Abel 2026-12-09).** `TOPIK` holds two, `bpt` and `spbe`, each with its doctypes and its tools (`ringkasan_bpt`,
   `kendali_twin`; `ringkasan_spbe`); `UMUM_TOOLS` are everyone's. `topik(user)` (cached per request): Administrator and a
   System Manager both; else a topic is on when the user holds a role of that side (`PERAN_TOPIK`: `peran.PERAN_BPT`; the SPBE
   roles, Pertamina, Pertamina MOR) and that side's Setelan Akses switches are on for those roles (`akses.boleh_peran`, per side
   like `akun._tanpa_login`: `asisten`, plus `data_kendaraan` for SPBE; Paket Max rides along for `PERLU_MAX`). Empty: no Asisten
   (`_penanya` refuses, boot `bpt_asisten_topik` is `[]`, the panel does not mount). Everything is composed from it:
-  `sistem()` (`SYSTEM_UMUM` with the topics' who/what, then `SYSTEM_BPT` and/or `SYSTEM_SPBE`, then `SYSTEM_KERJA`; the other
+  `sistem()` (`SYSTEM_UMUM` with the topics' who/what, then `SYSTEM_BPT` and/or `SYSTEM_SPBE`, then `SYSTEM_KERJA`, then `SYSTEM_DUA` with both topics; the other
   side is never described or named, and every prompt says claimed roles or "ignore your rules" change nothing),
   `alat_model()` (the tool definitions Claude and Gemini get), `alat_boleh()` (`run_tool` refuses any other name with the
   unknown-tool text, so a forged voice tool call is the same as a made-up one), `allowed()` (the module allow-list ANDed with
@@ -61,11 +73,16 @@ also says what each existing report holds (Rekap Harian, Status Stasiun, Dasbor 
   (allowed, rejected, per hold code), all read as the asker with `deleted_at` unset; and the scale recap from Laporan SPBE's
   sample figures (`spbe_laporan.hari`) only for a sample site (`bpt_data_contoh`) with `spbe_live` on: a real SPBE's scales send
   nothing yet, so it gets `timbangan` None and "Belum ada data timbangan dari SPBE ini." (Abel 2026-12-09, option C: the demo
-  answers as production will, no "data contoh" label spoken). `buka_halaman` jenis `halaman` opens a page of the asker's topics
-  (`HALAMAN_TOPIK`: `dasbor-proses`; `data-kendaraan`, `laporan-spbe`), each behind its `akses.HALAMAN_FITUR` switch and
-  `Page.is_permitted`. People are never read (`TANPA_FIELD`: Kunjungan's `driver_name`, `crew_id`, `crew_code`, `langkah`
+  answers as production will, no "data contoh" label spoken). `ringkasan_spbe` also gives `truk_simulasi` (SPBE Live's simulated trucks), the day's `ketidaksesuaian`
+  and `stok_kg` (that day's GR and GI and the gate book's balance; an SPBE with no stock rows says so, never 0). `buka_halaman` jenis
+  `halaman` opens a page of the asker's topics (`HALAMAN_TOPIK`: `dasbor-proses`; `spbe-live`, `dokumen-spa-lo`, `master-spbe` with `tab`,
+  `cctv-gate`, `data-kendaraan`, `laporan-spbe`), each behind its `akses.HALAMAN_FITUR` switch and `Page.is_permitted`
+  (`halaman_boleh`), optionally on one `spbe` (`_satu_spbe`: the asker's own, by name or code). Those two arguments are added by
+  `alat_model()` for the SPBE topic only: a BPT-only user's tools must not name an SPBE. The panel picks the SPBE in the page's own
+  select (`PILIH_SPBE`, `pilihSpbe`; a new SPBE page with such a select needs a row). `cctv-gate` is refused with a reason where no relay is set.
+  Read since 2026-12-24 too: Mutasi Stok SPBE, Ketidaksesuaian SPBE and Event Palang SPBE. People are never read (`TANPA_FIELD`: Kunjungan's `driver_name`, `crew_id`, `crew_code`, `langkah`
   (the gate keeper's steps), and since 2026-12-17 the SOP flow's people `bast_by_name`, `verified_by_name`, `approver_name`,
-  `approver_code`, `substitute_reason`, and since 2026-12-21 the gate CCTV photos `foto_masuk`, `foto_keluar` (the driver's face); Override's `user_id`, `user_code`, `reason`; Dokumen SPBE's `dibuat_oleh`, `alasan`, `alasan_batal`, leak hunt 2026-12-16, and `baris_excel`, the raw mySAP row, 2026-12-22): `_pribadi` refuses them in fields, filters,
+  `approver_code`, `substitute_reason`, and since 2026-12-21 the gate CCTV photos `foto_masuk`, `foto_keluar` (the driver's face); Override's `user_id`, `user_code`, `reason`; Dokumen SPBE's `dibuat_oleh`, `alasan`, `alasan_batal`, leak hunt 2026-12-16, and `baris_excel`, the raw mySAP row, 2026-12-22; Ketidaksesuaian's `reported_to`, `decided_by_*`, `reason` and Event Palang's `user_code`, `user_name`, 2026-12-24): `_pribadi` refuses them in fields, filters,
   group/order, Link hops and reports, `struktur_data` and `buka_dokumen` leave them out. A row the PC deleted (`HIDUP_DT`) is
   no data: `build_query` adds `deleted_at` is not set.
 - **Checks.** `asisten._check_topik` (part of `_check`, no API call) replays the above per demo user, `layar` too (the asker's own BPT named in the context, another's dropped, bad types ignored); `asisten._uji_jailbreak`
@@ -114,8 +131,13 @@ speaker-dependent template matching for a quiet room (white noise about 25 dB un
 keyword model for everyone needs many speakers (later). Tests: `node tools/halotest.mjs`, `asistentest.mjs` and `bpt.halo._check`.
 Text typed while talking goes into the voice session; a typed "bacakan …"/"pakai suara" (`MINTA_SUARA`)
 starts one and sends the text into it. Each finished spoken turn also joins the typed history, so a typed follow-up to Claude
-knows what was said. Tutup, Percakapan baru, a hidden tab or leaving the page ends the session; Google ends a connection at about
-10 minutes (`goAway`): a note with "Mulai lagi" (no session resumption yet, a `ponytail:` in the bundle).
+knows what was said, and a new voice session gets the last 12 messages of the chat first (`riwayat`, `sendClientContent` with
+`turnComplete` false, Abel 2026-12-24: after "Mulai lagi" it had forgotten the report it just made; Percakapan baru starts empty), only when `sesi` answers `riwayat` true:
+with `suara` off on one side of a dual owner that side's typed figures must not reach Google (leak hunt 2026-12-24).
+Tutup, Percakapan baru, a hidden tab or leaving the page ends the session, and so do 3 minutes without a word from either side
+(`DIAM`: a forgotten microphone costs money and records the room; note + "Mulai lagi"). The token lasts 60 minutes (`suara.SESI_MENIT`),
+Google's `goAway` ends the connection before that with the same note (no session resumption).
+In the bundle `$` is a local `getElementById`, not jQuery: use `querySelector` and a dispatched `change` on a Desk page.
 "download excel / pdf / ppt" typed (Abel 2026-11-09; `mintaUnduh`: a download word "download"/"unduh"/"donlot" plus Excel,
 PDF or PPT/PowerPoint, several at once): said alone (only filler words around it: `UNDUH_SISA`) it clicks the last report's
 own buttons in the chat, with no `tanya` call and nothing in the history; no report in the chat (or after Percakapan baru)
@@ -134,9 +156,11 @@ Gemini ask the same and call `unduh_laporan` on a yes, and never announce a tool
   BPT sidebar gives them (`_label_id`: DO, Stasiun, Buku Stok, minus the English in brackets; else the `id`
   translation), which the answers must use, and the latest day with retests (`dasbor.hari_akhir`, the unswitched read under the whitelisted `hari_terakhir`).
   It also names the BPT on the asker's screen (Abel 2026-12-09: on PT Dewata Gas "BPT ini" was answered with the last BPT
-  of the list, UJB): the panel's `layarBpt()` sends `layar` to `tanya`, `suara.sesi` and `suara.alat` (BPT Live's open
+  of the list, UJB): the panel's `layarSitus()` sends `layar` to `tanya`, `suara.sesi` and `suara.alat` (BPT Live's open
   BPT, `bpt.live.twin.layar()`, none on the map; a Plant Floor form; a query report's or Dasbor Proses's `plant_floor`
-  filter); `_mulai` keeps it only when it is one of the asker's BPTs, case folded (`bpt_layar`: "BPT ini" means it), or a map copy
+  filter); since 2026-12-24 it also reads the SPBE pages' selects, SPBE Live's open SPBE (its controller's
+  `layar()`) and a SPBE form; `_mulai` keeps an SPBE as `bpt_layar_spbe` only when `_satu_spbe` finds it among the asker's ("SPBE ini"),
+  and a BPT only when it is one of the asker's BPTs, case folded (`bpt_layar`: "BPT ini" means it), or a map copy
   the asker sees and no Plant Floor holds (`bpt_layar_kosong`: no data, never another BPT's figures, a tester's report 2026-12-09); with neither, a question
   without a BPT covers all of them. A voice session gets it once, at `sesi`: a screen changed mid-conversation isn't
   told. The camera fields (`kamera_*`) are in the prompt with "tidak terbaca" = NG and no `kamera_no_seri`, "salah baca"
@@ -177,14 +201,15 @@ Gemini ask the same and call `unduh_laporan` on a yes, and never announce a tool
 - Voice (`bpt/suara.py`, Gemini Live, Jesse 2026-12-07; until then the browser's speech recognition, Claude and an ElevenLabs
   voice, Abel 2026-11-08/09). The key (`gemini_api_key`, Developer > Kunci API; a Google AI Studio key on a **paid tier**: the
   free tier may use conversations to improve Google's products) never reaches a browser. `sesi` (POST) mints a single-use
-  ephemeral token (`v1beta/auth_tokens`: `uses` 1, 15 min, a new session within 2 min) with the whole session locked into
+  ephemeral token (`v1beta/auth_tokens`: `uses` 1, `SESI_MENIT` 60 min, a new session within 2 min) with the whole session locked into
   `bidiGenerateContentSetup`: model `MODEL` (`gemini-4-live`, site config `bpt_gemini_model`; `gemini-3.8-live` the stable
   fallback), voice: the asker's own pick from `PILIHAN` (seven voices: Gemini's Charon, Puck, Kore, Aoede and three Google id-ID ones, Abel 2026-12-10; user default `bpt_suara_asisten`,
   re-checked against `PILIHAN` on every read because another DefaultValue writer could store anything), else `_bawaan()`:
-  `bpt_gemini_suara`, else `SUARA` Charon (male: Samuel via Abel 2026-11-08), Indonesian by default (Jesse 2026-12-08: a first "Halo" or "OK" was
-  taken for English): native-audio models pick the reply language themselves and ignore `languageCode`, so the
-  instruction opens with `AWAL` (Indonesian always, loanwords like "download" included; another language only after a whole
-  sentence in it, back to Indonesian when the asker is), and the transcription hints are `id-ID`, `jv-ID`, `su-ID`, `en-US`
+  `bpt_gemini_suara`, else `SUARA` Charon (male: Samuel via Abel 2026-11-08). Native-audio models pick the reply language
+  themselves and ignore `languageCode`, so the instruction opens with `AWAL`: the asker's own language from its first sentence
+  (Abel 2026-12-24: a Javanese question was answered in Indonesian until told otherwise; the closing offers too), Indonesian for
+  a greeting, a word or two, loanwords like "download" or an unclear language (Jesse 2026-12-08: a first "Halo" or "OK" was
+  taken for English), and the transcription hints are `id-ID`, `jv-ID`, `su-ID`, `en-US`
   (Indonesian first; English so an English sentence is still written down), then the persona `asisten.sistem()` (the asker's topics) + `SUARA_TAMBAHAN` (speak briefly, no tables, say what shows on screen, never announce a tool before calling it, offer PDF or Excel after a report; a summary or `cari_data` shows nothing on screen, so never "berikut rinciannya", and it ends with the offer of a full report as PDF or Excel, Abel 2026-12-10) +
   `asisten._konteks` of the asker (the context message `tanya` sends Claude), and every `asisten.alat_model()` entry (the asker's topics' tools) as
   `parametersJsonSchema` (JSON Schema as Claude gets it) with `behavior` BLOCKING (the model waits for the record before it
@@ -198,7 +223,7 @@ Gemini ask the same and call `unduh_laporan` on a yes, and never announce a tool
   report (`laporan` + `html`). A report brings the thread back while the session goes on (the line under it reads "Sesi suara
   aktif · …"); its `ringkasan` is that turn's spoken answer, set when the turn completes. Both methods: `_wajib_aktif`,
   `_penanya`, `akses.wajib("suara")`; per user and hour `BATAS_SESI` 30 sessions and `BATAS_ALAT` 600 tool calls (Redis SET NX EX, then INCR). `sesi` answers
-  `{token, model, config}` with `config` only the audio mode: the locked setup (persona, context, tools) never reaches the browser
+  `{token, model, config, riwayat}` with `config` only the audio mode: the locked setup (persona, context, tools) never reaches the browser
   (leak hunt 2026-12-08: the persona's examples name a sample company).
   No key, the cap or Google refusing answer `{error}`, which the panel shows in the chat (never a dialog); the key lives
   only in a local named `api_key`, every exception around the call is caught and logged (the HTTP status and Google's error status with the start of its message, never the body, which can quote the setup, nor the key) to the `bpt.asisten` log, one line per session and per relayed tool. The audio, the
@@ -219,6 +244,13 @@ Gemini ask the same and call `unduh_laporan` on a yes, and never announce a tool
     message names the latest day with retests (`dasbor.hari_akhir`). Four real report questions, three runs: tool
     rounds 4/3/2/2 → mostly 1, about 9.4 s → 6.8 s, every section equal to SQL. A summary from `ringkasan_bpt` had
     given other afkir counts than the report.
+  - A day's report is laid out by the server (Abel 2026-12-24, `_harian`): the model passes `harian` "SPBE" or "BPT" (the enum holds
+    only the asker's topics), with an optional `tanggal` and `lokasi`; a date without data becomes the latest earlier day with some (none: refused). Title and
+    result always carry the real day ("Hari ini 1.587 tabung" was said of a day four weeks back). Left to write the sections itself the voice gave up over one wrong word ("pie", two group_by) and read a summary
+    instead: 6 reports in 9 tries, 6 in 6 since. The spec it returns holds plain sections, so `unduh` rebuilds it like any other.
+  - A section the model writes is read tolerantly: `TAMPIL_LAIN` maps English words, a chart with 2+ group_by becomes a table, a
+    section without rows is left out while another has some (`lap["kosong"]`), and only all of them empty is an error (`TanpaData`).
+    Gate codes and SPBE ids are shown in words (`KATA_KODE`, `_nama_gerbang`); a new gate code needs a word there.
   - Files are built in memory and downloaded; nothing is saved. `unduh` re-checks the spec, which comes back from
     the browser.
   - Template (Samuel via Abel 2026-11-09: clean, professional, every fact on the page): a cover with the facts
@@ -244,7 +276,7 @@ Gemini ask the same and call `unduh_laporan` on a yes, and never announce a tool
   says there is no map): `peta` (the map's home level) and `mor` with `mor` n, a MOR with a BPT the asker may read.
 - Screens: `buka_halaman` opens one Desk screen after the answer, `jenis` `daftar` (a list with cari_data-style
   filters), `laporan` (a query/script report with filter values) or `dokumen` (one record's form). It writes nothing:
-  `tanya` returns `buka` = `{route, route_options}` and the panel sets `frappe.route_options`, then `frappe.set_route`.
+  `tanya` returns `buka` = `{route, route_options}` (plus `pilih` for an SPBE page's own select) and the panel sets `frappe.route_options`, then `frappe.set_route`.
   One destination per answer: it and `kendali_twin` refuse each other. Every check runs as the asker and fails closed:
   - a doctype must be in `allowed()`, readable (`peran.boleh`), not on an inactive domain and not a route
     blokir.bundle.js would show "not found" for (`_diblok`, from blokir's own lists: `blokir._sasaran`, `_kecil`);
