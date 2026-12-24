@@ -13,7 +13,7 @@ wire shape (for example the second reader for doubtful camera reads, below) stay
 
 ## 1. Request: `bpt.retest.kirim`
 
-`POST https://perangkat.<domain>/api/method/bpt.retest.kirim`, client cert + `Authorization: token <key>:<secret>` of
+`POST https://perangkat.<domain>/api/v1/bpt/retests` (`bpt.retest.kirim`), client cert + `Authorization: token <key>:<secret>` of
 a `PC BPT` account whose Perangkat Lokasi row is `Aktif`, `jenis` `BPT` (device contract 1.4).
 
 ```json
@@ -160,7 +160,7 @@ agent that ignores the key keeps working.
 
 ## 6. Request: `bpt.kamera.unggah` (one photo)
 
-`POST https://perangkat.<domain>/api/method/bpt.kamera.unggah`, same identity as section 1, `multipart/form-data`:
+`POST https://perangkat.<domain>/api/v1/bpt/retest-photos` (`bpt.kamera.unggah`), same identity as section 1, `multipart/form-data`:
 form fields `id_mesin` (the retest's, as sent in `kirim`) and `stasiun` (1-2 digits), and **exactly one** file part
 named `berkas`, no other file part. Body at most 12 MB (nginx's location `client_max_body_size 12m`; the app checks
 `kamera.UNGGAH_BADAN_MAKS`), the photo at most 10 MB (`kamera.UNGGAH_FOTO_MAKS`). Sent after the retest was answered

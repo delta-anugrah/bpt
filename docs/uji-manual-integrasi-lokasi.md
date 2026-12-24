@@ -210,7 +210,7 @@ $REPO/tools/uji_gerbang_perangkat.sh https://localhost:8445 $E/rep $E/per
 5. Try it yourself without a certificate:
 
 ```bash
-curl -sk -o /dev/null -w "%{http_code}\n" -X POST https://localhost:8445/api/method/bpt.perangkat.lapor
+curl -sk -o /dev/null -w "%{http_code}\n" -X POST https://localhost:8445/api/v1/devices/heartbeats
 ```
 
 6. Try an unknown path:

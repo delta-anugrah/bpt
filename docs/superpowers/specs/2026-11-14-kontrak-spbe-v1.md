@@ -26,7 +26,7 @@ tablet" switch (4.12); `perusahaan-tidak-ada` is a new temporary code (7).
 
 ## 1. Request
 
-`POST https://perangkat.<domain>/api/method/bpt.spbe.kirim`, client cert + `Authorization: token <key>:<secret>` of a
+`POST https://perangkat.<domain>/api/v1/spbe/events` (`bpt.spbe.kirim`), client cert + `Authorization: token <key>:<secret>` of a
 `Gate SPBE` account whose Perangkat Lokasi row is `Aktif`, `jenis` `SPBE` (device contract 1.4).
 
 ```json
@@ -950,7 +950,7 @@ which a PC reads as no side.
 
 ## 12. Gate photo door (`spbe.unggah_foto`)
 
-`POST /api/method/bpt.spbe.unggah_foto` on the device host, `multipart/form-data`, the same token, gate secret and
+`POST /api/v1/spbe/visit-photos` (`bpt.spbe.unggah_foto`) on the device host, `multipart/form-data`, the same token, gate secret and
 certificate as `kirim`. Form fields:
 
 | Field | Rule |

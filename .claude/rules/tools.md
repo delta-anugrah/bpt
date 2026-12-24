@@ -389,14 +389,14 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   until 2026-11-17): the device host's
   nginx checks, echo upstream only in Phase 1 (`naik --gema --perangkat`; Phase 2 extends it for the real flow). Proves:
   `aktivasi` passes without a certificate (fixed upstream path, no certificate header, the secret in
-  `X-BPT-Gerbang-Perangkat`); the other methods it tests (its list `BERSERTIFIKAT`: `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `spbe.unggah_foto`, `lapor`, `perpanjang`, `unduh`; not yet the jalur
-  retest's `retest.kirim` and `kamera.unggah`, whose locations `render.py periksa` covers) are 403 without one and pass with `klien-uji` (header set, `Authorization`
+  `X-BPT-Gerbang-Perangkat`); the other methods it tests (its list `BERSERTIFIKAT`: `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `spbe.unggah_foto`, `lapor`, `perpanjang`, `unduh`; all fourteen,
+  `retest.kirim` and `kamera.unggah` included, on their `/api/v1` path, read from `render.py` `JALUR_V1`, each reaching its own method) are 403 without one and pass with `klien-uji` (header set, `Authorization`
   forwarded); forged `X-BPT-Sertifikat`/`X-BPT-Gerbang-Perangkat`/`X-BPT-IP`/`X-BPT-Gerbang`/`X-Forwarded-For` are overwritten
   or emptied; a certificate of another CA (device CA's `liar` and the replication CA's), expired or revoked is 400 (on
   `aktivasi` and `lapor`); TLS 1.2 fails (curl 35); every other path (suffix, trailing slash, encoded or dotted, v2, a replication
   method, the removed `bpt.mesin.kirim`) is 404 and `%6capor` is matched but proxied as the fixed `lapor`; a `cmd`/`sid` query field is 404; GET/PUT
   on `lapor` 403; a 2 MB body 413; the rate limits give a 429 (`aktivasi` 12 parallel, `lapor` 60 parallel). Run it at
-  most once a minute: `aktivasi` allows 6 requests a minute and the functional checks spend 2 of them. Ends
+  most once a minute: `aktivasi` allows 6 requests a minute and the functional checks spend 5 of them. Ends
   `uji_gerbang_perangkat: semua lulus` (exit 1 on a failure, 2 on usage); never prints the secret. Fixtures: a
   `ca_replikasi.sh init` + `klien <f> onprem` folder, and `ca_perangkat.sh root`, `turunan`, `uji` on a device folder.
   Its header checks read nginx's echo, so it passes only behind `naik --gema`; behind the bench (`naik` without

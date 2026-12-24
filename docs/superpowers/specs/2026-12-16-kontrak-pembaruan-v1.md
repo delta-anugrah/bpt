@@ -179,7 +179,7 @@ Errors as the device contract: 403 `Ditolak. ID <id>`, 409, 417, 429, 503. The a
 
 ## 5. Device contract tables this adds to
 
-- 1.1 Paths: `/api/method/bpt.perangkat.unduh`, client cert yes, token yes, PC SPBE and PC BPT; the answer can be up to
+- 1.1 Paths: `/api/v1/devices/releases/download` (`bpt.perangkat.unduh`), client cert yes, token yes, PC SPBE and PC BPT; the answer can be up to
   1 GiB (the request body stays 1 MB).
 - 1.4 step 2: both roles may also call `perangkat.unduh`.
 - 1.6 Rate limits: `perangkat.unduh` per account, 10 calls per hour, 429.
