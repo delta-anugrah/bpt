@@ -3,6 +3,7 @@
 // quotes), and every code is shown by its label from LABEL (the same words as setup.TERJEMAHAN). Calls are silent: an
 // error is one inline line, never a dialog (a kept screen). Row actions live in AKSI, so Ubah and Riwayat (Task 2b) are
 // one entry each. The look is a Fiori List Report (fiori_dasar's fio- blocks, fiori_dokumen.bundle.css).
+import { alatHapus } from "./hapus.js";
 import { pilihUrut } from "./urut.js";
 
 frappe.provide("bpt.dokumen");
@@ -176,6 +177,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			if (!baris.length) return tempat.append($('<div class="fio-kosong"></div>').text("Belum ada dokumen."));
 			t = el("table", "fio-tabel");
 			const kepala = t.createTHead().insertRow();
+			hapus.kepala(kepala);
 			for (const k of kolom) kepala.appendChild(el("th", "", k));
 			t.createTBody();
 			tempat.append(t);
@@ -183,6 +185,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		const badan = t.tBodies[0];
 		for (const b of baris) {
 			const tr = badan.insertRow();
+			hapus.sel(tr, b.name);
 			// the document cell: number, its type under it, then its notes (clash, gate edit, reason)
 			const dok = el("div");
 			// the number may break after a "/" only (<wbr>: nothing extra when it is copied), never inside its digits
@@ -228,7 +231,14 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			}
 			sel(tr, aksi, "kol-aksi");
 		}
+		hapus.segar();
 	}
+	const hapus = alatHapus({
+		judul: isi.find(".jumlah"),
+		pesan: (_, nama) =>
+			`${nama.length} dokumen akan dihapus, dan yang masih Terbuka juga hilang dari tablet gate sesudah sinkron berikutnya. Dokumen yang sedang dipakai atau sudah selesai tetap tercatat di tablet.`,
+		sesudah: () => muat(false),
+	});
 
 	function muat(tambah) {
 		if (!tambah) mulai = 0;
@@ -254,6 +264,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 					if (bisaBuat) $('<button class="fio-tombol impor"></button>').text("Import Excel").on("click", impor).appendTo(alat);
 					if (bisaBuat) $('<button class="fio-tombol utama buat"></button>').text("+ Buat SPA/LO").on("click", buat).appendTo(alat);
 				}
+				if (!tambah) hapus.mulai(r.bisa_hapus, "dokumen");
 				gambar(r.baris, tambah);
 				mulai += r.baris.length;
 				isi.find(".jumlah").text(`Dokumen (${mulai}${r.ada_lagi ? "+" : ""})`);

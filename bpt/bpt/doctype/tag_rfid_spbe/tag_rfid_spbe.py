@@ -4,7 +4,7 @@ import frappe
 from frappe.model.document import Document
 
 # An RFID tag of a truck (TID + EPC key, Abel 2026-12-16). Only bpt.master_spbe writes it (flags.bpt_master): a Desk
-# save or delete would rewrite a truck's tag history, which is never deleted (a lost or replaced tag stays on record).
+# save or delete would rewrite a truck's tag history, which stays on record (lost, replaced); only bpt.hapus deletes it, with a whole SPBE's unshared trucks.
 
 
 class TagRFIDSPBE(Document):

@@ -27,7 +27,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime, timedelta
 
 import frappe
-from frappe.utils import now_datetime
+from frappe.utils import add_to_date, now_datetime
 
 from bpt import perangkat_gerbang, replikasi
 from bpt.replikasi import akun
@@ -921,6 +921,36 @@ def cabut(nama=None) -> None:
 	return None
 
 
+HARI_HIDUP = 1  # a PC that reported this recently is a working gate: Cabut it before deleting
+
+
+def hapus_ikutan(pc) -> None:
+	"""PerangkatLokasi.on_trash (Desk's Hapus, `hapus.spbe`): refuse a working PC, then delete its update history, whose
+	links would block the delete. The account goes in after_delete (`hapus_akun`)."""
+	# locked: a report or an activation committed since the row was read counts; one that never reported counts from its
+	# activation (`modified`)
+	kini = frappe.db.get_value(DOCTYPE, pc.name, ["status", "terakhir_lapor", "modified"], as_dict=True, for_update=True) or pc
+	if kini.status == "Aktif" and (kini.terakhir_lapor or kini.modified) > add_to_date(now_datetime(), days=-HARI_HIDUP):
+		frappe.throw(f"{pc.name} masih aktif melapor. Cabut dulu di halaman Lokasi, baru hapus.")
+	for n in frappe.get_all("Riwayat Pembaruan PC", {"perangkat": pc.name}, pluck="name"):
+		frappe.delete_doc("Riwayat Pembaruan PC", n, ignore_permissions=True, flags={"bpt_riwayat": True})
+
+
+def hapus_akun(pc) -> None:
+	"""PerangkatLokasi.after_delete: the PC's account goes too, so its token dies, and a later PC that gets the same
+	number (Frappe reuses the last one) can make its account again."""
+	from bpt import bengkel
+
+	peran = akun.peran_user(pc.user) if pc.user and frappe.db.exists("User", pc.user) else set()
+	if peran and peran <= set(METODE_PERAN):
+		akun._akhiri_sesi([pc.user])  # not frappe.sessions.clear_sessions: its delete_session commits mid-request
+		with bengkel._TanpaLogout():
+			frappe.delete_doc("User", pc.user, ignore_permissions=True, force=True, delete_permanently=True)
+	baris = {"nama": pc.name, "user": pc.user, "jenis": pc.jenis, "oleh": frappe.session.user, "status_lama": pc.status}
+	frappe.db.after_commit.add(lambda: audit(hasil="hapus", id=secrets.token_hex(8), **baris))  # a refusal may still follow
+	kabar(pc.name)
+
+
 # Alarm (Task 2.3b): every 5 minutes the cloud tells the System Managers about a PC that went quiet or piles up
 MENIT_BASI = 5  # an Aktif PC silent this long (its last `lapor`, else its row's `modified`) is stale
 ANTRIAN_MAKS = 1000  # a queue longer than this
@@ -1084,7 +1114,9 @@ def _check() -> str:
 	assert len(izin) == 1 and izin[0].role == "System Manager" and cint(izin[0].read) == 1, (
 		f"DocPerm rows {[(i.role, i.read) for i in izin]}: {perbaiki}"
 	)
-	assert all(cint(izin[0].get(h)) == 0 for h in _HAK), f"System Manager has more than read: {perbaiki}"
+	assert cint(izin[0].get("delete")) == 1 and all(cint(izin[0].get(h)) == 0 for h in _HAK if h != "delete"), (
+		f"System Manager has other rights than read and delete: {perbaiki}"
+	)
 	assert not frappe.get_all("Custom DocPerm", filters={"parent": DOCTYPE}), f"a Custom DocPerm on {DOCTYPE}"
 
 	# not sent: skema is the only fence between a record and the wire
@@ -1101,7 +1133,7 @@ def _check() -> str:
 	assert peran, f"no Role {PERAN_SPBE}: {perbaiki}"
 	assert cint(peran.desk_access) == 0 and cint(peran.two_factor_auth) == 0, f"Role {PERAN_SPBE}: {peran}"
 
-	# the fence: nothing saves or deletes a row without the flag, Administrator included
+	# the fence: nothing saves a row without the flag, Administrator included, and a working PC is never deleted
 	pf = frappe.db.get_value("Plant Floor", {}, "name")
 	assert pf, "no Plant Floor: run bpt.setup.seed_demo first"
 	asal = frappe.flags.bpt_perangkat
@@ -1116,7 +1148,12 @@ def _check() -> str:
 		frappe.flags.bpt_perangkat = None
 		doc.status = "Aktif"
 		_harus_ditolak(doc.save, "save")
-		_harus_ditolak(lambda: frappe.delete_doc(DOCTYPE, doc.name, ignore_permissions=True), "delete")
+		frappe.db.set_value(DOCTYPE, doc.name, {"status": "Aktif", "terakhir_lapor": now_datetime()})
+		try:
+			frappe.delete_doc(DOCTYPE, doc.name, ignore_permissions=True)
+			raise AssertionError("a working PC was deleted")
+		except frappe.ValidationError:
+			frappe.clear_messages()
 		assert frappe.db.exists(DOCTYPE, doc.name), "a refused delete removed the row"
 	finally:
 		frappe.flags.bpt_perangkat = asal

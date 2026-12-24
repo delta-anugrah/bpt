@@ -127,7 +127,8 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   PC account any more (`mesin.buat_mesin`, `bengkel.buat_mesin` and `ganti_kunci` are gone). `perangkat.tambah` refuses a
   deactivated bengkel like every other method here. `perangkat.cabut(nama)` (the "Cabut" button beside the PC's status chip, below)
   marks the row Dicabut and kills the account's key and sessions at once (`replikasi.md`, Site PCs); it works on a
-  deactivated bengkel's PC too, and a Dicabut PC is never brought back by `aktifkan(1)`.
+  deactivated bengkel's PC too, and a Dicabut PC is never brought back by `aktifkan(1)`. The row itself is deleted from
+  the Perangkat Lokasi list (`replikasi.md`, Site PCs), a test SPBE with its data on the SPBE form (`bpt/hapus.py`, `peran.md`).
 - **Secrets.** A temporary password or a PC's activation code (and its QR) is in that one response only: those
   methods run under `akun._tertutup`, typed passwords travel as `pwd_sementara`, no audit line holds one. The bundle shows each once in a
   dialog that only its own button closes (header `pasang.KOP_RAHASIA`, "SIMPAN SEKARANG, tidak ditampilkan lagi"; Salin) and drops it on close (variable, DOM, `frappe.last_response`, `frappe.last_request`);

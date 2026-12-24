@@ -185,8 +185,8 @@ def _simpan(jenis: str, name, isi: dict) -> str:
 	if name:
 		doc = frappe.get_doc(DT[jenis], name, for_update=True)
 		doc.update(isi)
-		if jenis != "tag" and penulis_mor(doc.mor):
-			doc.spbe = None
+		if jenis != "tag" and penulis_mor(doc.mor) and not doc.deleted_at:
+			doc.spbe = None  # not on a delete (bpt.hapus): without its gate an unshared crew's name would reach the whole MOR
 		if jenis != "tag":
 			tandai_dibagi(doc)
 		doc.updated_at = kini
@@ -249,6 +249,9 @@ def daftar(mor=None) -> dict:
 	for k in hasil["kendaraan"]:
 		k["tag_aktif"] = ", ".join(aktif[k.name]) if k.name in aktif else None
 	hasil["bisa_ubah"] = bool(penuh or gerbang)
+	from bpt import hapus
+
+	hasil["bisa_hapus"] = hapus.boleh()
 	hasil["bisa_tag"] = bool(penuh)  # Tandai hilang/diganti: a MOR writer's only
 	return hasil
 

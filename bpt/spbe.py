@@ -660,6 +660,12 @@ def _pt_awak(jaga: frappe._dict, company_id: str) -> dict:
 	return {"company_code": pt.code, "company_name": pt.nama}
 
 
+def _terhapus(dt: str, name) -> bool:
+	"""Deleted on the cloud (bpt.hapus, bpt.bersihkan_spbe)? A locking read: a delete committed after this request's
+	snapshot opened must be seen."""
+	return bool(name and frappe.db.get_value("Deleted Document", {"deleted_doctype": dt, "deleted_name": name}, "name", for_update=True))
+
+
 def _tulis(jaga: frappe._dict, d: dict) -> str:
 	"""Apply one checked item (inside the caller's savepoint): `baru` or `sudah`, or _Tolak."""
 	from bpt import master_spbe
@@ -667,14 +673,14 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 	dt = JENIS[d["jenis"]]
 	dok = dt == "Dokumen SPBE"
 	nilai = {k: v for k, v in d["nilai"].items() if k not in EDIT}  # a gate's edit fields live in the history only
-	kolom = ["spbe", "updated_at", "seq", *(["status"] if dok else [])]
+	kolom = ["spbe", "updated_at", "seq", *(["status"] if dok else []), *(["deleted_at"] if dok or dt == INDUK or dt in MASTER else [])]
 	ada = frappe.db.get_value(dt, d["id"], kolom, as_dict=True, for_update=True)
 	if not ada:
+		if _terhapus(dt, d["id"]) or (dt in ("Ketidaksesuaian SPBE", "Event Palang SPBE") and _terhapus(INDUK, nilai.get("visit_id"))):
+			# it, or the visit it belongs to: the gate's later news must not bring it back, and a permanent refusal
+			# would park the PC's queue
+			return "sudah"
 		if dok and nilai.get("sumber") == "Cloud":
-			if frappe.db.exists("Deleted Document", {"deleted_doctype": dt, "deleted_name": d["id"]}):
-				# the cloud deleted it after the PC pulled it: the gate's later news has nowhere to go, and a permanent
-				# refusal would park the PC's queue
-				return "sudah"
 			# a cloud-issued row the PC learned already exists here; a new one claiming that origin is a gate-typed
 			# number dressed up as cloud-checked
 			raise _Tolak("source-cloud")
@@ -701,6 +707,10 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 		return "sudah"  # a MOR-made master (bpt.master_spbe): the cloud's row wins, a PC's older copy changes nothing
 	if ada.spbe != jaga.spbe:
 		raise _Tolak("id-spbe-lain")  # a PC never writes another site's row
+	if ada.get("deleted_at") and not nilai.get("deleted_at"):
+		# a document or master deleted on the cloud (bpt.hapus), or a visit deleted at the gate (its stock rows are gone):
+		# a later copy does not revive it
+		return "sudah"
 	doc = frappe.get_doc(dt, d["id"], for_update=dok)
 	# before the race: a losing edit stays recorded
 	catat = dok and _riwayat_gate(d, {f: doc.get(f) for f in (*RIWAYAT_FIELD, "company_id", "company_code")})
@@ -1109,6 +1119,11 @@ def _tulis_mutasi(spbe: str, jenis: str, visit_id: str, **isi) -> str:
 def catat_gr(jaga: frappe._dict, visit) -> None:
 	"""A visit carrying a BAST's kg (skid tank unloaded, the SOP's 6.3) books one GR for it, once. A later BAST with
 	another kg (a typo fixed) moves the same GR, never books a second. Runs inside `_tulis`'s savepoint."""
+	if visit.get("deleted_at"):  # deleted at the gate (a Developer, 2026-12-24): its GR and GI leave the book too
+		for m in frappe.get_all(STOK, {"spbe": jaga.spbe, "visit_id": visit.name}, ["name", "jenis", "kg"]):
+			frappe.delete_doc(STOK, m.name, ignore_permissions=True, flags={"bpt_stok": True})  # Deleted Document keeps it
+			audit(hasil="ok", aksi="stok-hapus", id=jaga.id, user=jaga.user, spbe=jaga.spbe, visit=visit.name, mutasi=m.name, jenis=m.jenis, kg=str(m.kg))
+		return
 	if not visit.get("bast_kg"):
 		return
 	with kunci_dokumen(f"stok:{visit.name}"):
@@ -1124,6 +1139,9 @@ def catat_gr(jaga: frappe._dict, visit) -> None:
 			jaga.spbe, "GR", visit.name, waktu=visit.bast_at or frappe.utils.now_datetime(), product="LPG_BULK", kg=kg,
 			document_number=visit.bast_number, plate=visit.plate, sumber="BAST manual" if visit.get("bast_manual") else "BAST",
 		)
+
+
+GI_DIHAPUS = "GI-DIHAPUS"  # the GI number answered for a deleted visit
 
 
 def _gi(jaga: frappe._dict, visit_id, product, qty, document_number=None, plate=None) -> dict:
@@ -1146,6 +1164,10 @@ def _gi(jaga: frappe._dict, visit_id, product, qty, document_number=None, plate=
 	if milik and milik != jaga.spbe:
 		_tolak_parameter(jaga, "gi")
 	kg = KG_PRODUK[product] * qty
+	if frappe.db.get_value(INDUK, visit_id, "deleted_at") if milik else _terhapus(INDUK, visit_id):
+		# nothing to book for a deleted visit, but the truck still has to leave: an answer, not a refusal
+		audit(hasil="ok", aksi="gi", id=jaga.id, user=jaga.user, spbe=jaga.spbe, gi=GI_DIHAPUS, jadi="sudah")
+		return {"versi": VERSI, "hasil": "sudah", "gi_number": GI_DIHAPUS, "kg": format(Decimal(kg).quantize(Decimal("0.001")), "f")}
 	with kunci_dokumen(f"stok:{visit_id}"):
 		lain = frappe.db.get_value(STOK, {"jenis": "GI", "visit_id": visit_id, "spbe": ("!=", jaga.spbe)}, "name")
 		if lain:
@@ -1345,6 +1367,8 @@ def _unggah_foto(visit_id, jenis, sha256) -> dict:
 	except frappe.QueryTimeoutError, frappe.QueryDeadlockError:
 		frappe.db.rollback()
 		return jawab("tunda", "sibuk")
+	if not v and _terhapus(INDUK, visit_id):
+		return jawab("sudah", visit=visit_id)  # deleted on the cloud (bpt.hapus): the PC may forget its photo
 	if not v or v[0].deleted_at:  # not here yet (still in the PC's outbox), or deleted: no live data (HIDUP)
 		return jawab("tunda", "visit-tidak-ada")
 	if v[0].spbe != jaga.spbe:
@@ -1417,7 +1441,9 @@ def data(spbe: str | None = None) -> dict:
 		pilih = daftar[0].name if daftar else None
 	else:
 		pilih = spbe if isinstance(spbe, str) and spbe in nama else None
-	hasil = {"spbe": daftar, "pilih": pilih, "kunjungan": [], "kendaraan": []}
+	from bpt import hapus
+
+	hasil = {"spbe": daftar, "pilih": pilih, "kunjungan": [], "kendaraan": [], "bisa_hapus": hapus.boleh()}
 	if not pilih:
 		return hasil
 	kunjungan = frappe.get_list(
@@ -2976,7 +3002,7 @@ def _check_data() -> str:
 			finally:
 				frappe.set_user("Administrator")
 
-		kunci = {"spbe", "pilih", "kunjungan", "kendaraan"}
+		kunci = {"spbe", "pilih", "kunjungan", "kendaraan", "bisa_hapus"}
 		p = sebagai(setup.PERTAMINA_USER)
 		assert set(p) == kunci, p.keys()
 		assert {"CEK-SPBE-1", "CEK-SPBE-3"} <= {s.name for s in p["spbe"]}, "Pertamina must list every SPBE"

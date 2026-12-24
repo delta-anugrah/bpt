@@ -509,7 +509,8 @@ def _check():
 					pass
 			frappe.set_user("Administrator")
 			# the cron closes them after DETIK_TUTUP
-			assert tutup_simulasi() == 0, "nothing is old enough yet"
+			tutup_simulasi()  # may close an old one a dev site still has open
+			assert frappe.db.get_value(INDUK, vid, "state") == "IN_SITE", "closed before DETIK_TUTUP"
 			n = tutup_simulasi(now_datetime() + timedelta(seconds=DETIK_TUTUP + 5))
 			assert n >= TERBUKA_MAKS, n
 			v = frappe.get_doc(INDUK, vid)

@@ -3,6 +3,7 @@
 // `&` and quotes), and every code is shown by its label from LABEL. Calls are silent: an error is one inline line, never
 // a dialog (a kept screen). Write buttons show only when `daftar` answers `bisa_ubah` (the server refuses anyway).
 // The look is Fiori Horizon's List Report (fiori_dasar.bundle.css's fio- blocks, fiori_master.bundle.css).
+import { alatHapus } from "./hapus.js";
 import { pilihUrut, urutkan } from "./urut.js";
 
 frappe.provide("bpt.master");
@@ -187,12 +188,14 @@ bpt.master.pasang = function (page, wrapper) {
 		if (data.bisa_ubah)
 			$('<button class="fio-tombol utama tambah"></button>').text(`+ Tambah ${t.nama}`).on("click", t.tambah).appendTo(alat);
 		const tempat = isi.find(".bungkus").empty();
+		hapus.mulai(data.bisa_hapus, tab);
 		if (!data.mor) return tempat.append(kosong("Tidak ada MOR yang bisa Anda lihat."));
 		if (!semua.length) return tempat.append(kosong(`Belum ada ${t.nama} di ${data.mor}.`));
 		if (!baris.length) return tempat.append(kosong(`Tidak ada ${t.nama} yang cocok dengan "${cari.trim()}".`));
 		const tabel = document.createElement("table");
 		tabel.className = "fio-tabel";
 		const kepala = tabel.createTHead().insertRow();
+		hapus.kepala(kepala);
 		t.kolom.forEach((k, i) => {
 			const th = document.createElement("th");
 			th.textContent = k;
@@ -202,6 +205,7 @@ bpt.master.pasang = function (page, wrapper) {
 		const badan = tabel.createTBody();
 		for (const b of baris) {
 			const tr = badan.insertRow();
+			hapus.sel(tr, b.name);
 			t.sel(b).forEach((v, i) => {
 				const td = tr.insertCell();
 				if (t.angka?.includes(i)) td.className = "fio-angka";
@@ -222,7 +226,18 @@ bpt.master.pasang = function (page, wrapper) {
 			sel.appendChild(aksi);
 		}
 		tempat[0].appendChild(tabel);
+		hapus.segar();
 	}
+	// a company takes its vehicles and crews along (bpt.hapus._master): say how many
+	function pesanHapus(jenis, nama) {
+		const pt = new Set(nama);
+		const ikut = ["kendaraan", "awak"].map((j) => `${data[j].filter((b) => pt.has(b.company_id)).length} ${j}`);
+		return (
+			`${nama.length} ${TABEL[jenis].nama} akan dihapus${jenis === "perusahaan" ? `, beserta ${ikut.join(" dan ")} miliknya` : ""}. ` +
+			"Data ini juga hilang dari tablet gate sesudah sinkron berikutnya."
+		);
+	}
+	const hapus = alatHapus({ judul: isi.find(".fio-toolbar-judul"), pesan: pesanHapus, sesudah: () => muat() });
 
 	function muat() {
 		const nomor = ++giliran;
