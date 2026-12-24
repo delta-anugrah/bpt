@@ -427,7 +427,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   --json F` posts the JSON list in F to `bpt.retest.kirim` and prints `<hasil> <id_mesin> <nama or alasan>` per item
   (exit 1 on a `tolak`); `unggah --dir D --id-mesin X --stasiun N --berkas F` posts one photo to `bpt.kamera.unggah`
   (multipart, part `berkas`) and prints `<hasil> [alasan]`. The release door (site PC updates, 2026-12-20): `unduh --dir D
-  --versi X.Y.Z --keluar F [--lanjut]` GETs `bpt.perangkat.unduh` into F (`--lanjut` sends `Range: bytes=<size of F>-`
+  --versi X.Y.Z --keluar F [--lanjut]` POSTs `bpt.perangkat.unduh` into F (`--lanjut` sends `Range: bytes=<size of F>-`
   and appends a 206) and prints `unduh <status> <size> <sha256>` of the whole file. Run by hand 2026-12-20 through the
   nginx device host: 200 and 206 gave the bundle's SHA-256, another version 409, no client certificate 403.
 - `tools/uji_perangkat.sh <rep folder> <per folder>` (Task 2.3c): the PC flow over real HTTP through the device host
