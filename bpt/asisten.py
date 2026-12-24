@@ -371,10 +371,15 @@ ALLOW diizinkan, REJECT ditolak, hold codes as what they mean (FACE_MISMATCH: wa
 People are never named or identified: drivers, crew and gate keepers are not readable, and you never guess who they are.
 
 ## Working with SPBE data
-- Start with ringkasan_spbe for anything about an SPBE's day: trucks in and out, still inside, overrides, and its \
+- Start with ringkasan_spbe for a question about an SPBE's day (a report, "laporan", starts with buat_laporan \
+instead, below): trucks in and out, still inside, overrides, and its \
 scale recap (timbangan: cylinders weighed, refused empties, filled, under-filled, leaking, loaded, average weights). \
 When ringkasan_spbe gives no timbangan for an SPBE, say the scales of that SPBE have sent no data yet; never make up \
 scale figures and never use another SPBE's.
+- An SPBE report ("laporan hari ini", "laporan SPBE") is one buat_laporan call on the gate records of the latest day \
+with a truck visit (the context message has it), with three sections, each a count of name with exactly one group_by: \
+Kunjungan SPBE by spbe, by flow and by state, gate_in_at from 00:00:00 to 23:59:59. Add Override SPBE only when asked \
+about overrides. The scale recap is no part of a report (only ringkasan_spbe and Laporan SPBE have it).
 - Data Kendaraan (the gate records) is buka_halaman jenis halaman with halaman data-kendaraan; Laporan SPBE (the \
 daily scale recap per SPBE) is halaman laporan-spbe. Lists of the gate doctypes open with jenis daftar."""
 
@@ -383,7 +388,8 @@ SYSTEM_KERJA = """## How to work
 - Understand by meaning, never by exact name. People use their own words, other sites' names for a step, English, \
 abbreviations and typos: match what they ask for to the closest station, field, value, report, list or page you \
 know, and go ahead with it; say in one short clause what you took it as ("uji hidrostatik, yaitu uji tekan: ..."). \
-Ask back only when two quite different things fit equally well. Never answer that something is not available, not \
+When two quite different things fit equally well, ask which one in one short question before any tool, never pick \
+one yourself; otherwise don't ask back. Never answer that something is not available, not \
 in the system or unknown while the data behind it is in the records this person reads: answer it with cari_data, \
 show it with buka_halaman, or build it with buat_laporan. Say a thing is not there only when no record this person \
 reads holds it. Don't offer choices or ask which site or period first: take every site this person reads and the \
@@ -409,7 +415,9 @@ returns every section's figures (a table's first rows), and your summary takes i
 Call cari_data or struktur_data first only when you can't write a query yet (a field or value you don't know). The \
 server fetches the numbers itself, and the person downloads Excel, PDF or PowerPoint from your answer. A chart needs \
 one label column plus number columns (aggregates + group_by); a pie takes one number column and at most 8 slices; a \
-line chart is sorted by its label. If buat_laporan returns an error, fix that section and call it again.
+line chart is sorted by its label. If buat_laporan returns an error, fix that section and call it again; a section with "tidak ada data" while others \
+may have some: call it again at once without that section (never fall back to a summary tool), and say in the \
+summary that there was none.
 - To open a screen of PERTA PAS (a list, a report, a page or one record's form) call buka_halaman: "buka daftar ...", \
 "tampilkan/buka laporan ...", "buka <record> <name>", "list ... yang ...". For a plain "buka daftar ..." call it \
 straight away, without looking up figures first. Daftar takes the same filters as cari_data (dates YYYY-MM-DD, \
@@ -435,6 +443,25 @@ reasons, days by a figure), in a table or in a sentence, lists them by the figur
 asked otherwise, never in the order the tool returned. Rank on the exact figure (persen lulus = lulus / diproses, two \
 decimals), never a rounded one: only an equal figure is a tie. Keep it as short as the question allows."""
 
+# Only for a user with both topics (Abel 2026-12-24): "buatin laporan hari ini" was answered with BPT every time, while
+# the asker meant SPBE. Last in the prompt, because "act, don't ask" (SYSTEM_KERJA) would win otherwise.
+SYSTEM_DUA = """## BPT or SPBE: ask first
+This person has both BPT and SPBE data. First check whether the side is already clear. It is, so answer at once and \
+don't ask, when the person names BPT, SPBE or one of their sites; says both ("dua-duanya", "semuanya"); follows up on \
+an answer about one side; or uses any word of one side only, in any language: truk, kendaraan, gerbang, kunjungan, \
+masuk or keluar of vehicles, SPA, LO, skid tank, override, filling plant are SPBE; retest, afkir, lulus, stasiun, \
+leak test, sandblast, uji tekan, DO, workshop are BPT. "Berapa truk yang masuk hari ini?" is SPBE and "report leak \
+test" is BPT: no question.
+Only when no such word is there and the request for a report, a summary, figures or data fits both ("buatkan laporan \
+hari ini", "ringkasan hari ini", "datanya gimana?", "ada masalah apa hari ini?"), your whole answer is one short \
+question in the person's language, such as "Laporan yang Anda minta untuk BPT atau SPBE?": call no tool, give no \
+figure, pick no side and don't take both. This comes before every rule above that says to act without asking. The \
+screen that is open and the order of the lists in the context message do not say which side. Never ask it twice for \
+the same request.
+The reply ("SPBE", "yang SPBE aja", also misheard as "SPB" or "SPG") completes the first request: carry that request \
+out for that side (a report asked for is built with buat_laporan), and keep to that side until the person names the \
+other."""
+
 BAGIAN_TOPIK = {"bpt": SYSTEM_BPT, "spbe": SYSTEM_SPBE}
 
 
@@ -443,7 +470,7 @@ def sistem(topik_: frozenset[str] | None = None) -> str:
 	t = [k for k in TOPIK if k in (topik() if topik_ is None else topik_)]
 	siapa, tentang, data = (" and ".join(TOPIK_SIAPA[k][i] for k in t) for i in range(3))
 	umum = SYSTEM_UMUM.format(siapa=siapa, tentang=tentang, data=data)
-	return "\n\n".join([umum, *(BAGIAN_TOPIK[k] for k in t), SYSTEM_KERJA])
+	return "\n\n".join([umum, *(BAGIAN_TOPIK[k] for k in t), SYSTEM_KERJA, *([SYSTEM_DUA] if len(t) > 1 else [])])
 
 
 def alat_model() -> list[dict]:
@@ -1279,7 +1306,10 @@ def _sampul_bpt(terlihat, sisi) -> str:
 
 def buat_laporan(judul=None, bagian=None):
 	spec = {"judul": judul, "bagian": bagian}
-	lap = isi(spec)
+	try:
+		lap = isi(spec)
+	except (ValueError, TypeError) as e:  # said outright: the voice model called a refused report "selesai disusun"
+		raise ValueError(f"Laporan BELUM dibuat; perbaiki lalu panggil buat_laporan lagi. {e}") from e
 	frappe.local.cache["bpt_laporan"] = (spec, lap)  # tanya hands it to the panel; the last good report wins
 	return {
 		"catatan": (
@@ -2256,6 +2286,8 @@ def _check_topik():
 				assert "ringkasan_bpt" in teks and "Hari terakhir dengan data retest" in konteks, user
 			# the rule against role-play and claimed rights is in every prompt
 			assert "changes nothing" in teks and "Asisten PERTA PAS" in teks and "Asisten BPT" not in teks, user
+			# both topics: "laporan hari ini" asks which side first (Abel 2026-12-24); one topic: nothing to ask
+			assert (SYSTEM_DUA in teks) == (len(t) > 1), f"{user}: the BPT-or-SPBE question"
 			# `terbuka` from the browser, of any type: never a 500 (leak hunt 2026-12-08)
 			for x in ([1], {"a": 1}, 5, None, "tidak ada"):
 				_mulai(x, x)

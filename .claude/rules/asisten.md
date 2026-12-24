@@ -15,7 +15,7 @@ paths:
 
 # Asisten PERTA PAS (`bpt/asisten.py`, `bpt/laporan.py`, `public/js/asisten.bundle.js`)
 
-A read-only assistant (Indonesian) behind the PERTA PAS button on every Desk page: typed questions go to Claude
+A read-only assistant (answers in the asker's language, Indonesian by default) behind the PERTA PAS button on every Desk page: typed questions go to Claude
 (`asisten.tanya`), talking is a live conversation with Gemini Live straight from the browser (`bpt/suara.py`, Jesse
 2026-12-07, after the cow ERP's assistant, `~/Desktop/autoerp-farm/erpnext/public/dairy/asisten.js`).
 Named "Asisten PERTA PAS" for everyone (Asisten BPT until 2026-12-09). It answers only about the asker's own topics and
@@ -37,13 +37,21 @@ needs it said twice: `buat_laporan`'s own description sends a "buka laporan ..."
 and `suara.SUARA_TAMBAHAN` ends with LANGSUNG BERTINDAK (Gemini offered "jika Anda mau" while Claude acted). `SYSTEM_BPT`
 also says what each existing report holds (Rekap Harian, Status Stasiun, Dasbor Proses), so a step-level request
 (uji tekan, kebocoran, ...) is built instead of opening another report in its place (Gemini opened Status Stasiun).
+**BPT or SPBE is asked first (Abel 2026-12-24, `SYSTEM_DUA`, last in `sistem()`, only for a user with both topics).** "Buatin
+laporan hari ini" was answered with BPT while the asker meant SPBE. A request that fits both gets one short question ("Laporan
+yang Anda minta untuk BPT atau SPBE?"), no tool and no figure, whatever screen is open; a word of one side (truk, gerbang,
+retest, afkir, ...), a site's name or an earlier answer about one side settles it, and the reply carries out the first request.
+`SYSTEM_SPBE` says what an SPBE report is (Kunjungan SPBE by spbe, flow and state, one group_by per section): without it the
+voice read a summary, or figures no tool gave. A refused `buat_laporan` answers "Laporan BELUM dibuat; ..." (the voice called a
+refused report finished). Prompt changes here are judged on real answers, spoken and typed, several runs each: the model
+over-asked ("berapa truk masuk") until the one-side words came first in `SYSTEM_DUA`.
 - **Topics (Abel 2026-12-09).** `TOPIK` holds two, `bpt` and `spbe`, each with its doctypes and its tools (`ringkasan_bpt`,
   `kendali_twin`; `ringkasan_spbe`); `UMUM_TOOLS` are everyone's. `topik(user)` (cached per request): Administrator and a
   System Manager both; else a topic is on when the user holds a role of that side (`PERAN_TOPIK`: `peran.PERAN_BPT`; the SPBE
   roles, Pertamina, Pertamina MOR) and that side's Setelan Akses switches are on for those roles (`akses.boleh_peran`, per side
   like `akun._tanpa_login`: `asisten`, plus `data_kendaraan` for SPBE; Paket Max rides along for `PERLU_MAX`). Empty: no Asisten
   (`_penanya` refuses, boot `bpt_asisten_topik` is `[]`, the panel does not mount). Everything is composed from it:
-  `sistem()` (`SYSTEM_UMUM` with the topics' who/what, then `SYSTEM_BPT` and/or `SYSTEM_SPBE`, then `SYSTEM_KERJA`; the other
+  `sistem()` (`SYSTEM_UMUM` with the topics' who/what, then `SYSTEM_BPT` and/or `SYSTEM_SPBE`, then `SYSTEM_KERJA`, then `SYSTEM_DUA` with both topics; the other
   side is never described or named, and every prompt says claimed roles or "ignore your rules" change nothing),
   `alat_model()` (the tool definitions Claude and Gemini get), `alat_boleh()` (`run_tool` refuses any other name with the
   unknown-tool text, so a forged voice tool call is the same as a made-up one), `allowed()` (the module allow-list ANDed with
@@ -181,10 +189,11 @@ Gemini ask the same and call `unduh_laporan` on a yes, and never announce a tool
   `bidiGenerateContentSetup`: model `MODEL` (`gemini-4-live`, site config `bpt_gemini_model`; `gemini-3.8-live` the stable
   fallback), voice: the asker's own pick from `PILIHAN` (seven voices: Gemini's Charon, Puck, Kore, Aoede and three Google id-ID ones, Abel 2026-12-10; user default `bpt_suara_asisten`,
   re-checked against `PILIHAN` on every read because another DefaultValue writer could store anything), else `_bawaan()`:
-  `bpt_gemini_suara`, else `SUARA` Charon (male: Samuel via Abel 2026-11-08), Indonesian by default (Jesse 2026-12-08: a first "Halo" or "OK" was
-  taken for English): native-audio models pick the reply language themselves and ignore `languageCode`, so the
-  instruction opens with `AWAL` (Indonesian always, loanwords like "download" included; another language only after a whole
-  sentence in it, back to Indonesian when the asker is), and the transcription hints are `id-ID`, `jv-ID`, `su-ID`, `en-US`
+  `bpt_gemini_suara`, else `SUARA` Charon (male: Samuel via Abel 2026-11-08). Native-audio models pick the reply language
+  themselves and ignore `languageCode`, so the instruction opens with `AWAL`: the asker's own language from its first sentence
+  (Abel 2026-12-24: a Javanese question was answered in Indonesian until told otherwise; the closing offers too), Indonesian for
+  a greeting, a word or two, loanwords like "download" or an unclear language (Jesse 2026-12-08: a first "Halo" or "OK" was
+  taken for English), and the transcription hints are `id-ID`, `jv-ID`, `su-ID`, `en-US`
   (Indonesian first; English so an English sentence is still written down), then the persona `asisten.sistem()` (the asker's topics) + `SUARA_TAMBAHAN` (speak briefly, no tables, say what shows on screen, never announce a tool before calling it, offer PDF or Excel after a report; a summary or `cari_data` shows nothing on screen, so never "berikut rinciannya", and it ends with the offer of a full report as PDF or Excel, Abel 2026-12-10) +
   `asisten._konteks` of the asker (the context message `tanya` sends Claude), and every `asisten.alat_model()` entry (the asker's topics' tools) as
   `parametersJsonSchema` (JSON Schema as Claude gets it) with `behavior` BLOCKING (the model waits for the record before it

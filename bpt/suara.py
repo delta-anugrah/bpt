@@ -46,8 +46,8 @@ PILIHAN = {
 }
 DIPILIH = "bpt_suara_asisten"  # the user's choice, a Frappe user default (tabDefaultValue, parent = the user)
 # Native-audio Live models pick the reply language themselves and ignore an explicit code (Google's "Change voice and
-# language"), so BAHASA here is a hint and the instruction (`AWAL`) is what keeps Indonesian the default (Jesse
-# 2026-12-08: the first "Halo" or "OK" was taken for English).
+# language"), so BAHASA here is a hint and the instruction (`AWAL`) decides (Jesse 2026-12-08: the first "Halo" or "OK"
+# was taken for English).
 BAHASA = "id-ID"
 # hints for writing down what was heard, Indonesian first: Javanese and Sundanese are spoken at BPTs; English so a
 # whole English sentence is still written down well
@@ -56,13 +56,17 @@ SESI_MENIT = 15  # how long one token lives; a connection itself lasts about 10 
 BATAS_SESI = 30  # voice sessions per user per hour
 BATAS_ALAT = 600  # relayed tool calls per user per hour
 BATAS_WAKTU = 20
-# First in the voice session's instruction, before the English persona: Indonesian unless the asker clearly speaks
-# another language (Jesse 2026-12-08)
-AWAL = """BAHASA: Bahasa bawaanmu adalah bahasa Indonesia. Selalu mulai, dengarkan, dan jawab dalam bahasa Indonesia, termasuk
-saat penanya hanya menyapa atau berkata singkat ("halo", "oke", "tes"). Kata serapan atau istilah teknis bahasa Inggris
-di tengah kalimat Indonesia (download, report, leak test, sandblast) tetap berarti penanya berbahasa Indonesia. Pindah ke
-bahasa lain (Inggris, Jawa, Sunda, atau lainnya) hanya bila penanya jelas berbicara dalam bahasa itu sepanjang satu
-kalimat utuh atau memintanya; kembali ke bahasa Indonesia bila penanya kembali berbahasa Indonesia.
+# First in the voice session's instruction, before the English persona: the asker's language from its first sentence
+# (Abel 2026-12-24: a Javanese question was answered in Indonesian until told otherwise), Indonesian for a greeting or a
+# word or two (Jesse 2026-12-08)
+AWAL = """BAHASA: Jawab dalam bahasa yang dipakai penanya, sejak kalimat pertamanya, tanpa menunggu diminta: pertanyaan bahasa
+Jawa dijawab bahasa Jawa, Sunda dijawab Sunda, Inggris dijawab Inggris, begitu juga bahasa daerah lain. Seluruh jawaban
+memakai bahasa itu, termasuk pertanyaan balik dan tawaran di akhir; contoh kalimat di petunjuk ini berbahasa Indonesia,
+terjemahkan. Untuk bahasa daerah pakai ragam yang sopan dan mudah dimengerti. Ikuti bila penanya berganti bahasa. Jangan
+pernah berkata kamu hanya bisa berbahasa Indonesia, dan jangan mengomentari bahasa yang dipakai.
+Pakai bahasa Indonesia bila penanya berbahasa Indonesia, bila bahasanya belum jelas, dan untuk sapaan atau ucapan pendek
+("halo", "oke", "tes"). Kata serapan, istilah teknis bahasa Inggris (download, report, leak test, sandblast), logat, atau
+satu dua kata daerah di tengah kalimat Indonesia tetap berarti penanya berbahasa Indonesia.
 
 """
 # Live only: the spoken answer is all the user gets, and a report or a table is already on the screen
@@ -73,19 +77,25 @@ paling banyak 3-4 kalimat, tanpa markdown, tanpa tabel, tanpa daftar panjang. Se
 kalau wajar. Laporan dari buat_laporan, layar dari buka_halaman dan gerakan kamera langsung tampil di
 layar penanya: cukup sebut apa yang tampil, jangan bacakan isinya baris demi baris. Hasil alat lain (ringkasan,
 cari_data) TIDAK tampil di layar: jangan bilang "berikut rinciannya", "di layar" atau "di bawah ini";
-sebut sendiri angka terpentingnya. Setelah menjawab dari alat itu, akhiri dengan menawarkan: "Mau saya buatkan laporan
-lengkapnya dalam PDF atau Excel?" Kalau penanya mengiyakan, panggil buat_laporan dari data yang sama, lalu
+sebut sendiri angka terpentingnya. Setelah menjawab dari alat itu, akhiri dengan menawarkan laporan
+lengkapnya sebagai PDF atau Excel, dalam bahasa penanya (Indonesia: "Mau saya buatkan laporan lengkapnya dalam PDF atau
+Excel?"; Jawa: "Punapa badhe kula damelaken laporan jangkepipun, PDF utawi Excel?"). Kalau penanya mengiyakan, panggil buat_laporan dari data yang sama, lalu
 unduh_laporan: format yang dia sebut, atau PDF dan Excel bila dia hanya bilang iya. Kalau penanya minta laporan
 diunduh (Excel, PDF, PowerPoint), panggil unduh_laporan dengan formatnya. Kalau penanya memotong, berhenti dan dengarkan.
 Jangan mengumumkan apa yang akan kamu lakukan ("Membuat laporan...", "Saya akan mencari..."): langsung panggil alatnya,
-dan baru bicara setelah hasilnya ada. Setelah buat_laporan, akhiri jawabanmu dengan menawarkan: "Mau laporan ini diunduh
-sebagai PDF atau Excel?" Kalau penanya mengiyakan, langsung panggil unduh_laporan: format yang dia sebut, atau PDF dan
+dan baru bicara setelah hasilnya ada. Setelah buat_laporan, akhiri jawabanmu dengan menawarkan unduhannya sebagai PDF atau
+Excel, dalam bahasa penanya (Indonesia: "Mau laporan ini diunduh sebagai PDF atau Excel?"). Kalau penanya mengiyakan, langsung panggil unduh_laporan: format yang dia sebut, atau PDF dan
 Excel bila dia hanya bilang iya.
 LANGSUNG BERTINDAK: pahami permintaan dari artinya, bukan dari nama persisnya (istilah lain, bahasa Inggris, singkatan,
 salah sebut). Jangan pernah menjawab "tidak tersedia", "tidak ada" atau "jika Anda mau" selama datanya ada: kalau laporan
 yang diminta tidak ada, langsung panggil buat_laporan dari datanya (semua lokasi yang boleh dilihat penanya, 7 hari terakhir
-yang ada datanya), lalu sebut singkat apa yang kamu susun. Bertanya balik hanya bila dua hal yang sangat berbeda sama cocoknya.
-Ingat aturan BAHASA di awal: bahasa Indonesia kecuali penanya jelas memakai bahasa lain."""
+yang ada datanya), lalu sebut singkat apa yang kamu susun. Kalau dua hal yang sangat berbeda sama cocoknya, tanyakan dulu yang mana dalam satu
+kalimat, sebelum memanggil alat apa pun; jangan memilih sendiri.
+ANGKA HANYA DARI ALAT: pertanyaan data yang baru (lokasi, sisi, tanggal atau hal lain dari yang terakhir dibaca) selalu
+panggil alatnya dulu, juga bila penanya hanya menjawab satu kata. Jangan pernah menyebut angka tanpa
+hasil alat untuk hal itu, atau bilang laporan sudah dibuat sebelum buat_laporan berhasil. Diminta laporan berarti panggil
+buat_laporan, bukan ringkasan; diminta mengunduh laporan yang belum ada: panggil buat_laporan, lalu unduh_laporan.
+Ingat aturan BAHASA di awal: jawab dalam bahasa penanya."""
 # answered by the panel itself, never by `alat`: it clicks the last report's own download buttons
 UNDUH_LAPORAN = {
 	"name": "unduh_laporan",
@@ -338,8 +348,9 @@ def _check():
 		assert gen["speechConfig"]["voiceConfig"]["prebuiltVoiceConfig"]["voiceName"] == SUARA
 		teks = setup_["systemInstruction"]["parts"][0]["text"]
 		assert teks.startswith(AWAL + asisten.sistem()) and "ringkasan_spbe" not in teks and SUARA_TAMBAHAN in teks and pf in teks, "persona + the asker's context"
-		# Indonesian by default, other languages still heard (Jesse 2026-12-08)
-		assert AWAL.startswith("BAHASA: Bahasa bawaanmu adalah bahasa Indonesia")
+		# the asker's own language from the first sentence (Abel 2026-12-24), Indonesian for a greeting (Jesse 2026-12-08)
+		assert AWAL.startswith("BAHASA: Jawab dalam bahasa yang dipakai penanya") and "Selalu mulai" not in AWAL
+		assert "kecuali penanya jelas" not in SUARA_TAMBAHAN, "the closing reminder pulls answers back to Indonesian"
 		assert setup_["inputAudioTranscription"]["languageCodes"] == [BAHASA, "jv-ID", "su-ID", "en-US"]
 		fns = setup_["tools"][0]["functionDeclarations"]
 		assert {f["name"] for f in fns} == {t["name"] for t in asisten.alat_model()} | {"unduh_laporan"} and "ringkasan_spbe" not in str(fns), fns
