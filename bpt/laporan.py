@@ -127,6 +127,10 @@ def svg_grafik(b) -> str:
 	for i, lab in enumerate(labels):
 		if i % langkah == 0:
 			x = kiri + lebar * (i + 0.5) / n
+			if n <= 4:  # room for a site's whole name, straight under its bar
+				lab = lab if len(lab) <= 88 // n else lab[: 88 // n - 1] + "…"
+				out.append(f'<text x="{x:.1f}" y="{atas + tinggi + 18}" text-anchor="middle" {teks}>{html.escape(lab)}</text>')
+				continue
 			lab = lab if len(lab) <= 14 else lab[:13] + "…"
 			out.append(
 				f'<text x="{x:.1f}" y="{atas + tinggi + 14}" text-anchor="end" transform="rotate(-35 {x:.1f} {atas + tinggi + 14})" '

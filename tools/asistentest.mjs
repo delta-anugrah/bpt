@@ -14,7 +14,7 @@ const GENAI = `export class GoogleGenAI {
   constructor(o) { (window.LIVE ||= {}).opsi = o; }
   get live() { return {connect: async (a) => {
     Object.assign(window.LIVE, {model: a.model, config: a.config, cb: a.callbacks, sent: [], tools: [], closed: 0});
-    return {sendRealtimeInput: (x) => LIVE.sent.push(x), sendToolResponse: (x) => LIVE.tools.push(...x.functionResponses), close: () => LIVE.closed++};
+    return {sendRealtimeInput: (x) => LIVE.sent.push(x), sendClientContent: (x) => LIVE.sent.push({isi: x}), sendToolResponse: (x) => LIVE.tools.push(...x.functionResponses), close: () => LIVE.closed++};
   }}; }
 }`;
 const serve = route => {
@@ -349,6 +349,47 @@ try {
   await S(page, `r.getElementById('tutup').click()`);
   check((await page.evaluate(() => LIVE.closed)) === 1 && !(await S(page, lihat)).open, 'closing the panel ends the session');
   check(!page.errs.length, 'no console errors (voice tools): ' + page.errs);
+  await page.close();
+
+  // a new session is told what was said before, first of all (Abel 2026-12-24: "Mulai lagi" started from nothing)
+  page = await open();
+  await page.locator('#fab').click();
+  await S(page, `r.getElementById('go').click()`);
+  await live(page);
+  await page.waitForFunction(() => LIVE.sent.length > 0, null, {timeout: 5000}).catch(() => {});
+  check(!(await page.evaluate(() => LIVE.sent.some(x => x.isi))), 'nothing said yet: no history sent');
+  await dari(page, {serverContent: {inputTranscription: {text: 'berapa truk hari ini?'}}});
+  await dari(page, {serverContent: {outputTranscription: {text: 'Ada 12 truk.'}, turnComplete: true}});
+  // a session nobody talks in ends by itself: the microphone doesn't stay open for the whole hour
+  await page.evaluate(() => { const asli = performance.now.bind(performance); performance.now = () => asli() + 170000; });
+  await page.waitForTimeout(5500);
+  check((await S(page, lihat)).bicara, 'under 3 quiet minutes the session goes on');
+  await page.evaluate(() => { const asli = performance.now.bind(performance); performance.now = () => asli() + 20000; });
+  await page.waitForFunction(() => LIVE.closed === 1, null, {timeout: 7000}).catch(() => {});
+  const diam = await S(page, `const n = r.querySelector('.msg.note'); return n && n.firstChild.textContent + '|' + n.querySelector('button').textContent`);
+  check(diam === 'Percakapan suara ditutup karena lama tidak ada yang bicara.|Mulai lagi', '3 quiet minutes end the session with a note: ' + diam);
+  await S(page, `r.querySelector('.msg.note button').click()`);
+  await page.waitForFunction(() => LIVE.closed === 0 && LIVE.sent.length > 0, null, {timeout: 5000}).catch(() => {}); // the new session's log
+  const isi = await page.evaluate(() => LIVE.sent[0].isi);
+  check(isi?.turnComplete === false && JSON.stringify(isi.turns) === '[{"role":"user","parts":[{"text":"berapa truk hari ini?"}]},{"role":"model","parts":[{"text":"Ada 12 truk."}]}]',
+    'the new session starts from the conversation: ' + JSON.stringify(isi));
+
+  // an SPBE screen (2026-12-24): opened on the SPBE asked for once its list is in, and then it is "SPBE ini"
+  await page.evaluate(() => {
+    const d = document.createElement('div'); d.innerHTML = '<select class="f-spbe"></select>'; document.body.append(d);
+    frappe.pages['dokumen-spa-lo'] = d;
+    d.firstChild.onchange = () => LOG.pilihan = d.firstChild.value;
+    setTimeout(() => d.firstChild.innerHTML = '<option value="">Semua</option><option value="UJBS">Ujung Berung</option>', 700);
+  });
+  await dari(page, {toolCall: {functionCalls: [{id: 's1', name: 'ringkasan_spbe', args: {}}]}});
+  await page.waitForTimeout(80);
+  check((await S(page, lihat)).keadaan === 'Membaca ringkasan SPBE…', 'the SPBE summary has its own line');
+  await page.waitForFunction(() => LOG.pilihan, null, {timeout: 4000}).catch(() => {});
+  await dari(page, {toolCall: {functionCalls: [{id: 's2', name: 'ringkasan_bpt', args: {}}]}});
+  await page.waitForFunction(() => LOG.alat.length === 2, null, {timeout: 3000}).catch(() => {});
+  const spbeIni = await page.evaluate(() => ({route: LOG.route, pilihan: LOG.pilihan, layar: LOG.alat.at(-1)?.layar}));
+  check(JSON.stringify(spbeIni) === '{"route":"dokumen-spa-lo","pilihan":"UJBS","layar":"UJBS"}', 'an SPBE page opens on its SPBE and tells it as the screen: ' + JSON.stringify(spbeIni));
+  check(!page.errs.length, 'no console errors (voice memory): ' + page.errs);
   await page.close();
 
   // "bacakan …" typed: a voice session, the text sent into it once it opens, nothing to Claude

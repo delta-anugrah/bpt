@@ -52,7 +52,9 @@ BAHASA = "id-ID"
 # hints for writing down what was heard, Indonesian first: Javanese and Sundanese are spoken at BPTs; English so a
 # whole English sentence is still written down well
 TERDENGAR = ["jv-ID", "su-ID", "en-US"]
-SESI_MENIT = 15  # how long one token lives; a connection itself lasts about 10 minutes (Google's limit)
+# how long one token lives, so one conversation: Gemini 4 Live keeps a connection about 60 minutes (Google's session
+# management page, read 2026-12-24); 15 cut people off mid-talk. The panel ends a silent one itself (DIAM).
+SESI_MENIT = 60
 BATAS_SESI = 30  # voice sessions per user per hour
 BATAS_ALAT = 600  # relayed tool calls per user per hour
 BATAS_WAKTU = 20
@@ -214,10 +216,14 @@ def setelan(terbuka=None, layar=None) -> dict:
 def sesi(terbuka: str | None = None, layar: str | None = None) -> dict:
 	"""A single-use token for one voice conversation: {token, model, config} (config only the audio mode, never the
 	locked setup), or {error} the panel shows. The browser
-	talks to Gemini Live with it; the key stays here."""
+	talks to Gemini Live with it; the key stays here. `riwayat`: whether the panel may send the typed chat along, only
+	when the voice covers every topic of that chat (leak hunt 2026-12-24: `suara` off on the BPT side, and the BPT figures
+	typed before still went to Google)."""
 	from bpt import asisten
 
+	penuh = asisten.topik()
 	_jaga()
+	riwayat = asisten.topik() == penuh
 	# named *_key: Frappe's traceback-with-locals snapshot masks locals whose name holds "key", not "kunci"
 	api_key = frappe.conf.get("gemini_api_key")
 	if not api_key:
@@ -258,7 +264,7 @@ def sesi(terbuka: str | None = None, layar: str | None = None) -> dict:
 	asisten._log().info({"user": frappe.session.user, "suara": "sesi", "model": model})
 	# never the setup itself: Google ignores the browser's copy for a locked token, and the persona's examples name a
 	# sample company (leak hunt 2026-12-08)
-	return {"token": token, "model": model, "config": {"responseModalities": config["responseModalities"]}}
+	return {"token": token, "model": model, "config": {"responseModalities": config["responseModalities"]}, "riwayat": riwayat}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -357,7 +363,20 @@ def _check():
 		assert all(f["behavior"] == "BLOCKING" and f["parametersJsonSchema"]["type"] == "object" for f in fns)
 		assert "parameters" not in fns[0], "JSON Schema only: the two fields are mutually exclusive"
 		# the browser gets the token, never the setup (persona, context, tools)
-		assert out["config"] == {"responseModalities": ["AUDIO"]} and set(out) == {"token", "model", "config"}, out
+		assert out["config"] == {"responseModalities": ["AUDIO"]} and set(out) == {"token", "model", "config", "riwayat"}, out
+		# the typed chat goes along only while the voice covers every topic of it (leak hunt 2026-12-24)
+		assert out["riwayat"] is True, out
+		siapa, tabel, asli_baris = frappe.session.user, akses.baris(), akses.baris
+		try:
+			frappe.set_user(next(x for x in setup.SITUS if x["jenis"] == "SPBE")["pemilik"])  # owns a BPT and an SPBE
+			for mati, boleh_kirim in ((set(), True), ({"suara"}, False)):
+				akses.baris = lambda mati=mati: {**tabel, peran.PEMILIK: set(tabel[peran.PEMILIK]) - mati}
+				frappe.local.cache.clear()
+				assert sesi()["riwayat"] is boleh_kirim, f"BPT side without {mati}: the typed chat reaches Google"
+		finally:
+			akses.baris = asli_baris
+			frappe.set_user(siapa)
+			frappe.local.cache.clear()
 		# model and voice from site config
 		frappe.local.conf.update({"bpt_gemini_model": "gemini-3.8-live", "bpt_gemini_suara": "Puck"})
 		sesi()

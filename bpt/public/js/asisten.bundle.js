@@ -318,6 +318,7 @@ const KEY = window.frappe?.utils?.is_mac?.() ? "ketuk ⌥ kanan" : "ketuk Alt ka
 // what each tool is doing, while the voice model waits for it (bpt.asisten._langkah's words)
 const LANGKAH = {
 	ringkasan_bpt: () => "Membaca ringkasan BPT…",
+	ringkasan_spbe: () => "Membaca ringkasan SPBE…",
 	struktur_data: (a) => `Melihat struktur ${a.doctype || "data"}…`,
 	cari_data: (a) => `Mencari di ${a.doctype || "data"}…`,
 	buka_dokumen: (a) => `Membuka ${a.doctype || "dokumen"}…`,
@@ -365,6 +366,10 @@ const MIC_ERR = {
 	NotReadableError: "Mikrofon sedang dipakai aplikasi lain. Tutup aplikasi itu, lalu coba lagi.",
 };
 const EARLY = 375; // microphone chunks (40 ms each) kept while the connection is being made: 15 s
+const DIAM = 180000; // ms without a word from either side before a voice session ends itself
+const INGAT = 12; // turns of the chat a new voice session is told
+// the SPBE pages' own SPBE select: what `layarSitus` reads and `pilihSpbe` sets
+const PILIH_SPBE = { "data-kendaraan": ".pilih-spbe", "cctv-gate": ".c-spbe", "dokumen-spa-lo": ".f-spbe", "laporan-spbe": ".ls-spbe" };
 
 // The vendored Gemini SDK (bpt/public/vendor, 1.3 MB, from the cow ERP), fetched while the page is idle so a tap does
 // not wait for it. Imported by a variable URL, so esbuild leaves it out of this bundle. A failed download is not kept: the next try asks again under a new URL.
@@ -399,7 +404,7 @@ const HTML = `
   <div class="langkah" id="langkah" aria-live="polite"></div>
   <div class="prog" id="prog"></div>
   <form id="form">
-    <textarea id="q" rows="1" maxlength="8000" placeholder="Tanya data BPT…" aria-label="Pertanyaan"></textarea>
+    <textarea id="q" rows="1" maxlength="8000" placeholder="Tanya data ${topikSaya().map((t) => t.toUpperCase()).join(" atau ")}…" aria-label="Pertanyaan"></textarea>
     <button class="go" id="go" type="submit"></button>
   </form>
   <div class="hm" id="hm" role="dialog" aria-modal="true" aria-labelledby="hmJudul" hidden>
@@ -625,10 +630,13 @@ function mount() {
 
 	// Camera moves for BPT Live: open the page when elsewhere (on the BPT a move names), wait for its twin, then one
 	// move after another. A move with `bpt` makes the page switch to that BPT first (bpt.live.twin queues the moves).
-	// the BPT the screen shows, for "BPT ini" (Abel 2026-12-09: on PT Dewata Gas the answer was another BPT's); the
-	// server keeps it only when it is one of the asker's BPTs
-	function layarBpt() {
+	// the site the screen shows, for "BPT ini" (Abel 2026-12-09: on PT Dewata Gas the answer was another BPT's) and
+	// "SPBE ini" (2026-12-24): a site's name or a gate code; the server keeps it only when it is one of the asker's
+	function layarSitus() {
 		const [a, b, c] = frappe.get_route();
+		if (PILIH_SPBE[a]) return frappe.pages[a]?.querySelector(PILIH_SPBE[a])?.value || "";
+		if (a === "spbe-live") return frappe.pages[a]?.ctl?.layar?.() || "";
+		if (a === "Form" && b === "SPBE") return c || "";
 		if (a === "bpt-live") return window.bpt?.live?.twin?.layar?.() || "";
 		if (a === "Form" && b === "Plant Floor") return c || "";
 		if (a === "query-report") return frappe.query_report?.get_filter_value?.("plant_floor") || "";
@@ -656,6 +664,20 @@ function mount() {
 	function bukaHalaman(b) {
 		if (Object.keys(b.route_options || {}).length) frappe.route_options = b.route_options;
 		frappe.set_route(...b.route);
+		if (b.pilih && PILIH_SPBE[b.route[0]]) pilihSpbe(b.route[0], b.pilih);
+	}
+	// an SPBE page on the SPBE that was asked for: its own select, once the page has loaded its list
+	async function pilihSpbe(hal, nilai) {
+		for (let i = 0; i < 75; i++) {
+			const s = frappe.pages[hal]?.querySelector(PILIH_SPBE[hal]);
+			if ([...(s?.options || [])].some((o) => o.value === nilai)) {
+				if (s.value === nilai) return;
+				s.value = nilai;
+				return s.dispatchEvent(new Event("change", { bubbles: true })); // the page's jQuery handler hears it
+			}
+			await new Promise((ok) => setTimeout(ok, 200));
+			if (frappe.get_route()[0] !== hal) return; // left meanwhile
+		}
 	}
 
 	const klikUnduh = (acts, format) => {
@@ -675,6 +697,12 @@ function mount() {
 		klikUnduh(terakhir, format);
 		return true;
 	}
+
+	// the last n turns, starting with a question
+	const riwayat = (n) => {
+		const h = history.slice(-n);
+		return h[0]?.role === "assistant" ? h.slice(1) : h;
+	};
 
 	// ----- typed questions: Claude. While a voice session runs, the text goes into it and the answer comes back spoken.
 	async function kirimTanya(text) {
@@ -696,8 +724,7 @@ function mount() {
 		tawar = false;
 		if (minta?.saja) return unduhTerakhir(minta.format); // not in history: it is no question for the model
 		history.push({ role: "user", content: text });
-		let h = history.slice(-12);
-		if (h[0].role !== "user") h = h.slice(1);
+		const h = riwayat(12);
 		busy = true;
 		dress();
 		reqId = Math.random().toString(36).slice(2);
@@ -706,7 +733,7 @@ function mount() {
 		try {
 			// the BPT open in BPT Live: a station move without a BPT runs there, so its names and count come from there
 			const terbuka = window.bpt?.live?.twin?.terbuka?.() || "";
-			const r = await frappe.xcall("bpt.asisten.tanya", { messages: JSON.stringify(h), request_id: reqId, terbuka, layar: layarBpt() }, "POST");
+			const r = await frappe.xcall("bpt.asisten.tanya", { messages: JSON.stringify(h), request_id: reqId, terbuka, layar: layarSitus() }, "POST");
 			if (r.error) throw new Error(r.error);
 			history.push({ role: "assistant", content: r.markdown });
 			jawaban(r);
@@ -740,9 +767,9 @@ function mount() {
 	//   the model and config passed below change nothing (Google's own sample passes them too);
 	//   sendRealtimeInput({audio | text}) with 16 kHz PCM in; serverContent.modelTurn.parts[].inlineData (24 kHz PCM) and
 	//   the transcriptions out; every tool is BLOCKING (the model waits for the record, then speaks), answered with
-	//   sendToolResponse; serverContent.interrupted drops the queued audio; goAway comes before the ~10-minute limit.
-	// ponytail: no session resumption, so one voice conversation ends at about ten minutes and "Mulai lagi" starts a fresh
-	// one. Add sessionResumption to the token and reconnect on goAway when conversations run longer.
+	//   sendToolResponse; serverContent.interrupted drops the queued audio; goAway comes before the ~60-minute limit.
+	// A new session knows what was said before, typed or spoken: the last turns go in first as clientContent (Abel
+	// 2026-12-24: "Mulai lagi" started from nothing), which starts no answer by itself (turnComplete false).
 	async function startVoice(antre = []) {
 		if (v || busy) return;
 		hmTutup(); // a recording in the voices' modal stops; the conversation needs the panel in view
@@ -754,8 +781,10 @@ function mount() {
 		// the audio context is made inside the tap, or the browser starts it suspended
 		const me = (v = {
 			ctx: new AudioContext(), playing: new Set(), playAt: 0, live: {}, cancelled: new Set(),
-			pending: 0, mic: 0, lm: 0, lo: 0, early: [], antre: [...antre], laporan: [], t0: performance.now(),
+			pending: 0, mic: 0, lm: 0, lo: 0, early: [], antre: [...antre], laporan: [], t0: performance.now(), aktif: performance.now(),
 		});
+		// a timer, not `frame`: a hidden tab draws no frames, and that is where a forgotten session stays
+		me.jaga = setInterval(() => v === me && diam(me) && endVoice("Percakapan suara ditutup karena lama tidak ada yang bicara.", true), 5000);
 		me.ctx.resume?.().catch(() => {});
 		kata.textContent = "";
 		lapisan.classList.remove("cc");
@@ -766,7 +795,7 @@ function mount() {
 			// worklet. The user is heard from the moment the microphone is on: what is said while the connection is still
 			// being made is kept (up to 15 s) and sent first.
 			const terbuka = window.bpt?.live?.twin?.terbuka?.() || "";
-			const token = panggil("bpt.suara.sesi", { terbuka, layar: layarBpt() }).then((s) => {
+			const token = panggil("bpt.suara.sesi", { terbuka, layar: layarSitus() }).then((s) => {
 				if (s?.error || !s?.token) throw new Error(s?.error || "Asisten suara belum bisa tersambung.");
 				return s;
 			});
@@ -812,6 +841,11 @@ function mount() {
 				},
 			});
 			if (v !== me) return session.close();
+			const lalu = s.riwayat ? riwayat(INGAT) : []; // false: the voice may not cover all this chat is about (`suara.sesi`)
+			if (lalu.length) {
+				const turns = lalu.map((t) => ({ role: t.role === "user" ? "user" : "model", parts: [{ text: t.content.slice(0, 2000) }] }));
+				session.sendClientContent({ turns, turnComplete: false });
+			}
 			for (const audio of me.early) session.sendRealtimeInput({ audio });
 			me.early = [];
 			me.session = session;
@@ -845,6 +879,8 @@ function mount() {
 		if (sc.outputTranscription?.text) caption(me, "model", sc.outputTranscription.text);
 		if (sc.turnComplete || sc.interrupted) commit(me);
 	}
+	// nobody talks: the microphone doesn't stay open to Google for the whole hour a session may last
+	const diam = (me) => performance.now() - me.aktif > DIAM;
 	function play(me, { data, mimeType }) {
 		// gapless: each chunk starts where the one before ends
 		const pcm = pcmOf(data);
@@ -874,6 +910,7 @@ function mount() {
 		return line;
 	}
 	function caption(me, role, text) {
+		me.aktif = performance.now();
 		// the question above the answer forming and above what the tools showed; the answer at the end
 		const above = role === "user" ? me.live.model?.el || me.live.alat : null;
 		const b = (me.live[role] ||= { text: "", el: bubble(role === "user" ? "u" : "b lisan", "", above) });
@@ -913,7 +950,7 @@ function mount() {
 					: { error: format.length ? "Belum ada laporan di chat ini." : "Format harus xlsx, pdf atau pptx." };
 			} else {
 				const terbuka = window.bpt?.live?.twin?.terbuka?.() || "";
-				const r = await panggil("bpt.suara.alat", { name: fc.name, args, terbuka, layar: layarBpt() });
+				const r = await panggil("bpt.suara.alat", { name: fc.name, args, terbuka, layar: layarSitus() });
 				response = r.salah ? { error: r.hasil } : { result: r.hasil };
 				if (v === me && !me.cancelled.has(fc.id)) {
 					if (r.laporan) {
@@ -935,6 +972,7 @@ function mount() {
 	}
 	function release(me) {
 		// the microphone, the speaker and the socket; safe to call twice
+		clearInterval(me.jaga);
 		me.stream?.getTracks().forEach((t) => t.stop());
 		if (me.ctx.state !== "closed") me.ctx.close();
 		me.session?.close();
@@ -982,6 +1020,7 @@ function mount() {
 		if (!me) return;
 		me.raf = requestAnimationFrame(frame);
 		const talking = me.playing.size > 0;
+		if (talking || me.pending) me.aktif = performance.now();
 		// no spinner while Gemini connects: the microphone is already on and what is said is kept
 		const [txt, mode] = !me.hearing
 			? ["", "listening"]

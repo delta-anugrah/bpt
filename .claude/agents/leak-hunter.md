@@ -84,9 +84,10 @@ Check every change against the bypass classes found so far:
     `_jenis_situs`, and a refusal names only its own sites (`_situs_pilihan`). Voice and `unduh` are judged per side through
     `sempitkan("suara"/"unduh")`, never on the union (a dual owner with `suara` off on its BPT side must not talk BPT).
     People are never read: `TANPA_FIELD` is refused by `_pribadi` in fields, filters, group/order, Link hops and reports,
-    and rows with `deleted_at` set (`HIDUP_DT`) are no data.
+    and rows with `deleted_at` set (`HIDUP_DT`) are no data. The screen's site (`layar`) and `buka_halaman`'s `spbe` count only through
+    `_satu_spbe` (the asker's own SPBEs), and `spbe`/`tab` and the `harian` enum follow the topics (`alat_model`). `_bisa_ubah` is help text, never a guard.
     Voice (`bpt/suara.py`, Gemini Live, Jesse 2026-12-07): the key never reaches a browser; `sesi` mints a single-use
-    token (`uses` 1, 15 min, a new session within 2 min) whose `bidiGenerateContentSetup` locks model, voice, the
+    token (`uses` 1, 60 min `SESI_MENIT`, a new session within 2 min) whose `bidiGenerateContentSetup` locks model, voice, the
     persona (`asisten.sistem()` + `_konteks` of the asker, tools `alat_model()`) and the tools, so the browser cannot change them; the key lives
     only in a local named `*_key` and every exception around the call is caught (no error snapshot or log line shows
     it). `alat` runs a relayed tool only through `asisten.jalankan` → `run_tool` (the same four locks, as the asker,
