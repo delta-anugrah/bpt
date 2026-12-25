@@ -223,13 +223,13 @@ map, and note it in `twin.md` (SPBE Live).
 
 ## One PT, a BPT and an SPBE: v0.0.106, Abel 2026-12-17
 
-One Company may run one BPT and one SPBE (`bengkel.tambah_lokasi`, "+ Tambah SPBE" / "+ Tambah BPT" on the Bengkel
+One Company may run one BPT and one SPBE (`bengkel.tambah_lokasi`, "Tambah SPBE" / "Tambah BPT" on the Bengkel
 page; PR #203, live on the cloud and the demo). Left:
 
 - Bengkel page UI, seen on the cloud after UJB's SPBE was added (Abel 2026-12-18):
-  - A card's footer buttons (+ Tambah PC, Reset OTP Pemilik, + Tambah SPBE/BPT, Nonaktifkan) overflow the card;
+  - A card's footer buttons (Tambah PC, Reset OTP Pemilik, Tambah SPBE/BPT, Nonaktifkan) overflow the card;
     Nonaktifkan is cut off at the right edge. They should wrap.
-  - The "+ Tambah SPBE" dialog prefilled Kode with the existing site's code (UJB, "Kode ini sudah dipakai.") instead
+  - The "Tambah SPBE" dialog prefilled Kode with the existing site's code (UJB, "Kode ini sudah dipakai.") instead
     of `saran_kode` (UJBS).
   - An SPBE card's sub line is cluttered ("<PT> - SPBE · UJB · kode UJBS · Kota Bandung · MOR 3").
   - The page name "Bengkel" reads as BPT only while it onboards SPBEs too (its tabs: Bengkel = BPT, SPBE).

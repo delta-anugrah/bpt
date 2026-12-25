@@ -30,7 +30,8 @@ body.bpt-fiori .bpt-dokumen .fio-filter .centang input { margin: 0; }
 
 /* table: the document cell is the row's title (bold number, type tag, notes) */
 body.bpt-fiori .bpt-dokumen table.fio-tabel td { vertical-align: top; }
-/* eight columns plus three row actions: a tighter gutter keeps them inside a 1440 px window */
+/* eight columns plus three row actions with icons: a tighter gutter and a second line for the third keep them inside a
+   1440 px window */
 body.bpt-fiori .bpt-dokumen table.fio-tabel th,
 body.bpt-fiori .bpt-dokumen table.fio-tabel td { padding-left: 0.75rem; padding-right: 0.75rem; }
 body.bpt-fiori .bpt-dokumen table.fio-tabel tr > :first-child { padding-left: 1.25rem; }
@@ -57,7 +58,7 @@ body.bpt-fiori .bpt-dokumen .ket {
 body.bpt-fiori .bpt-dokumen .ket .alasan { flex-basis: 100%; overflow-wrap: anywhere; }
 /* the row action set at the right end; on narrow screens it scrolls with the row, as in a Fiori responsive table */
 body.bpt-fiori .bpt-dokumen table.fio-tabel .kol-aksi { width: 1%; }
-body.bpt-fiori .bpt-dokumen .aksi { display: flex; gap: 0.25rem; justify-content: flex-end; white-space: nowrap; }
+body.bpt-fiori .bpt-dokumen .aksi { display: flex; flex-wrap: wrap; min-width: 11rem; gap: 0.25rem; justify-content: flex-end; white-space: nowrap; }
 /* Fiori's growing list trigger: a full-width "more" bar under the rows */
 body.bpt-fiori .bpt-dokumen .lagi .fio-tombol {
 	width: 100%;
@@ -129,7 +130,7 @@ body.bpt-fiori .bpt-dok-peta > .label { grid-column: 1 / -1; font-weight: 700; }
 body.bpt-fiori .bpt-dok-peta label { display: flex; flex-direction: column; gap: 0.25rem; margin: 0; }
 body.bpt-fiori .bpt-dok-jumlah { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0.5rem 0; }
 body.bpt-fiori .bpt-dok-impor .fio-gulir { max-height: 50vh; overflow: auto; }
-body.bpt-fiori .bpt-dokumen .f-cari { min-width: 14rem; }
+body.bpt-fiori .bpt-dokumen .fio-filter label:has(.f-cari) { flex-basis: 15rem; }
 
 @media (max-width: 767px) {
 	body.bpt-fiori .bpt-dokumen .fio-filter .centang { flex: none; }

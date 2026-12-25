@@ -144,7 +144,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   rows stay), and `spbe.data` for SPBE-UJI3 is empty; a gate photo on CNR's newest visit (`spbe_live._foto`, 2026-12-21):
   mor3 sees its Foto masuk thumbnail and the "Simulasi" pill, CNR's owner the pill and no image; the MBD owner (BPT only) has no icon and lands back on the Desk home; on
   cloud.localhost (migrated) as Administrator the Bengkel
-  page's toolbar "Tambah PC SPBE" shows the SPBE field (closed with Batal, nothing made) and "+ Daftar SPBE" its "SPBE (lokasi)" pick (closed, nothing made); a BPT's Tambah PC sits in its PT view, `bengkel_dua_desk.mjs`.
+  page's toolbar "Tambah PC SPBE" shows the SPBE field (closed with Batal, nothing made) and "Daftar SPBE" its "SPBE (lokasi)" pick (closed, nothing made); a BPT's Tambah PC sits in its PT view, `bengkel_dua_desk.mjs`.
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
 - `node hapus_desk.mjs` (2026-12-24): deleting SPBE data in real Desk on a tunggal dev site with seed_demo's users
   (`CRAWL_SITE`, `HAPUS_PORT`): the checkboxes on Data Kendaraan, Master SPBE and Dokumen SPA/LO as Administrator, none as
@@ -152,7 +152,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   typed. Commits a throwaway SPBE ZZPWH and removes it. Stills `out/hapus_*.jpg`; last line `hapus_desk: lulus`.
 - `node dokumen_desk.mjs`: the page `dokumen-spa-lo` in real Desk (2026-12-15/16; needs `bench start`, seed_demo's users and a gate
   row linked to PT Chunur, made once with `bench execute bpt.spbe.isi_uji`, see its header). As pertamina, mor3 and pemilik.smd:
-  the list, Buat an LO through the dialog (the toolbar's "+ Buat SPA/LO", `.buat`; a row is found by `.nomor[data-nomor]`,
+  the list, Buat an LO through the dialog (the toolbar's "Buat SPA/LO", `.buat`; a row is found by `.nomor[data-nomor]`,
   since `<wbr>` splits the number's text), Ubah with a reason (a too-short one stays open), the Riwayat dialog, Ubah of the
   vehicle, Batalkan with a reason; no raw code on the page or Desk's `dokumen-spbe` list and form; mor3 is offered no MOR 1
   SPBE. Then (2026-12-22) as mor3 Import Excel of an xlsx it generates with the bench's openpyxl (one ready LO, one with an unknown company: preview counts and mapping, the result, the search box finding the draft, Lengkapi turning it Belum dipakai; both cancelled at the end). First (2026-12-17) as mor3 the three Master SPBE sidebar items: each opens `master-spbe?tab=`, titles the browser tab and is the one active item; the Desk tile reads "Dokumen & Data SPBE". Fails on a dialog, JS error or 4xx/5xx. Stills `out/dokumen_*.jpg`; last line `dokumen_desk: lulus`.
@@ -257,6 +257,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   empty Riwayat tag; Tambah Data's wizard (an empty name refused inline, a new company, one truck, one AMT, the summary, one save, all three listed) and the search box (a plate typed without spaces finds only it, a made-up text the "Tidak ada ... yang cocok" line); as pertamina: MOR 3 listed with no Tambah, Tambah Data or Ubah. No raw code on the page; deletes its rows at
   the end. Fails on a dialog, JS error or 4xx/5xx. Stills `out/master_*.jpg`; last line `master_desk: lulus`.
 - `node unduh_desk.mjs`: the Unduh button and table scroll in real Desk (Abel 2026-12-23; `bench start`, a tunggal site with seed_demo's users and SPBE data). As mor3 and Administrator at 1280, 768 and 390 px: button on screen, page no wider than the window, a wide table scrolls in its own box with a sticky header, Excel and PDF download, no "driver"/"pengemudi" on screen; Data Kendaraan asks a period first; Rekap Harian and Status Stasiun download from their Unduh menu. Env `WEB`, `CRAWL_SITE`, `BPT_BENCH`, `BPT_CHROME`, `UNDUH_USER`, `UNDUH_HALAMAN` (comma lists, to run parts side by side). Stills `out/unduh_*.png`; last line `unduh_desk: lulus`.
+- `node ikon_desk.mjs` (needs `bench start`, the assets built and seed_demo's users; env `WEB`, `IKON_USER`, `IKON_HALAMAN` narrows the pages): every labelled Desk button has one icon that adds no text and cuts no label, at 1440 and
+  390 px, dialogs of Dokumen SPA/LO and Master SPBE included (`brand.md`, Icons on buttons). Stills `out/ikon_*.png`; last line `ikon_desk: lulus`.
 - `node fiori_desk.mjs`: the SPBE and BPT screens in their Fiori look (Abel 2026-12-19, BPT's 2026-12-20; needs `bench
   start` and seed_demo's users; env `CRAWL_SITE`, `BPT_BENCH`, `LAYAR=<name,...>`, `LEBAR=<w,...>`, `TUNGGU_MS`).
   Twenty-three screens (master-spbe's three lists, dokumen-spa-lo as mor3 and as pertamina, data-kendaraan,
@@ -269,7 +271,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   error (a TypeError, ReferenceError or SyntaxError Frappe only logged counts too) or a 5xx. At 1440 also: each Master
   SPBE list marks only its own sidebar item and `bpt.master.kode_dari` suggests the expected codes; on dokumen-spa-lo the
   Status filter opens the `.fio-pilihan` list without a visible search box (5 options), typing "belum dipakai" and Enter sets
-  it and turns it blue, the toolbar's "+ Buat SPA/LO" opens a centred dialog with the generated placeholders ("Pilih
+  it and turns it blue, the toolbar's "Buat SPA/LO" opens a centred dialog with the generated placeholders ("Pilih
   SPBE", "Ketik nomor dokumen"), and Jenis opens its list inside the dialog, Escape closing the list only. Stills
   `out/fiori/<screen>-<width>.png` (plus `dokumen-filter-1440.png`, `dokumen-dropdown-1440.png`); last line `fiori_desk: lulus`.
 - `node spbe_live_desk.mjs`: SPBE Live in real Desk (Abel 2026-11-30; needs `bench start` and seed_demo's users, CNR
@@ -289,7 +291,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
 - `node bengkel_dua_desk.mjs`: the Bengkel page's one-PT-two-sites screens (2026-12-17; needs `bench start` and `cloud.localhost`, mode sumber and
   migrated; env `CRAWL_SITE`, `BPT_PORT`, `BPT_BENCH`; Administrator by `bpt_sesi_bench`, no OTP). Makes a throwaway PT
   (PT Uji Dua Lokasi, UJ2, BPT UJ2B and its owner) through the bench; on `/desk/bengkel` (the PT list, Abel 2026-12-18) its row opens the PT view
-  `?pt=<Company>`, whose BPT section has "+ Tambah SPBE";
+  `?pt=<Company>`, whose BPT section has "Tambah SPBE";
   its dialog is prefilled (kode UJ2S, the BPT's coordinates, kota, wilayah, MOR 3 and Max read-only, a bad kode refused in the
   browser), Buat makes the SPBE, the owner dialog opens with `akun_lama` ticked and the PT owner's e-mail, the PC step is skipped,
   the PT view shows both sections and no Tambah button, the list row shows both sites, a Paket change

@@ -314,7 +314,7 @@ bpt.bengkel.pasang = function (page) {
 		<div class="ringkas"></div>
 		<div class="alat"><input type="search" class="form-control cari" placeholder="Cari PT, kode atau kota…">
 			<select class="form-control urut" aria-label="Urutkan">${URUT.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>
-			<button class="btn btn-sm tombol" data-a="spbebaru" title="Lokasi SPBE yang sudah ada tapi belum punya gate">+ Daftar SPBE</button>
+			<button class="btn btn-sm tombol" data-a="spbebaru" title="Lokasi SPBE yang sudah ada tapi belum punya gate">Daftar SPBE</button>
 			<button class="btn btn-sm tombol" data-a="pcspbe">Tambah PC SPBE</button>
 			<span class="hidup">Diperbarui otomatis saat PC aktivasi, lapor atau dicabut</span></div>
 		<div class="blok rilis" hidden><div class="kepala"></div>
@@ -619,9 +619,9 @@ bpt.bengkel.pasang = function (page) {
 		return blok ? `<div class="bagian"><span class="catatan">Gate SPBE tanpa lokasi</span></div><div class="kisi">${blok}</div>` : "";
 	}
 
-	// the PT view: header (package, owners), one section per site, then "+ Tambah SPBE/BPT" for a PT with one site
+	// the PT view: header (package, owners), one section per site, then "Tambah SPBE/BPT" for a PT with one site
 	function halamanPt(pt) {
-		const kembali = '<button class="btn btn-sm tombol kembali">← Semua PT</button>';
+		const kembali = '<button class="btn btn-sm tombol kembali">Semua PT</button>';
 		const situs = semuaSitus().filter((b) => b.company === pt);
 		if (!situs.length) {
 			return `<div class="pt-detail" data-pt="${esc(pt)}">${kembali}<div class="pesan">${dimuat ? "PT tidak ditemukan." : "Memuat…"}</div></div>`;
@@ -645,7 +645,7 @@ bpt.bengkel.pasang = function (page) {
 		const adaPemilik = hidup.find((b) => (b.pemilik || []).some((p) => p.aktif));
 		const aksiPemilik = [
 			adaPemilik ? tombol("reset", "Reset OTP Pemilik", adaPemilik) : "",
-			tanpaPemilik ? tombol("pemilik", "+ Tambah Pemilik", tanpaPemilik) : "",
+			tanpaPemilik ? tombol("pemilik", "Tambah Pemilik", tanpaPemilik) : "",
 		]
 			.filter(Boolean)
 			.join(" ");
@@ -660,7 +660,7 @@ bpt.bengkel.pasang = function (page) {
 		const b = situs[0];
 		const tambahLain =
 			situs.length === 1 && !b.saudara && !b.nonaktif
-				? `<button class="btn btn-sm tombol tambah-lain" data-a="tambahlokasi" data-pf="${esc(b.plant_floor)}">${b.jenis === "SPBE" ? "+ Tambah BPT" : "+ Tambah SPBE"}</button>`
+				? `<button class="btn btn-sm tombol tambah-lain" data-a="tambahlokasi" data-pf="${esc(b.plant_floor)}">${b.jenis === "SPBE" ? "Tambah BPT" : "Tambah SPBE"}</button>`
 				: "";
 		return `<div class="pt-detail" data-pt="${esc(pt)}">${kembali}${kepala}${bagian}${tambahLain}</div>`;
 	}
@@ -677,7 +677,7 @@ bpt.bengkel.pasang = function (page) {
 			? `${esc(b.operator)} akun`
 			: '<span class="text-muted">Belum ada</span>';
 		// an SPBE's PC belongs to its gate row: an SPBE site without one registers it first
-		const tambahPc = !spbe || b.gerbang ? tombol("pc", "+ Tambah PC", b) : tombol("gerbang", "+ Daftarkan Gate", b);
+		const tambahPc = !spbe || b.gerbang ? tombol("pc", "Tambah PC", b) : tombol("gerbang", "Daftarkan Gate", b);
 		const aksi = b.nonaktif ? tombol("aktifkan", "Aktifkan lagi", b, "utama") : [tambahPc, tombol("nonaktifkan", "Nonaktifkan", b, "bahaya")].join("");
 		// the gate row's "Daftar dari tablet" switch (design 2026-12-22): only an SPBE with a gate row has one
 		const tablet =
@@ -742,7 +742,7 @@ bpt.bengkel.pasang = function (page) {
 				<div class="judul">${s ? esc(s.nama_spbe) : "Tanpa SPBE"}</div>
 				<div class="sub">${s ? [s.nama, s.mor].map(esc).join(" · ") : "SPBE-nya sudah dihapus"}</div></div></div>
 			${daftarPc(pcs, "Belum ada PC. Klik Tambah PC.")}
-			${s ? `<div class="kaki"><button class="btn btn-sm tombol" data-a="pcspbe" data-spbe="${esc(s.nama)}">+ Tambah PC</button></div>` : ""}</div>`;
+			${s ? `<div class="kaki"><button class="btn btn-sm tombol" data-a="pcspbe" data-spbe="${esc(s.nama)}">Tambah PC</button></div>` : ""}</div>`;
 	}
 
 	// PT Baru: the first site's kind, then the BPT Baru or SPBE Baru flow
@@ -780,7 +780,7 @@ bpt.bengkel.pasang = function (page) {
 		const d = dialog({
 			title: spbe ? "SPBE Baru" : "BPT Baru",
 			fields: [
-				...(spbe ? [{ fieldname: "catatan", fieldtype: "HTML", options: '<p class="text-muted small">PT yang sudah punya BPT: buka PT-nya lalu klik "+ Tambah SPBE", bukan di sini.</p>' }] : []),
+				...(spbe ? [{ fieldname: "catatan", fieldtype: "HTML", options: '<p class="text-muted small">PT yang sudah punya BPT: buka PT-nya lalu klik "Tambah SPBE", bukan di sini.</p>' }] : []),
 				{
 					hidden: spbe ? 1 : 0,
 					fieldname: "pilih",
@@ -1120,7 +1120,7 @@ bpt.bengkel.pasang = function (page) {
 	const situsSaudara = (b) => b.saudara && [...(data.bengkel || []), ...(data.situs_spbe || [])].find((x) => x.plant_floor === b.saudara.plant_floor);
 	const emailPemilik = (b) => ((b && b.pemilik) || []).find((p) => p.aktif)?.email || "";
 
-	// "+ Tambah SPBE" on a BPT's card, "+ Tambah BPT" on an SPBE's (tambah_lokasi): the new site joins the same PT and
+	// "Tambah SPBE" on a BPT's card, "Tambah BPT" on an SPBE's (tambah_lokasi): the new site joins the same PT and
 	// takes its MOR, package and owner; then the owner step (the PT's account picked) and the first PC
 	function tambahLokasi(b) {
 		const jenis = b.jenis === "SPBE" ? "BPT" : "SPBE";

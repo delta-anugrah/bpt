@@ -268,7 +268,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 					const alat = isi.find(".dok-alat").empty();
 					if (sim.length) $('<button class="fio-tombol simulasi"></button>').text("Simulasi mySAP").on("click", simulasi).appendTo(alat);
 					if (bisaBuat) $('<button class="fio-tombol impor"></button>').text("Import Excel").on("click", impor).appendTo(alat);
-					if (bisaBuat) $('<button class="fio-tombol utama buat"></button>').text("+ Buat SPA/LO").on("click", buat).appendTo(alat);
+					if (bisaBuat) $('<button class="fio-tombol utama buat"></button>').text("Buat SPA/LO").on("click", buat).appendTo(alat);
 				}
 				if (!tambah) hapus.mulai(r.bisa_hapus, "dokumen");
 				gambar(r.baris, tambah);

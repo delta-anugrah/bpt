@@ -186,7 +186,7 @@ bpt.master.pasang = function (page, wrapper) {
 		// Tambah sits in the table toolbar (Fiori: a list's create action), only for a writer (the server refuses anyway)
 		const alat = isi.find(".ms-alat").empty();
 		if (data.bisa_ubah)
-			$('<button class="fio-tombol utama tambah"></button>').text(`+ Tambah ${t.nama}`).on("click", t.tambah).appendTo(alat);
+			$('<button class="fio-tombol utama tambah"></button>').text(`Tambah ${t.nama}`).on("click", t.tambah).appendTo(alat);
 		const tempat = isi.find(".bungkus").empty();
 		hapus.mulai(data.bisa_hapus, tab);
 		if (!data.mor) return tempat.append(kosong("Tidak ada MOR yang bisa Anda lihat."));
@@ -588,7 +588,7 @@ bpt.master.pasang = function (page, wrapper) {
 				tabel.appendChild(baris);
 			});
 			if (!daftar.length) tabel.appendChild(el("div", "kosong", truk_ ? "Belum ada kendaraan." : "Belum ada AMT."));
-			const tambah = el("button", "fio-tombol tambah-baris", truk_ ? "+ Tambah kendaraan" : "+ Tambah AMT");
+			const tambah = el("button", "fio-tombol tambah-baris", truk_ ? "Tambah kendaraan" : "Tambah AMT");
 			tambah.type = "button";
 			tambah.disabled = daftar.length >= BATAS_BARIS;
 			tambah.onclick = () => {

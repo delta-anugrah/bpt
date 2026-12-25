@@ -465,3 +465,13 @@ html:not([data-theme="dark"]) .bpt-beranda {
 	flex-wrap: wrap;
 	gap: 4px;
 }
+
+/* the icon before a button's label (ikon_tombol.bundle.js); a Fiori button spaces it with its own gap */
+.bpt-ikon {
+	flex: none;
+	margin-right: 0.375rem;
+	vertical-align: -3px;
+}
+.fio-tombol .bpt-ikon {
+	margin-right: 0;
+}

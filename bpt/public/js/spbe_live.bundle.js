@@ -36,6 +36,7 @@ const CSS = `.kembali{position:absolute;top:12px;left:16px;width:54px;height:54p
 .sim button:hover{background:#eef3fc}
 .sim button:disabled{opacity:.55;cursor:default}
 .sim .hapus{color:#b42318}
+.sim .bpt-ikon{vertical-align:-3px;margin-right:6px}
 .sim .grup{position:relative}
 .sim .menu{position:absolute;bottom:calc(100% + 6px);left:0;display:flex;flex-direction:column;gap:4px;min-width:150px}
 .sim .ket{background:rgb(255 255 255/.92);border-radius:8px;padding:6px 10px;box-shadow:0 4px 16px rgb(15 23 42/.12);max-width:320px}`;
@@ -200,6 +201,7 @@ bpt.spbe_live.halaman = (host) => {
 	const r = ui.attachShadow({ mode: "open" });
 	// the first view loads under BPT Live's PERTA PAS mark: the map is lifted only once its photos are drawn (peta.siap)
 	r.innerHTML = `<style>${AWAN_CSS}${CSS}</style>${AWAN_HTML}${SIM_HTML}`;
+	bpt.ikon.pasang(r, ".sim button");
 	const simEl = r.querySelector(".sim");
 	const awan = r.querySelector(".awan");
 	const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
