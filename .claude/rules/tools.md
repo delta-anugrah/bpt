@@ -155,14 +155,14 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   the list, Buat an LO through the dialog (the toolbar's "+ Buat SPA/LO", `.buat`; a row is found by `.nomor[data-nomor]`,
   since `<wbr>` splits the number's text), Ubah with a reason (a too-short one stays open), the Riwayat dialog, Ubah of the
   vehicle, Batalkan with a reason; no raw code on the page or Desk's `dokumen-spbe` list and form; mor3 is offered no MOR 1
-  SPBE. Then (2026-12-22) as mor3 Import Excel of an xlsx it generates with the bench's openpyxl (one ready LO, one with an unknown company: preview counts and mapping, the result, the search box finding the draft, Lengkapi turning it Terbuka; both cancelled at the end). First (2026-12-17) as mor3 the three Master SPBE sidebar items: each opens `master-spbe?tab=`, titles the browser tab and is the one active item; the Desk tile reads "Master SPBE". Fails on a dialog, JS error or 4xx/5xx. Stills `out/dokumen_*.jpg`; last line `dokumen_desk: lulus`.
+  SPBE. Then (2026-12-22) as mor3 Import Excel of an xlsx it generates with the bench's openpyxl (one ready LO, one with an unknown company: preview counts and mapping, the result, the search box finding the draft, Lengkapi turning it Belum dipakai; both cancelled at the end). First (2026-12-17) as mor3 the three Master SPBE sidebar items: each opens `master-spbe?tab=`, titles the browser tab and is the one active item; the Desk tile reads "Dokumen & Data SPBE". Fails on a dialog, JS error or 4xx/5xx. Stills `out/dokumen_*.jpg`; last line `dokumen_desk: lulus`.
 - `node cctv_desk.mjs`: the page `cctv-gate` in real Desk (2026-12-20) on a mode sumber dev site (`CRAWL_SITE`, default
   cloud2.localhost, served on `CRAWL_PORT`, default 8037, e.g. `bench serve --port 8037`; `BPT_BENCH` its bench), no seed:
   `bpt.cctv._uji_akun` commits a System Manager, an SPBE User on the site's SPBE Plant Floor and the gate row UJBS, `_uji_hapus`
   removes them at the end; bench sessions, no OTP. Needs site config `bpt_cctv_url` pointing where nothing listens (e.g.
   `http://127.0.0.1:18888`) and `bpt_cctv_kamera` `{"UJBS": ["gate"]}`. The viewer sees UJBS, "Pilih SPBE", then on a pick
   "Menghubungkan..." and "Kamera tidak terjangkau" with "Coba lagi" (UJBS's test PC SPBE online, `cctv._uji_pc_desk`); with
-  that PC offline "PC SPBE sedang offline. Terakhir terhubung ..." with no connecting and no "Coba lagi", then online again
+  that PC offline "PC SPBE sedang tidak terhubung. Terakhir terhubung ..." with no connecting and no "Coba lagi", then online again
   the page's 30 s re-check connects by itself (up to 45 s waited); with no PC "PC SPBE belum terpasang di SPBE ini."; the
   SPBE User's `/desk/cctv-gate` goes back to `/desk`. Serve the bench with `--noreload` while other work edits `.py` files
   (the reloader dropped the test's first request, 2026-12-21).
@@ -268,7 +268,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   overlapping visible text, text cut off by its own box (both judged on the part of a box its overflow-clipping ancestors leave visible; Frappe's placeholder over an empty Select and list cells scrolling under Frappe's sticky right column don't count), a control spilling out of its card, a Frappe dialog, a JS
   error (a TypeError, ReferenceError or SyntaxError Frappe only logged counts too) or a 5xx. At 1440 also: each Master
   SPBE list marks only its own sidebar item and `bpt.master.kode_dari` suggests the expected codes; on dokumen-spa-lo the
-  Status filter opens the `.fio-pilihan` list without a visible search box (5 options), typing "terbuka" and Enter sets
+  Status filter opens the `.fio-pilihan` list without a visible search box (5 options), typing "belum dipakai" and Enter sets
   it and turns it blue, the toolbar's "+ Buat SPA/LO" opens a centred dialog with the generated placeholders ("Pilih
   SPBE", "Ketik nomor dokumen"), and Jenis opens its list inside the dialog, Escape closing the list only. Stills
   `out/fiori/<screen>-<width>.png` (plus `dokumen-filter-1440.png`, `dokumen-dropdown-1440.png`); last line `fiori_desk: lulus`.
@@ -324,7 +324,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   provider calls; `kunci_api._check` fakes them), and typing in its
   dialog sends no request (Frappe's password strength check is off; nothing is saved); /desk/setelan-akses (tunggal and sumber,
   Sistem before Kunci API) shows the matrix (26 feature rows x 11 columns of checkboxes, 7 Paket Max chips, the locked columns
-  not editable, the "Kembalikan bawaan" and "Simpan" buttons; on sumber with a copy connected 2 rows are locked "diisi di on-prem",
+  not editable, the "Kembalikan bawaan" and "Simpan" buttons; on sumber with a copy connected 2 rows are locked "diisi di server Pertamina",
   none elsewhere: cloud.localhost's own config holds `bpt_replikasi_klien`), nothing is saved; /desk/uji-model shows one price-tagged
   card per Setelan Kamera model, and Baca without an image answers "Pilih gambar dulu." with no model call (a real
   read costs: `uji_model._check` fakes the models); every

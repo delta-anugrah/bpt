@@ -695,7 +695,7 @@ body.bpt-fiori .fio-galat {
 	body.bpt-fiori .fio-kepala .fio-judul { font-size: 1.25rem; }
 	body.bpt-fiori .fio-filter label,
 	body.bpt-fiori .fio-field { flex: 1 1 100%; }
-	body.bpt-fiori .fio-filter .fio-filter-ujung { margin-left: 0; width: 100%; justify-content: space-between; }
+	body.bpt-fiori .fio-filter .fio-filter-ujung { margin-left: 0; width: 100%; flex-wrap: wrap; justify-content: space-between; }
 	body.bpt-fiori .fio-toolbar { padding: 0.625rem 1rem; }
 	body.bpt-fiori table.fio-tabel th,
 	body.bpt-fiori table.fio-tabel td { padding: 0.5rem 0.75rem; }

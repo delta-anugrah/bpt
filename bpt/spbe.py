@@ -1676,7 +1676,7 @@ DEMO_KENDARAAN = (
 DEMO_AKTIF = [j for j, k in enumerate(DEMO_KENDARAAN) if k[3] == "ACTIVE"]  # the trucks a visit may use, in order
 DEMO_HOLD = (
 	("QTY_MISMATCH", "Selisih timbang 0,4 persen dari SPA, masih dalam toleransi, disetujui supervisor."),
-	("LICENSE_EXPIRED", "SIM awak habis minggu ini, surat perpanjangan sudah ditunjukkan, diizinkan sekali."),
+	("LICENSE_EXPIRED", "SIM AMT habis minggu ini, surat perpanjangan sudah ditunjukkan, diizinkan sekali."),
 	("DOCUMENT_NOT_FOUND", "Nomor SPA belum masuk sistem, dicek manual ke SAP, dokumen asli sesuai."),
 )
 

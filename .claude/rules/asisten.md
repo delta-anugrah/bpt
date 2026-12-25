@@ -153,7 +153,7 @@ Gemini ask the same and call `unduh_laporan` on a yes, and never announce a tool
   since 2026-12-09 an SPBE's owner or operator on its SPBE topic; the panel mounts on boot `bpt_asisten_topik`.
   The context message names the BPTs the asker may see (name first, then the code: the model reused whatever came
   first in every filter; plus its gudang for whoever reads Warehouse) and the doctypes and reports with the names the
-  BPT sidebar gives them (`_label_id`: DO, Stasiun, Buku Stok, minus the English in brackets; else the `id`
+  BPT sidebar gives them (`_label_id`: Surat Jalan, Stasiun, Buku Stok, minus a leading "Daftar " or the brackets at the end; else the `id`
   translation), which the answers must use, and the latest day with retests (`dasbor.hari_akhir`, the unswitched read under the whitelisted `hari_terakhir`).
   It also names the BPT on the asker's screen (Abel 2026-12-09: on PT Dewata Gas "BPT ini" was answered with the last BPT
   of the list, UJB): the panel's `layarSitus()` sends `layar` to `tanya`, `suara.sesi` and `suara.alat` (BPT Live's open

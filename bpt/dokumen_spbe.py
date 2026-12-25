@@ -126,7 +126,7 @@ def kurang(doc) -> list:
 
 def _jaga_mode() -> None:
 	if replikasi.mode() not in ("tunggal", "sumber"):
-		frappe.throw("Dokumen SPA/LO hanya bisa diubah di server pusat.", frappe.PermissionError)
+		frappe.throw("Dokumen SPA/LO hanya bisa diubah di BPT Auto.", frappe.PermissionError)
 
 
 def _spbe_boleh(kode) -> bool:
@@ -515,9 +515,9 @@ def simulasi(spbe, jumlah) -> dict:
 		fields=["name", "plate_display", "company_id"],
 	)
 	if jumlah.get("SPA") and not truk:
-		frappe.throw("Belum ada kendaraan aktif di Master SPBE MOR ini. SPA butuh kendaraan.")
+		frappe.throw("Belum ada kendaraan aktif di Data SPBE MOR ini. SPA butuh kendaraan.")
 	if not pt:
-		frappe.throw("Belum ada perusahaan aktif di Master SPBE MOR ini.")
+		frappe.throw("Belum ada perusahaan aktif di Data SPBE MOR ini.")
 	acak = random.SystemRandom()
 	oleh = f"{SIMULASI} ({_oleh()})"[:140]
 	dari = now_datetime()
@@ -561,7 +561,7 @@ def batal(name, alasan) -> dict:
 		_tolak_status(ada)
 	# an Excel draft may lack its type until Lengkapi
 	if ada.sumber not in BUATAN_CLOUD or ada.status != "OPEN" or (ada.type not in JENIS and not ada.belum_lengkap):
-		frappe.throw("Hanya dokumen buatan cloud yang masih Terbuka yang bisa dibatalkan.")
+		frappe.throw("Hanya dokumen buatan BPT Auto yang belum dipakai yang bisa dibatalkan.")
 	alasan = _teks("Alasan pembatalan", alasan, ALASAN_EDIT_MIN, 300)
 	doc = frappe.get_doc(DT, name)
 	doc.status, doc.alasan_batal, doc.updated_at = "CANCELLED", alasan, now_datetime()
@@ -968,11 +968,11 @@ def _tafsir(data: list, peta: dict, spbe: str) -> list:
 			elif len(calon) == 1:
 				catatan.append(f"Kendaraan {plat_teks[:20]} milik perusahaan lain, tidak dipakai.")
 			else:
-				catatan.append(f"Plat {plat_teks[:20]} tidak ada di Master SPBE.")
+				catatan.append(f"Plat {plat_teks[:20]} tidak ada di Data SPBE.")
 		if not perusahaan and kendaraan and kendaraan.company_id in pt_id:
 			perusahaan = pt_id[kendaraan.company_id]
 		if pt_teks and not perusahaan:
-			catatan.append(f"Perusahaan {pt_teks[:60]} tidak ada di Master SPBE MOR ini.")
+			catatan.append(f"Perusahaan {pt_teks[:60]} tidak ada di Data SPBE MOR ini.")
 		if jenis == "SPA" and not kendaraan:
 			catatan.append("SPA tanpa kendaraan: gate akan meminta plat.")
 		qty = 0.0
@@ -1023,7 +1023,7 @@ def _tafsir(data: list, peta: dict, spbe: str) -> list:
 	for h in hasil:
 		if h["status"] in ("siap", "belum_lengkap") and not hidup.isdisjoint(kunci_nomor(h["type"], h["number"])):
 			h["status"] = "sudah_ada"
-			h["catatan"].append("Nomor ini sudah ada di server.")
+			h["catatan"].append("Nomor ini sudah ada di BPT Auto.")
 	return hasil
 
 
@@ -1100,7 +1100,7 @@ def impor(spbe, berkas, nama, peta=None) -> dict:
 			frappe.db.rollback(save_point=titik)
 			frappe.clear_messages()
 			h["status"] = "sudah_ada"
-			h["catatan"].append("Nomor ini sudah ada di server.")
+			h["catatan"].append("Nomor ini sudah ada di BPT Auto.")
 		except Exception as e:
 			frappe.db.rollback(save_point=titik)
 			frappe.clear_messages()
@@ -1144,7 +1144,7 @@ def riwayat(name) -> list:
 	"""The edit history of one in-scope SPA/LO, newest first (cloud and gate edits). The history is not replicated."""
 	_baris_sendiri(name)
 	if replikasi.mode() not in ("tunggal", "sumber"):
-		frappe.throw("Riwayat hanya ada di server pusat.")
+		frappe.throw("Riwayat hanya ada di BPT Auto.")
 	baris = frappe.get_all(
 		"Riwayat Dokumen SPBE", filters={"dokumen": name}, fields=["waktu", "oleh", "asal", "alasan", "perubahan"],
 		order_by="waktu desc, creation desc, name desc", limit_page_length=RIWAYAT_MAKS,
@@ -1242,7 +1242,7 @@ def _uji(tpm, setup):
 	assert row.cek_cloud == "Sudah dicek" and row.uom == "CYL" and row.nomor_kunci == "LO:LO/CEK/1" and row.dibuat_oleh, row
 	# the same number, another case and spaces, at another SPBE: refused, naming the first SPBE
 	m = ditolak(adm, buat, **isi(b, number="  lo/cek/1 "))
-	assert frappe.db.get_value("SPBE", a, "nama_spbe") in m and "Terbuka" in m and "Dokumen tidak dibuat" in m, m
+	assert frappe.db.get_value("SPBE", a, "nama_spbe") in m and "Belum dipakai" in m and "Dokumen tidak dibuat" in m, m
 	# scope: MOR 3 at a MOR 1 SPBE
 	ditolak(mor, buat, **isi(b, number="LO/CEK/2"), jenis=frappe.PermissionError)
 	# a MOR user given Pertamina by hand reads every SPBE but still writes only at its own MOR (leak hunt 2026-12-16)
@@ -1687,7 +1687,7 @@ def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master,
 		x = sebagai(pert, buat, **isi(a, number="LO/CEK/E3"))["name"]
 		sebagai(pert, batal, x, "salah ketik nomor")
 		assert ditolak(pert, ubah, x, "salah ketik lagi", qty=7) == "Dokumen ini sudah dibatalkan."
-		assert "Hanya dokumen buatan cloud" in ditolak(pert, batal, g.name, "alasan cukup panjang")
+		assert "Hanya dokumen buatan BPT Auto" in ditolak(pert, batal, g.name, "alasan cukup panjang")
 		# the switch: the MOR's editing off, still reading history
 		baris2 = akses.baris()
 		akses._tulis({**baris2, peran.PERTAMINA_MOR: baris2[peran.PERTAMINA_MOR] - {"dokumen_spbe_edit"}})
@@ -1743,7 +1743,7 @@ def _uji_ubah(a, b, isi, sebagai, ditolak, pert, mor, pemilik, operator, master,
 		from bpt.replikasi import konfig_uji
 
 		with konfig_uji(bpt_mode="salinan"):
-			assert "hanya ada di server pusat" in ditolak(pert, riwayat, e)
+			assert "hanya ada di BPT Auto" in ditolak(pert, riwayat, e)
 		# the gate's edit: `edited_*` on a dokumen item adds a Gate row (also when the item loses the race), once
 		jaga = frappe._dict(id="cek", user="cek", spbe=a, harian=10**6)
 		dasar = datetime.now(UTC) - timedelta(minutes=5)

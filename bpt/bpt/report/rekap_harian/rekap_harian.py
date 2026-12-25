@@ -29,11 +29,11 @@ def _execute(filters, pfs):
 		{"fieldname": "status", "label": "Status", "fieldtype": "Data", "width": 90},
 		{"fieldname": "tabung", "label": "Tabung Diproses", "fieldtype": "Int", "width": 130},
 		{"fieldname": "functional_test", "label": "Functional Test", "fieldtype": "Int", "width": 130},
-		{"fieldname": "lulus", "label": "Lolos", "fieldtype": "Int", "width": 90},
+		{"fieldname": "lulus", "label": "Lulus", "fieldtype": "Int", "width": 90},
 		{"fieldname": "afkir", "label": "Afkir", "fieldtype": "Int", "width": 90},
 		*({"fieldname": frappe.scrub(a), "label": f"Afkir {a}", "fieldtype": "Int", "width": 130} for a in ALASAN),
 		*({"fieldname": f"jalur_{j.lower()}", "label": f"Jalur {j}", "fieldtype": "Int", "width": 90} for j in JALUR),
-		{"fieldname": "tingkat_lolos", "label": "Tingkat Lolos", "fieldtype": "Percent", "precision": 1, "width": 110},
+		{"fieldname": "tingkat_lolos", "label": "Tingkat Lulus", "fieldtype": "Percent", "precision": 1, "width": 110},
 	]
 	if not pfs:
 		return columns, []
@@ -69,10 +69,10 @@ def _execute(filters, pfs):
 	summary = [
 		{"label": "Tabung Diproses", "value": total["tabung"], "datatype": "Int", "indicator": "Blue"},
 		{"label": "Functional Test", "value": total["functional_test"], "datatype": "Int", "indicator": "Blue"},
-		{"label": "Lolos", "value": total["lulus"], "datatype": "Int", "indicator": "Green"},
+		{"label": "Lulus", "value": total["lulus"], "datatype": "Int", "indicator": "Green"},
 		{"label": "Afkir", "value": total["afkir"], "datatype": "Int", "indicator": "Red"},
 		# as text: a Percent card shows the site's 3 decimals ("97,800%")
-		{"label": "Tingkat Lolos", "value": f"{lolos:.1f} %".replace(".", ","), "datatype": "Data", "indicator": "Green"},
+		{"label": "Tingkat Lulus", "value": f"{lolos:.1f} %".replace(".", ","), "datatype": "Data", "indicator": "Green"},
 		# the twin's Operator card: station operators plus the roaming ones, fixed per BPT
 		{"label": "Operator", "value": sum(n or 0 for n in [
 			*frappe.get_all("Workstation", filters={"plant_floor": ("in", pfs), "bpt_stasiun": (">", 0)}, pluck="bpt_jumlah_operator"),
@@ -83,7 +83,7 @@ def _execute(filters, pfs):
 	per = lambda k: [sum(h[k] for h in data if h.tanggal == t) for t in tanggal]  # noqa: E731
 	chart = {
 		"data": {"labels": [formatdate(t, "dd-MM") for t in tanggal],
-			"datasets": [{"name": "Lolos", "values": per("lulus")}, {"name": "Afkir", "values": per("afkir")}]},
+			"datasets": [{"name": "Lulus", "values": per("lulus")}, {"name": "Afkir", "values": per("afkir")}]},
 		"type": "bar",
 		"barOptions": {"stacked": 1},
 		"colors": ["#22c55e", "#ef4444"],

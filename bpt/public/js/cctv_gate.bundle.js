@@ -12,7 +12,7 @@ const TEKS = {
 	gagal: "Kamera tidak terjangkau",
 	kosong: "Tidak ada kamera yang bisa Anda lihat.",
 	tanpaKamera: "Tidak ada kamera di SPBE ini",
-	bukanCloud: "Fitur ini hanya ada di BPT Auto cloud.",
+	bukanCloud: "Fitur ini hanya ada di BPT Auto.",
 	browser: "Browser ini tidak didukung. Pakai Chrome, Edge, atau Safari terbaru.",
 	tanpaPc: "PC SPBE belum terpasang di SPBE ini.",
 };
@@ -22,7 +22,7 @@ const CEK_MS = 30000;
 const teksPc = (pc) =>
 	pc.status === "tidak-ada"
 		? TEKS.tanpaPc
-		: "PC SPBE sedang offline. " +
+		: "PC SPBE sedang tidak terhubung. " +
 		  (pc.terakhir ? `Terakhir terhubung ${frappe.datetime.str_to_user(pc.terakhir)}.` : "Belum pernah terhubung.");
 // no fragment by then: unreachable. Above the relay's 20 s sourceOnDemandStartTimeout (deploy/live/relay.yml.j2),
 // itself above the PC's 15 s camera start: a slow camera start reads as slow, not as down

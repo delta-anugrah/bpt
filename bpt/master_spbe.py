@@ -59,7 +59,7 @@ SETTLE = spbe_mod.SETTLE
 
 def _jaga_mode() -> None:
 	if replikasi.mode() not in ("tunggal", "sumber"):
-		frappe.throw("Data master SPBE hanya bisa diubah di server pusat.", frappe.PermissionError)
+		frappe.throw("Data master SPBE hanya bisa diubah di BPT Auto.", frappe.PermissionError)
 
 
 def mor_baca(user: str | None = None) -> list[str]:
@@ -297,10 +297,10 @@ def _tulis_perusahaan(name, isi: dict) -> str:
 
 def _isi_kendaraan(mor: str, pt, plate, type, status, capacity_kg, capacity_cylinders) -> dict:
 	"""A vehicle's checked fields for company `pt` (a stored row's name, code and nama; no database read)."""
-	plat = " ".join(_teks("Pelat", plate, 1, spbe_mod.PLAT[2]).upper().split())
+	plat = " ".join(_teks("Plat", plate, 1, spbe_mod.PLAT[2]).upper().split())
 	kunci = kunci_plat(plat)
 	if not 1 <= len(kunci) <= 15:
-		frappe.throw("Pelat harus berisi huruf atau angka (paling banyak 15).")
+		frappe.throw("Plat harus berisi huruf atau angka (paling banyak 15).")
 	return {
 		"mor": mor, "plate_display": plat, "plate_key": kunci, "type": _pilih("Jenis kendaraan", type, JENIS_KENDARAAN),
 		"company_id": pt.name, "company_code": pt.code, "company_name": pt.nama, "status": _pilih("Status", status, STATUS_KENDARAAN),
@@ -322,7 +322,7 @@ def _tulis_kendaraan(name, isi: dict) -> str:
 		(isi["mor"], isi["plate_key"], name or ""),
 	)
 	if ada:
-		frappe.throw(f"Pelat {isi['plate_display']} sudah terdaftar di {isi['mor']}.")
+		frappe.throw(f"Plat {isi['plate_display']} sudah terdaftar di {isi['mor']}.")
 	hasil = _simpan("kendaraan", name, isi)
 	if name:
 		for n in frappe.get_all("Tag RFID SPBE", {"vehicle_id": name}, pluck="name"):
@@ -441,7 +441,7 @@ def simpan_paket(mor, perusahaan, kendaraan=None, awak=None) -> dict:
 	plat = [x["plate_key"] for x in isi_k]
 	for i, k in enumerate(plat, 1):
 		if k in plat[: i - 1]:
-			frappe.throw(f"Kendaraan baris {i}: pelat {isi_k[i - 1]['plate_display']} sudah ada di baris {plat.index(k) + 1}.")
+			frappe.throw(f"Kendaraan baris {i}: plat {isi_k[i - 1]['plate_display']} sudah ada di baris {plat.index(k) + 1}.")
 	kunci = sorted({*([_kunci_pt(isi_pt)] if isi_pt else []), *map(_kunci_plat, isi_k)})  # one order: no lock cycles
 	sp = "bpt_master_paket"
 	with ExitStack() as tumpuk:
@@ -1183,9 +1183,9 @@ def _uji_paket(m3, m1, mor, pert, pt, pt_m1, sebagai, ditolak):
 	# all or nothing: a bad row after good ones leaves no row, the new company included, and names the row
 	n = jumlah()
 	salah = (
-		(dict(kendaraan=[ks[0] | {"plate": "ZZ 9301 UP"}, {"plate": "ZZ 9201 UP", "type": "SKID_TANK"}]), "Kendaraan baris 2: Pelat ZZ 9201 UP sudah terdaftar"),
+		(dict(kendaraan=[ks[0] | {"plate": "ZZ 9301 UP"}, {"plate": "ZZ 9201 UP", "type": "SKID_TANK"}]), "Kendaraan baris 2: Plat ZZ 9201 UP sudah terdaftar"),
 		(dict(kendaraan=[{"plate": "ZZ 9302 UP", "type": "TRUK"}]), "Kendaraan baris 1: Jenis kendaraan tidak dikenal"),
-		(dict(kendaraan=[{"plate": "ZZ 9303 UP", "type": "OWNER"}, {"plate": "zz-9303-up", "type": "OWNER"}]), "Kendaraan baris 2: pelat ZZ-9303-UP sudah ada di baris 1"),
+		(dict(kendaraan=[{"plate": "ZZ 9303 UP", "type": "OWNER"}, {"plate": "zz-9303-up", "type": "OWNER"}]), "Kendaraan baris 2: plat ZZ-9303-UP sudah ada di baris 1"),
 		(dict(kendaraan=[{"plate": "ZZ 9304 UP", "type": "OWNER", "capacity_kg": "-1"}]), "Kendaraan baris 1: Kapasitas (kg)"),
 		(dict(awak=[ws[0], {"nama": "Fajar", "role": "SOPIR"}]), "AMT baris 2: Peran tidak dikenal"),
 		(dict(awak=[{"nama": "<b>", "role": "AMT"}]), "AMT baris 1:"),

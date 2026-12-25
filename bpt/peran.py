@@ -325,9 +325,9 @@ def jaga_mor_spbe(doc, method=None):
 	if doc.is_new() or not frappe.db.exists("SPBE", {"plant_floor": doc.name}):
 		return
 	if not doc.get("bpt_mor"):
-		frappe.throw("MOR wajib diisi: SPBE ini sudah terdaftar di Data Kendaraan.", title="Data tidak valid")
+		frappe.throw("MOR wajib diisi: SPBE ini sudah terdaftar sebagai gate.", title="Data tidak valid")
 	if doc.get("bpt_jenis") != "SPBE":
-		frappe.throw("Jenis lokasi tidak bisa diubah: SPBE ini sudah terdaftar di Data Kendaraan.", title="Data tidak valid")
+		frappe.throw("Jenis lokasi tidak bisa diubah: SPBE ini sudah terdaftar sebagai gate.", title="Data tidak valid")
 
 
 def jaga_gabung_spbe(doc, method=None, old=None, new=None, merge=False):
@@ -335,7 +335,7 @@ def jaga_gabung_spbe(doc, method=None, old=None, new=None, merge=False):
 	past `SPBE.validate`, so a gate with data moved to the target site's owner (mode tunggal; `log.tolak_gabung` refuses
 	it elsewhere; leak hunt 2026-12-01)."""
 	if merge and frappe.db.exists("SPBE", {"plant_floor": old}):
-		frappe.throw("SPBE yang sudah terdaftar di Data Kendaraan tidak bisa digabung.", title="Data tidak valid")
+		frappe.throw("SPBE yang sudah terdaftar sebagai gate tidak bisa digabung.", title="Data tidak valid")
 
 
 # ---------- generic Frappe and ERPNext paths that would step around the scope (tenant leak hunt 2026-10-20) ----------

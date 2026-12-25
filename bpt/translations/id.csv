@@ -149,7 +149,7 @@ Workstation Name,Nama Stasiun
 Workstation / Machine,Stasiun
 Job Capacity,Kapasitas Kerja
 Total Working Hours,Total Jam Kerja
-Stock Entry Type,Jenis Entri Persediaan
+Stock Entry Type,Jenis Stok Masuk & Keluar
 Process Loss Qty,Qty Susut Proses
 Naming Series,Seri Penamaan
 From Time,Dari
@@ -187,15 +187,15 @@ Default In-Transit Warehouse,Gudang Transit Bawaan
 Set Source Warehouse,Gudang Asal
 Per Transferred,% Ditransfer
 You need the '{0}' permission on {1} {2} to perform this action.,Anda tidak memiliki izin atas {1} {2}.
-Downtime Entry,Downtime
-Downtime Analysis,Analisis Downtime
+Downtime Entry,Stasiun Berhenti
+Downtime Analysis,Analisis Stasiun Berhenti
 Workstation Type,Tipe Stasiun
 jane@example.com,Nama pengguna atau email
 Filters {0},Filter {0}
 Stock Ledger,Buku Stok
 Stock Projected Qty,Stok Gudang
 More Info,Info Lainnya
-Delivery Note Item,Barang DO
+Delivery Note Item,Barang Surat Jalan
 You haven't created a {0} yet,Belum ada {0}
 Workstation Status,Status Stasiun
 Status Illustration,Ilustrasi Status
@@ -207,7 +207,7 @@ Floor,Denah
 Operating Costs (Per Hour),Biaya Operasional (per Jam)
 Net Hour Rate,Tarif Bersih per Jam
 Operating Components Cost,Biaya Komponen Operasional
-Downtime Reason,Alasan Downtime
+Downtime Reason,Alasan Berhenti
 Create Workstation,Tambah Stasiun
 Off,Mati
 Idle,Siaga

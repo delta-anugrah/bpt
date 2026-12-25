@@ -98,7 +98,7 @@ frappe.db.commit()`);
     await page.waitForSelector('.bpt-master .f-mor option[value="MOR 3"]', {state: 'attached', timeout: 30000});
     await page.selectOption('.bpt-master .f-mor', 'MOR 3');
   }
-  await centangHapus(page, '.bpt-master', 'PT ZZPWH', /1 perusahaan akan dihapus, beserta 1 kendaraan dan 1 awak miliknya/);
+  await centangHapus(page, '.bpt-master', 'PT ZZPWH', /1 perusahaan akan dihapus, beserta 1 kendaraan dan 1 AMT miliknya/);
   for (const [dt, n] of [['Perusahaan SPBE', 'zzpwh-pt'], ['Kendaraan SPBE', 'zzpwh-truk'], ['Awak SPBE', 'zzpwh-awak']]) check(dihapus(dt, n), `${n} is not marked deleted`);
   await ke(page, '/desk/dokumen-spa-lo');
   await centangHapus(page, '.bpt-dokumen', 'ZZPWH/1', /^1 dokumen akan dihapus/);

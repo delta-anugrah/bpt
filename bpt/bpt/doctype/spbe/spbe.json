@@ -2,7 +2,7 @@
  "actions": [],
  "autoname": "field:kode",
  "creation": "2026-11-14 20:00:00.000000",
- "description": "SPBE (stasiun pengisian bulk elpiji) yang datanya dikirim PC SPBE ke cloud. Diatur tim kami.",
+ "description": "SPBE (stasiun pengisian bulk elpiji) yang datanya dikirim PC SPBE ke BPT Auto. Diatur tim kami.",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -44,7 +44,7 @@
    "label": "Kota"
   },
   {
-   "description": "Lokasi SPBE (Plant Floor jenis SPBE). Pemilik dan operatornya membaca data gerbang ini.",
+   "description": "Lokasi SPBE (Plant Floor jenis SPBE). Pemilik dan operatornya melihat data gate ini.",
    "fieldname": "plant_floor",
    "fieldtype": "Link",
    "label": "SPBE (lokasi)",
@@ -54,7 +54,7 @@
   },
   {
    "default": "0",
-   "description": "Diatur tim kami dari halaman Lokasi. Nyala: tablet gerbang bisa mendaftarkan agen, kendaraan, tag, AMT dan SPA/LO, dan datanya dipakai semua SPBE di MOR ini.",
+   "description": "Diatur tim kami dari halaman Lokasi. Nyala: tablet gate bisa mendaftarkan agen, kendaraan, tag, AMT dan SPA/LO, dan datanya dipakai semua SPBE di MOR ini.",
    "fieldname": "daftar_tablet",
    "fieldtype": "Check",
    "label": "Daftar dari tablet",
@@ -63,7 +63,7 @@
   }
  ],
  "links": [],
- "modified": "2026-12-23 23:00:00.000000",
+ "modified": "2026-12-25 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "SPBE",

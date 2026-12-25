@@ -108,7 +108,7 @@ older than 24 hours, an account with a role that is forbidden on the copy. A pas
 changes every 30 seconds: if it keeps being rejected, make sure the clock on the phone and the Mac are automatic. Do not paste the key into a file in the repo.
 
 Administrator's phone lost: `bench --site onprem.localhost execute bpt.replikasi.akun.reset_otp`, then log in
-again and scan the new QR. Other accounts: Admin Pertamina clicks **Reset 2FA** on the Pengguna screen (D10).
+again and scan the new QR. Other accounts: Admin Pertamina clicks **Reset OTP** on the Pengguna screen (D10).
 
 ---
 
@@ -301,13 +301,13 @@ Log in to `http://onprem.localhost:8001` as Administrator.
 - If wrong: screenshot, note the doctype.
 
 **C2. Lists cannot create/delete**
-- Steps: open `/desk/workstation`, try "Tambah Workstation" or select a row then Hapus.
+- Steps: open `/desk/workstation`, try "Tambah Stasiun" or select a row then Hapus.
 - Correct result: the button is absent, or it is refused with a normal message. No error dialog / traceback.
 - If wrong: note what appears.
 
 **C3. Writing through bench is refused**
 - Steps: `bench --site onprem.localhost execute frappe.client.set_value --kwargs "{'doctype': 'Workstation', 'name': '<Workstation name>', 'fieldname': 'description', 'value': 'tes'}"`
-- Correct result: fails with a `PermissionError` that reads **"Data ini salinan dari cloud dan tidak bisa diubah di sini."** (text from `kunci.TOLAK`). The value does not change.
+- Correct result: fails with a `PermissionError` that reads **"Data ini salinan dari BPT Auto dan tidak bisa diubah di sini."** (text from `kunci.TOLAK`). The value does not change.
   (The Workstation Description is deliberately not replicated, but the fence refuses all writes to Workstation on the copy, whatever the column.)
 - If wrong (it saved): this is a serious bug, note the exact command.
 
@@ -372,9 +372,9 @@ Replace `ABEL_ADMIN` below with a test email, e.g. `abel.admin@contoh.test`.
 - Correct result: sees only the BPT in MOR 3 (SMD). No Pengguna icon. No stock/DO screens.
 - If wrong: note the other BPTs that are visible.
 
-**D10. Reset 2FA**
-- Steps: as the admin, on the row of `tes.mor3@contoh.test` click **Reset 2FA**, confirm.
-- Correct result: the alert "2FA direset." That account's session ends. Reset 2FA sends no email at all (in the code: remove the OTP registration mark, remove the OTP key, close all sessions, forget a half-finished OTP login). That account becomes "not registered for OTP".
+**D10. Reset OTP**
+- Steps: as the admin, on the row of `tes.mor3@contoh.test` click **Reset OTP**, confirm.
+- Correct result: the alert "OTP direset." That account's session ends. Reset OTP sends no email at all (in the code: remove the OTP registration mark, remove the OTP key, close all sessions, forget a half-finished OTP login). That account becomes "not registered for OTP".
 - Follow-up: log in again as that account. The Verification screen shows a **new** QR (a different key from the old one). The code from the old entry in the app must be rejected, the code from the new QR must be accepted.
 - If wrong: note the behavior.
 
@@ -434,7 +434,7 @@ so the owner can download it. E7 needs the SMD owner and operator on the cloud f
 
 **E6. Sent to the cloud**
 - Steps: `putaran`. On the cloud as Administrator open `/desk/surat-perintah-kerja`.
-- Correct result: an SPK with the same name is on the cloud, its PDF can be opened. The onprem Status Replikasi `spk_terkirim` is filled, Alasan is not `spk-gagal`. On the cloud, saving a new SPK or changing an SPK is refused "SPK diunggah Pertamina di salinan on-prem; di cloud hanya bisa dibaca."
+- Correct result: an SPK with the same name is on the cloud, its PDF can be opened. The onprem Status Replikasi `spk_terkirim` is filled, Alasan is not `spk-gagal`. On the cloud, saving a new SPK or changing an SPK is refused "SPK diunggah di server Pertamina; di BPT Auto hanya bisa dilihat."
 - If wrong: note the Alasan in `/desk/status-replikasi` and the `dorong_spk` line in the onprem replication log.
 
 **E7. The owner downloads on the cloud, the operator does not**
@@ -652,7 +652,7 @@ Use a private window so the sessions do not collide.
 ## 11. Accounts on the cloud: owner, operator, 2FA
 
 On the cloud, Administrator and every System Manager always need OTP (issuer in the OTP app: **PERTA PAS Cloud**). Owners and
-operators sign in by password alone unless Setelan Akses **Wajib OTP (login cloud)** is on for their role (off by default,
+operators sign in by password alone unless Setelan Akses **Wajib OTP (login BPT Auto)** is on for their role (off by default,
 2026-12-20). J2, J3, J5 and J6 below expect the OTP: before J1, as a System Manager open Developer > Sistem > Setelan Akses
 and tick that row for Pemilik BPT and BPT User; untick it after J9. With it off, J2 is: password, forced change, Desk (no QR),
 and J3 does not apply.
@@ -694,9 +694,9 @@ once, do not paste it into the repo.
 - Correct result: only SMD. No Pengguna icon. Opening `/desk/pengguna-bengkel` directly: unusable (all its methods refuse "Tidak diizinkan.").
 - If wrong: note the other BPTs that are visible.
 
-**J6. The owner manages the operator: new password, reset 2FA, deactivate**
-- Steps: in Pengguna click **Sandi sementara**, then **Reset 2FA** on the operator, then deactivate.
-- Correct result: each action gives a one-time temporary password (reset 2FA too). The operator's session ends. After the reset, the operator's login shows a new QR, the old code is refused. Deactivated: cannot log in.
+**J6. The owner manages the operator: new password, reset OTP, deactivate**
+- Steps: in Pengguna click **Sandi sementara**, then **Reset OTP** on the operator, then deactivate.
+- Correct result: each action gives a one-time temporary password (reset OTP too). The operator's session ends. After the reset, the operator's login shows a new QR, the old code is refused. Deactivated: cannot log in.
 - If wrong: note it.
 
 **J7. The owner tries another BPT through the browser console: refused**
@@ -758,7 +758,7 @@ Fill in **Pass / Fail / Skipped** and notes. If Fail: write what appears, the do
 | D7 | Add Pertamina and MOR accounts | Pass | empty MOR refused |
 | D8 | Temporary password for a new account | Pass | second click: a different password |
 | D9 | Pertamina MOR login + view limits | Pass | only SMD; Pengguna/stock/DO "tidak ditemukan"; Alokasi 106 rows = all MOR 3 rows |
-| D10 | Reset 2FA | Pass | session ended, new key, old code refused |
+| D10 | Reset OTP | Pass | session ended, new key, old code refused |
 | D11 | Admin does not manage Administrator / themselves | Pass | the message used to be "Tidak berhasil. Coba lagi." (403 with no body), now "Tidak diizinkan." |
 | D12 | BPT owner refused on the copy | Pass | "Peran ini tidak dipakai di server ini." |
 | D13 | Pertamina refused on the cloud | Pass | same |
@@ -798,7 +798,7 @@ Fill in **Pass / Fail / Skipped** and notes. If Fail: write what appears, the do
 | J3 | A password alone is not enough | Not tested yet |  |
 | J4 | Owner creates operator + temporary password | Not tested yet |  |
 | J5 | Operator sees only their BPT | Not tested yet |  |
-| J6 | New password, reset 2FA, deactivate | Not tested yet |  |
+| J6 | New password, reset OTP, deactivate | Not tested yet |  |
 | J7 | Owner to another BPT through the console: refused | Not tested yet |  |
 | J8 | Single demo stays without OTP | Not tested yet |  |
 | J9 | `reset_otp` from bench | Not tested yet |  |

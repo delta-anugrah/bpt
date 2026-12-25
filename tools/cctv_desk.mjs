@@ -6,7 +6,7 @@
 // session (no OTP, `frappe.flags.bpt_sesi_bench`). As the System Manager: the page lists UJBS, picking it shows
 // "Menghubungkan..." then "Kamera tidak terjangkau" with "Coba lagi" (no relay); a failing list (a faked 500) shows the
 // error line with "Coba lagi", which loads it again. The PC SPBE (`_uji_pc_desk`, a test Perangkat Lokasi row; online
-// for the cases above): offline shows "PC SPBE sedang offline. Terakhir terhubung ..." with no connecting and no "Coba
+// for the cases above): offline shows "PC SPBE sedang tidak terhubung. Terakhir terhubung ..." with no connecting and no "Coba
 // lagi", and back online the page's 30 s re-check connects by itself; no PC shows "PC SPBE belum terpasang di SPBE ini.".
 // As the SPBE User: /desk/cctv-gate is not
 // found (sent back to /desk). Fails on any dialog, JS error or HTTP 4xx/5xx. Last line `cctv_desk: lulus`.
@@ -265,7 +265,7 @@ try {
     new MutationObserver(() => window.__status.push(el.textContent)).observe(el, {childList: true, characterData: true, subtree: true});
   });
   await page.selectOption('.bpt-cctv .c-spbe', 'UJBS');
-  const mati = await page.waitForFunction(() => /^PC SPBE sedang offline\. Terakhir terhubung \S.+\.$/.test(document.querySelector('.bpt-cctv .c-status')?.textContent || ''), null, {timeout: 15000})
+  const mati = await page.waitForFunction(() => /^PC SPBE sedang tidak terhubung\. Terakhir terhubung \S.+\.$/.test(document.querySelector('.bpt-cctv .c-status')?.textContent || ''), null, {timeout: 15000})
     .then(() => page.textContent('.bpt-cctv .c-status')).catch(() => null);
   check(!!mati, 'pc offline: no offline notice: ' + JSON.stringify(await page.textContent('.bpt-cctv .c-status')));
   check(!(await page.evaluate(() => window.__status)).includes('Menghubungkan...'), 'pc offline: still tried to connect');

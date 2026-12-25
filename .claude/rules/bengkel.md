@@ -200,7 +200,7 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
     with the PT name, the Paket select (`ubah_paket`) and the owner e-mail(s) with "Reset OTP" or "+ Tambah Pemilik";
     then one section per site, BPT first: `BPT UJB · kota · MOR n`, a gray "Nonaktif" chip when deactivated,
     "Nonaktifkan" (red-outlined) or "Aktifkan lagi", Operator: their e-mails (`operator_email`) or "Belum ada", its
-    PCs and "+ Tambah PC" (an SPBE site with no gate row: "gerbang belum terdaftar" and "+ Daftarkan Gerbang").
+    PCs and "+ Tambah PC" (an SPBE site with no gate row: "gate belum terdaftar" and "+ Daftarkan Gate").
     An SPBE section with a gate row also shows "Daftar dari tablet" (Nyala/Mati chip, a Nyalakan/Matikan button and
     the warning that, while on, what that gate's tablet makes is used by every SPBE of its MOR): `atur_daftar_tablet(spbe,
     aktif)` (2026-12-22, design `2026-12-22-daftar-tablet-design.md`) asks a confirm with the risk, refuses an unknown
@@ -246,7 +246,7 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   `SPBE.validate` refuses a `mor` other than its Plant Floor's, a Plant Floor `bpt_mor` change carries the gate row's `mor`
   (`peran.ubah`, through the document so the change log sends it), and a gate row that already has data (any `peran.SPBE_DATA`
   DocType) cannot be moved to another `plant_floor` or unlinked from it, in every mode (setting it from empty stays allowed: gate rows from before Task 7 get linked once; unlinking closed the step around, clear then set another, 2026-12-01; `flags.bpt_lepas_lokasi` is the checks' rollback only). An SPBE site with a linked gate row keeps its MOR and stays an SPBE: Plant Floor `validate` → `peran.jaga_mor_spbe` ("MOR wajib diisi: …" instead of the gate row's missing-field error, "Jenis lokasi tidak bisa diubah: …"), and is never merged: `before_rename` → `peran.jaga_gabung_spbe` (a merge rewrites `SPBE.plant_floor` by SQL, past `SPBE.validate`; `log.tolak_gabung` covers modes other than tunggal). The link gives that SPBE's owner and operator its gate data
-  (`peran.md`, SPBE gate data). Then it opens Tambah PC for that SPBE. A card's "+ Daftarkan Gerbang" opens it with its
+  (`peran.md`, SPBE gate data). Then it opens Tambah PC for that SPBE. A card's "+ Daftarkan Gate" opens it with its
   site fixed. SPBE Baru makes the gate row itself; this dialog is for SPBE sites made before. On the cloud `SPBE.validate` refuses a new gate
   row without a Plant Floor (Desk's New SPBE too).
 - **Live refresh** (snag 15, 2026-11-23): `perangkat.kabar(nama)` publishes Frappe's `list_update` (`{doctype,

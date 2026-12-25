@@ -99,7 +99,7 @@ date and UTC badge for one of WIB, WITA and WIT, plus all three. It shows WIB by
 region (the province's zone, `zonaProv`) or a MOR card shows that zone. Tapping a MOR
 (card or region, or zooming in) flies the camera into it: only its BPTs show (`bpt_lintang`/`bpt_bujur`), each a dot in a white
 ring, PERTA blue unless it has an automation level (Automation level, below) (the code sits in a hidden `<b>` the tests read). Hovering a dot shows its card above it
-(name, area, date, tabung, lolos, afkir; no button, `pointer-events:none`); a click on the dot enters (Jesse 2026-10-22: no
+(name, area, date, tabung, lolos, afkir (BPT Live and its map keep the word "Lolos" while reports say "Lulus" since 2026-12-25: `twin.js` is generated and its source is not on Abel's Mac; change them all together); no button, `pointer-events:none`); a click on the dot enters (Jesse 2026-10-22: no
 permanent card, "make it all the same"). Kembali or scrolling out flies back. The map header has a name search
 (`.cari`, hidden at ≤760 px): up to 8 matching pins (a MOR user: its own MOR), ↑/↓/Enter/Esc, and picking one dives into its
 twin; the header is a static shell so the search keeps its text (`isi()` writes only `.t` and `.ks`).

@@ -20,7 +20,7 @@ Claude prepares the commands and reads the output.
 | PC SPBE, files | `/var/lib/spbe-gate/data/frames/` (pass photos), `signatures/` if present | everything else, certificates, the app |
 | PC SPBE, agen-lokasi `/var/lib/perta-pas/antrian.sqlite` | unsent rows of `antrian`, all of `karantina` | `kursor` (the SPA/LO and master pull cursors), sent rows |
 
-Test masters (PT NEXIO, TESTING ...) are not deleted: the user deactivates them on the Master SPBE page.
+Test masters (PT NEXIO, TESTING ...) are not deleted: the user deactivates them on the Data SPBE page.
 
 ## Steps
 
@@ -51,7 +51,7 @@ Test masters (PT NEXIO, TESTING ...) are not deleted: the user deactivates them 
    `python3 -c "import sqlite3; c=sqlite3.connect('/var/lib/perta-pas/antrian.sqlite'); c.execute('DELETE FROM antrian WHERE nasib IS NULL'); c.execute('DELETE FROM karantina'); c.commit()"`.
 8. **Start:** `systemctl start spbe-edge spbe-web agen-lokasi`, then `spbe-gate cek`.
 9. **Verify:** on the PC `SELECT count(*) FROM documents` and `FROM visits` are 0, `FROM face_templates` and
-   `FROM rfid_tags` unchanged; the cloud's Dokumen SPA/LO and Data Kendaraan show nothing for the SPBE; a fresh
+   `FROM rfid_tags` unchanged; the cloud's Dokumen SPA/LO and Kunjungan Truk show nothing for the SPBE; a fresh
    Simulasi mySAP document reaches the tablet; `journalctl -u agen-lokasi --since -10min` has no refusals.
 
 Rollback: `pg_restore --clean -d spbe_edge` from step 3's dump and the queue copy on the PC; the cloud from the

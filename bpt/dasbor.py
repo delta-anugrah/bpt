@@ -206,13 +206,13 @@ def _nilai(rows, k, d=0):
 
 
 def lolos_afkir(c):
-	return {"bagian": "Ringkasan", "judul": "Lolos dan afkir per hari", "keterangan": "Semua tabung yang diretest", "type": "bar",
-		"data": {"labels": _hari(c), "datasets": [{"name": "Lolos", "values": _nilai(c.hari, "lulus")}, {"name": "Afkir", "values": _nilai(c.hari, "afkir")}]},
+	return {"bagian": "Ringkasan", "judul": "Lulus dan afkir per hari", "keterangan": "Semua tabung yang diretest", "type": "bar",
+		"data": {"labels": _hari(c), "datasets": [{"name": "Lulus", "values": _nilai(c.hari, "lulus")}, {"name": "Afkir", "values": _nilai(c.hari, "afkir")}]},
 		"colors": [HIJAU, MERAH], "barOptions": {"stacked": 1}, **HARIAN}
 
 
 def afkir_alasan(c):
-	return {"bagian": "Ringkasan", "judul": "Afkir menurut alasan", "keterangan": "Pemeriksaan pertama yang gagal, urut §7",
+	return {"bagian": "Ringkasan", "judul": "Afkir menurut alasan", "keterangan": "Dihitung dari pemeriksaan pertama yang gagal",
 		"type": "bar", "data": {"labels": list(ALASAN), "datasets": [{"name": "Afkir", "values": [sum(int(h[a] or 0) for h in c.hari) for a in ALASAN]}]},
 		"colors": [MERAH]}
 

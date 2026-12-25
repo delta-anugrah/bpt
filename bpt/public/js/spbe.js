@@ -1,9 +1,9 @@
 // SPBE: Desk's own Delete stops at the first linked record, so a test SPBE goes through bpt.hapus.spbe, which takes
 // its PCs and gate data along after the code is typed again (Abel 2026-12-24).
 const ISI = {
-	pc: "PC", perusahaan: "perusahaan dari tablet", kendaraan: "kendaraan dari tablet", awak: "awak dari tablet",
+	pc: "PC", perusahaan: "perusahaan dari tablet", kendaraan: "kendaraan dari tablet", awak: "AMT dari tablet",
 	"Kunjungan SPBE": "kunjungan", "Dokumen SPBE": "dokumen", "Mutasi Stok SPBE": "mutasi stok",
-	"Override SPBE": "override", "Ketidaksesuaian SPBE": "ketidaksesuaian", "Event Palang SPBE": "catatan palang",
+	"Override SPBE": "catatan truk ditahan", "Ketidaksesuaian SPBE": "ketidaksesuaian", "Event Palang SPBE": "catatan palang",
 	"Transaksi SPBE": "transaksi",
 };
 
@@ -18,7 +18,7 @@ frappe.ui.form.on("SPBE", {
 				{
 					fieldname: "yakin", fieldtype: "Data", reqd: 1, label: `Ketik ${frappe.utils.escape_html(kode)} untuk memastikan`,
 					description: (ada.length ? `Ikut terhapus: ${ada.join(", ")}.` : "SPBE ini belum punya data.") +
-						(r.tetap ? ` ${r.tetap} data dari tablet yang juga dipakai SPBE lain tetap ada di Master SPBE.` : ""),
+						(r.tetap ? ` ${r.tetap} data dari tablet yang juga dipakai SPBE lain tetap ada di Data SPBE.` : ""),
 				},
 				async ({ yakin }) => {
 					await frappe.call({ method: "bpt.hapus.spbe", type: "POST", args: { kode, yakin }, freeze: true });

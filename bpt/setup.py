@@ -509,7 +509,7 @@ def ensure_setup():
 					fieldname="bpt_mati_sejak",
 					fieldtype="Datetime",
 					label="Berhenti Sejak",
-					description="Diisi otomatis saat stasiun berhenti; tercatat sebagai downtime saat jalan lagi",
+					description="Diisi otomatis saat stasiun berhenti; tercatat di Stasiun Berhenti saat jalan lagi",
 					insert_after="bpt_jumlah_operator",
 					read_only=1,
 					permlevel=1,
@@ -843,10 +843,10 @@ SIDEBAR = {
 TAMBAH_SIDEBAR = {"Customer"}  # links SIDEBAR adds where ERPNext's own sidebar has none
 # the names the BPT sidebar uses (bpt/workspace_sidebar/bpt.json), so every sidebar calls a thing the same
 LABEL = {
-	"Workstation": "Stasiun (Workstation)", "Plant Floor": "BPT (Plant Floor)", "Workstation Type": "Tipe Stasiun",
-	"Downtime Entry": "Downtime", "Downtime Analysis": "Analisis Downtime", "Stock Projected Qty": "Stok Gudang",
-	"Stock Ledger": "Buku Stok", "Delivery Note": "DO (Delivery Note)", "Item": "Barang", "Warehouse": "Gudang",
-	"Customer": "Pelanggan",
+	"Workstation": "Daftar Stasiun", "Plant Floor": "Daftar BPT", "Workstation Type": "Tipe Stasiun",
+	"Downtime Entry": "Stasiun Berhenti", "Downtime Analysis": "Analisis Stasiun Berhenti", "Stock Projected Qty": "Stok Gudang",
+	"Stock Ledger": "Buku Stok", "Delivery Note": "Surat Jalan (DO)", "Item": "Barang", "Warehouse": "Gudang",
+	"Customer": "Pelanggan", "Stock Entry": "Stok Masuk & Keluar",
 }
 # sidebar icons (Lucide, frappe/public/icons/lucide/icons.svg); bpt.json uses the same ones
 IKON_MENU = {
@@ -942,8 +942,16 @@ TERJEMAHAN = {
 	"Collapse": "Tutup sidebar",  # the sidebar toggle (Abel 2026-10-28); Frappe's id file says "Jatuh" (fall)
 	"Stock": "Persediaan",  # ERPNext's id file has it lowercase: the Stock sidebar header and desktop tile
 	"Manufacturing": "Stasiun",  # its tile and sidebar hold the stations; a BPT makes nothing (Jesse 2026-10-29)
-	"Dokumen SPA LO": "Master SPBE",  # its desktop tile and sidebar (Abel 2026-12-17: SPA/LO, companies, vehicles, crews);
+	"Dokumen SPA LO": "Dokumen & Data SPBE",  # its desktop tile and sidebar (Abel 2026-12-17: SPA/LO, companies, vehicles, crews);
 	# the record keeps its name: a renamed Desktop Icon or sidebar is a new record and migrate deletes the old one
+	"Data Kendaraan": "Kunjungan Truk",  # tile and sidebar, same reason (Abel 2026-12-25: it lists visits)
+	# the lists' own titles, in the menu's words (Abel 2026-12-25; ERPNext's id file: Entri Persediaan, Nota Pengiriman;
+	# Workstation and Downtime Entry: translations/id.csv)
+	"Stock Entry": "Stok Masuk & Keluar",
+	"Delivery Note": "Surat Jalan",
+	"Awak SPBE": "AMT SPBE",
+	"Override SPBE": "Truk Ditahan SPBE",
+	"Event Palang SPBE": "Catatan Palang SPBE",
 	"Warehouse": "Gudang",  # the id file leaves it in English: Gudang's list title and "Tambah Gudang"
 	"[Important] [AutoERP] Auto Reorder Errors": f"[Penting] [{BRAND}] Galat Pemesanan Ulang Otomatis",
 	"[Important] [ERPNext] Auto Reorder Errors": f"[Penting] [{BRAND}] Galat Pemesanan Ulang Otomatis",
@@ -973,10 +981,13 @@ TERJEMAHAN = {
 	"Customer Primary Address": "Alamat Utama Pelanggan",
 	"Customer Primary Contact": "Kontak Utama Pelanggan",
 	# Dokumen SPBE's Select values, stored as the gate's English codes (Abel 2026-12-15; labels as Data Kendaraan's)
-	"OPEN": "Terbuka",
+	"OPEN": "Belum dipakai",  # Event Palang SPBE's OPEN is "Dibuka" (public/js/event_palang.js)
 	"IN_USE": "Sedang dipakai",
 	"CONSUMED": "Selesai",
 	"CANCELLED": "Batal",
+	"Cloud": "BPT Auto",  # sumber: stored values, sent on the wire, never renamed
+	"Manual gate": "Dibuat di gate",
+	"Belum dicek cloud": "Belum dicek",
 	"LPG_BULK": "LPG curah",
 	"LPG_3KG": "LPG 3 kg",
 	"LPG_5_5KG": "LPG 5,5 kg",
@@ -986,6 +997,28 @@ TERJEMAHAN = {
 	"CYL": "tabung",
 	"IN_SITE": "Di dalam",  # Kunjungan SPBE's state: CANCELLED is now "Batal", so the other two follow
 	"COMPLETED": "Selesai",
+	# the other SPBE DocTypes' Select codes, in Kunjungan Truk's words (Abel 2026-12-25)
+	"Data sebelum SPA/LO cloud": "Dokumen lama, dibuat sebelum ada BPT Auto",  # spbe.ALASAN_LAMA
+	"RECEIVING": "Bongkar",
+	"DISPATCH": "Muat",
+	"SKID_TANK": "Skid tank",
+	"AGENT_TRUCK": "Truk agen",
+	"OWNER": "Milik sendiri",
+	"TRANSPORTER": "Transportir",
+	"AGENT": "Agen",
+	"ACTIVE": "Aktif",
+	"INACTIVE": "Nonaktif",
+	"BLOCKED": "Diblokir",
+	"LOST": "Hilang",
+	"REPLACED": "Diganti",
+	"ALLOW": "Diizinkan",
+	"REJECT": "Ditolak",
+	"IN": "Masuk",
+	"OUT": "Keluar",
+	"AUTO": "Otomatis",
+	"OVERRIDE": "Izin petugas",
+	"MANUAL": "Manual",
+	"POWER": "Listrik padam",
 }
 # Help menu items hidden on every site: Frappe's own, and the four upstream ERPNext adds (AutoERP ships none)
 BANTUAN_SEMBUNYI = ("About", "Frappe Support", "Documentation", "User Forum", "Frappe School", "Report an Issue")

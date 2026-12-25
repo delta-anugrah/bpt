@@ -1,7 +1,7 @@
 {
  "actions": [],
  "creation": "2026-11-16 06:30:00.000000",
- "description": "Gate SPBE contoh untuk demo: truk masuk dan keluar di satu SPBE (Data Kendaraan), lalu mati otomatis.",
+ "description": "Gate SPBE contoh untuk demo: truk masuk dan keluar di satu SPBE (Kunjungan Truk), lalu mati otomatis.",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -25,7 +25,7 @@
    "label": "Aktif"
   },
   {
-   "description": "SPBE yang datanya diisi (misalnya PT Chunur). Kode dan MOR ikut lokasi ini; gate SPBE-nya dibuat kalau belum ada, jadi pemilik dan operatornya ikut melihat di Data Kendaraan.",
+   "description": "SPBE yang datanya diisi (misalnya PT Chunur). Kode dan MOR ikut lokasi ini; gate SPBE-nya dibuat kalau belum ada, jadi pemilik dan operatornya ikut melihat di Kunjungan Truk.",
    "fieldname": "lokasi",
    "fieldtype": "Link",
    "label": "Lokasi SPBE",
@@ -93,7 +93,7 @@
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-12-09 19:10:00.000000",
+ "modified": "2026-12-25 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "SPBE Demo",

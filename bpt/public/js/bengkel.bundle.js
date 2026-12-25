@@ -314,7 +314,7 @@ bpt.bengkel.pasang = function (page) {
 		<div class="ringkas"></div>
 		<div class="alat"><input type="search" class="form-control cari" placeholder="Cari PT, kode atau kota…">
 			<select class="form-control urut" aria-label="Urutkan">${URUT.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>
-			<button class="btn btn-sm tombol" data-a="spbebaru" title="Lokasi SPBE yang sudah ada tapi belum punya gerbang">+ Daftar SPBE</button>
+			<button class="btn btn-sm tombol" data-a="spbebaru" title="Lokasi SPBE yang sudah ada tapi belum punya gate">+ Daftar SPBE</button>
 			<button class="btn btn-sm tombol" data-a="pcspbe">Tambah PC SPBE</button>
 			<span class="hidup">Diperbarui otomatis saat PC aktivasi, lapor atau dicabut</span></div>
 		<div class="blok rilis" hidden><div class="kepala"></div>
@@ -616,7 +616,7 @@ bpt.bengkel.pasang = function (page) {
 				.map((s) => blokSpbe(s, pcs.filter((p) => p.spbe === s.nama))),
 			yatim.length && cocok("tanpa spbe", ...yatim.map((p) => p.nama)) ? blokSpbe(null, yatim) : "",
 		].join("");
-		return blok ? `<div class="bagian"><span class="catatan">Gerbang SPBE tanpa lokasi</span></div><div class="kisi">${blok}</div>` : "";
+		return blok ? `<div class="bagian"><span class="catatan">Gate SPBE tanpa lokasi</span></div><div class="kisi">${blok}</div>` : "";
 	}
 
 	// the PT view: header (package, owners), one section per site, then "+ Tambah SPBE/BPT" for a PT with one site
@@ -669,7 +669,7 @@ bpt.bengkel.pasang = function (page) {
 	function bagianSitus(b, tombol) {
 		const spbe = b.jenis === "SPBE";
 		const judul = [namaSitus(b), b.kota, b.mor ? `MOR ${b.mor}` : ""].filter(Boolean);
-		const sub = spbe && !b.gerbang ? "gerbang belum terdaftar" : "";
+		const sub = spbe && !b.gerbang ? "gate belum terdaftar" : "";
 		const email = b.operator_email || [];
 		const operator = email.length
 			? email.map((e) => `<div>${esc(e)}</div>`).join("")
@@ -677,14 +677,14 @@ bpt.bengkel.pasang = function (page) {
 			? `${esc(b.operator)} akun`
 			: '<span class="text-muted">Belum ada</span>';
 		// an SPBE's PC belongs to its gate row: an SPBE site without one registers it first
-		const tambahPc = !spbe || b.gerbang ? tombol("pc", "+ Tambah PC", b) : tombol("gerbang", "+ Daftarkan Gerbang", b);
+		const tambahPc = !spbe || b.gerbang ? tombol("pc", "+ Tambah PC", b) : tombol("gerbang", "+ Daftarkan Gate", b);
 		const aksi = b.nonaktif ? tombol("aktifkan", "Aktifkan lagi", b, "utama") : [tambahPc, tombol("nonaktifkan", "Nonaktifkan", b, "bahaya")].join("");
 		// the gate row's "Daftar dari tablet" switch (design 2026-12-22): only an SPBE with a gate row has one
 		const tablet =
 			spbe && b.gerbang
 				? `<dt>Daftar dari tablet</dt><dd class="daftar-tablet">${b.daftar_tablet ? '<span class="chip aktif">Nyala</span>' : '<span class="chip">Mati</span>'}
 					${tombol("tablet", b.daftar_tablet ? "Matikan" : "Nyalakan", b)}
-					<div class="text-muted small">Saat nyala, data yang dibuat tablet gerbang ini dipakai semua SPBE di MOR-nya.</div></dd>`
+					<div class="text-muted small">Saat nyala, data yang dibuat tablet gate ini dipakai semua SPBE di MOR-nya.</div></dd>`
 				: "";
 		return `<div class="blok situs-bagian${b.nonaktif ? " mati" : ""}" data-plant-floor="${esc(b.plant_floor)}" data-jenis="${esc(b.jenis)}">
 			<div class="kepala"><div><div class="judul">${judul.map(esc).join(" · ")}${b.nonaktif ? '<span class="chip mati">Nonaktif</span>' : ""}</div>
@@ -911,7 +911,7 @@ bpt.bengkel.pasang = function (page) {
 						description: "Untuk pemilik yang sudah punya BPT atau SPBE lain. Sandi dan OTP-nya tetap. Satu PT satu pemilik.",
 					},
 					{ fieldname: "nama", label: "Nama", fieldtype: "Data", depends_on: "eval:!doc.akun_lama", mandatory_depends_on: "eval:!doc.akun_lama" },
-					{ fieldname: "email", label: "Surel / Email", fieldtype: "Data", options: "Email", reqd: 1, default: emailPt || undefined },
+					{ fieldname: "email", label: "Email", fieldtype: "Data", options: "Email", reqd: 1, default: emailPt || undefined },
 					...FIELD_SANDI.map((f) => ({
 						...f,
 						depends_on: f.depends_on ? "eval:!doc.akun_lama && doc.cara_sandi=='Ketik sendiri'" : "eval:!doc.akun_lama",
@@ -1064,7 +1064,7 @@ bpt.bengkel.pasang = function (page) {
 	// was easy to miss for the SPBE Plant Floor's form), linked to its SPBE site (Task 7, 2026-11-24: that SPBE's owner
 	// and operator then read its gate data) through `bengkel.daftar_spbe`, which checks everything again. Then straight
 	// to its first PC, like Bengkel Baru.
-	// `lokasiPilih`: an SPBE site card's "Daftarkan Gerbang" picks its own site
+	// `lokasiPilih`: an SPBE site card's "Daftarkan Gate" picks its own site
 	function spbeBaru(lokasiPilih = "") {
 		const lokasi = (data.lokasi_spbe || []).map((p) => ({ value: p.nama, label: esc(`${p.nama} · ${p.mor}`) })); // .html()
 		const d = dialog({
@@ -1078,7 +1078,7 @@ bpt.bengkel.pasang = function (page) {
 					default: lokasiPilih || undefined,
 					read_only: lokasiPilih ? 1 : 0,
 					reqd: 1,
-					description: lokasi.length ? "Pemilik dan operator lokasi ini akan melihat data gerbangnya." : "Belum ada lokasi SPBE yang belum terdaftar.",
+					description: lokasi.length ? "Pemilik dan operator lokasi ini akan melihat data gate-nya." : "Belum ada lokasi SPBE yang belum terdaftar.",
 					// the MOR is always the site's (the server refuses another one: leak hunt RISK 2)
 					onchange: () => {
 						const p = (data.lokasi_spbe || []).find((x) => x.nama === d.get_value("plant_floor"));
@@ -1219,7 +1219,7 @@ bpt.bengkel.pasang = function (page) {
 	function aturTablet(b) {
 		const nyala = !b.daftar_tablet;
 		const teks = nyala
-			? `Nyalakan Daftar dari tablet untuk ${esc(b.gerbang)}? Tablet gerbang ini bisa mendaftarkan agen, kendaraan, tag RFID, AMT dan SPA/LO. Risikonya: kalau PC ini dicuri atau rusak, data palsu dari PC ini dipercaya semua SPBE di MOR ${esc(b.mor ?? "")}. Nyalakan hanya selama perlu.`
+			? `Nyalakan Daftar dari tablet untuk ${esc(b.gerbang)}? Tablet gate ini bisa mendaftarkan agen, kendaraan, tag RFID, AMT dan SPA/LO. Risikonya: kalau PC ini dicuri atau rusak, data palsu dari PC ini dipercaya semua SPBE di MOR ${esc(b.mor ?? "")}. Nyalakan hanya selama perlu.`
 			: `Matikan Daftar dari tablet untuk ${esc(b.gerbang)}? Data yang sudah dibagi tetap dibagi ke SPBE lain di MOR ini, termasuk perubahannya (misalnya tag hilang). Data baru dari tablet ini tidak dibagi lagi.`;
 		frappe.confirm(teks, async () => {
 			try {
@@ -1301,7 +1301,7 @@ bpt.bengkel.pasang = function (page) {
 				),
 			"pc-atur": () => aturPc(this.dataset.pc),
 			"pc-sekarang": () =>
-				aksiRilis("bpt.rilis.sekarang", { pc: this.dataset.pc }, `Update ${esc(this.dataset.pc)} sekarang? Setelah unduhan siap, lajur langsung dikosongkan: truk yang sedang diperiksa harus mengulang, truk yang palangnya sudah terbuka diselesaikan dulu.`, "Update dijadwalkan.", this),
+				aksiRilis("bpt.rilis.sekarang", { pc: this.dataset.pc }, `Update ${esc(this.dataset.pc)} sekarang? Setelah unduhan siap, jalur langsung dikosongkan: truk yang sedang diperiksa harus mengulang, truk yang palangnya sudah terbuka diselesaikan dulu.`, "Update dijadwalkan.", this),
 		}[this.dataset.a];
 		if (aksiR) return aksiR();
 		const b = situsDari(this.dataset.pf);

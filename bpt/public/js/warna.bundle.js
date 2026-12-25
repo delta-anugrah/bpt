@@ -33,7 +33,7 @@ bpt.warna.WARNA = {
 	Diblokir: "red",
 	Diizinkan: "green",
 	Ditolak: "red",
-	Terbuka: "blue",
+	"Belum dipakai": "blue",
 	Dipakai: "orange",
 	// sides, then roles by side
 	BPT: "purple",

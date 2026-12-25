@@ -145,7 +145,7 @@ for (const [nama, user, path, fiori] of LAYAR) {
       for (const d of dialog) gagal.push(`${tanda}: dialog "${d.slice(0, 80)}"`);
       // at 1440: Master SPBE's sidebar marks its own tab only (Frappe alone marked the last link, Awak), and a dialog
       // field without its own placeholder gets one (fiori_spbe.bundle.js)
-      const TAB = {'master-perusahaan': 'Transportir & Agen', 'master-kendaraan': 'Kendaraan', 'master-awak': 'Awak'};
+      const TAB = {'master-perusahaan': 'Transportir & Agen', 'master-kendaraan': 'Kendaraan', 'master-awak': 'AMT'};
       if (w === 1440 && TAB[nama]) {
         const aktif = await page.$$eval('.body-sidebar .active-sidebar .sidebar-item-label', (l) => l.map((e) => e.textContent.trim()));
         if (aktif.join('|') !== TAB[nama]) gagal.push(`${tanda}: sidebar aktif ${JSON.stringify(aktif)}, harus "${TAB[nama]}"`);
@@ -165,7 +165,7 @@ for (const [nama, user, path, fiori] of LAYAR) {
         await page.waitForSelector('.fio-pilihan .fio-pilihan-cari:focus', {state: 'attached'});
         // Status has 5 options: no search box shown, but typing still narrows the list
         if (!(await page.$('.fio-pilihan.sedikit'))) gagal.push(`${tanda}: kotak cari tampil di daftar pendek`);
-        await page.keyboard.type('terbuka');
+        await page.keyboard.type('belum dipakai');
         await page.keyboard.press('Enter');
         const st = await page.$eval('.f-status', (s) => [s.value, !!document.querySelector('.fio-pilihan')]);
         if (st[0] !== 'OPEN' || st[1]) gagal.push(`${tanda}: dropdown filter ${JSON.stringify(st)}`);

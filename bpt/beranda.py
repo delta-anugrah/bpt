@@ -19,7 +19,7 @@ ANGKA = {
 	"BPT": ("bpt_live", "BPT", _bpt),
 	"SPBE": ("spbe_live", "SPBE", lambda: len(spbe_laporan._spbe())),  # SPBE Live's own sites
 	"Data Kendaraan": ("data_kendaraan", "truk di dalam", lambda: _hitung("Kunjungan SPBE", {"state": "IN_SITE", **HIDUP})),
-	"Dokumen SPA LO": ("dokumen_spbe", "dokumen terbuka", lambda: _hitung("Dokumen SPBE", {"status": "OPEN", **HIDUP})),
+	"Dokumen SPA LO": ("dokumen_spbe", "belum dipakai", lambda: _hitung("Dokumen SPBE", {"status": "OPEN", **HIDUP})),
 }
 
 

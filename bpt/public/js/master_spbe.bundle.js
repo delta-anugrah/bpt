@@ -10,7 +10,7 @@ frappe.provide("bpt.master");
 
 const LABEL = {
 	TRANSPORTER: "Transportir", AGENT: "Agen",
-	SKID_TANK: "Skid tank", AGENT_TRUCK: "Truk agen", OWNER: "Owner",
+	SKID_TANK: "Skid tank", AGENT_TRUCK: "Truk agen", OWNER: "Milik sendiri",
 	AMT: "AMT (skid tank)", DRIVER: "AMT (truk agen)",
 	ACTIVE: "Aktif", INACTIVE: "Nonaktif", BLOCKED: "Diblokir", LOST: "Hilang", REPLACED: "Diganti",
 };
@@ -147,8 +147,8 @@ bpt.master.pasang = function (page, wrapper) {
 			sub: "Skid tank dan truk agen, dengan tag RFID yang terpasang.",
 			cari: (b) => [b.plate_display, b.company_name, b.company_code],
 			teks: (b) => b.plate_display,
-			petunjuk: "Pelat atau perusahaan",
-			kolom: ["Pelat", "Perusahaan", "Kapasitas", "Tag RFID aktif", "Status", ""],
+			petunjuk: "Plat atau perusahaan",
+			kolom: ["Plat", "Perusahaan", "Kapasitas", "Tag RFID aktif", "Status", ""],
 			angka: [2],
 			sel: (b) => [dariTablet(dua(b.plate_display, lbl(b.type), "nomor fio-utama"), b), b.company_name, kapasitas(b), b.tag_aktif, pil(b.status)],
 			aksi: [
@@ -158,12 +158,12 @@ bpt.master.pasang = function (page, wrapper) {
 			tambah: () => formKendaraan(),
 		},
 		awak: {
-			nama: "awak",
-			judul: "Awak",
+			nama: "AMT",
+			judul: "AMT",
 			sub: "AMT skid tank dan truk agen; AMT boleh membawa truk mana saja milik perusahaannya.",
 			cari: (b) => [b.nama, b.company_name, b.company_code],
 			teks: (b) => b.nama,
-			petunjuk: "Nama awak atau perusahaan",
+			petunjuk: "Nama AMT atau perusahaan",
 			kolom: ["Nama", "Perusahaan", "Persetujuan", "Status", ""],
 			sel: (b) => [dariTablet(dua(b.nama, lbl(b.role), "nomor fio-utama"), b), b.company_name, tanggal(b.consent_at), pil(b.status)],
 			aksi: [{ nama: "Ubah", kelas: "ubah", tulis: true, jalan: (b) => formAwak(b) }],
@@ -231,10 +231,10 @@ bpt.master.pasang = function (page, wrapper) {
 	// a company takes its vehicles and crews along (bpt.hapus._master): say how many
 	function pesanHapus(jenis, nama) {
 		const pt = new Set(nama);
-		const ikut = ["kendaraan", "awak"].map((j) => `${data[j].filter((b) => pt.has(b.company_id)).length} ${j}`);
+		const ikut = ["kendaraan", "awak"].map((j) => `${data[j].filter((b) => pt.has(b.company_id)).length} ${j === "awak" ? "AMT" : j}`);
 		return (
 			`${nama.length} ${TABEL[jenis].nama} akan dihapus${jenis === "perusahaan" ? `, beserta ${ikut.join(" dan ")} miliknya` : ""}. ` +
-			"Data ini juga hilang dari tablet gate sesudah sinkron berikutnya."
+			"Data ini juga hilang dari tablet gate setelah datanya diperbarui."
 		);
 	}
 	const hapus = alatHapus({ judul: isi.find(".fio-toolbar-judul"), pesan: pesanHapus, sesudah: () => muat() });
@@ -269,7 +269,7 @@ bpt.master.pasang = function (page, wrapper) {
 	});
 	// the tab comes from the sidebar's link (?tab=, Abel 2026-12-17: one sidebar entry per list); Frappe matches the
 	// sidebar's active entry by path only, so the one with this tab is marked here
-	const JUDUL = { perusahaan: "Transportir & Agen", kendaraan: "Kendaraan", awak: "Awak" };
+	const JUDUL = { perusahaan: "Transportir & Agen", kendaraan: "Kendaraan", awak: "AMT" };
 	function tandaiSidebar() {
 		const a = $(`.item-anchor[href$="master-spbe?tab=${tab}"]`).first();
 		if (!a.length) return;
@@ -363,7 +363,7 @@ bpt.master.pasang = function (page, wrapper) {
 		dialog(
 			b ? `Ubah kendaraan ${b.plate_display}` : `Tambah kendaraan di ${data.mor}`,
 			[
-				{ fieldname: "plate", fieldtype: "Data", label: "Pelat", reqd: 1, default: b?.plate_display },
+				{ fieldname: "plate", fieldtype: "Data", label: "Plat", reqd: 1, default: b?.plate_display },
 				{ fieldname: "type", fieldtype: "Select", label: "Jenis kendaraan", reqd: 1, options: kode(["SKID_TANK", "AGENT_TRUCK", "OWNER"]), default: b?.type || "SKID_TANK" },
 				{ fieldname: "company_id", fieldtype: "Select", label: "Perusahaan", reqd: 1, options: ptPilihan(b?.company_id), default: b?.company_id },
 				{ fieldname: "capacity_kg", fieldtype: "Float", label: "Kapasitas (kg, boleh kosong)", default: b?.capacity_kg || null },
@@ -378,14 +378,14 @@ bpt.master.pasang = function (page, wrapper) {
 	function formAwak(b) {
 		// a crew belongs to its company, not a truck: any active crew of the company drives any of its trucks (2026-12-17)
 		dialog(
-			b ? `Ubah awak ${b.nama}` : `Tambah awak di ${data.mor}`,
+			b ? `Ubah AMT ${b.nama}` : `Tambah AMT di ${data.mor}`,
 			[
 				{ fieldname: "nama", fieldtype: "Data", label: "Nama", reqd: 1, default: b?.nama },
 				{ fieldname: "role", fieldtype: "Select", label: "Peran", reqd: 1, options: kode(["AMT", "DRIVER"]), default: b?.role || "AMT", description: "AMT skid tank untuk transportir, AMT truk agen untuk agen." },
 				{
 					fieldname: "company_id", fieldtype: "Select", label: "Perusahaan", reqd: 1, options: ptPilihan(b?.company_id),
 					default: b?.company_id || data.perusahaan.find((p) => p.status === "ACTIVE")?.name,
-					description: "Awak boleh membawa truk mana saja milik perusahaan ini.",
+					description: "AMT boleh membawa truk mana saja milik perusahaan ini.",
 				},
 				{ fieldname: "consent_at", fieldtype: "Date", label: "Tanggal persetujuan data pribadi", default: b?.consent_at ? String(b.consent_at).slice(0, 10) : null },
 				{ fieldname: "status", fieldtype: "Select", label: "Status", reqd: 1, options: kode(["ACTIVE", "INACTIVE"]), default: b?.status || "ACTIVE" },
@@ -561,7 +561,7 @@ bpt.master.pasang = function (page, wrapper) {
 				? `Truk milik ${namaPt()}. Kapasitas boleh dikosongkan. Belum ada truk? Tekan Lanjut untuk melewati.`
 				: `AMT ${namaPt()}; mereka boleh membawa truk mana saja milik perusahaan ini. Belum ada? Tekan Lanjut untuk melewati.`));
 			const tabel = el("div", `baris-isian ${jenis}`);
-			const kolom = truk_ ? ["", "Pelat", "Jenis", "Kapasitas (kg)", "Kapasitas (tabung)", ""] : ["", "Nama", "Peran", ""];
+			const kolom = truk_ ? ["", "Plat", "Jenis", "Kapasitas (kg)", "Kapasitas (tabung)", ""] : ["", "Nama", "Peran", ""];
 			const kepala = el("div", "baris kepala");
 			for (const k of kolom) kepala.appendChild(el("span", null, k));
 			tabel.appendChild(kepala);
@@ -664,9 +664,9 @@ bpt.master.pasang = function (page, wrapper) {
 					const n = i + 1;
 					const k = kunciPlat(r.plate);
 					if (!k || k.length > 15 || tanpaSudut.test(r.plate))
-						return pesanLangkah(`Kendaraan baris ${n}: isi pelat dengan huruf dan angka (paling banyak 15).`, ref[i].plate);
-					if (dipakai.includes(k)) return pesanLangkah(`Kendaraan baris ${n}: pelat sama dengan baris ${dipakai.indexOf(k) + 1}.`, ref[i].plate);
-					if (terdaftar.has(k)) return pesanLangkah(`Kendaraan baris ${n}: pelat ${terdaftar.get(k)} sudah terdaftar di ${data.mor}.`, ref[i].plate);
+						return pesanLangkah(`Kendaraan baris ${n}: isi plat dengan huruf dan angka (paling banyak 15).`, ref[i].plate);
+					if (dipakai.includes(k)) return pesanLangkah(`Kendaraan baris ${n}: plat sama dengan baris ${dipakai.indexOf(k) + 1}.`, ref[i].plate);
+					if (terdaftar.has(k)) return pesanLangkah(`Kendaraan baris ${n}: plat ${terdaftar.get(k)} sudah terdaftar di ${data.mor}.`, ref[i].plate);
 					dipakai.push(k);
 					for (const [kunci, bulat, nama] of [["capacity_kg", false, "kg"], ["capacity_cylinders", true, "tabung"]]) {
 						const v = String(r[kunci]).trim();

@@ -37,7 +37,7 @@ def _riwayat(kode: str) -> list[str]:
 
 def _jaga(kode: str) -> None:
 	if mode() not in ("tunggal", "sumber"):
-		frappe.throw("Pembersihan data SPBE hanya di cloud atau situs tunggal.")
+		frappe.throw("Pembersihan data SPBE hanya di BPT Auto atau situs tunggal.")
 	if not isinstance(kode, str) or not kode or not frappe.db.exists("SPBE", kode):  # a list would be a filter
 		frappe.throw(f"SPBE {kode!r} tidak ditemukan.")
 

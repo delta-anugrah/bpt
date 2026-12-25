@@ -146,7 +146,7 @@ def _hari(saringan, nama: str):
 # Master SPBE's own words (master_spbe.bundle.js)
 KATA = {
 	"ACTIVE": "Aktif", "INACTIVE": "Nonaktif", "BLOCKED": "Diblokir", "TRANSPORTER": "Transportir", "AGENT": "Agen",
-	"AMT": "AMT (skid tank)", "DRIVER": "AMT (truk agen)", "OWNER": "Owner",
+	"AMT": "AMT (skid tank)", "DRIVER": "AMT (truk agen)", "OWNER": "Milik sendiri",
 }
 
 
@@ -219,7 +219,7 @@ def timbangan(s) -> dict:
 		"bagian": [
 			_bagian("Tren harian", [("Tanggal", ""), *kolom], per_hari, "Grafik: tabung dimuat ke truk per hari.", "garis", [9], total) if len(hari) > 1 else None,
 			_bagian("Mutu pengisian per hari", [("Tanggal", ""), ("% ditolak", "x"), ("% diisi ulang", "x"), ("% bocor", "x")],
-				[[r[0], r[3], r[6], r[8]] for r in per_hari], "Persentase tabung yang tidak lolos timbangan atau leak test.", "garis", [1, 2, 3], False, True) if len(hari) > 1 else None,
+				[[r[0], r[3], r[6], r[8]] for r in per_hari], "Persentase tabung yang tidak lulus timbangan atau leak test.", "garis", [1, 2, 3], False, True) if len(hari) > 1 else None,
 			_bagian("Rekap per SPBE", [("SPBE", ""), *kolom], per_spbe, "Grafik: tabung dimuat ke truk per SPBE.", "batang", [9], total) if len(per_spbe) > 1 else None,
 			_rinci("Rincian harian per SPBE", [("Tanggal", ""), ("SPBE", ""), *kolom, ("Rata-rata kosong (kg)", "x"), ("Rata-rata isi (kg)", "x")],
 				[[getdate(r.tanggal), r.plant_floor, *angka2([r]), r.rata_kosong, r.rata_isi] for r in b],
@@ -367,7 +367,7 @@ def kunjungan(s) -> dict:
 			] for v in k], "Urut waktu masuk."),
 		],
 		"catatan": [
-			"Sumber: catatan gate SPBE yang sudah terkirim ke server pusat saat laporan dibuat.",
+			"Sumber: catatan gate SPBE yang sudah terkirim ke BPT Auto saat laporan dibuat.",
 			"Durasi dihitung dari jam masuk sampai jam keluar gate; truk yang belum keluar tidak ikut rata-rata.",
 			"Kolom yang tidak ada isinya sama sekali pada periode ini tidak ditampilkan.",
 			*([f"{sim} kunjungan adalah simulasi, bukan truk sungguhan."] if sim else []),
@@ -396,23 +396,23 @@ def dokumen(s) -> dict:
 	tabung = lambda r: cint(sum(x.qty or 0 for x in r if x.uom == "CYL"))  # noqa: E731
 	st = lambda r, k: _n(r, lambda x: x.status == k)  # noqa: E731
 	hitung = lambda r: [len(r), st(r, "OPEN"), st(r, "IN_USE"), st(r, "CONSUMED"), st(r, "CANCELLED"), kg(r), tabung(r)]  # noqa: E731
-	kolom = [("Dokumen", "n"), ("Terbuka", "n"), ("Sedang dipakai", "n"), ("Selesai", "n"), ("Batal", "n"), ("Jumlah (kg)", "n"), ("Jumlah (tabung)", "n")]
+	kolom = [("Dokumen", "n"), ("Belum dipakai", "n"), ("Sedang dipakai", "n"), ("Selesai", "n"), ("Batal", "n"), ("Jumlah (kg)", "n"), ("Jumlah (tabung)", "n")]
 	semua = hitung(d)
 	per_jenis, per_spbe = _rekap(d, lambda x: x.type, hitung), _rekap(d, lambda x: x.spbe_nama, hitung)
 	per_pt = _rekap(d, lambda x: x.company_name, hitung)
 	masalah = []
 	for x in (x for x in d if x.status != "CANCELLED"):
 		sebab = [t for ya, t in (
-			(x.belum_lengkap, f"Belum lengkap: {', '.join(x.kurang) or '-'}"), (x.bentrok_dengan, "Nomor bentrok dengan dokumen lain"),
-			(x.lewat, "Masa berlaku lewat, masih terbuka"), (x.diubah_di_gate, "Diubah di gate"),
+			(x.belum_lengkap, f"Belum lengkap: {', '.join(x.kurang) or '-'}"), (x.bentrok_dengan, "Nomor ganda dengan dokumen lain"),
+			(x.lewat, "Masa berlaku lewat, belum dipakai"), (x.diubah_di_gate, "Diubah di gate"),
 		) if ya]
 		if sebab:
 			masalah.append([x.number, x.type, x.spbe_nama, x.company_name, _label(x.status), "; ".join(sebab)])
 	lewat = _n(d, lambda x: x.lewat)
 	buat = [getdate(x.creation) for x in d]
 	saring = [
-		("Jenis", f["jenis"]), ("Status", _label(f["status"])), ("Sumber", f["sumber"]), ("Cari", f["cari"]),
-		("", cint(s.get("bentrok")) and "hanya yang bentrok"), ("", cint(s.get("belum")) and "hanya yang belum lengkap"),
+		("Jenis", f["jenis"]), ("Status", _label(f["status"])), ("Sumber", _label(f["sumber"])), ("Cari", f["cari"]),
+		("", cint(s.get("bentrok")) and "hanya yang nomornya ganda"), ("", cint(s.get("belum")) and "hanya yang belum lengkap"),
 	]
 	cakupan = [d[0].spbe_nama if f["spbe"] else f"Semua SPBE ({len(per_spbe)})", *(f"{k}: {v}" if k else v for k, v in saring if v)]
 	return {
@@ -420,13 +420,13 @@ def dokumen(s) -> dict:
 		"contoh": all(x.sumber == dokumen_spbe.SIMULASI for x in d), "mendatar": True,
 		"ringkas": [
 			f"{angka(len(d))} dokumen: {', '.join(f'{r[1]} {r[0]}' for r in per_jenis)}, dari {len(per_pt)} perusahaan di {len(per_spbe)} SPBE.",
-			f"{semua[1]} masih terbuka, {semua[2]} sedang dipakai truk, {semua[3]} selesai, dan {semua[4]} dibatalkan.",
+			f"{semua[1]} belum dipakai, {semua[2]} sedang dipakai truk, {semua[3]} selesai, dan {semua[4]} dibatalkan.",
 			f"Jumlah di dokumen: {angka(semua[5])} kg LPG curah dan {angka(semua[6])} tabung, termasuk dokumen yang dibatalkan ({angka(kg([x for x in d if x.status == 'CANCELLED']))} kg dan {angka(tabung([x for x in d if x.status == 'CANCELLED']))} tabung).",
 			*([f"Perusahaan dengan dokumen terbanyak: {per_pt[0][0]} ({per_pt[0][1]} dokumen)."] if len(per_pt) > 1 else []),
-			f"{len(masalah)} dokumen perlu diperiksa, {lewat} di antaranya lewat masa berlaku tetapi masih terbuka." if masalah else "Tidak ada dokumen yang bermasalah.",
+			f"{len(masalah)} dokumen perlu diperiksa, {lewat} di antaranya lewat masa berlaku tetapi belum dipakai." if masalah else "Tidak ada dokumen yang bermasalah.",
 		],
 		"kpi": [
-			_kpi("Dokumen", len(d), ", ".join(f"{r[1]} {r[0]}" for r in per_jenis)), _kpi("Terbuka", semua[1], _p(semua[1], len(d))),
+			_kpi("Dokumen", len(d), ", ".join(f"{r[1]} {r[0]}" for r in per_jenis)), _kpi("Belum dipakai", semua[1], _p(semua[1], len(d))),
 			_kpi("Selesai", semua[3], _p(semua[3], len(d)), "baik"), _kpi("Batal", semua[4], _p(semua[4], len(d))),
 			_kpi("LPG curah", semua[5], "kg di dokumen"), _kpi("Perlu diperiksa", len(masalah), "dokumen", "buruk" if masalah else "baik"),
 		],
@@ -441,7 +441,7 @@ def dokumen(s) -> dict:
 				("Berlaku mulai", ""), ("Berlaku sampai", ""), ("Status", ""), ("Sumber", ""), ("Dibuat oleh", ""), ("Keterangan", ""),
 			], [[
 				x.number, x.type, x.spbe_nama, x.company_name, x.plate, _label(x["product"]), (x.qty or None) if x.uom == "KG" else None,
-				cint(x.qty) or None if x.uom == "CYL" else None, x.valid_from, x.valid_to, _label(x.status), x.sumber, x.dibuat_oleh, x.alasan_batal or x.alasan,
+				cint(x.qty) or None if x.uom == "CYL" else None, x.valid_from, x.valid_to, _label(x.status), _label(x.sumber), x.dibuat_oleh, x.alasan_batal or _label(x.alasan),
 			] for x in d]),
 		],
 		"catatan": [
@@ -495,7 +495,7 @@ def perusahaan(s) -> dict:
 		"bagian": [
 			_bagian("Rekap per jenis", [("Jenis", ""), *kolom], per),
 			_rinci("Daftar perusahaan", [("Nama", ""), ("Kode", ""), ("Jenis", ""), ("Status", ""), ("Kendaraan", "n"), ("AMT", "n"), ("Didaftarkan", ""), ("Asal data", "")],
-				[[x.nama, x.code, _label(x.kind), _label(x.status), truk[x.name], awak[x.name], getdate(x.dibuat), "Tablet" if x.dari_tablet else "Cloud"] for x in d]),
+				[[x.nama, x.code, _label(x.kind), _label(x.status), truk[x.name], awak[x.name], getdate(x.dibuat), "Tablet" if x.dari_tablet else "BPT Auto"] for x in d]),
 		],
 		"catatan": [CATATAN_MASTER],
 	}
@@ -529,7 +529,7 @@ def kendaraan(s) -> dict:
 				("Status", ""), ("Didaftarkan", ""), ("Asal data", ""),
 			], [[
 				x.plate_display, x.company_name, x.company_code, _label(x.type), x.capacity_kg or None, x.capacity_cylinders or None,
-				x.tag_aktif or "Belum ada", _label(x.status), getdate(x.dibuat), "Tablet" if x.dari_tablet else "Cloud",
+				x.tag_aktif or "Belum ada", _label(x.status), getdate(x.dibuat), "Tablet" if x.dari_tablet else "BPT Auto",
 			] for x in d]),
 		],
 		"catatan": [CATATAN_MASTER, "Kapasitas yang kosong berarti belum diisi."],
@@ -554,7 +554,7 @@ def awak(s) -> dict:
 		"bagian": [
 			_bagian("Rekap per perusahaan", [("Perusahaan", ""), *kolom], per, f"Grafik: paling banyak {GRAFIK} perusahaan teratas.", "batang", [1]),
 			_rinci("Daftar AMT", [("Nama", ""), ("Perusahaan", ""), ("Jenis", ""), ("Status", ""), ("Persetujuan", ""), ("Didaftarkan", ""), ("Asal data", "")],
-				[[x.nama, x.company_name, _label(x.role), _label(x.status), getdate(x.consent_at) if x.consent_at else "Belum", getdate(x.dibuat), "Tablet" if x.dari_tablet else "Cloud"] for x in d]),
+				[[x.nama, x.company_name, _label(x.role), _label(x.status), getdate(x.consent_at) if x.consent_at else "Belum", getdate(x.dibuat), "Tablet" if x.dari_tablet else "BPT Auto"] for x in d]),
 		],
 		"catatan": [CATATAN_MASTER, "Laporan ini memuat data pribadi. Simpan dan bagikan seperlunya."],
 	}
@@ -620,7 +620,7 @@ def rekap_harian(s) -> dict:
 		n = [jum(rows, k) for k in ("tabung", "functional_test", "lulus", "afkir")]
 		return [*n, _persen(n[2], n[0]), *(jum(rows, a) for a in alasan)]
 
-	kolom = [("Diproses", "n"), ("Functional Test", "n"), ("Lolos", "n"), ("Afkir", "n"), ("% lolos", "x"), *((f"Afkir {a}", "n") for a in r.ALASAN)]
+	kolom = [("Diproses", "n"), ("Functional Test", "n"), ("Lulus", "n"), ("Afkir", "n"), ("% lulus", "x"), *((f"Afkir {a}", "n") for a in r.ALASAN)]
 	semua = hitung(d)
 	total = {5: semua[4]}
 	per_tgl = defaultdict(list)
@@ -633,26 +633,26 @@ def rekap_harian(s) -> dict:
 	operator = next((k["value"] for k in kartu or [] if k["label"] == "Operator"), 0)
 	ringkas = [
 		f"{angka(semua[0])} tabung diproses dalam {len(hari)} hari di {len(per_bpt)} BPT, rata-rata {angka(round(semua[0] / len(hari)))} tabung per hari.",
-		f"{angka(semua[2])} tabung lolos ({angka(semua[4])}%) dan {angka(semua[3])} tabung afkir ({_p(semua[3], semua[0])}).",
+		f"{angka(semua[2])} tabung lulus ({angka(semua[4])}%) dan {angka(semua[3])} tabung afkir ({_p(semua[3], semua[0])}).",
 	]
 	if semua[3]:
 		ringkas.append(f"Penyebab afkir terbanyak: {sebab[0][0]}, {angka(sebab[0][1])} tabung ({angka(sebab[0][2])}% dari afkir).")
 	if len(hari) > 1:
 		a, b = max(per_hari, key=lambda x: x[1]), min(per_hari, key=lambda x: x[5])
-		ringkas.append(f"Hari tersibuk {_tgl(a[0])} ({angka(a[1])} tabung). Tingkat lolos terendah {angka(b[5])}% pada {_tgl(b[0])}.")
+		ringkas.append(f"Hari tersibuk {_tgl(a[0])} ({angka(a[1])} tabung). Tingkat lulus terendah {angka(b[5])}% pada {_tgl(b[0])}.")
 	if len(per_bpt) > 1:
 		b = min(per_bpt, key=lambda x: x[5])
-		ringkas.append(f"BPT dengan tabung terbanyak: {per_bpt[0][0]} ({angka(per_bpt[0][1])}). Tingkat lolos terendah: {b[0]} ({angka(b[5])}%).")
+		ringkas.append(f"BPT dengan tabung terbanyak: {per_bpt[0][0]} ({angka(per_bpt[0][1])}). Tingkat lulus terendah: {b[0]} ({angka(b[5])}%).")
 	return {
 		"judul": "Laporan Rekap Harian Retest Tabung", "jenis": "Laporan BPT", "cakupan": pf or f"Semua BPT yang ada datanya ({len(per_bpt)})",
 		"periode": _periode(dari or hari[0], sampai or hari[-1]), "contoh": _contoh_bpt({x.plant_floor for x in d}), "mendatar": True, "ringkas": ringkas,
 		"kpi": [
 			_kpi("Tabung diproses", semua[0], f"{len(hari)} hari"), _kpi("Functional Test", semua[1], _p(semua[1], semua[0])),
-			_kpi("Lolos", semua[2], "tabung", "baik"), _kpi("Afkir", semua[3], "tabung", "buruk"),
-			_kpi("Tingkat lolos", f"{angka(semua[4])}%", "", "baik"), _kpi("Operator", operator, f"{len(per_bpt)} BPT"),
+			_kpi("Lulus", semua[2], "tabung", "baik"), _kpi("Afkir", semua[3], "tabung", "buruk"),
+			_kpi("Tingkat lulus", f"{angka(semua[4])}%", "", "baik"), _kpi("Operator", operator, f"{len(per_bpt)} BPT"),
 		],
 		"bagian": [
-			_bagian("Tren harian", [("Tanggal", ""), *kolom], per_hari, "Grafik: tabung lolos dan afkir per hari.", "garis", [3, 4], total) if len(hari) > 1 else None,
+			_bagian("Tren harian", [("Tanggal", ""), *kolom], per_hari, "Grafik: tabung lulus dan afkir per hari.", "garis", [3, 4], total) if len(hari) > 1 else None,
 			_bagian("Penyebab afkir", [("Penyebab", ""), ("Tabung", "n"), ("% dari afkir", "x")], sebab, "Tabung dihitung pada pemeriksaan pertama yang gagal.", "batang", [1]) if semua[3] else None,
 			_bagian("Jalur PERTA PAS", [("Jalur", ""), ("Tabung", "n"), ("% dari diproses", "x")],
 				[[f"Jalur {j}", jum(d, k), _persen(jum(d, k), semua[0])] for j, k in zip(r.JALUR, jalur, strict=True)], "Hasil penimbangan: OK tanpa plat, T1 sampai T4 menurut jumlah plat penambah.", "batang", [1]),
@@ -698,7 +698,7 @@ def status_stasiun(s) -> dict:
 		"bagian": [
 			_rinci("Stasiun yang berhenti", [("BPT", ""), ("No. stasiun", ""), ("Stasiun", ""), ("Status", ""), ("Berhenti sejak", ""), ("Lama berhenti (jam)", "x")],
 				[[x.plant_floor, x.no, x.stasiun, x.status, x.berhenti_sejak, lama(x)] for x in mati]),
-			_bagian("Rekap per BPT", [("BPT", ""), *kolom], per, "Yang stasiunnya berhenti di atas.", total={4: semua[3]}),
+			_bagian("Rekap per BPT", [("BPT", ""), *kolom], per, "BPT dengan stasiun berhenti ada di urutan atas.", total={4: semua[3]}),
 			_rinci("Rincian stasiun", [("BPT", ""), ("No. stasiun", ""), ("Stasiun", ""), ("Jenis", ""), ("Operator", "n"), ("Status", ""), ("Berhenti sejak", ""), ("Tanggal data", ""), ("Tabung diproses", "x")],
 				[[x.plant_floor, x.no, x.stasiun, x.jenis, x.operator, x.status, x.berhenti_sejak, x.tanggal and getdate(x.tanggal), x.diproses] for x in d]),
 		],
@@ -815,7 +815,7 @@ def _check():
 		tolak(lambda: susun("rekap_harian", {"from_date": "2024-01-01", "to_date": "2026-01-01"}))
 		r = susun("rekap_harian", {})
 		rinci = cari(r, "Rincian harian per BPT")
-		assert total(rinci, "Diproses") == nilai(r, "Tabung diproses") == nilai(r, "Lolos") + nilai(r, "Afkir"), r["kpi"]
+		assert total(rinci, "Diproses") == nilai(r, "Tabung diproses") == nilai(r, "Lulus") + nilai(r, "Afkir"), r["kpi"]
 		assert sum(len(b["kolom"]) * b["maks_pdf"] for b in r["bagian"] if not b["grafik_saja"]) <= MAKS_PDF_SEL
 		if rinci["maks_pdf"] < len(rinci["baris"]):
 			assert any("Excel" in c for c in r["catatan"]), "a cut PDF says so"

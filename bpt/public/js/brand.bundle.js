@@ -65,7 +65,7 @@ const BERSAMA = ["Manufacturing", "Stock"];
 const KETERANGAN = {
 	BPT: "Digital twin bengkel", Laporan: "Dasbor dan rekap retest", Alokasi: "Alokasi tabung dan SPK",
 	SPBE: "Digital twin SPBE", "Laporan SPBE": "Rekap timbangan harian", "Data Kendaraan": "Kunjungan di gate",
-	"Dokumen SPA LO": "SPA/LO dan master data", "CCTV Gate": "Kamera gate langsung", Manufacturing: "Stasiun dan downtime", Stock: "Stok dan pengiriman",
+	"Dokumen SPA LO": "SPA/LO, perusahaan, truk, AMT", "CCTV Gate": "Kamera gate langsung", Manufacturing: "Stasiun dan catatan berhenti", Stock: "Stok dan pengiriman",
 	Pengguna: "Akun dan akses", Developer: "Setelan sistem",
 };
 function sapa(desktop) {

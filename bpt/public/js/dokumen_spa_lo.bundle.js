@@ -10,7 +10,8 @@ frappe.provide("bpt.dokumen");
 
 const LABEL = {
 	SPA: "SPA", LO: "LO",
-	OPEN: "Terbuka", IN_USE: "Sedang dipakai", CONSUMED: "Selesai", CANCELLED: "Batal",
+	OPEN: "Belum dipakai", IN_USE: "Sedang dipakai", CONSUMED: "Selesai", CANCELLED: "Batal",
+	Cloud: "BPT Auto", "Manual gate": "Dibuat di gate",
 	LPG_BULK: "LPG curah", LPG_3KG: "LPG 3 kg", LPG_5_5KG: "LPG 5,5 kg", LPG_12KG: "LPG 12 kg", LPG_50KG: "LPG 50 kg",
 	KG: "kg", CYL: "tabung",
 };
@@ -108,7 +109,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			<label>Sumber:<select class="form-control input-sm f-sumber"></select></label>
 			${pilihUrut()}
 			<div class="fio-filter-ujung"><label class="centang"><input type="checkbox" class="f-belum"> Hanya belum lengkap</label>
-			<label class="centang"><input type="checkbox" class="f-bentrok"> Hanya bentrok</label></div>
+			<label class="centang"><input type="checkbox" class="f-bentrok"> Hanya nomor ganda</label></div>
 		</div>
 		<div class="galat fio-galat"></div>
 		<div class="fio-kartu">
@@ -125,7 +126,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 	};
 	isiPilih(".f-type", [["SPA", LABEL.SPA], ["LO", LABEL.LO]]);
 	isiPilih(".f-status", ["OPEN", "IN_USE", "CONSUMED", "CANCELLED"].map((k) => [k, LABEL[k]]));
-	isiPilih(".f-sumber", [["Cloud", "Cloud"], ["Manual gate", "Manual gate"], ["Simulasi mySAP", "Simulasi mySAP"], ["Import Excel", "Import Excel"]]);
+	isiPilih(".f-sumber", [["Cloud", lbl("Cloud")], ["Manual gate", lbl("Manual gate")], ["Simulasi mySAP", "Simulasi mySAP"], ["Import Excel", "Import Excel"]]);
 	let namaSpbe = {};
 	frappe.call({
 		method: "frappe.client.get_list", silent: true,
@@ -206,7 +207,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				ket.appendChild(el("span", "alasan kurang", pesanKurang(b.kurang)));
 			}
 			if (b.bentrok_dengan) {
-				ket.appendChild(status("Bentrok", "negatif", true));
+				ket.appendChild(status("Nomor ganda", "negatif", true));
 				const a = el("a", "", "Lihat dokumen lain");
 				a.href = `/desk/dokumen-spbe/${encodeURIComponent(b.bentrok_dengan)}`;
 				ket.appendChild(a);
@@ -222,7 +223,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			sel(tr, dua(lbl(b.product), b.qty ? `${frappe.format(b.qty, { fieldtype: "Float" }, { only_value: true })} ${lbl(b.uom)}` : "–"), "tanggal");
 			sel(tr, dua(waktu(b.valid_from), b.valid_to ? `s.d. ${waktu(b.valid_to)}` : ""), "tanggal");
 			sel(tr, status(lbl(b.status), NADA_STATUS[b.status] || "netral"));
-			sel(tr, dua(b.sumber, b.dibuat_oleh));
+			sel(tr, dua(lbl(b.sumber), b.dibuat_oleh));
 			const aksi = el("span", "aksi");
 			for (const a of AKSI.filter((x) => x.tampak(b))) {
 				const tombol = el("button", `fio-tombol kecil ${a.kelas}`, a.nama);
@@ -236,7 +237,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 	const hapus = alatHapus({
 		judul: isi.find(".jumlah"),
 		pesan: (_, nama) =>
-			`${nama.length} dokumen akan dihapus, dan yang masih Terbuka juga hilang dari tablet gate sesudah sinkron berikutnya. Dokumen yang sedang dipakai atau sudah selesai tetap tercatat di tablet.`,
+			`${nama.length} dokumen akan dihapus, dan yang belum dipakai juga hilang dari tablet gate setelah datanya diperbarui. Dokumen yang sedang dipakai atau sudah selesai tetap tercatat di tablet.`,
 		sesudah: () => muat(false),
 	});
 
@@ -417,7 +418,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 					const kotak = el("div", "entri");
 					const kepala = el("div", "kepala");
 					kepala.appendChild(el("span", "kapan", waktu(x.waktu)));
-					kepala.appendChild(x.asal === "Gate" ? status("Diubah di gate", "kritis", true) : status("di cloud", "info", true));
+					kepala.appendChild(x.asal === "Gate" ? status("Diubah di gate", "kritis", true) : status("di BPT Auto", "info", true));
 					kotak.appendChild(kepala);
 					for (const [l, v] of [["Oleh", x.oleh || "-"], ["Alasan", x.alasan || "-"]]) {
 						const p = el("div", "pasang");
@@ -600,7 +601,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		function gambarPeta(r) {
 			const tempat = d.get_field("peta").$wrapper.empty();
 			const g = el("div", "bpt-dok-peta");
-			g.appendChild(el("div", "label", "Kolom berkas untuk tiap data:"));
+			g.appendChild(el("div", "label", "Pilih kolom Excel untuk tiap data:"));
 			for (const { field, label } of r.field) {
 				const l = el("label", "", `${label}${field === "number" ? " (wajib)" : ""}`);
 				const s = document.createElement("select");
@@ -683,7 +684,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				{ fieldname: "lo", fieldtype: "Int", label: "Jumlah LO (tabung, 0-10)", default: 1 },
 				{
 					fieldname: "catatan", fieldtype: "HTML",
-					options: '<div class="text-muted small">Perusahaan, kendaraan dan nomor diambil acak dari Master SPBE. Dokumen ini berlaku di gate seperti dokumen asli, selama 3 hari.</div>',
+					options: '<div class="text-muted small">Perusahaan, kendaraan dan nomor diambil acak dari Data SPBE. Dokumen ini berlaku di gate seperti dokumen asli, selama 3 hari.</div>',
 				},
 				{ fieldname: "galat", fieldtype: "HTML" },
 			],

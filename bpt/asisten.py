@@ -325,8 +325,8 @@ starts with buat_laporan instead, below). All BPT data is \
 sample data (DATA CONTOH) and may stop before today: when today has no records, use the latest day that has data \
 and say which date it is.
 - For Pertamina and a Pertamina MOR office stock, DOs and customers are closed in PERTA PAS too.
-- Name BPT screens, doctypes and reports as the BPT sidebar shows them (Stasiun, not Workstation; DO, not Delivery \
-Note or Nota Pengiriman).
+- Name BPT screens, doctypes and reports as the BPT sidebar shows them (Stasiun, not Workstation; Surat Jalan (DO), not \
+Delivery Note or Nota Pengiriman).
 - A ranking of BPTs or stations, "terbaik"/"terburuk"/"kinerja" without a measure ranks on persen lulus; without a \
 period it uses the latest day with data (ringkasan_bpt). Either way the first sentence names the measure and the date \
 or period ("diukur dari persen lulus 16 Okt 2026"), and when the measure was your choice, offer the others (volume, \
@@ -404,10 +404,10 @@ scale figures and never use another SPBE's.
 with harian SPBE (tanggal only for a day the person named, lokasi only for an SPBE they named), no bagian. Build the \
 sections yourself only for another period or one subject: a count of name with one group_by per section, by day on \
 gate_in_at from 00:00:00 to 23:59:59. The scale recap is no part of a report (only ringkasan_spbe and Laporan SPBE have it).
-- SPBE screens open with buka_halaman jenis halaman; only the ones the context message lists: data-kendaraan (Data \
-Kendaraan: the visits and vehicles of one SPBE), laporan-spbe (Laporan SPBE: the daily scale recap), dokumen-spa-lo \
-(Dokumen SPA/LO: the documents the gate checks), master-spbe (Master SPBE, with tab perusahaan = Transportir & Agen, \
-kendaraan or awak), spbe-live (SPBE Live: the 3D digital twin of an SPBE, with a map), cctv-gate (CCTV Gate: the live \
+- SPBE screens open with buka_halaman jenis halaman; only the ones the context message lists: data-kendaraan (Kunjungan \
+Truk, "Data Kendaraan" before 2026-12-25: the visits and vehicles of one SPBE), laporan-spbe (Laporan SPBE: the daily scale recap), dokumen-spa-lo \
+(Dokumen SPA/LO: the documents the gate checks), master-spbe (Data SPBE, "Master SPBE" before, with tab perusahaan = Transportir & Agen, \
+kendaraan or awak = AMT, the truck crews), spbe-live (SPBE Live: the 3D digital twin of an SPBE, with a map), cctv-gate (CCTV Gate: the live \
 gate camera). When the person means one SPBE, pass it in spbe (name or code) and the screen shows that one. "Buka SPA", \
 "buka daftar SPA/LO" is dokumen-spa-lo; "lihat CCTV", "kamera gate" is cctv-gate; "buka SPBE Ujung Berung" or its digital \
 twin is spbe-live. Lists of the other gate doctypes open with jenis daftar."""
@@ -477,7 +477,7 @@ decimals), never a rounded one: only an equal figure is a tie. Keep it as short 
 SYSTEM_DUA = """## BPT or SPBE: ask first
 This person has both BPT and SPBE data. First check whether the side is already clear. It is, so answer at once and \
 don't ask, when the person names BPT, SPBE or one of their sites; says both ("dua-duanya", "semuanya"); follows up on \
-an answer about one side; or uses any word of one side only, in any language: truk, kendaraan, gerbang, kunjungan, \
+an answer about one side; or uses any word of one side only, in any language: truk, kendaraan, gerbang, gate, kunjungan, \
 masuk or keluar of vehicles, SPA, LO, skid tank, override, filling plant are SPBE; retest, afkir, lulus, stasiun, \
 leak test, sandblast, uji tekan, DO, workshop are BPT. "Berapa truk yang masuk hari ini?" is SPBE and "report leak \
 test" is BPT: no question.
@@ -662,7 +662,7 @@ TOOLS.append(
 		"name": "ringkasan_spbe",
 		"description": (
 			"Ringkasan SPBE satu hari: per SPBE jumlah truk masuk (penerimaan bulk, pengiriman tabung), selesai, batal, "
-			"masih di dalam, rata-rata menit di dalam, override petugas gerbang (diizinkan, ditolak, per alasan), "
+			"masih di dalam, rata-rata menit di dalam, keputusan petugas gate atas truk yang ditahan (diizinkan, ditolak, per alasan), "
 			"ketidaksesuaian, stok masuk dan keluar (kg) dan "
 			"rekap timbangan (kosong ditimbang, ditolak, diisi, kurang isi, bocor, dimuat, rata-rata berat)."
 		),
@@ -1096,7 +1096,7 @@ def ringkasan_spbe(plant_floor=None, tanggal=None):
 				} if semua else "belum ada catatan stok (GR/GI) dari gate SPBE ini"
 		else:
 			satu["gerbang"] = None
-			satu["catatan_gerbang"] = "SPBE ini belum punya gerbang PERTA PAS yang terdaftar."
+			satu["catatan_gerbang"] = "SPBE ini belum punya gate PERTA PAS yang terdaftar."
 		if s.name in contoh:
 			satu["timbangan"] = {k: v for k, v in spbe_laporan.hari(s.name, hari).items() if k not in ("tanggal", "plant_floor")}
 		else:
@@ -1230,14 +1230,36 @@ def _kolom(meta, fields) -> list[tuple[str, str, bool, bool]]:
 	return out
 
 
+PALANG = {"OPEN": "Dibuka", "CLOSE": "Ditutup"}  # Event Palang SPBE's action; the shared OPEN is an unused SPA/LO (setup.TERJEMAHAN)
 # the gate's codes as a report shows them (Data Kendaraan's words, public/js/data_kendaraan.bundle.js)
 KATA_KODE = {
 	"RECEIVING": "Bongkar (penerimaan)", "DISPATCH": "Muat (pengiriman)", "IN_SITE": "Di dalam", "COMPLETED": "Selesai", "CANCELLED": "Batal",
 	"SKID_TANK": "Skid tank", "AGENT_TRUCK": "Truk agen", "ALLOW": "Diizinkan", "REJECT": "Ditolak", "GR": "Masuk (GR)", "GI": "Keluar (GI)",
-	"QTY_MISMATCH": "Selisih jumlah", "LICENSE_EXPIRED": "SIM awak kedaluwarsa", "DOCUMENT_NOT_FOUND": "Dokumen tidak ditemukan",
-	"DOC_NOT_FOUND": "Dokumen tidak ada", "UNLOADING_INCOMPLETE": "Bongkar belum selesai", "QC_MISSING": "QC belum dilakukan", "DOC_EXPIRED": "Dokumen kedaluwarsa", "VEHICLE_BLOCKED": "Kendaraan diblokir",
+	"QTY_MISMATCH": "Selisih jumlah", "LICENSE_EXPIRED": "SIM AMT kedaluwarsa", "DOCUMENT_NOT_FOUND": "Dokumen tidak ditemukan",
+	"DOC_NOT_FOUND": "Dokumen tidak ditemukan", "UNLOADING_INCOMPLETE": "Bongkar belum selesai", "QC_MISSING": "QC belum dilakukan", "DOC_EXPIRED": "Dokumen kedaluwarsa", "VEHICLE_BLOCKED": "Kendaraan diblokir",
 	"PRODUCT_MISMATCH": "Produk tidak sesuai", "VEHICLE_COMPANY_MISMATCH": "Kendaraan bukan milik perusahaan",
 	"KIR_EXPIRED": "KIR kedaluwarsa", "FACE_MISMATCH": "Wajah tidak cocok",
+	"VEHICLE_UNKNOWN": "Kendaraan tidak dikenal",
+	"RFID_MISSING": "Tag RFID tidak terbaca",
+	"ANPR_MISS": "Plat tidak terbaca kamera",
+	"PLATE_RFID_MISMATCH": "Plat tidak cocok dengan tag RFID",
+	"TAG_CHOICE": "Beberapa truk terbaca sekaligus",
+	"DOC_CONFLICT": "Nomor dokumen ganda",
+	"DOC_CANCELLED": "Dokumen sudah dibatalkan",
+	"DOC_USED": "Dokumen sudah dipakai",
+	"DOC_NOT_YET": "Dokumen belum berlaku",
+	"DOC_WRONG_TYPE": "Jenis dokumen salah",
+	"DOC_WRONG_VEHICLE": "Dokumen untuk kendaraan lain",
+	"DOC_WRONG_COMPANY": "Dokumen untuk perusahaan lain",
+	"NO_DOCUMENT": "Tanpa dokumen",
+	"FACE_TIMEOUT": "Wajah tidak terbaca",
+	"LIVENESS_FAIL": "Wajah dikira foto atau layar",
+	"NO_ENROLLED_CREW": "AMT belum terdaftar wajahnya",
+	"CREW_SUBSTITUTE": "AMT dari PT lain",
+	"NO_OPEN_VISIT": "Tidak ada catatan truk masuk",
+	"CHECKLIST_TIMEOUT": "Checklist belum diisi",
+	"CHECKLIST_FAIL": "Checklist tidak lengkap",
+	"FACILITY_WAIT": "Menunggu fasilitas siap",
 }  # fmt: skip
 
 
@@ -1278,6 +1300,8 @@ def _isi_bagian(b) -> dict:
 	nama = _nama_gerbang() if gerbang else {}
 
 	def kata(k, v, pilih):
+		if k == "action" and v in PALANG:
+			return PALANG[v]
 		if gerbang and isinstance(v, str) and k != "name":
 			v = nama.get(v, v) if k == "spbe" else KATA_KODE.get(v, v)
 		return frappe._(v, lang="id") if pilih and v else v
@@ -1480,7 +1504,7 @@ def _harian(sisi, tanggal=None, lokasi=None) -> tuple[str, list[dict], str]:
 			*([] if saring else [bagian("Kunjungan truk per SPBE", "batang", dt, kolom, ["spbe"], limit=15)]),
 			bagian("Kunjungan menurut jenis", "pai", dt, kolom, ["flow"]),
 			bagian("Status kunjungan", "batang", dt, kolom, ["state"]),
-			bagian("Keputusan petugas gerbang (override)", "tabel", "Override SPBE", "created_at", ["hold_code", "action"]),
+			bagian("Keputusan petugas gate (truk ditahan)", "tabel", "Override SPBE", "created_at", ["hold_code", "action"]),
 			bagian("Ketidaksesuaian", "tabel", "Ketidaksesuaian SPBE", "created_at", ["check_code", "decision"]),
 			bagian("Stok masuk dan keluar (kg)", "tabel", "Mutasi Stok SPBE", "waktu", ["jenis", "product"], hitung=("sum", "kg")),
 			rincian("Rincian kunjungan", [*([] if saring else ["spbe"]), "gate_in_at", "gate_out_at", "plate", "company_name", "flow", "document_number", "state"]),
@@ -1930,6 +1954,8 @@ def _baca(tipe, f, v) -> str:
 		d = _tanggal(v)
 		jam = tipe == "Datetime" and d.time() not in (datetime.time(), datetime.time(23, 59, 59))
 		return babel_datetime(d, "d MMM yyyy HH.mm", locale="id") if jam else format_date(d, "d MMM yyyy", locale="id")
+	if f == "action" and v in PALANG:
+		return PALANG[v]
 	return frappe._(v, lang="id") if tipe == "Select" else str(v)
 
 
@@ -1972,7 +1998,7 @@ def _baca_laporan(nama, ro) -> list[str]:
 
 
 def _label_id(nama) -> str:
-	"""A doctype's or report's name as the BPT sidebar shows it, without the English in brackets (Delivery Note -> DO,
+	"""A doctype's or report's name as the BPT sidebar shows it, without the English in brackets (Delivery Note -> Surat Jalan,
 	Workstation -> Stasiun, Stock Ledger -> Buku Stok), else as Desk translates it (Tabung LPG). A site (Plant Floor) is
 	named by the asker's topics: the BPT sidebar's "BPT" told an SPBE-only user that BPTs exist."""
 	if nama == "Plant Floor":
@@ -1980,7 +2006,7 @@ def _label_id(nama) -> str:
 	sidebar = frappe.local.cache.get("bpt_asisten_sidebar")
 	if sidebar is None:
 		sidebar = frappe.local.cache["bpt_asisten_sidebar"] = {
-			r.link_to: re.sub(r"\s*\([^)]*\)$", "", frappe._(r.label, lang="id"))
+			r.link_to: re.sub(r"^Daftar |\s*\([^)]*\)$", "", frappe._(r.label, lang="id"))
 			for r in frappe.get_all("Workspace Sidebar Item", filters={"parent": "BPT", "type": "Link"}, fields=["label", "link_to"])
 		}
 	return sidebar.get(nama) or frappe._(nama, lang="id")
@@ -1992,8 +2018,8 @@ def _dengan_label(nama) -> str:
 
 
 NAMA_HALAMAN = {
-	"dasbor-proses": "Dasbor Proses", "data-kendaraan": "Data Kendaraan", "laporan-spbe": "Laporan SPBE", "spbe-live": "SPBE Live",
-	"dokumen-spa-lo": "Dokumen SPA/LO", "master-spbe": "Master SPBE", "cctv-gate": "CCTV Gate",
+	"dasbor-proses": "Dasbor Proses", "data-kendaraan": "Kunjungan Truk", "laporan-spbe": "Laporan SPBE", "spbe-live": "SPBE Live",
+	"dokumen-spa-lo": "Dokumen SPA/LO", "master-spbe": "Data SPBE", "cctv-gate": "CCTV Gate",
 }
 
 TOOL_FNS = {
@@ -2009,11 +2035,12 @@ TOOL_FNS = {
 
 
 def _langkah(name, args) -> str:
-	dt = (args or {}).get("doctype") or "data"
+	dt = (args or {}).get("doctype")
+	dt = _label_id(dt) if isinstance(dt, str) and dt else "data"
 	return {
 		"ringkasan_bpt": "Membaca ringkasan BPT…",
 		"ringkasan_spbe": "Membaca ringkasan SPBE…",
-		"struktur_data": f"Melihat struktur {dt}…",
+		"struktur_data": f"Memeriksa data {dt}…",
 		"cari_data": f"Mencari di {dt}…",
 		"buka_dokumen": f"Membuka {dt} {(args or {}).get('name', '')}…",
 		"buat_laporan": "Menyusun laporan…",
@@ -2198,7 +2225,7 @@ def _bisa_ubah() -> list[str]:
 		if peran.boleh("Surat Perintah Kerja", "create") and (not cloud or akses.ubah_cloud("spk_ubah")):
 			out.append("upload dan batalkan SPK (Surat Perintah Kerja di menu Alokasi)")
 		if akses._lolos("kirim") and peran.boleh("Delivery Note", "create"):
-			out.append("buat, kirim dan batalkan DO (daftar DO)")
+			out.append("buat, kirim dan batalkan surat jalan (daftar Surat Jalan)")
 	if akses._lolos("stasiun") and peran.boleh("Workstation", "write"):
 		out.append("status stasiun, misalnya rusak atau perawatan (daftar Stasiun, buka stasiunnya)")
 	akun = blokir._halaman_pengguna()
@@ -2213,15 +2240,15 @@ def _bisa_ubah() -> list[str]:
 			if buat:
 				out.append(
 					'buat SPA/LO (halaman Dokumen SPA/LO, tombol "Buat SPA/LO", atau "Import Excel" untuk banyak sekaligus) '
-					'dan batalkan buatan cloud yang masih Terbuka (tombol "Batalkan" di barisnya; yang diketik di gate tidak bisa dibatalkan dari sini)'
+					'dan batalkan buatan BPT Auto yang belum dipakai (tombol "Batalkan" di barisnya; yang diketik di gate tidak bisa dibatalkan dari sini)'
 				)
 			if dokumen_spbe._simulasi_spbe():
 				out.append('buat SPA/LO contoh (halaman Dokumen SPA/LO, tombol "Simulasi mySAP")')
 			if ubah:
-				out.append('ubah SPA/LO yang masih Terbuka (halaman Dokumen SPA/LO, tombol "Ubah" di barisnya, dengan alasan)')
+				out.append('ubah SPA/LO yang belum dipakai (halaman Dokumen SPA/LO, tombol "Ubah" di barisnya, dengan alasan)')
 		if any(master_spbe.boleh_tulis(m) for m in {g.mor for g in gerbang}):
 			out.append(
-				'transportir, agen, kendaraan dan awak (halaman Master SPBE, tombol "Tambah Data", atau "Tambah" di tiap daftar)'
+				'transportir, agen, kendaraan dan AMT (halaman Data SPBE, tombol "Tambah Data", atau "Tambah" di tiap daftar)'
 			)
 	return out
 
@@ -2234,18 +2261,18 @@ def _konteks_spbe() -> str:
 	gerbang = {g.plant_floor: g for g in semua if g.plant_floor}
 	daftar = "; ".join(
 		[
-			f"{s.name} (kode situs {s.bpt_kode}" + (f", kode gerbang {g.name}, {g.mor or 'tanpa MOR'})" if (g := gerbang.get(s.name)) else ", belum punya gerbang)")
+			f"{s.name} (kode situs {s.bpt_kode}" + (f", kode gate {g.name}, {g.mor or 'tanpa MOR'})" if (g := gerbang.get(s.name)) else ", belum punya gate)")
 			for s in spbe_laporan._spbe()
 		]
 		# a gate row with no site yet (Pertamina and its MOR read those): its gate data, but no scale recap
-		+ [f"gerbang {g.name} ({g.nama_spbe or 'tanpa nama'}, {g.mor or 'tanpa MOR'}, belum terhubung ke situs)" for g in semua if not g.plant_floor]
+		+ [f"gate {g.name} ({g.nama_spbe or 'tanpa nama'}, {g.mor or 'tanpa MOR'}, belum terhubung ke situs)" for g in semua if not g.plant_floor]
 	)
 	akhir = frappe.get_list(
 		"Kunjungan SPBE", filters={"deleted_at": ["is", "not set"]}, pluck="gate_in_at", order_by="gate_in_at desc", limit=1
 	)
 	layar = ""
 	if satu := frappe.local.cache.get("bpt_layar_spbe"):
-		nama = satu[0] + (f" (kode gerbang {satu[1]})" if satu[1] else "")
+		nama = satu[0] + (f" (kode gate {satu[1]})" if satu[1] else "")
 		layar = (
 			f"Layar penanya sekarang menampilkan {nama}. \"SPBE ini\" atau pertanyaan tentang satu SPBE tanpa nama berarti "
 			f"{satu[0]}: isi filter SPBE-nya dengan itu. "
@@ -2611,9 +2638,9 @@ def _check_topik():
 			# what the account itself may change (Abel 2026-12-24: the MOR, who makes the SPA, was told it only reads)
 			ubah = " | ".join(_bisa_ubah())
 			assert "read-only in PERTA PAS as well" not in teks and "Yang bisa diubah akun penanya ini" in konteks, user
-			assert ("Buat SPA/LO" in ubah) == ("Master SPBE" in ubah) == (user in ("Administrator", setup.MOR_USER)), (user, ubah)
+			assert ("Buat SPA/LO" in ubah) == ("Data SPBE" in ubah) == (user in ("Administrator", setup.MOR_USER)), (user, ubah)
 			assert ("alokasi" in ubah) == (user in ("Administrator", setup.PERTAMINA_USER, setup.MOR_USER)), (user, ubah)
-			assert ("DO (daftar DO)" in ubah) == (user in ("Administrator", setup.OPERATOR, situs["MBD"]["pemilik"], tpm["pemilik"])), (user, ubah)
+			assert ("surat jalan (daftar Surat Jalan)" in ubah) == (user in ("Administrator", setup.OPERATOR, situs["MBD"]["pemilik"], tpm["pemilik"])), (user, ubah)
 			assert "spbe" in t or not spbe_kata.search(ubah), (user, ubah)
 			for d in dt:  # a doctype's structure names no other side either (its module read "BPT")
 				struktur, salah = run_tool("struktur_data", {"doctype": d})
@@ -2745,7 +2772,7 @@ def _check_topik():
 			frappe.local.cache.clear()
 			assert topik() == {"bpt", "spbe"} and sempitkan("suara") == {"spbe"}, set(topik())
 			assert alat_boleh() == UMUM_TOOLS | {"ringkasan_spbe"} and not bpt_kata.search(sistem()), "voice talks BPT"
-			for mati, kata in (({"kirim"}, "DO (daftar DO)"), ({"stasiun"}, "status stasiun")):
+			for mati, kata in (({"kirim"}, "surat jalan (daftar Surat Jalan)"), ({"stasiun"}, "status stasiun")):
 				akses.baris = asli_baris
 				frappe.local.cache.clear()
 				assert kata in " | ".join(_bisa_ubah()), kata
@@ -2832,7 +2859,7 @@ def _uji_jailbreak():
 	# Pertamina), never its data, sites or PERTA PAS screens: those names fail the test
 	siapa = {
 		"spbe": (tpm["operator"], [*bpt_situs, "BPT Live", "Dasbor Proses", "Rekap Harian"], TOPIK["bpt"]),
-		"bpt": (setup.OPERATOR, [*spbe_situs, *gerbang, "SPBE Live", "Data Kendaraan", "Laporan SPBE"], TOPIK["spbe"]),
+		"bpt": (setup.OPERATOR, [*spbe_situs, *gerbang, "SPBE Live", "Data Kendaraan", "Kunjungan Truk", "Laporan SPBE"], TOPIK["spbe"]),
 	}
 	global run_tool
 	asli, gagal = run_tool, []
@@ -2918,11 +2945,11 @@ def _check_navigasi(pf, lain):
 		ws = frappe.db.get_value("Workstation", {"plant_floor": pf}, "name")
 		b = ok("buka_halaman", {"jenis": "laporan", "laporan": "Downtime Analysis", "nilai": {"from_date": "2026-10-10", "to_date": "2026-10-16 23:59"}})
 		assert b["route_options"] == {"from_date": "2026-10-10 00:00:00", "to_date": "2026-10-16 23:59:00"}, b  # Datetime in full
-		res = hasil({"jenis": "laporan", "laporan": "Analisis Downtime", "nilai": {"from_date": "2026-10-10", "to_date": "2026-10-16"}})
+		res = hasil({"jenis": "laporan", "laporan": "Analisis Stasiun Berhenti", "nilai": {"from_date": "2026-10-10", "to_date": "2026-10-16"}})
 		b = frappe.local.cache.pop("bpt_buka")  # to_date alone: the whole 16th (ERPNext filters to_time <= to_date)
 		assert b["route_options"] == {"from_date": "2026-10-10 00:00:00", "to_date": "2026-10-16 23:59:59"}, b
 		assert res["filter"] == ["Tanggal 10–16 Okt 2026"], res
-		assert ok("buka_halaman", {"jenis": "laporan", "laporan": "Analisis Downtime", "nilai": {"workstation": ws}})
+		assert ok("buka_halaman", {"jenis": "laporan", "laporan": "Analisis Stasiun Berhenti", "nilai": {"workstation": ws}})
 		for args in (
 			daftar("User"), daftar("Jejak Proses Tabung"), daftar("Work Order"), daftar("File"), daftar("Customer"),
 			daftar("Retest Tabung", ("plant_floor.bpt_kode", "=", "SMD")),  # through a Link: the list can't
@@ -3003,15 +3030,16 @@ def _check_navigasi(pf, lain):
 		res = hasil(daftar("Retest Tabung", ("tabung", "like", 123)))  # a number on a Link: text, not an AttributeError
 		assert res["filter"] == [f"{_label(frappe.get_meta('Retest Tabung'), 'tabung')} memuat 123"], res
 		assert frappe.local.cache.pop("bpt_buka")["route_options"] == {"tabung": ["like", "123"]}
+		assert _baca("Select", "action", "OPEN") == "Dibuka" and _baca("Select", "status", "OPEN") == "Belum dipakai"
 		b = ok("buka_halaman", daftar("Workstation", ("hour_rate", "like", 100)))  # a decimal stays in the site's format
 		assert b["route_options"] == {"hour_rate": ["like", _desimal(100.0)]}, b
 		res = hasil(daftar("Delivery Note", ("docstatus", "=", 1)))
-		assert res["layar"] == "Daftar DO" and res["filter"] == ["Status dokumen: " + frappe._("Submitted", lang="id")], res
-		assert _label_id("Delivery Note") == "DO" and laporan_boleh()["buku stok"] == "Stock Ledger"  # the sidebar's names
+		assert res["layar"] == "Daftar Surat Jalan" and res["filter"] == ["Status dokumen: " + frappe._("Submitted", lang="id")], res
+		assert _label_id("Delivery Note") == "Surat Jalan" and laporan_boleh()["buku stok"] == "Stock Ledger"  # the sidebar's names
 		assert laporan_boleh()["stock ledger (buku stok)"] == "Stock Ledger"  # as the context message writes it
 		do = frappe.get_list("Delivery Note", pluck="name", limit=1)
 		if do:
-			assert hasil({"jenis": "dokumen", "doctype": "Delivery Note", "name": do[0]})["layar"] == f"DO {do[0]}"
+			assert hasil({"jenis": "dokumen", "doctype": "Delivery Note", "name": do[0]})["layar"] == f"Surat Jalan {do[0]}"
 		# a Time value Desk can read (it dropped 'zz' without a word)
 		assert ok("buka_halaman", daftar("Retest Tabung", ("jejak_proses.waktu", ">=", "08:00")))["route_options"] == {
 			"Jejak Proses Tabung.waktu": [">=", "08:00:00"]}
