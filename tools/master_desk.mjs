@@ -1,4 +1,4 @@
-// Master SPBE in real Desk on bpt.localhost:8001 (2026-12-17; env CRAWL_SITE names another tunggal site). Needs `bench start`
+// Master SPBE in real Desk on bpt.localhost:8001 (2026-12-17; env CRAWL_SITE names another tunggal site, BPT_PORT another port). Needs `bench start`
 // and seed_demo's users. As mor3 (MOR 3's writer): open /desk/master-spbe, Tambah a company, a vehicle of it and two
 // active crews of that company through the dialogs (no truck field: any crew drives any of its company's trucks), see
 // each listed with its labels and the truck's empty "Riwayat tag"; then Tambah Data's wizard (a new company, one truck,
@@ -39,7 +39,7 @@ async function open(site, user, path) {
   page.on('console', m => m.type() === 'error' && !/socket\.io|Failed to load resource|Unauthorized|403|404/.test(m.text()) && page.errs.push('console: ' + m.text()));
   // the refused second crew answers 417 on purpose (an inline line, no dialog)
   page.on('response', r => r.status() >= 400 && !/socket\.io/.test(r.url()) && page.errs.push(`http ${r.status()} ${r.url()}`));
-  const base = `http://${site}:8001`;
+  const base = `http://${site}:${process.env.BPT_PORT || 8001}`;
   await page.goto(`${base}/app?sid=${sid}`);
   await page.goto(base + path);
   await page.waitForFunction(() => window.frappe?.csrf_token && window.frappe?.boot, null, {timeout: 30000});

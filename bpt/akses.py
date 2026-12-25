@@ -155,9 +155,6 @@ TANPA_CAKUPAN = {
 		for r in peran.TERCAKUP
 	},
 }
-# Desktop icons a role never gets whatever its switches say: an Admin SPBE's tile is Master SPBE (Dokumen SPA LO) alone;
-# SPBE's opens SPBE Live and a sidebar Frappe never sends it (no Plant Floor read) (Abel 2026-12-22)
-IKON_TANPA = {peran.ADMIN_SPBE: frozenset({"SPBE"})}
 MODE = ("tunggal", "sumber")  # the copy's roles are managed on the copy's own Pengguna screen
 
 _CACHE = "bpt_akses_baris"
@@ -416,8 +413,7 @@ LAPORAN_FITUR = {
 }  # fmt: skip
 IKON_FITUR = {
 	"BPT": {"bpt_live", "beranda"}, "Laporan": {"retest", "dasbor", "rekap", "status_stasiun"},
-	"Alokasi": {"alokasi_lihat", "spk_lihat"}, "SPBE": {"spbe", "spbe_live", "dokumen_spbe", "cctv"}, "Laporan SPBE": {"spbe_live"}, "Data Kendaraan": {"data_kendaraan"},
-	"Dokumen SPA LO": {"dokumen_spbe"}, "CCTV Gate": {"cctv"},
+	"Alokasi": {"alokasi_lihat", "spk_lihat"}, "SPBE": {"spbe", "spbe_live", "dokumen_spbe", "cctv", "data_kendaraan"},
 	"Pengguna": {"pengguna_bengkel", "pengguna_pertamina"},
 }  # fmt: skip
 _DOCTYPE_DIATUR = tuple(sorted({t[0] for ts in (*DOCTYPE_FITUR.values(), *DASAR.values()) for t in ts}))
@@ -587,7 +583,7 @@ def _terapkan_peran(ada_peran: set[str]) -> int:
 			for pt, p in induk:
 				punya = set(frappe.get_all("Has Role", filters={"parent": p, "parenttype": pt}, pluck="role"))
 				for r in ada_peran:
-					mau = bool(fitur[r] & butuh) and not (jenis == "Desktop Icon" and nama in IKON_TANPA.get(r, ()))
+					mau = bool(fitur[r] & butuh)
 					if mau and r not in punya:
 						frappe.get_doc(
 							{
@@ -835,7 +831,6 @@ def _check() -> None:
 	)
 	assert not boleh_peran("cctv", {adm}, {**BAWAAN, adm: BAWAAN[adm] | {"cctv"}}), "Admin SPBE got cctv by a stored row"
 	assert boleh_peran("dokumen_spbe_ubah", {adm}) and boleh_peran("dokumen_spbe_edit", {adm}), "Admin SPBE lost SPA/LO"
-	assert "SPBE" in IKON_TANPA[adm], "Admin SPBE must not get the SPBE tile (akses.IKON_TANPA)"
 	assert adm not in peran.PERAN_PAKET, "Admin SPBE must never get Paket Max (peran.PERAN_PAKET)"
 	# ada_salinan: the config set means a copy is connected; unreadable counts as connected (fail closed)
 	from bpt.replikasi import konfig_uji
@@ -973,7 +968,7 @@ _HARI_INI = {
 		"dt:Override SPBE:0:read,report", "dt:Perusahaan SPBE:0:read,report", "dt:Plant Floor:0:read,export",
 		"dt:Retest Tabung:0:read,report,export,print", "dt:SPBE:0:read,report",
 		"dt:Surat Perintah Kerja:0:read,write,create,report,export", "dt:Tabung LPG:0:read,report,print",
-		"dt:Transaksi SPBE:0:read,report", "icon:Alokasi", "icon:BPT", "icon:Data Kendaraan", "icon:Laporan",
+		"dt:Transaksi SPBE:0:read,report", "icon:Alokasi", "icon:BPT", "icon:Laporan",
 		"page:bpt-live", "page:dasbor-proses", "page:data-kendaraan", "report:Rekap Harian", "report:Status Stasiun",
 	],
 	peran.PERTAMINA_MOR: [
@@ -982,7 +977,7 @@ _HARI_INI = {
 		"dt:Override SPBE:0:read,report", "dt:Perusahaan SPBE:0:read,report", "dt:Plant Floor:0:read,export",
 		"dt:Retest Tabung:0:read,report,export,print", "dt:SPBE:0:read,report",
 		"dt:Surat Perintah Kerja:0:read,write,create,report", "dt:Tabung LPG:0:read,report,print",
-		"dt:Transaksi SPBE:0:read,report", "icon:Alokasi", "icon:BPT", "icon:Data Kendaraan", "icon:Laporan",
+		"dt:Transaksi SPBE:0:read,report", "icon:Alokasi", "icon:BPT", "icon:Laporan",
 		"page:bpt-live", "page:dasbor-proses", "page:data-kendaraan", "report:Rekap Harian", "report:Status Stasiun",
 	],
 	akun.ADMIN: ["dt:Arsip Replikasi:0:read", "dt:Status Replikasi:0:read", "icon:Pengguna", "page:pengguna-pertamina"],
@@ -1007,32 +1002,30 @@ _HARI_INI = {
 # the cloud is `blokir.HALAMAN_MODE`'s, and Pertamina/MOR held Alokasi and SPK write already (`_HARI_INI`); on the
 # cloud `alokasi.cek_tulis` and `spk.cek_tulis` decide by `ubah_cloud`
 _BEDA = {
-	r: ["page:data-kendaraan", "icon:Data Kendaraan", *(f"dt:{dt}:0:read,report" for dt in ("SPBE", *peran.SPBE_DATA, *peran.SPBE_LAIN))]
+	r: ["page:data-kendaraan", *(f"dt:{dt}:0:read,report" for dt in ("SPBE", *peran.SPBE_DATA, *peran.SPBE_LAIN))]
 	for r in (peran.PEMILIK_SPBE, peran.OPERATOR_SPBE)
 }
 # SPBE Live (Abel 2026-11-30): its page for Pertamina, its MOR users and the SPBE roles (a page, no DocPerm: it reads
 # only the SPBE Plant Floors the user already reads), first in SPBE's sidebar; the SPBE icon for Pertamina's two too
 for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK_SPBE, peran.OPERATOR_SPBE):
-	_BEDA[_r] = [*_BEDA.get(_r, ()), "page:spbe-live", "page:laporan-spbe", "icon:Laporan SPBE"]
+	_BEDA[_r] = [*_BEDA.get(_r, ()), "page:spbe-live", "page:laporan-spbe"]
 for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR):
 	_BEDA[_r].append("icon:SPBE")
-# Dokumen SPA/LO (Abel 2026-12-15): its page for the same four roles; its DocTypes were Data Kendaraan's already. Its own
-# icon since 2026-12-16 ("Dokumen SPA LO": Frappe deletes an icon or sidebar named with a slash as an orphan on
-# migrate; setup.TERJEMAHAN shows it as "Dokumen SPA/LO"): SPBE's opens SPBE Live, which hides the sidebar
+# Dokumen SPA/LO (Abel 2026-12-15): its page for the same four roles; its DocTypes were Data Kendaraan's already
 for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK_SPBE, peran.OPERATOR_SPBE):
-	_BEDA[_r] += ["page:dokumen-spa-lo", "icon:Dokumen SPA LO", "page:master-spbe"]  # Master SPBE (2026-12-17): the same switch
+	_BEDA[_r] += ["page:dokumen-spa-lo", "page:master-spbe"]  # Master SPBE (2026-12-17): the same switch
 # Pemilik SPBE manages its SPBE's operators on the owner's Pengguna screen (Abel 2026-12-07)
 _BEDA[peran.PEMILIK_SPBE] += ["page:pengguna-bengkel", "icon:Pengguna"]
 # the SOP gate flow (2026-12-17): nonconformities, barrier events and the stock book, read under Data Kendaraan
 for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR):
 	_BEDA[_r] += [f"dt:{dt}:0:read,report" for dt in ("Ketidaksesuaian SPBE", "Event Palang SPBE", *peran.SPBE_LAIN)]
-	_BEDA[_r] += ["page:cctv-gate", "icon:CCTV Gate"]  # the gate camera live view (2026-12-20); its own icon (2026-12-21): SPBE's opens SPBE Live, which hides the sidebar
+	_BEDA[_r] += ["page:cctv-gate"]  # the gate camera live view (2026-12-20)
 	_BEDA[_r].append("dt:Kunjungan SPBE:1:read")  # the gate CCTV photos, by `cctv` (2026-12-21)
-# Admin SPBE (Abel 2026-12-22): the SPA/LO page's DocTypes, that page and Master SPBE, and their own tile; never the SPBE
-# icon (`IKON_TANPA`), Plant Floor, Company or any BPT screen
+# Admin SPBE (Abel 2026-12-22): the SPA/LO page's DocTypes, that page and Master SPBE, and the SPBE tile (2026-12-25);
+# never Plant Floor, Company or any BPT screen
 _BEDA[peran.ADMIN_SPBE] = [
 	*(f"dt:{dt}:0:read,report" for dt in ("SPBE", "Dokumen SPBE", "Perusahaan SPBE", "Kendaraan SPBE")),
-	"page:dokumen-spa-lo", "page:master-spbe", "icon:Dokumen SPA LO",
+	"page:dokumen-spa-lo", "page:master-spbe", "icon:SPBE",
 ]  # fmt: skip
 
 

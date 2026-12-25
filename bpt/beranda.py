@@ -3,6 +3,8 @@ tile's own Setelan Akses feature and read through `frappe.get_list`, so the user
 tile never shows more than its own screen does. Read only; a figure that fails is left out, never an error (the home is
 a kept screen)."""
 
+import re
+
 import frappe
 
 from bpt import akses, api, spbe_laporan
@@ -14,12 +16,15 @@ def _bpt():
 	return len(api.bpt_terlihat()) if frappe.has_permission("Plant Floor", "read") else None
 
 
-# tile label -> (feature, the figure's caption, how to count; None leaves the tile without a figure)
+# tile label -> its figures: (feature, caption, how to count; None leaves it out). The first the user has is the big
+# number, the rest are lines under its caption (one SPBE tile since 2026-12-25)
 ANGKA = {
-	"BPT": ("bpt_live", "BPT", _bpt),
-	"SPBE": ("spbe_live", "SPBE", lambda: len(spbe_laporan._spbe())),  # SPBE Live's own sites
-	"Data Kendaraan": ("data_kendaraan", "truk di dalam", lambda: _hitung("Kunjungan SPBE", {"state": "IN_SITE", **HIDUP})),
-	"Dokumen SPA LO": ("dokumen_spbe", "belum dipakai", lambda: _hitung("Dokumen SPBE", {"status": "OPEN", **HIDUP})),
+	"BPT": [("bpt_live", "BPT", _bpt)],
+	"SPBE": [
+		("spbe_live", "SPBE", lambda: len(spbe_laporan._spbe())),  # SPBE Live's own sites
+		("data_kendaraan", "truk di dalam", lambda: _hitung("Kunjungan SPBE", {"state": "IN_SITE", **HIDUP})),
+		("dokumen_spbe", "SPA/LO terbuka", lambda: _hitung("Dokumen SPBE", {"status": "OPEN", **HIDUP})),
+	],
 }
 
 
@@ -32,14 +37,18 @@ def _hitung(doctype: str, filters: dict):
 
 @frappe.whitelist(methods=["POST"])
 def angka() -> dict:
-	"""{tile label: {"n": count, "teks": caption}} for the tiles whose feature this user has."""
+	"""{tile label: {"n": count, "teks": caption}} for the figures whose feature this user has."""
 	if frappe.session.user == "Guest":
 		frappe.throw("Silakan masuk.", frappe.PermissionError)
 	hasil = {}
-	for label, (fitur, teks, hitung) in ANGKA.items():
+	for label, fitur, teks, hitung in ((label, *a) for label, isi in ANGKA.items() for a in isi):
 		try:
 			n = hitung() if akses.boleh(fitur) else None
-			if n is not None:
+			if n is None:
+				continue
+			if label in hasil:
+				hasil[label]["teks"] += f"\n{int(n)} {teks}"
+			else:
 				hasil[label] = {"n": int(n), "teks": teks}
 		except Exception as e:
 			frappe.clear_messages()  # a refusal's message must not reach the kept home as a dialog
@@ -57,15 +66,17 @@ def _check():
 	try:
 		frappe.set_user("pertamina@contoh.test")
 		semua = angka()
-		assert {"BPT", "SPBE", "Data Kendaraan", "Dokumen SPA LO"} <= set(semua), semua
+		assert {"BPT", "SPBE"} == set(semua), semua
+		lain = lambda r: [int(x) for x in re.findall(r"\n(\d+) ", r["SPBE"]["teks"])]  # noqa: E731  trucks inside, open SPA/LO
+		assert re.fullmatch(r"SPBE\n\d+ truk di dalam\n\d+ SPA/LO terbuka", semua["SPBE"]["teks"]), semua
 		frappe.set_user("mor3@contoh.test")
 		mor3 = angka()
 		assert mor3["SPBE"]["n"] <= semua["SPBE"]["n"], (mor3, semua)
 		assert mor3["SPBE"]["n"] == len(spbe_laporan._spbe()), mor3  # SPBE Live's own sites
-		assert mor3["Dokumen SPA LO"]["n"] <= semua["Dokumen SPA LO"]["n"], (mor3, semua)
+		assert len(lain(mor3)) == 2 and all(a <= b for a, b in zip(lain(mor3), lain(semua))), (mor3, semua)
 		frappe.set_user("operator@sumedang.test")
 		smd = angka()
-		assert not {"SPBE", "Data Kendaraan", "Dokumen SPA LO"} & set(smd), smd
+		assert "SPBE" not in smd, smd
 		assert smd.get("BPT", {}).get("n") == 1, smd  # its own BPT only
 		frappe.set_user("operator@chunur.test")
 		cnr = angka()

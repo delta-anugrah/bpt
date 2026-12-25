@@ -114,6 +114,8 @@ has_permission = {
 	"Tag RFID SPBE": "bpt.peran.boleh_spbe",
 	# a gate CCTV photo: the CCTV Gate rule, not the visit's read (an SPBE's owner reads its visits, never their photos)
 	"File": "bpt.cctv.boleh_foto",
+	# the menus: Frappe's DocPerm lets any Desk user rewrite them for everyone (leak hunt 2026-12-25)
+	**{dt: "bpt.blokir.boleh_menu" for dt in ("Workspace", "Workspace Sidebar", "Desktop Icon")},
 }
 override_whitelisted_methods = {
 	# "Show Links" without the records of blocked modules (bpt/blokir.py)

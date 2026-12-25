@@ -55,7 +55,7 @@ frappe.utils.get_desktop_icon = function (label, variant) {
 // Edit Layout, which works on that one grid.
 const SEKSI_BERANDA = [
 	["BPT", ["BPT", "Laporan", "Alokasi", "Manufacturing", "Stock"]],
-	["SPBE", ["SPBE", "Laporan SPBE", "Dokumen SPA LO", "Data Kendaraan", "CCTV Gate"]],
+	["SPBE", ["SPBE"]],
 ];
 // Stasiun and Persediaan come with Paket Max on either side, so they don't make a user a BPT one: an SPBE-only Max owner
 // saw them under a "BPT" heading (Abel 2026-12-09)
@@ -64,8 +64,7 @@ const BERSAMA = ["Manufacturing", "Stock"];
 // line on what it holds and, where bpt.beranda.angka gives one, its figure (scoped like the tile's own screen).
 const KETERANGAN = {
 	BPT: "Digital twin bengkel", Laporan: "Dasbor dan rekap retest", Alokasi: "Alokasi tabung dan SPK",
-	SPBE: "Digital twin SPBE", "Laporan SPBE": "Rekap timbangan harian", "Data Kendaraan": "Kunjungan di gate",
-	"Dokumen SPA LO": "SPA/LO, perusahaan, truk, AMT", "CCTV Gate": "Kamera gate langsung", Manufacturing: "Stasiun dan catatan berhenti", Stock: "Stok dan pengiriman",
+	SPBE: "Twin, SPA/LO, kunjungan truk, CCTV", Manufacturing: "Stasiun dan catatan berhenti", Stock: "Stok dan pengiriman",
 	Pengguna: "Akun dan akses", Developer: "Setelan sistem",
 };
 function sapa(desktop) {

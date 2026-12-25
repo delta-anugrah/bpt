@@ -134,15 +134,15 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   15 s. Stills to `out/demo_*.jpg`. Record the droplet's RAM meanwhile (`deploy/droplet/README.md`).
 - `node kendaraan_desk.mjs`: Data Kendaraan in real Desk (needs `bench start` with socketio and seed_demo's users; Phase 4
   Task 3). bpt.localhost is tunggal, where `spbe.kirim` is refused, so it fills SPBE-UJI1 (MOR 1) and SPBE-UJI3 (MOR 3)
-  with `bench execute bpt.spbe.isi_uji` (rows stay). Pertamina's boot carries the desktop icon labelled "Data
-  Kendaraan" (Frappe matches an icon to its sidebar by label; "Vehicle Data" never showed). Pertamina picks SPBE-UJI3: a visit stored meanwhile shows within
+  with `bench execute bpt.spbe.isi_uji` (rows stay). Pertamina's SPBE
+  sidebar carries Kunjungan Truk (`data-kendaraan`). Pertamina picks SPBE-UJI3: a visit stored meanwhile shows within
   5 s without a reload, then reads "Selesai" after `isi_uji(perbarui=1)`; the columns AMT (third, isi_uji's
   "Ujang Ma'ruf" as text), Status (fifth) and Durasi (eighth, in minutes); env `CRAWL_SITE` names another tunggal site
   (default bpt.localhost), `KENDARAAN_NAV_MS` raises the 30 s navigation timeout on a loaded machine; mor3 lists MOR 3 only and `spbe.data` for
-  SPBE-UJI1 is empty; CNR's operator (`operator@chunur.test`, needs CNR seeded) has the icon and lists only the gate
+  SPBE-UJI1 is empty; CNR's operator (`operator@chunur.test`, needs CNR seeded) has it in the SPBE menu and lists only the gate
   row linked to its SPBE site (it fills SPBE-UJI-CNR and links it to PT Chunur when no gate row is; committed,
   rows stay), and `spbe.data` for SPBE-UJI3 is empty; a gate photo on CNR's newest visit (`spbe_live._foto`, 2026-12-21):
-  mor3 sees its Foto masuk thumbnail and the "Simulasi" pill, CNR's owner the pill and no image; the MBD owner (BPT only) has no icon and lands back on the Desk home; on
+  mor3 sees its Foto masuk thumbnail and the "Simulasi" pill, CNR's owner the pill and no image; the MBD owner (BPT only) has it in no menu and lands back on the Desk home; on
   cloud.localhost (migrated) as Administrator the Bengkel
   page's toolbar "Tambah PC SPBE" shows the SPBE field (closed with Batal, nothing made) and "Daftar SPBE" its "SPBE (lokasi)" pick (closed, nothing made); a BPT's Tambah PC sits in its PT view, `bengkel_dua_desk.mjs`.
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
@@ -155,7 +155,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   the list, Buat an LO through the dialog (the toolbar's "Buat SPA/LO", `.buat`; a row is found by `.nomor[data-nomor]`,
   since `<wbr>` splits the number's text), Ubah with a reason (a too-short one stays open), the Riwayat dialog, Ubah of the
   vehicle, Batalkan with a reason; no raw code on the page or Desk's `dokumen-spbe` list and form; mor3 is offered no MOR 1
-  SPBE. Then (2026-12-22) as mor3 Import Excel of an xlsx it generates with the bench's openpyxl (one ready LO, one with an unknown company: preview counts and mapping, the result, the search box finding the draft, Lengkapi turning it Belum dipakai; both cancelled at the end). First (2026-12-17) as mor3 the three Master SPBE sidebar items: each opens `master-spbe?tab=`, titles the browser tab and is the one active item; the Desk tile reads "Dokumen & Data SPBE". Fails on a dialog, JS error or 4xx/5xx. Stills `out/dokumen_*.jpg`; last line `dokumen_desk: lulus`.
+  SPBE. Then (2026-12-22) as mor3 Import Excel of an xlsx it generates with the bench's openpyxl (one ready LO, one with an unknown company: preview counts and mapping, the result, the search box finding the draft, Lengkapi turning it Belum dipakai; both cancelled at the end). First (2026-12-17) as mor3 the three Master SPBE sidebar items: each opens `master-spbe?tab=`, titles the browser tab and is the one active item; the one SPBE tile (no Dokumen SPA LO tile) opens SPBE Live, whose sidebar leads to SPA/LO. Fails on a dialog, JS error or 4xx/5xx. Stills `out/dokumen_*.jpg`; last line `dokumen_desk: lulus`.
 - `node cctv_desk.mjs`: the page `cctv-gate` in real Desk (2026-12-20) on a mode sumber dev site (`CRAWL_SITE`, default
   cloud2.localhost, served on `CRAWL_PORT`, default 8037, e.g. `bench serve --port 8037`; `BPT_BENCH` its bench), no seed:
   `bpt.cctv._uji_akun` commits a System Manager, an SPBE User on the site's SPBE Plant Floor and the gate row UJBS, `_uji_hapus`
@@ -277,14 +277,14 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   SPBE", "Ketik nomor dokumen"), and Jenis opens its list inside the dialog, Escape closing the list only. Stills
   `out/fiori/<screen>-<width>.png` (plus `dokumen-filter-1440.png`, `dokumen-dropdown-1440.png`); last line `fiori_desk: lulus`.
 - `node spbe_live_desk.mjs`: SPBE Live in real Desk (Abel 2026-11-30; needs `bench start` and seed_demo's users, CNR
-  seeded; env `BPT_BENCH`, `CRAWL_SITE`): Pertamina has the SPBE icon, its SPBE sidebar holds SPBE Live, Dokumen SPA/LO, CCTV Gate and Master SPBE's three tab links, the page opens on the map ("Pengawasan SPBE"), a show with `route_options` null keeps it, a MOR 3 pin dives into the twin under the PERTA PAS mark and the mark lifts, and
+  seeded; env `BPT_BENCH`, `CRAWL_SITE`, `BPT_PORT` (default 8001; `dokumen_desk`, `master_desk` and `kendaraan_desk` too)): Pertamina has the SPBE icon, its SPBE sidebar holds the SPBE pages and the Gate SPBE list (no Plant Floor or stations), the page opens on the map ("Pengawasan SPBE"), a show with `route_options` null keeps it, a MOR 3 pin dives into the twin under the PERTA PAS mark and the mark lifts, and
   `?plant_floor=` opens the twin with CNR's name, its pins G1, G2, 1-7, T with no name until a hover (station 3 shows Pengisian); 30 simulated
   minutes through the twin's `_langkah` must keep the loaded count growing every 5 minutes (no deadlock) and pass 600, with no unsealed cylinder on a load line (`_uji().tanpaSegel`) at most 1 % empties past filling (`stat.kosongLewat`, the held empty's release valve) and the fill operators turning under 20 rad per loaded cylinder (`stat.putarIsi`: no spinning; `SPBE_JEJAK=1` prints the state every 5 minutes);
   at least 5 trucks through the gate with in and out within 2; the 7 KPI cards (the last the tank in kg), the Gate panel and the scale panel show figures; three fast Kembali presses on the twin leave SPBE Live; Pertamina's Desk home is grouped BPT (BPT, Laporan, Alokasi) and SPBE
-  (SPBE, Laporan SPBE, Data Kendaraan), the MBD owner's has no headings, each home greets ("Selamat …") and, where the user has one, the Data
-  Kendaraan card shows its figure (stills `out/beranda_*.jpg`); CNR's operator gets SPBE Live first in SPBE, the map, its own SPBE and no picker; the MBD owner (BPT only)
-  no SPBE icon and lands back on the Desk home; `/desk/laporan-spbe` as Pertamina and CNR's operator (the Laporan SPBE desktop icon and its own sidebar, DATA CONTOH, at least 7 rows, CNR's only for
-  the operator, ditimbang = tolak + diisi and dimuat = diisi - bocor on every row, a chart), the MBD owner no Laporan SPBE icon or page and a 403
+  (the one SPBE tile), the MBD owner's has no headings, each home greets ("Selamat …") and, where the user has one, the SPBE
+  card shows its figure (stills `out/beranda_*.jpg`); CNR's operator gets SPBE Live first in SPBE, the map, its own SPBE and no picker; the MBD owner (BPT only)
+  no SPBE icon and lands back on the Desk home; `/desk/laporan-spbe` as Pertamina and CNR's operator (in the SPBE menu, DATA CONTOH, at least 7 rows, CNR's only for
+  the operator, ditimbang = tolak + diisi and dimuat = diisi - bocor on every row, a chart), the MBD owner no SPBE sidebar, no Laporan SPBE page and a 403
   on `bpt.spbe_laporan.data`. Fails on a dialog, JS error or 4xx/5xx. Stills `out/spbe_live_*.jpg`, `out/laporan_spbe_*.jpg`; last line
   `spbe_live_desk: lulus`. Its UJBS steps (2026-12-21, real trucks, `twin.md`) as Administrator: "Simulasi truk" Truk
   bongkar, the truck drives in, parks and survives a reload, `spbe_live.tutup_simulasi(now+200 s)` and it drives out,

@@ -825,38 +825,30 @@ def boot(bootinfo):
 				if sidebar.get("bpt"):
 					items = sidebar["bpt"].get("items") or []
 					sidebar["bpt"] = {**sidebar["bpt"], "items": [i for i in items if i.get("link_to") == "bpt-live"]}
-		# SPBE's sidebar has module Manufacturing so an SPBE-only user gets it (Frappe sends a sidebar only to readers of
-		# its module): everyone else reading Plant Floor got it too. Pertamina's keep it with SPBE Live alone, as BPT's
-		# sidebar is BPT Live alone for them (Abel 2026-11-30: one SPBE icon, like BPT); akses.pangkas then drops it
-		# with `spbe_live` off
-		if not roles & set(PERAN_SPBE_SIDEBAR):
-			from bpt import akses
-
-			# an Admin SPBE (Abel 2026-12-22) the same way: its SPA/LO and Master SPBE pages only. Anyone given `spbe_live` (Pertamina's by default; a role a System Manager switched it on for, else the SPBE
-			# icon it then gets would point at no sidebar, leak hunt 2026-11-30): the page alone, never Plant Floor or stations
-			# (and the SPA/LO page behind `dokumen_spbe`)
-			halaman = {
-				h
-				for h, f in (("spbe-live", "spbe_live"), ("dokumen-spa-lo", "dokumen_spbe"), ("cctv-gate", "cctv"), ("master-spbe", "dokumen_spbe"))
-				if akses.boleh(f)
-			}
-			if halaman and sidebar.get("spbe"):
-				items = sidebar["spbe"].get("items") or []
-				sidebar["spbe"] = {**sidebar["spbe"], "items": [i for i in items if isinstance(i, dict) and i.get("link_to") in halaman]}
-			else:
-				sidebar.pop("spbe", None)
-		# Laporan SPBE's sidebar has module Manufacturing too (Abel 2026-11-30), so every Plant Floor reader got it; only
-		# who holds `spbe_live` keeps it (its icon's roles alone left a BPT owner the sidebar, docs-sync 2026-11-30)
+		# SPBE's sidebar is the one menu of every SPBE screen (Abel 2026-12-25; before, four more tiles). Its module is Desk,
+		# which every account reads (Frappe sends a sidebar only to readers of its module), so an Admin SPBE, who reads no
+		# Plant Floor, gets it too; whoever has no SPBE screen loses it here
 		from bpt import akses
+		from bpt.blokir import _tanpa_tertutup
 
-		if not akses.boleh("spbe_live"):
-			sidebar.pop("laporan spbe", None)
-		# Dokumen SPA LO's own sidebar (module BPT, so every BPT reader got it, 2026-12-16): only behind `dokumen_spbe`
-		if not akses.boleh("dokumen_spbe"):
-			sidebar.pop("dokumen spa lo", None)
-		# CCTV Gate's own sidebar (module BPT, 2026-12-21): only behind `cctv`
-		if not akses.boleh("cctv"):
-			sidebar.pop("cctv gate", None)
+		# a link of a feature follows its switch for everyone; the rest (Plant Floor, stations, downtime) is the SPBE owner's
+		# and operator's alone: never Pertamina's, an Admin SPBE's or that of a role a System Manager gave one switch
+		fitur = {
+			"spbe-live": "spbe_live", "laporan-spbe": "spbe_live", "dokumen-spa-lo": "dokumen_spbe", "master-spbe": "dokumen_spbe",
+			"cctv-gate": "cctv", "data-kendaraan": "data_kendaraan", "SPBE": "data_kendaraan",
+		}
+		buka = {h for h, f in fitur.items() if akses.boleh(f)}
+		penuh = bool(roles & set(PERAN_SPBE_SIDEBAR))
+		items = _tanpa_tertutup([
+			i for i in (sidebar.get("spbe") or {}).get("items") or []
+			if isinstance(i, dict)
+			and (i.get("type") == "Section Break" or i.get("link_to") in buka or (penuh and i.get("link_to") not in fitur))
+		], {})  # no group left empty
+		if any(i.get("type") == "Link" for i in items):
+			sidebar["spbe"] = {**sidebar["spbe"], "items": items}
+		else:  # and no tile that opens nothing (leak hunt 2026-12-25)
+			sidebar.pop("spbe", None)
+			bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") != "SPBE"]
 		# an SPBE-only owner or operator on Max: BPT's icon, sidebar, BPT Live and Beranda all take Paket Max, but none is
 		# theirs. Typed, /desk/bpt-live and /desk/bpt show "not found" (blokir.bundle.js halamanAsing: not in page_info)
 		if not roles & set(PERAN_BPT):
@@ -870,8 +862,6 @@ def boot(bootinfo):
 					u[k] = [d for d in u[k] if d != "Delivery Note"]
 			if isinstance(bootinfo.get("workspaces"), dict):
 				bootinfo.workspaces["pages"] = [w for w in bootinfo.workspaces.get("pages") or [] if w.get("name") != "BPT"]
-		from bpt import akses
-
 		try:  # Setelan Akses: the screens of the features this user has off. Navigation only (the gates are the lock), so
 			# an error here skips the pruning instead of closing everyone's boot
 			akses.pangkas(bootinfo)
@@ -889,12 +879,12 @@ def boot(bootinfo):
 
 
 def _boot_tertutup(bootinfo):
-	"""boot's error path: no BPT, Manufacturing, Stock, SPBE, Laporan SPBE, Dokumen SPA LO, CCTV Gate or Developer sidebar and no company in the
+	"""boot's error path: no BPT, Manufacturing, Stock, SPBE or Developer sidebar and no company in the
 	boot, rather than more than the user may see. Never raises."""
 	try:
 		sidebar = bootinfo.get("workspace_sidebar_item")
 		if isinstance(sidebar, dict):
-			for s in ("bpt", "manufacturing", "stock", "spbe", "laporan spbe", "dokumen spa lo", "cctv gate", "developer"):
+			for s in ("bpt", "manufacturing", "stock", "spbe", "developer"):
 				sidebar.pop(s, None)
 	except Exception:
 		pass
@@ -2241,10 +2231,10 @@ def _check():
 			assert "developer" not in b.workspace_sidebar_item, f"{user} got the Developer sidebar"
 			assert "Company" not in [i["link_to"] for i in b.workspace_sidebar_item.get("bpt", {}).get("items", [])], user
 		frappe.set_user("Administrator")
-		b = frappe._dict(workspace_sidebar_item={"developer": {"items": []}, "laporan spbe": {"items": []}}, docs=[])
+		b = frappe._dict(workspace_sidebar_item={"developer": {"items": []}, "spbe": {"items": []}}, docs=[])
 		_boot_tertutup(b)
 		assert "developer" not in b.workspace_sidebar_item, "_boot_tertutup keeps the Developer sidebar"
-		assert "laporan spbe" not in b.workspace_sidebar_item, "_boot_tertutup keeps the Laporan SPBE sidebar"
+		assert "spbe" not in b.workspace_sidebar_item, "_boot_tertutup keeps the SPBE sidebar"
 		assert frappe.has_permission("Company", "read", user=pemilik_mbd), "the owner no longer reads Company: drop this test"
 		frappe.set_user(pemilik_mbd)  # the list a typed /desk/company opens: its own company, read only
 		assert frappe.get_list("Company", pluck="name") == [situs["MBD"]["company"]], "the owner lists another company"
@@ -2709,6 +2699,7 @@ def _cek_tulis_max(situs: dict, minta):
 		frappe.set_user("Administrator")
 
 
+_IKON_SPBE_LAMA = {"Laporan SPBE", "Dokumen SPA LO", "Data Kendaraan", "CCTV Gate"}  # tiles merged into SPBE (2026-12-25)
 UJI_SPBE = "PT Uji SPBE (cek)"  # _check's throwaway SPBE: its company and Plant Floor (abbr UJS), and their owner
 UJI_PEMILIK = "uji-dua@contoh.test"
 UJI_OPERATOR = "uji-tiga@contoh.test"  # an SPBE operator on Max whose site has no station yet
@@ -2793,26 +2784,26 @@ def _cek_spbe_contoh(minta):
 	assert bi.bpt_asisten_topik == ["spbe"], f"{spbe['operator']}'s panel topics: {bi.bpt_asisten_topik}"
 	links = [i.get("link_to") for i in bi.workspace_sidebar_item.get("spbe", {}).get("items") or []]
 	assert "cctv-gate" not in bi.page_info and "cctv-gate" not in links, f"{spbe['operator']} is offered CCTV Gate"
-	assert "CCTV Gate" not in bi.ikon and "cctv gate" not in bi.workspace_sidebar_item, f"{spbe['operator']} got the CCTV Gate icon or sidebar"
+	assert {"spbe-live", "data-kendaraan", "laporan-spbe", "dokumen-spa-lo", "Workstation", "SPBE"} <= set(links), f"{spbe['operator']}'s SPBE sidebar: {links}"
+	assert not bi.ikon & _IKON_SPBE_LAMA, f"an old SPBE tile is left: {bi.ikon & _IKON_SPBE_LAMA}"
 	user = next(x["pemilik"] for x in setup.SITUS if x["kode"] == "MBD")
 	frappe.set_user(user)
 	bi = _boot()
 	assert "bpt" in bi.workspace_sidebar_item and "BPT" in bi.ikon, f"{user}: no BPT sidebar or icon (boot unbuilt?): the next assert proves nothing"
 	assert "spbe" not in bi.workspace_sidebar_item and "SPBE" not in bi.ikon, f"{user} got the SPBE sidebar or icon"
 	_cek_admin_spbe(spbe)
-	# Pertamina (Abel 2026-11-30): the SPBE icon, its sidebar holding SPBE Live alone (no Plant Floor, stations, downtime)
+	# Pertamina (Abel 2026-11-30, 2026-12-25): the SPBE icon, its sidebar holding the SPBE pages (no Plant Floor, stations, downtime)
 	frappe.set_user(setup.PERTAMINA_USER)
 	bi = _boot()
 	items = [i.get("link_to") for i in bi.workspace_sidebar_item.get("spbe", {}).get("items") or [] if i.get("type") == "Link"]
-	assert items == ["spbe-live", "dokumen-spa-lo", "cctv-gate"] + ["master-spbe"] * 3 and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
-	cctv = [i.get("link_to") for i in bi.workspace_sidebar_item.get("cctv gate", {}).get("items") or []]
-	assert cctv == ["cctv-gate"] and "CCTV Gate" in bi.ikon, f"Pertamina's CCTV Gate icon and sidebar: {cctv}, icon {'CCTV Gate' in bi.ikon}"
+	assert items == ["spbe-live", "cctv-gate", "data-kendaraan", "laporan-spbe", "dokumen-spa-lo"] + ["master-spbe"] * 3 + ["SPBE"] and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
+	assert not bi.ikon & _IKON_SPBE_LAMA, f"an old SPBE tile is left: {bi.ikon & _IKON_SPBE_LAMA}"
 	frappe.set_user("Administrator")
 
 
 def _cek_admin_spbe(spbe: dict) -> None:
 	"""Admin SPBE (Abel 2026-12-22) on the sample SPBE, inside `_check`'s rollback: scoped to its site and gate row, no
-	Paket Max, no BPT screen, CCTV or SPBE tile; its Master SPBE tile and sidebar hold Dokumen SPA/LO and Master SPBE."""
+	Paket Max, no BPT screen or CCTV; its one tile is SPBE, whose sidebar holds Dokumen SPA/LO and Master SPBE alone."""
 	from bpt import akses
 
 	frappe.set_user("Administrator")
@@ -2837,11 +2828,24 @@ def _cek_admin_spbe(spbe: dict) -> None:
 	frappe.set_user(user)
 	assert frappe.get_list("SPBE", pluck="name") == [gerbang], "Admin SPBE reads another gate row"
 	bi = _boot()
-	assert "Dokumen SPA LO" in bi.ikon and "SPBE" not in bi.ikon and "BPT" not in bi.ikon, f"Admin SPBE's tiles: {bi.ikon}"
-	items = [i.get("link_to") for i in bi.workspace_sidebar_item.get("dokumen spa lo", {}).get("items") or [] if i.get("type") == "Link"]
-	assert items == ["dokumen-spa-lo"] + ["master-spbe"] * 3, f"Admin SPBE's Master SPBE sidebar: {items}"
-	assert "bpt" not in bi.workspace_sidebar_item and "cctv gate" not in bi.workspace_sidebar_item, "Admin SPBE got BPT or CCTV"
+	assert "SPBE" in bi.ikon and "BPT" not in bi.ikon and not bi.ikon & _IKON_SPBE_LAMA, f"Admin SPBE's tiles: {bi.ikon}"
+	items = [i.get("link_to") for i in bi.workspace_sidebar_item.get("spbe", {}).get("items") or [] if i.get("type") == "Link"]
+	assert items == ["dokumen-spa-lo"] + ["master-spbe"] * 3, f"Admin SPBE's SPBE sidebar: {items}"
+	assert "bpt" not in bi.workspace_sidebar_item, "Admin SPBE got the BPT sidebar"
 	assert "cctv-gate" not in bi.page_info and "spbe-live" not in bi.page_info, "Admin SPBE is offered CCTV Gate or SPBE Live"
+	# with `spbe` alone on it has no SPBE screen: no sidebar, and no tile that opens nothing (leak hunt 2026-12-25)
+	boleh_asli, akses.boleh = akses.boleh, lambda f, *a: f == "spbe"
+	try:
+		bi = _boot()
+	finally:
+		akses.boleh = boleh_asli
+	assert "spbe" not in bi.workspace_sidebar_item and "SPBE" not in bi.ikon, "Admin SPBE got an SPBE tile that opens nothing"
+	# the menus are everyone's: Frappe's Desk User may write them, `blokir.boleh_menu` refuses
+	for dt, nama in (("Workspace Sidebar", "SPBE"), ("Workspace", "BPT"), ("Desktop Icon", "SPBE")):
+		menu = frappe.get_doc(dt, nama)
+		for hak in ("write", "delete", "create"):
+			assert not frappe.has_permission(dt, hak, doc=menu, user=user), f"a Desk user may {hak} {dt} {nama}"
+			assert frappe.has_permission(dt, hak, doc=menu, user="Administrator"), (dt, hak)
 	frappe.set_user("Administrator")
 
 

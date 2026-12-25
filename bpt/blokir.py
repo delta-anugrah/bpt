@@ -42,8 +42,7 @@ MODUL = (
 )
 # sidebars (and their icons) that stay; every other sidebar's doctypes, reports, pages and workspaces are blocked
 SIDEBAR_TETAP = (
-	"BPT", "SPBE", "Laporan", "Laporan SPBE", "Alokasi", "Pengguna", "Data Kendaraan", "Dokumen SPA LO", "CCTV Gate", "Developer", "Manufacturing", "Stock",
-	"System", "Users",
+	"BPT", "SPBE", "Laporan", "Alokasi", "Pengguna", "Developer", "Manufacturing", "Stock", "System", "Users",
 )
 # The Developer menu (Abel 2026-11-19): our team's tools in one icon and sidebar, System Manager only. A link listed
 # here stays only in its modes (an unknown mode keeps none: fail closed); the icon goes with the last link. The pages
@@ -180,6 +179,11 @@ TULIS_TOLAK = (
 	"frappe.desk.doctype.number_card.number_card.add_card_to_dashboard",
 	"frappe.desk.reportview.save_report", "frappe.desk.reportview.delete_report",
 	"frappe.desk.listview.set_list_settings",
+	# the menus are fixtures too: Frappe lets any Desk user rewrite them (Desk User holds write, save_page saves with
+	# ignore_permissions), so an operator could empty or repoint everyone's menu (leak hunt 2026-12-25; `boleh_menu`)
+	"frappe.desk.doctype.workspace.workspace.new_page", "frappe.desk.doctype.workspace.workspace.save_page",
+	"frappe.desk.doctype.workspace.workspace.update_page",
+	"frappe.desk.doctype.workspace_sidebar.workspace_sidebar.add_sidebar_items",
 	# file bytes by File name past the File permission hooks (cctv.boleh_foto, BerkasKunci): zip_files checks only the
 	# attached record's read, email.make attaches any File to a mail. BPT uses neither (leak hunt 2026-12-21, gate photos)
 	# (by `kanonik` name: frappe.core.api.file.zip_files is file.py's function imported)
@@ -214,7 +218,7 @@ SALINAN_TUTUP = ("Delivery Note", "Stock Entry", "Warehouse", "Customer", "Item"
 # and the stock reports, which read only Bin/Stock Ledger Entry (never pulled, so always empty there), plus the Stock
 # icon. Frappe's Users icon goes too: it reads "Pengguna" beside Admin Pertamina's own (Abel 2026-10-28)
 SALINAN_LAPORAN = ("Stock Projected Qty", "Stock Ledger")
-SALINAN_IKON = ("Stock", "Users", "CCTV Gate")  # CCTV Gate: its page is cloud only (`HALAMAN_MODE`)
+SALINAN_IKON = ("Stock", "Users")
 # The Pengguna screens, each in its own modes: Admin Pertamina's on the copy (`akun._jaga_admin`), the
 # owner's on the cloud (`akun_pemilik._jaga`, Abel 2026-10-29). A page is blocked in every other mode (a
 # typo too); the "Pengguna" sidebar and icon exist only in `MODE_PENGGUNA` and leave the boot elsewhere
@@ -248,6 +252,13 @@ SALINAN_METODE = ("frappe.core.doctype.user.user.sign_up",)  # no sign-up: accou
 # Manager clear a peer's phone, then set a password and enrol its own (leak hunt 2026-12-16)
 TUNGGAL_METODE = ("frappe.twofactor.reset_otp_secret",)
 INFRA = {"Workspace", "Workspace Sidebar", "Number Card", "Desktop Icon"}
+BACA = {"read", "select", "report", "export", "print", "email"}
+
+
+def boleh_menu(doc, ptype=None, user=None) -> bool:
+	"""has_permission of Workspace, Workspace Sidebar and Desktop Icon (hooks.py): only a System Manager changes a menu,
+	however the write comes (REST, frappe.client, savedocs, rename); Frappe's own DocPerm gives every Desk user write."""
+	return (ptype or "read") in BACA or "System Manager" in frappe.get_roles(user)
 
 
 def buka() -> bool:
@@ -765,7 +776,7 @@ def _pangkas(bootinfo, b):
 			i for i in bootinfo.get("desktop_icons") or [] if i.get("label") != PENGGUNA
 		]
 	if salinan_atau_asing():  # an unknown mode drops them too (fail closed, like `_salinan`)
-		tetap -= {"stock", "cctv gate"}
+		tetap -= {"stock"}
 		bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") not in SALINAN_IKON]
 	if "System Manager" not in frappe.get_roles():  # their User list would lead to "Tidak ada izin untuk Pengguna"
 		tetap -= {"system", "users", DEVELOPER.lower()}  # Frappe sends Developer (module BPT) to any BPT reader
@@ -783,6 +794,10 @@ def _pangkas(bootinfo, b):
 		isinstance(i, dict) and i.get("type") == "Link" for i in dev["items"]
 	):
 		sidebars.pop(DEVELOPER.lower())
+	# SPBE's module is Desk (setup: every account is sent it, peran.boot trims it). The client opens the first sidebar of a
+	# DocType's module when none lists it, so the bell's list jumped to SPBE's menu: no module, no jump
+	if sidebars.get("spbe"):
+		sidebars["spbe"]["module"] = None
 	if DEVELOPER.lower() not in sidebars:
 		bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") != DEVELOPER]
 
@@ -932,6 +947,9 @@ def _check(kosong=False):
 		assert ditolak(m + "frappe.desk.form.load.getdoc", doctype="Workspace", name="Selling")
 		assert not ditolak(m + "frappe.desk.form.load.getdoc", doctype="Workspace", name="BPT")
 		assert ditolak(m + "frappe.desk.form.load.getdoc", doctype="Workspace Sidebar", name="Selling")
+		for metode in ("workspace.workspace.new_page", "workspace.workspace.save_page", "workspace.workspace.update_page",
+			"workspace_sidebar.workspace_sidebar.add_sidebar_items"):
+			assert ditolak(f"{m}frappe.desk.doctype.{metode}", "POST"), f"{metode} is open"
 		assert not ditolak(m + "frappe.desk.form.load.getdoc", doctype="Number Card", name="Tabung Afkir")
 		assert ditolak(m + "frappe.desk.form.load.getdoc", doctype="Domain Settings", name="Domain Settings")
 		# the sweep of 2026-10-21: every spelling resolves to what Frappe runs
@@ -1063,14 +1081,13 @@ def _check(kosong=False):
 				assert boot_uji.workspace_sidebar_item["bpt"]["items"] == ikut, (mode_uji, boot_uji.workspace_sidebar_item)
 				assert ("stock" in boot_uji.workspace_sidebar_item) == (mode_uji == "tunggal"), mode_uji
 				assert ditolak(m + "frappe.desk.query_report.run", report_name="Stock Ledger") == (mode_uji != "tunggal"), mode_uji
-		# CCTV Gate's tile and sidebar (2026-12-21): cloud and tunggal only, like its page (leak hunt: the copy showed an empty one)
+		# CCTV Gate's link in SPBE's sidebar: cloud and tunggal only, like its page (leak hunt 2026-12-21: the copy showed it empty)
 		for mode_uji, ada_cctv in (("tunggal", True), ("sumber", True), ("salinan", False), ("Salinan", False)):
 			with konfig_uji(bpt_mode=mode_uji):
-				boot_uji = frappe._dict(desktop_icons=[{"label": "CCTV Gate"}],
-					workspace_sidebar_item={"cctv gate": {"label": "CCTV Gate", "items": [tautan("Page", "cctv-gate")]}})
+				boot_uji = frappe._dict(workspace_sidebar_item={"spbe": {"label": "SPBE", "items": [tautan("Page", "spbe-live"), tautan("Page", "cctv-gate")]}})
 				_pangkas(boot_uji, blokir())
-				assert ("cctv gate" in boot_uji.workspace_sidebar_item) == ada_cctv, (mode_uji, boot_uji.workspace_sidebar_item)
-				assert any(i["label"] == "CCTV Gate" for i in boot_uji.desktop_icons) == ada_cctv, (mode_uji, boot_uji.desktop_icons)
+				dapat = [i["link_to"] for i in boot_uji.workspace_sidebar_item["spbe"]["items"]]
+				assert dapat == ["spbe-live", *(["cctv-gate"] if ada_cctv else [])], (mode_uji, dapat)
 		# the Developer menu (Abel 2026-11-19): each link in its modes only, an empty section dropped, the icon with the
 		# last link; the sidebar as shipped (its JSON), so a link added there without a mode fails here
 		with open(frappe.get_app_path("bpt", "workspace_sidebar", "developer.json")) as f:
@@ -1089,9 +1106,9 @@ def _check(kosong=False):
 			assert "bengkel" not in {i.get("link_to") for i in json.load(f)["items"]}, "Bengkel left in the Pengguna sidebar"
 		for mode_uji, siapa, harap in (
 			("tunggal", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "uji-model", "Demo", "Retest Demo",
-				"SPBE Demo", "Lokasi", "Setelan Rilis", "Company", "Sistem", "setelan-akses", "kunci-api"]),
-			("sumber", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "uji-model", "Lokasi", "bengkel",
-				"Setelan Rilis", "Perangkat", "Perangkat Lokasi", "Sistem", "setelan-akses", "kunci-api"]),
+				"SPBE Demo", "Lokasi & PC", "Setelan Rilis", "Company", "Sistem", "setelan-akses", "kunci-api"]),
+			("sumber", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "uji-model", "Lokasi & PC", "bengkel",
+				"Perangkat Lokasi", "Setelan Rilis", "Sistem", "setelan-akses", "kunci-api"]),
 			("salinan", "Administrator", ["Replikasi", "Status Replikasi", "Arsip Replikasi"]),
 			("Salinan", "Administrator", None),  # unknown: nothing, and no icon
 			("tunggal", pemilik, None),  # not a System Manager

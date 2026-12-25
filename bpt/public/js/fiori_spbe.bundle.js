@@ -8,8 +8,7 @@ frappe.provide("bpt.fiori");
 
 const HALAMAN = ["spbe-live", "dokumen-spa-lo", "master-spbe", "data-kendaraan", "laporan-spbe", "dasbor-proses", "cctv-gate",
 	"bengkel", "uji-model", "setelan-akses", "kunci-api"];
-const SIDEBAR = ["SPBE", "Master SPBE", "Laporan SPBE", "Data Kendaraan", "Dokumen SPA LO", "Dokumen SPA/LO", "CCTV Gate",
-	"BPT", "Laporan", "Alokasi", "Manufacturing", "Stock", "Developer"];
+const SIDEBAR = ["SPBE", "BPT", "Laporan", "Alokasi", "Manufacturing", "Stock", "Developer"];
 
 bpt.fiori.aktif = function () {
 	const r = frappe.get_route?.() || [];

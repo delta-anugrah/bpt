@@ -20,6 +20,7 @@ const tataDari = (s) =>
 // the sim's seed from the SPBE's name, so each SPBE runs its own (and the same one every time)
 const acak = (nama) => [...nama].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 20261130) >>> 0;
 const KEMBALI_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>';
+const MENU_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
 // BPT Live's Kembali card (bpt_live.bundle.js): white over a twin, frosted glass over the map
 const CSS = `.kembali{position:absolute;top:12px;left:16px;width:54px;height:54px;display:grid;place-items:center;pointer-events:auto;cursor:pointer;
   border:1px solid rgb(15 23 42/.08);border-radius:14px;background:#fff;color:#0f1b33;box-shadow:0 4px 16px rgb(15 23 42/.12);transition:background .15s}
@@ -28,6 +29,8 @@ const CSS = `.kembali{position:absolute;top:12px;left:16px;width:54px;height:54p
   border-color:transparent;box-shadow:0 10px 30px rgb(2 10 13/.32)}
 .kembali svg{width:22px;height:22px}
 .kembali[hidden]{display:none}
+.buka-menu{top:auto;bottom:72px}
+@media (min-width:768px){.buka-menu{display:none}}
 .sim{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;pointer-events:auto;
   font:13px var(--font-stack, Inter, system-ui, sans-serif);color:#0f1b33}
 .sim[hidden],.sim .menu[hidden],.sim .ket:empty{display:none}
@@ -232,6 +235,16 @@ bpt.spbe_live.halaman = (host) => {
 	kembali.setAttribute("aria-label", "Kembali");
 	kembali.hidden = true;
 	r.append(kembali);
+	// a phone: Desk folds its sidebar away and this page has no page head to open it from
+	const menuDesk = document.createElement("button");
+	Object.assign(menuDesk, { type: "button", className: "kembali buka-menu", title: "Menu", innerHTML: MENU_SVG });
+	menuDesk.setAttribute("aria-label", "Menu");
+	menuDesk.onclick = () => {
+		frappe.app.sidebar.set_height();
+		frappe.app.sidebar.toggle_width();
+		frappe.app.sidebar.prevent_scroll();
+	};
+	r.append(menuDesk);
 
 	let twin = null, peta = null, daftar = null, aktif = null, sibuk = false, siap = null, feed = null;
 	const lepasFeed = () => {

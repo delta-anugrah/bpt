@@ -419,6 +419,7 @@ html:not([data-theme="dark"]) .bpt-beranda {
 	position: absolute;
 	right: 16px;
 	bottom: 12px;
+	max-width: calc(100% - 84px); /* beside the icon, never over it */
 	text-align: right;
 	line-height: 1.1;
 }
@@ -428,8 +429,11 @@ html:not([data-theme="dark"]) .bpt-beranda {
 	color: var(--text-color);
 }
 .bpt-beranda .desktop-icon .bpt-angka small {
+	display: block;
 	font-size: 0.75rem;
+	line-height: 1.3;
 	color: var(--text-muted);
+	white-space: pre-line; /* the SPBE card's figures, one a line */
 }
 @media (max-width: 575px) {
 	/* Frappe's phone grid (3 columns, captions hidden) gives way to two cards a row with their titles */
@@ -451,7 +455,7 @@ html:not([data-theme="dark"]) .bpt-beranda {
 	.bpt-beranda .desktop-icon .icon-container { left: 12px; bottom: 12px; width: 36px; height: 36px; }
 	.bpt-beranda .desktop-icon .icon-container img,
 	.bpt-beranda .desktop-icon .icon-container svg { width: 36px; height: 36px; }
-	.bpt-beranda .desktop-icon .bpt-angka { right: 12px; bottom: 10px; }
+	.bpt-beranda .desktop-icon .bpt-angka { right: 12px; bottom: 10px; max-width: calc(100% - 68px); }
 	.bpt-beranda .desktop-icon .bpt-angka span { font-size: 1.5rem; }
 	.bpt-beranda .bpt-sapa h1 { font-size: 1.375rem; }
 }

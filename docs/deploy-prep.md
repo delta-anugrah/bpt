@@ -299,6 +299,10 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   edited. Upgrade the cloud and the on-prem copy together: a copy older than this refuses a page holding `sumber`
   "Import Excel" if it checks the Select's options. Deploy the cloud before spbe-gate PR #154 (migration 0030) reaches
   a PC SPBE.
+- Release note (v0.0.145, Abel 2026-12-25, one SPBE tile, Developer look): `migrate` deletes the four SPBE icons and
+  sidebars (Laporan SPBE, Dokumen SPA LO, Data Kendaraan, CCTV Gate) and projects Setelan Akses again (an Admin SPBE gets
+  the SPBE tile). New CSS and JS bundles, so `bench build --app bpt`. `hooks.py` changed (the menus' write fence): restart
+  the backend and the workers, then `clear-cache`.
 - Release note (v0.0.137, Abel 2026-12-22, the tag side): `migrate` adds Tag RFID SPBE `sisi` (SOPIR/KENEK, not
   replicated); `bench build --app bpt` for the Master SPBE bundle; `hooks.py` unchanged. Deploy the cloud before
   spbe-gate sends `sisi`: an older cloud drops it and stores the tag without a side. Old tags stay blank ("Sisi belum

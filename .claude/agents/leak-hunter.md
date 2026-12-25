@@ -37,7 +37,7 @@ Check every change against the bypass classes found so far:
    `frappe.get_all`, `frappe.db.get_value`, `frappe.db.get_all` and `frappe.db.sql` skip permissions;
    `frappe.get_list` and `get_doc` + `check_permission` don't. A check that may say no uses `peran.boleh`.
    `bpt.beranda.angka` (Desk home figures) is gated inside, not by `METODE_FITUR`: Guest refused, `akses.boleh` per
-   tile, `frappe.has_permission` then `frappe.get_list`; a PermissionError is swallowed without an Error Log row.
+   figure (the SPBE card holds three), `frappe.has_permission` then `frappe.get_list`; a PermissionError is swallowed without an Error Log row.
 2. `ignore_permissions`, `ignore_user_permissions`, `frappe.flags.ignore_permissions`, `frappe.set_user`, and
    fields a role may not read (permlevel 1: Tabung LPG `do_terakhir`, `User.bpt_mor`, `bpt_peran`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`, `bpt_sandi_ulang`, `bpt_kolom_*` (list columns, never stored; `pengguna.daftar` is System Manager only and reads with `get_all`);
    `pengguna.py` is their only writer; every Workstation field but `status` (Paket Max writes only `status`),
@@ -333,6 +333,11 @@ Check every change against the bypass classes found so far:
     SPBE or BPT, an unshared crew, an EPC, a photo); a filter naming another's site answers like one that does not exist;
     HTML and formulas stay text, no URL is fetched; the row, cell and period caps, the PDF lock and the rate limit hold.
     Partly replayed in `unduh._check` and `laporan_layar._check`.
+
+32. The menus (2026-12-25): Workspace, Workspace Sidebar and Desktop Icon are everyone's, and Frappe's DocPerm gives any
+    Desk user write on them. `blokir.boleh_menu` (has_permission hook) refuses all but a System Manager on every save path;
+    `blokir.TULIS_TOLAK` holds the methods that save with `ignore_permissions` (`new_page`, `save_page`, `update_page`) and
+    `add_sidebar_items`. A Frappe upgrade that adds another needs a row there. Replayed in `peran._cek_admin_spbe` and `blokir._check`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`

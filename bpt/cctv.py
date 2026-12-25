@@ -715,7 +715,7 @@ def _uji_halaman() -> None:
 			akses.lupa()
 
 	links, pages = boot_dari(pert)
-	harap = ["spbe-live", "dokumen-spa-lo", "cctv-gate"] + ["master-spbe"] * 3
+	harap = ["spbe-live", "cctv-gate", "data-kendaraan", "laporan-spbe", "dokumen-spa-lo"] + ["master-spbe"] * 3 + ["SPBE"]
 	assert links == harap, f"Pertamina's SPBE sidebar: {links}"
 	assert "cctv-gate" in pages, "Pertamina's boot lacks the page"
 	assert not metode_ditolak(pert), "Pertamina refused bpt.cctv.tiket with cctv on"

@@ -161,8 +161,6 @@ Its own site shipped in v0.0.113 (code `UJBS`, confirmed), its sample SPBE in v0
 - The driver's side on the way out (the gate keeper hands the papers on the cab's near, south side, as Abel asked);
   the office (Kantor) yard south of it is still wide (it follows the building's fence).
 - Not built: pipes and a pump house at the tanks; the trucks' companies are sample names (SIMULASI).
-- `tools/spbe_live_desk.mjs` covers CNR's standard site only, and expects one `master-spbe` sidebar link where main has
-  three (fails on main since the Master SPBE menu).
 
 ## PT Nexio Testing on the cloud (Abel 2026-12-20)
 
@@ -197,7 +195,6 @@ Live on the cloud (v0.0.116) and the demo (v0.0.115), checked on /login 2026-12-
   Paket Max's DO form (v0.0.71) is untested with a customer that has an address.
 - "Functional Test" (v0.0.88): old retests' trails keep the old station name; the default `twin.js` fallback name stays
   old until someone with `MotionClone/bpt-live/index.html` re-ports it.
-- The Plant Floor breadcrumb reads "Laporan SPBE / BPT" for Pertamina (cosmetic).
 - Camera samples: run `kamera.isi_contoh` after every demo refresh. PROD reads on about 1 in 10 PC AI panoramas
   because the camera cuts the handguard's top row; the PC AI team should frame it in. NRP format: `docs/questions.md`
   K5.
