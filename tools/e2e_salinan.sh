@@ -59,7 +59,7 @@
 #      picked from Pertamina's registered list (abbreviation typed, the rest from the pick), types its owner's
 #      temporary password and skips the wizard's PC step; the owner signs in by that password alone (`otp` off, AKSES_OTP_MATI), changes
 #      it, lands back on the Desk home from /desk/bengkel (and 403 from bengkel.daftar) and makes an operator on pengguna-bengkel.
-#      Then "+ Tambah PC" on its site section of the PT view (/desk/bengkel?pt=; jenis BPT, the default, "Buat kode"): the code is read from the secret dialog (and
+#      Then "Tambah PC" on its site section of the PT view (/desk/bengkel?pt=; jenis BPT, the default, "Buat kode"): the code is read from the secret dialog (and
 #      its QR seen) into a 0600 file and is gone from the DOM, frappe.last_response and last_request after Tutup;
 #      tools/pc_tiruan.py activates the PC with it (the section: Aktif, "Lapor terakhir belum pernah") and reports (the section's
 #      heartbeat shows); "Cabut" (confirmed): the PC reads Dicabut and its next `lapor` is refused (still
@@ -1509,8 +1509,8 @@ try {
   await tanpaDialog(owner, 'pengguna-bengkel');
   await tanpaDialog(dev, '/desk/bengkel');
 
-  // + Tambah PC on the bengkel's section: jenis BPT (the default), "Buat kode"; the code shows once, as text and QR
-  await tombol(await bukaBengkel(dev), '+ Tambah PC').click();
+  // Tambah PC on the bengkel's section: jenis BPT (the default), "Buat kode"; the code shows once, as text and QR
+  await tombol(await bukaBengkel(dev), 'Tambah PC').click();
   const f = modal(dev, 'PC:');
   await f.waitFor({state: 'visible', timeout: 30000});
   if ((await f.locator('select[data-fieldname="jenis"]').inputValue()) !== 'BPT') gagal('Jenis PC is not BPT by default');

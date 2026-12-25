@@ -159,9 +159,9 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
     password; /login shows the OTP QR only if Setelan Akses `otp` is on for Pemilik BPT or Pemilik SPBE (off by default,
     Abel 2026-12-20). It then
     adds its operators on its own
-    Pengguna screen. An SPBE-only PT: tab SPBE › "+ SPBE Baru" (the same form without Pertamina's list; site, 8 stations
+    Pengguna screen. An SPBE-only PT: tab SPBE › "SPBE Baru" (the same form without Pertamina's list; site, 8 stations
     and gate row in one go, then its owner and its PC SPBE). A PT running a BPT and an SPBE: register one of them, then
-    its card's "+ Tambah SPBE" / "+ Tambah BPT" (`tambah_lokasi`) adds the other to the same PT, with its one owner (the
+    its card's "Tambah SPBE" / "Tambah BPT" (`tambah_lokasi`) adds the other to the same PT, with its one owner (the
     owner dialog offers the PT's account with "Pakai akun pemilik yang sudah ada" ticked, and is skipped when that owner
     already holds the role); "Pakai akun pemilik yang sudah ada" otherwise serves one person with two separate PTs. Later on the card: "Reset OTP Pemilik" (a lost phone or a new person: new temporary password, new
     QR), "Cabut" on a PC (its key and certificate are refused at once; there is no key rotation: replace a PC with Cabut
@@ -318,7 +318,7 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   sites' kind before deploying (`docs/TODO.md`). On the Bengkel page: a PT whose only owner was disabled by hand (a
   departed one) takes a brand-new owner account (a deactivation-marked one still blocks it); an owner stops only when no
   site of the kind of its roles is active (a Pemilik BPT only stops with its BPT though the PT's SPBE runs);
-  "+ Tambah SPBE/BPT" skips the owner step when the PT's owner holds the role already; the suggested code moves on to a
+  "Tambah SPBE/BPT" skips the owner step when the PT's owner holds the role already; the suggested code moves on to a
   free one when abbreviation + S/B is the abbreviation itself or taken.
 - `bpt_perangkat_ip` (optional): `{"<PC email>": ["<CIDR>", ...]}`. A PC with an entry must call from inside it,
   read from `X-BPT-IP`. That header is trusted only together with `bpt_perangkat_gerbang`.

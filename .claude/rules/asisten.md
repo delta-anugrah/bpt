@@ -48,7 +48,7 @@ over-asked ("berapa truk masuk") until the one-side words came first in `SYSTEM_
 **It says what the asker's own account may change (Abel 2026-12-24).** The assistant only reads, but it told a MOR user "akun Anda
 hanya bisa membaca" when asked to make an SPA. `_bisa_ubah()` lists, by the real guards of each feature (Alokasi, SPK, DO, station
 status, operator and Pertamina accounts, SPA/LO, Master SPBE) and their Setelan Akses switches, what this account changes itself and on which screen, in `_konteks`; a change not listed is said to be one it doesn't see among
-theirs, never "you can only read". Write a button there without its "+" (the voice read "+ SPA/LO" as "Tambah SPA LO"). A new write feature needs a line there.
+theirs, never "you can only read". Write a button there as it reads on screen, never with a "+" (the icon is not text; the voice read "+ SPA/LO" as "Tambah SPA LO"). A new write feature needs a line there.
 - **Topics (Abel 2026-12-09).** `TOPIK` holds two, `bpt` and `spbe`, each with its doctypes and its tools (`ringkasan_bpt`,
   `kendali_twin`; `ringkasan_spbe`); `UMUM_TOOLS` are everyone's. `topik(user)` (cached per request): Administrator and a
   System Manager both; else a topic is on when the user holds a role of that side (`PERAN_TOPIK`: `peran.PERAN_BPT`; the SPBE

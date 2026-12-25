@@ -1,5 +1,7 @@
 ---
 paths:
+  - "bpt/public/js/ikon_tombol.bundle.js"
+  - "tools/ikon_desk.mjs"
   - "bpt/brand.py"
   - "bpt/setup.py"
   - "bpt/public/css/**"
@@ -98,9 +100,9 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   and change event (plus Frappe's `select-change`); placed inside a `.modal` when in one (Bootstrap's focus trap), and
   touch screens (`hover: none`) keep the native list. A `.fio-filter` select whose first option is the empty "Semua"
   turns blue while it holds another value, a ticked filter checkbox too (CSS `:has`). Dialogs sit in the middle of the
-  window; KPI tiles (`.fio-ubin-baris`, `auto-fit`) fill their row. A list's create action is an emphasized "+ …"
-  button in its table toolbar (Dokumen SPA/LO's "+ Buat SPA/LO", `.buat`, no longer Frappe's page primary action;
-  Master SPBE's "+ Tambah …", `.tambah`), and a new company's Kode is suggested from its name and kind
+  window; KPI tiles (`.fio-ubin-baris`, `auto-fit`) fill their row. A list's create action is an emphasized
+  button in its table toolbar (Dokumen SPA/LO's "Buat SPA/LO", `.buat`, no longer Frappe's page primary action;
+  Master SPBE's "Tambah …", `.tambah`), and a new company's Kode is suggested from its name and kind
   (`bpt.master.kode_dari`: TRP-/AGN- plus initials, -2 on a clash) until the user types one. `fiori_spbe.bundle.js` also patches
   `frappe.ui.FieldGroup.prototype.make`: a dialog field on a Fiori screen without a `placeholder` gets one from its label
   (`bpt.fiori.placeholder`: "Pilih …" Select, "Cari …" Link, "Tulis …" text, "Ketik …" typed, fixed texts for dates;
@@ -133,6 +135,15 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   value gets its row in `WARNA`, else it shows gray.
 - Asisten's panel CSS follows shadcn's chat components (Message, Bubble, Marker, InputGroup) on `:host`
   variables mapped to the Desk tokens; new panel styling should use those variables, never fixed colours.
+
+## Icons on buttons (Abel 2026-12-25)
+
+`public/js/ikon_tombol.bundle.js` puts a small Lucide icon before the label of every Desk button, Frappe's own included:
+its `IKON` table reads the label's first word (Tambah = plus, Ubah = pencil, Unduh = download), and an observer redoes
+buttons drawn later. So write a new button as plain text with a verb first and no typed "+" or arrow; a new verb needs a
+row in `IKON`. Tabs, two-way choices (`.saklar`), menu items and the list's page sizes get none (`LEWATI`). In a shadow
+root (BPT Live, SPBE Live) call `bpt.ikon.pasang(root, selector)` after drawing. Icons widen a button: Dokumen SPA/LO's
+row actions wrap onto a second line. Test `node tools/ikon_desk.mjs`.
 
 ## Words on screen (Abel 2026-12-25)
 
