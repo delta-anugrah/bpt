@@ -9,16 +9,14 @@ body.bpt-fiori .bpt-bengkel .pt-detail {
 }
 
 /* boxes */
-body.bpt-fiori .bpt-bengkel :is(.angka, .blok, .daftar-pt, .pesan),
-body.bpt-fiori .bpt-akses .gulir,
-body.bpt-fiori .bpt-kunci .kartu,
+body.bpt-fiori .bpt-bengkel :is(.angka, .blok, .daftar > .pesan, .pt-detail > .pesan),
 body.bpt-fiori .bpt-uji :is(.pilih, .satu) {
 	border: 0;
 	border-radius: var(--fio-radius-card);
 	box-shadow: var(--fio-shadow0);
 	background: var(--fio-card);
 }
-body.bpt-fiori .bpt-bengkel :is(.blok, .daftar-pt) {
+body.bpt-fiori .bpt-bengkel .blok {
 	overflow: hidden;
 }
 body.bpt-fiori .bpt-uji .pilih input {
@@ -40,7 +38,7 @@ body.bpt-fiori .bpt-bengkel .angka .nilai {
 	font-size: 2rem;
 	font-weight: 400;
 }
-body.bpt-fiori .bpt-bengkel :is(.kepala .judul, .pt-baris .nama-pt),
+body.bpt-fiori .bpt-bengkel .kepala .judul,
 body.bpt-fiori :is(.bpt-kunci, .bpt-uji) :is(h4, h5, .judul),
 body.bpt-fiori .bpt-akses :is(th, tr.grup td) {
 	font-weight: 700;
@@ -49,14 +47,15 @@ html:not([data-theme="dark"]) body.bpt-fiori .bpt-akses tr.grup td,
 html:not([data-theme="dark"]) body.bpt-fiori .bpt-akses :is(th, td).kunci {
 	background: var(--fio-bg);
 }
-body.bpt-fiori .bpt-bengkel :is(.pt-baris, .rilis td.lipat .btn):is(:hover, :focus-visible) {
+body.bpt-fiori .bpt-bengkel .tabel-pt .pesan { border: 0; }
+body.bpt-fiori .bpt-bengkel .pt-baris:focus-visible { outline: 2px solid var(--fio-focus); outline-offset: -2px; }
+body.bpt-fiori .bpt-bengkel .rilis td.lipat .btn:is(:hover, :focus-visible) {
 	background: var(--fio-hover);
 }
 
 /* buttons */
 body.bpt-fiori .bpt-bengkel .btn.tombol,
-body.bpt-fiori :is(.bpt-akses, .bpt-kunci, .bpt-uji) .btn-default,
-body.bpt-fiori .bpt-uji input[type="file"]::file-selector-button {
+body.bpt-fiori :is(.bpt-akses, .bpt-kunci, .bpt-uji) .btn-default {
 	background: var(--fio-card);
 	border: 1px solid var(--fio-border-strong);
 	border-radius: var(--fio-radius-btn);
@@ -77,6 +76,175 @@ html:not([data-theme="dark"]) body.bpt-fiori .bpt-bengkel .btn.tombol.utama:hove
 	background: var(--fio-brand-hover);
 }
 body.bpt-fiori .bpt-bengkel .btn.tombol:is(.bahaya, .bahaya-kecil),
-body.bpt-fiori .bpt-kunci .hapus {
+body.bpt-fiori .modal .hapus-kunci {
 	color: var(--fio-negative);
 }
+
+/* the Pengguna screens (pengguna.bundle.js) */
+body.bpt-fiori .bpt-pengguna { padding: 0 15px 2rem; }
+body.bpt-fiori :is(.bpt-pengguna td:nth-child(2), .pt-baris td:first-child) { min-width: 11rem; } /* a PT's name, not one word a line on a phone */
+body.bpt-fiori .bpt-bengkel .situs:not(.mati) { background: var(--fio-info-bg); color: var(--fio-info); }
+body.bpt-fiori :is(.bpt-pengguna, .bpt-bengkel) .galat:empty { display: none; }
+body.bpt-fiori .bpt-pengguna tr.mati td:not(.aksi) { opacity: 0.6; }
+body.bpt-fiori table.fio-tabel td.aksi { text-align: right; white-space: nowrap; }
+body.bpt-fiori .bpt-masuk { border-top: 1px solid var(--fio-border); margin-top: 0.5rem; padding-top: 0.75rem; }
+body.bpt-fiori .bpt-masuk h4 { font-size: 0.875rem; font-weight: 700; margin: 0 0 0.25rem; }
+body.bpt-fiori .bpt-masuk > div { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; padding: 0.375rem 0; color: var(--fio-label); }
+
+/* Setelan Akses: the roles beside the open role's switches, or the matrix; the save bar stays on screen */
+body.bpt-fiori .bpt-akses .dua { display: grid; grid-template-columns: 15rem minmax(0, 1fr); }
+body.bpt-fiori .bpt-akses .daftar-peran { padding: 0.75rem; border-right: 1px solid var(--fio-border); }
+body.bpt-fiori .bpt-akses .peran {
+	display: block;
+	width: 100%;
+	padding: 0.5rem 0.75rem;
+	border: 0;
+	border-radius: var(--fio-radius-btn);
+	background: none;
+	color: var(--fio-text);
+	font-weight: 600;
+	text-align: left;
+	cursor: pointer;
+}
+body.bpt-fiori .bpt-akses .peran small { display: block; color: var(--fio-label); font-weight: 400; }
+body.bpt-fiori .bpt-akses .peran:hover { background: var(--fio-hover); }
+body.bpt-fiori .bpt-akses .peran.aktif { background: var(--fio-selected); color: var(--fio-link); }
+body.bpt-fiori .bpt-akses .peran:focus-visible { outline: 2px solid var(--fio-focus); outline-offset: -2px; }
+body.bpt-fiori .bpt-akses .isi-peran { padding: 0.25rem 1.25rem 1rem; }
+body.bpt-fiori .bpt-akses .isi-peran h4 { margin: 1rem 0 0.25rem; font-size: 0.875rem; font-weight: 700; color: var(--fio-label); }
+body.bpt-fiori .bpt-akses .fitur {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 1rem;
+	margin: 0;
+	padding: 0.625rem 0;
+	border-bottom: 1px solid var(--fio-border);
+	font-weight: 400;
+	color: var(--fio-text);
+	cursor: pointer;
+}
+body.bpt-fiori .bpt-akses .tidak { margin: 1rem 0 0; color: var(--fio-label); font-size: 0.8125rem; }
+body.bpt-fiori .bpt-akses .fitur small { display: block; color: var(--fio-label); }
+body.bpt-fiori .bpt-akses .chip {
+	display: inline-block;
+	margin-left: 0.5rem;
+	padding: 0 0.5rem;
+	border-radius: 999px;
+	background: var(--fio-info-bg);
+	color: var(--fio-info);
+	font-size: 0.75rem;
+	font-weight: 600;
+}
+/* a switch drawn from the checkbox itself, so keyboard and screen readers keep theirs */
+body.bpt-fiori .bpt-akses input.saklar-akses {
+	appearance: none;
+	-webkit-appearance: none;
+	position: relative;
+	flex: none;
+	/* !important: Frappe fixes every checkbox to its own size the same way */
+	width: 2.5rem !important;
+	height: 1.375rem !important;
+	margin: 0;
+	border: 0;
+	border-radius: 999px;
+	background: var(--fio-field-border);
+	background-image: none;
+	box-shadow: none;
+	cursor: pointer;
+	transition: background-color 0.15s;
+}
+body.bpt-fiori .bpt-akses input.saklar-akses::before {
+	content: "";
+	position: absolute;
+	top: 0.1875rem;
+	left: 0.1875rem;
+	width: 1rem;
+	height: 1rem;
+	border-radius: 50%;
+	background: #fff;
+	transition: transform 0.15s;
+}
+body.bpt-fiori .bpt-akses input.saklar-akses:checked { background: var(--fio-positive); background-image: none; }
+body.bpt-fiori .bpt-akses input.saklar-akses:checked::before { transform: translateX(1.125rem); }
+body.bpt-fiori .bpt-akses input.saklar-akses:focus-visible { outline: 2px solid var(--fio-focus); outline-offset: 2px; }
+body.bpt-fiori .bpt-akses input:disabled { opacity: 0.45; cursor: not-allowed; }
+/* the matrix */
+body.bpt-fiori .bpt-akses .gulir { overflow: auto; max-height: calc(100vh - 14rem); border-radius: 0; box-shadow: none; }
+body.bpt-fiori .bpt-akses table { border-collapse: separate; border-spacing: 0; width: 100%; font-size: 0.8125rem; }
+body.bpt-fiori .bpt-akses :is(th, td) { padding: 0.5rem 0.625rem; border-bottom: 1px solid var(--fio-border); text-align: center; vertical-align: middle; }
+body.bpt-fiori .bpt-akses th { position: sticky; top: 0; z-index: 2; min-width: 5.25rem; background: var(--fio-card); font-size: 0.75rem; line-height: 1.3; }
+body.bpt-fiori .bpt-akses th .sub { display: block; font-weight: 400; color: var(--fio-label); }
+body.bpt-fiori .bpt-akses :is(th, td).kunci { color: var(--fio-label); }
+body.bpt-fiori .bpt-akses .nama { text-align: left; position: sticky; left: 0; z-index: 1; min-width: 12rem; background: var(--fio-card); }
+body.bpt-fiori .bpt-akses th.nama { z-index: 3; }
+body.bpt-fiori .bpt-akses tr.grup td { text-align: left; position: sticky; left: 0; }
+body.bpt-fiori .bpt-akses .catatan { display: block; font-size: 0.75rem; color: var(--fio-label); }
+body.bpt-fiori .bpt-akses td input[type="checkbox"] { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+/* padding-right keeps Simpan clear of the Asisten's floating button in the corner (Abel 2026-11-28) */
+body.bpt-fiori .bpt-akses .tombol {
+	position: sticky;
+	bottom: 0;
+	z-index: 4;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.5rem;
+	padding: 0.75rem 88px 0.75rem 1.25rem;
+	border-radius: var(--fio-radius-card);
+	background: var(--fio-card);
+	box-shadow: var(--fio-shadow1);
+}
+body.bpt-fiori .bpt-akses .tombol .hitung { margin-right: auto; color: var(--fio-label); }
+body.bpt-fiori .bpt-akses .tombol.kotor .hitung { color: var(--fio-critical); font-weight: 600; }
+@media (max-width: 767px) {
+	body.bpt-fiori .bpt-akses .dua { grid-template-columns: minmax(0, 1fr); }
+	body.bpt-fiori .bpt-akses .daftar-peran { display: flex; gap: 0.25rem; overflow-x: auto; border-right: 0; border-bottom: 1px solid var(--fio-border); }
+	body.bpt-fiori .bpt-akses .peran { flex: none; width: auto; }
+	body.bpt-fiori .bpt-akses .tombol .hitung { flex-basis: 100%; }
+}
+
+/* Kunci API: one card per service, one row per key */
+body.bpt-fiori .bpt-kunci .kartu {
+	display: flex;
+	align-items: center;
+	gap: 1rem;
+	padding: 0.875rem 1.25rem;
+	border-bottom: 1px solid var(--fio-border);
+}
+body.bpt-fiori .bpt-kunci .kartu:last-child { border-bottom: 0; }
+body.bpt-fiori .bpt-kunci .isi { flex: 1; min-width: 0; }
+body.bpt-fiori .bpt-kunci .judul { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
+body.bpt-fiori .bpt-kunci .ket { margin-top: 0.125rem; color: var(--fio-label); font-size: 0.8125rem; }
+body.bpt-fiori .bpt-kunci .tombol { display: flex; gap: 0.5rem; }
+body.bpt-fiori .bpt-kunci .hasil { margin-top: 0.25rem; font-size: 0.8125rem; color: var(--fio-label); }
+body.bpt-fiori .bpt-kunci .hasil.ok { color: var(--fio-positive); }
+body.bpt-fiori .bpt-kunci .hasil.gagal { color: var(--fio-negative); }
+@media (max-width: 767px) {
+	body.bpt-fiori .bpt-kunci .kartu { flex-direction: column; align-items: stretch; gap: 0.625rem; }
+}
+
+/* Uji Model: the drop zone around the (hidden) file field, and the option beside it */
+body.bpt-fiori .bpt-uji .jatuh {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.75rem;
+	margin: 0;
+	padding: 1.25rem;
+	border: 1px dashed var(--fio-border-strong);
+	border-radius: var(--fio-radius-card);
+	background: var(--fio-card);
+	color: var(--fio-label);
+	font-weight: 400;
+	cursor: pointer;
+}
+body.bpt-fiori .bpt-uji .jatuh:is(:hover, .atas, :focus-within) { border-color: var(--fio-brand); background: var(--fio-selected); }
+body.bpt-fiori .bpt-uji .jatuh input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+body.bpt-fiori .bpt-uji .potong { display: flex; align-items: center; gap: 0.5rem; margin: 0.75rem 0 0; font-weight: 400; color: var(--fio-text); }
+
+/* the page bundles hide parts with `hidden`; the blocks' own display would win over it */
+body.bpt-fiori :is(.fio-kepala, .fio-filter, .fio-tab > *, .fio-tombol, .ringkas)[hidden] { display: none !important; }
+
+/* the settings forms (brand.bundle.js SETELAN): the fields alone, across the page */
+.bpt-setelan :is(.layout-side-section, .form-footer, .sidebar-toggle-btn) { display: none !important; }

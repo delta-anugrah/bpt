@@ -49,6 +49,9 @@ SIDEBAR_TETAP = (
 # and methods behind them keep their own guards: this is navigation only.
 DEVELOPER = "Developer"
 DEVELOPER_MODE = {
+	# accounts and sign-ins, from Frappe's Users sidebar, which no boot carries any more (Abel 2026-12-26)
+	"User": ("tunggal", "sumber", "salinan"),
+	"Activity Log": ("tunggal", "sumber", "salinan"),
 	"setelan-akses": ("tunggal", "sumber"),  # feature switches per role (bpt/akses.py); the copy has its own Pengguna screen
 	"kunci-api": ("tunggal", "sumber"),  # the API keys (bpt/kunci_api.py); the copy runs none of their features
 	"Setelan Kamera": ("tunggal", "sumber"),
@@ -57,11 +60,15 @@ DEVELOPER_MODE = {
 	"Retest Demo": ("tunggal",),
 	"SPBE Demo": ("tunggal",),
 	"bengkel": ("sumber",),
-	"Setelan Rilis": ("tunggal", "sumber"),  # site PC updates (bpt/rilis.py); its buttons act only in sumber
 	"Company": ("tunggal",),  # the package; on the cloud the Bengkel page sets it, the copy has none
 	"Perangkat Lokasi": ("sumber",),  # a PC registers on the cloud only (Abel 2026-11-19)
 	"Status Replikasi": ("salinan",),
 	"Arsip Replikasi": ("salinan",),
+	# the server's own state, from Frappe's System sidebar (the rest of it stays reachable by the search)
+	"System Health Report": ("tunggal", "sumber", "salinan"),
+	"Error Log": ("tunggal", "sumber", "salinan"),
+	"RQ Job": ("tunggal", "sumber", "salinan"),
+	"Scheduled Job Type": ("tunggal", "sumber", "salinan"),
 }
 # never blocked, even inside a blocked module or sidebar
 BOLEH = {
@@ -766,7 +773,8 @@ def _pangkas(bootinfo, b):
 			if not _sasaran(str(v.get("route", "")).split("/"), pg, naam - {n.lower() for n in pg})
 		]
 	sidebars = bootinfo.get("workspace_sidebar_item") or {}
-	tetap = {s.lower() for s in SIDEBAR_TETAP}
+	# Frappe's System and Users menus go for everyone: their screens stay open, the ones worth a link are in Developer
+	tetap = {s.lower() for s in SIDEBAR_TETAP} - {"system", "users"}
 	# on the cloud the Pengguna sidebar keeps only the pages this user may open: an owner its operators' screen,
 	# our team the Bengkel page (both open in mode sumber, so `_salinan` leaves both in)
 	pg = pg | (set(HALAMAN_PERAN) - _halaman_pengguna())
@@ -778,8 +786,8 @@ def _pangkas(bootinfo, b):
 	if salinan_atau_asing():  # an unknown mode drops them too (fail closed, like `_salinan`)
 		tetap -= {"stock"}
 		bootinfo.desktop_icons = [i for i in bootinfo.get("desktop_icons") or [] if i.get("label") not in SALINAN_IKON]
-	if "System Manager" not in frappe.get_roles():  # their User list would lead to "Tidak ada izin untuk Pengguna"
-		tetap -= {"system", "users", DEVELOPER.lower()}  # Frappe sends Developer (module BPT) to any BPT reader
+	if "System Manager" not in frappe.get_roles():
+		tetap -= {DEVELOPER.lower()}  # Frappe sends Developer (module BPT) to any BPT reader
 	tutup = {"doctype": {n.lower() for n in dt}, "report": {n.lower() for n in rp}, "page": {n.lower() for n in pg}}
 	for key in list(sidebars):
 		if key not in tetap and (sidebars[key].get("label") or key).lower() not in tetap:
@@ -1104,12 +1112,15 @@ def _check(kosong=False):
 		assert not any(meta_pt.get_field(f).hidden for f in ("company_name", "abbr", "bpt_paket"))
 		with open(frappe.get_app_path("bpt", "workspace_sidebar", "pengguna.json")) as f:
 			assert "bengkel" not in {i.get("link_to") for i in json.load(f)["items"]}, "Bengkel left in the Pengguna sidebar"
+		akun_dev = ["Akun", "User", "setelan-akses", "Activity Log"]
+		sistem_dev = ["System Health Report", "Error Log", "RQ Job", "Scheduled Job Type"]
 		for mode_uji, siapa, harap in (
-			("tunggal", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "uji-model", "Demo", "Retest Demo",
-				"SPBE Demo", "Lokasi & PC", "Setelan Rilis", "Company", "Sistem", "setelan-akses", "kunci-api"]),
-			("sumber", "Administrator", ["Kamera", "Setelan Kamera", "Baca Kamera", "uji-model", "Lokasi & PC", "bengkel",
-				"Perangkat Lokasi", "Setelan Rilis", "Sistem", "setelan-akses", "kunci-api"]),
-			("salinan", "Administrator", ["Replikasi", "Status Replikasi", "Arsip Replikasi"]),
+			("tunggal", "Administrator", [*akun_dev, "Lokasi & PC", "Company", "Kamera", "Setelan Kamera", "Baca Kamera",
+				"uji-model", "Demo", "Retest Demo", "SPBE Demo", "Sistem", "kunci-api", *sistem_dev]),
+			("sumber", "Administrator", [*akun_dev, "Lokasi & PC", "bengkel", "Perangkat Lokasi", "Kamera", "Setelan Kamera",
+				"Baca Kamera", "uji-model", "Sistem", "kunci-api", *sistem_dev]),
+			("salinan", "Administrator", ["Akun", "User", "Activity Log", "Replikasi", "Status Replikasi",
+				"Arsip Replikasi", "Sistem", *sistem_dev]),
 			("Salinan", "Administrator", None),  # unknown: nothing, and no icon
 			("tunggal", pemilik, None),  # not a System Manager
 		):
@@ -1120,11 +1131,17 @@ def _check(kosong=False):
 				try:
 					boot_uji = frappe._dict(
 						desktop_icons=[{"label": DEVELOPER}, {"label": "BPT"}],
-						workspace_sidebar_item={"developer": {"label": DEVELOPER, "items": json.loads(json.dumps(item_dev))}},
+						workspace_sidebar_item={
+							"developer": {"label": DEVELOPER, "items": json.loads(json.dumps(item_dev))},
+							# Frappe's own menus: dropped for everyone, even with an open screen in them
+							**{k.lower(): {"label": k, "items": [{"type": "Link", "link_type": "DocType", "link_to": "User",
+								"label": "User"}]} for k in ("System", "Users")},
+						},
 					)
 					_pangkas(boot_uji, blokir())
 				finally:
 					frappe.set_user("Administrator")
+			assert not {"system", "users"} & set(boot_uji.workspace_sidebar_item), (mode_uji, siapa)
 			sb = boot_uji.workspace_sidebar_item.get("developer")
 			dapat = [i.get("link_to") or i["label"] for i in sb["items"]] if sb else None
 			assert dapat == harap, (mode_uji, siapa, dapat)

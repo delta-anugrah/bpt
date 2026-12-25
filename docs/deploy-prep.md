@@ -299,6 +299,11 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   edited. Upgrade the cloud and the on-prem copy together: a copy older than this refuses a page holding `sumber`
   "Import Excel" if it checks the Select's options. Deploy the cloud before spbe-gate PR #154 (migration 0030) reaches
   a PC SPBE.
+- Release note (v0.0.147, Abel 2026-12-26, simpler Developer, Pengguna and Lokasi screens): needs `migrate` (Developer
+  sidebar, the hidden System and Users tiles, Setelan Kamera's field order), `build`, a restart of the backend and
+  workers, then `clear-cache`. No data changes: Setelan Akses rows, accounts and releases stay. A System Manager finds
+  the User list and Setelan Akses under Developer > Akun, and the PC update window in Lokasi > Rilis PC SPBE.
+  Rollback: the earlier image plus `migrate` puts both tiles back.
 - Release note (v0.0.145, Abel 2026-12-25, one SPBE tile, Developer look): `migrate` deletes the four SPBE icons and
   sidebars (Laporan SPBE, Dokumen SPA LO, Data Kendaraan, CCTV Gate) and projects Setelan Akses again (an Admin SPBE gets
   the SPBE tile). New CSS and JS bundles, so `bench build --app bpt`. `hooks.py` changed (the menus' write fence): restart

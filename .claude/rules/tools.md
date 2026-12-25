@@ -267,7 +267,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   Status Stasiun, Retest Tabung's list and a form, Alokasi's report grid, SPK, Workstation, Stock Entry and DO lists;
   Developer's Setelan Kamera, Baca Kamera, Uji Model, Retest Demo, Setelan Akses and Kunci API;
   BPT Live and Desk home as the controls) at 1440, 1024, 768 and 390 px. `cctv-gate` is not among them (it needs a mode
-  sumber site): `cctv_desk` covers it, with no layout check; `bengkel` (Lokasi) runs only by name, `LAYAR=bengkel CRAWL_SITE=<sumber site>`. Fails on
+  sumber site): `cctv_desk` covers it, with no layout check; `bengkel`, `bengkel-rilis` and `pengguna-bengkel` run only by name, `LAYAR=bengkel,bengkel-rilis,pengguna-bengkel CRAWL_SITE=<sumber site>`. Fails on
   `body.bpt-fiori` missing (or present on BPT Live or Desk home), a page wider than the window outside a `.fio-gulir` box,
   overlapping visible text, text cut off by its own box (both judged on the part of a box its overflow-clipping ancestors leave visible; Frappe's placeholder over an empty Select and list cells scrolling under Frappe's sticky right column don't count), a control spilling out of its card, a Frappe dialog, a JS
   error (a TypeError, ReferenceError or SyntaxError Frappe only logged counts too) or a 5xx. At 1440 also: each Master
@@ -302,10 +302,10 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   Nonaktifkan text (owner stops too) is read and cancelled. `*.localhost` sites only. Deletes what it made (also before the run and on failure; its
   Log Replikasi rows stay, the count is printed); fails on a dialog, JS error or
   4xx/5xx. Stills `out/bengkel_dua_*.jpg`; last line `bengkel_dua_desk: lulus`.
-- `node rilis_desk.mjs`: the Lokasi page's Rilis PC SPBE panel with 42 releases (Abel 2026-12-23; needs `bench start` and
+- `node rilis_desk.mjs`: the Lokasi page's Rilis PC SPBE tab (`?tab=rilis`) with 42 releases (Abel 2026-12-23; needs `bench start` and
   a mode sumber `*.localhost` site; env `CRAWL_SITE`, `BPT_PORT`, `BPT_BENCH`, `BPT_CHROME`). The page's reads are answered
   by the test, so nothing is stored but Administrator's session (deleted at the end). Checks the folded list, the toggle, the
-  status filter, the version search, each status's buttons, Tarik's confirm (No), the Atur and Ambil rilis dropdowns and that
+  status filter, the version search, each status's buttons, Tarik's confirm (No), the update window's dialog, the Atur and Ambil rilis dropdowns and that
   nothing is wider than the screen at 1440 and 390 px. Stills `out/rilis_*.jpg`; last line `rilis_desk: lulus`.
 - `node profil_desk.mjs`: the short profile form (`user.js` `ringkas`, Abel 2026-12-20) as pertamina, mor3, SMD's owner
   and operator and CNR's operator (tabs, Pengaturan holding Change Password alone, no comments, timeline, side panel or
@@ -319,15 +319,15 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
 - `node developer_desk.mjs`: the Developer menu in real Desk (Abel 2026-11-19), on a site of any mode (its `HARAP`
   table): tunggal with seed_demo's users, `cloud.localhost` (sumber) or `onprem.localhost` (salinan); env `CRAWL_SITE`
   default bpt.localhost, `BPT_PORT` default 8001, `DEVELOPER_NAV_MS` raises the 60 s navigation timeout; sessions carry
-  `bpt_sesi_bench`, so no OTP. As Administrator: the Developer icon and the mode's sidebar (tunggal Kamera, Demo,
-  Perusahaan (Paket), Sistem; sumber Kamera, Bengkel page, Perangkat, Sistem; salinan Replikasi), no Company in the BPT
-  sidebar, no demo switch in System, no Bengkel in Pengguna; /desk/setelan-kamera is the sidebar's active item and shows the status box and its buttons (Simulasi salah baca in tunggal only, never clicked)
+  `bpt_sesi_bench`, so no OTP. As Administrator: the Developer icon and the mode's sidebar (Akun and Sistem in every mode; tunggal
+  also Perusahaan (Paket), Kamera, Demo; sumber Bengkel page, Perangkat, Kamera; salinan Replikasi), no Company in the BPT
+  sidebar, no System or Users sidebar, no Bengkel in Pengguna; /desk/setelan-kamera is the sidebar's active item and shows the status box and its buttons (Simulasi salah baca in tunggal only, never clicked)
   (salinan: one "not in this mode" line, no button), Tes kirim ke grup answers an alert (never a dialog),
   clicked only where Telegram is not set up (a configured site would really post to the group); a value saved on the
-  form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); /desk/kunci-api lists five keys as set or empty, never a whole key from site config, has Tes semua (not clicked: real
+  form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); /desk/kunci-api lists six keys as set or empty, never a whole key from site config, has Tes semua (not clicked: real
   provider calls; `kunci_api._check` fakes them), and typing in its
-  dialog sends no request (Frappe's password strength check is off; nothing is saved); /desk/setelan-akses (tunggal and sumber,
-  Sistem before Kunci API) shows the matrix (27 feature rows x 12 columns of checkboxes, 7 Paket Max chips, the locked columns
+  dialog sends no request (Frappe's password strength check is off; nothing is saved); /desk/setelan-akses (tunggal and sumber)
+  opens on Per peran (8 roles, SPBE User's switches, a click moves the count and the save bar and back), then Semua peran shows the matrix (27 feature rows x 12 columns of checkboxes, 7 Paket Max chips, the locked columns
   not editable, the "Kembalikan bawaan" and "Simpan" buttons; on sumber with a copy connected 2 rows are locked "diisi di server Pertamina",
   none elsewhere: cloud.localhost's own config holds `bpt_replikasi_klien`), nothing is saved; /desk/uji-model shows one price-tagged
   card per Setelan Kamera model, and Baca without an image answers "Pilih gambar dulu." with no model call (a real

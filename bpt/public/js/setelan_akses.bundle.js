@@ -1,7 +1,8 @@
 // Setelan Akses (page `setelan-akses`, System Manager, modes tunggal/sumber; bpt/akses.py, Abel 2026-11-24): which
-// features each role has. The server judges everything (roles, features, the cloud lock); this draws `daftar` as a
-// matrix and posts the whole set with `simpan`. Every text goes in through textContent; a refusal is a line on the
-// page, never an error dialog (Jesse 2026-10-21).
+// features each role has. The server judges everything (roles, features, the cloud lock); this draws `daftar` and posts
+// the whole set with `simpan`. Every text goes in through textContent; a refusal is a line on the page, never an error
+// dialog (Jesse 2026-10-21). Two views of the same switches since 2026-12-26 (Abel: simpler): "Per peran", one role's
+// features as switches with "12 dari 20" beside each role, and "Semua peran", the matrix to compare roles.
 frappe.provide("bpt.akses");
 
 const AK = "bpt.akses.";
@@ -10,6 +11,12 @@ const KUNCI_KET = {
 	"Paket Max": "Syarat fitur Max, di Perusahaan (Paket)",
 	"PC BPT": "Tanpa fitur",
 	"Gate SPBE": "Tanpa fitur",
+};
+
+// what a switch does beyond showing a screen; the rest of the names say it
+const CATATAN = {
+	login: "Dimatikan: penggunanya langsung keluar.",
+	otp: "Dinyalakan: pengguna yang masuk tanpa OTP langsung keluar.",
 };
 
 function galatDari(r, bawaan) {
@@ -44,67 +51,148 @@ function el(tag, kelas, teks) {
 	return e;
 }
 
-// .tombol's padding-right keeps Simpan clear of the Asisten's floating button in the bottom-right corner (Abel 2026-11-28)
-const CSS = `
-.bpt-akses{padding:var(--padding-md) 15px 24px}
-.bpt-akses .pesan{margin:0 0 var(--margin-md);font-size:var(--text-sm)}
-.bpt-akses .pesan.gagal{color:var(--red-600)}
-.bpt-akses .pesan.kotor{color:var(--orange-600,#ea580c)}
-.bpt-akses .gulir{overflow-x:auto;border:1px solid var(--border-color);border-radius:var(--border-radius-md);background:var(--card-bg)}
-.bpt-akses table{border-collapse:collapse;width:100%;font-size:var(--text-sm)}
-.bpt-akses th,.bpt-akses td{padding:8px 10px;border-bottom:1px solid var(--border-color);text-align:center;vertical-align:middle}
-.bpt-akses th{font-weight:600;font-size:var(--text-xs);line-height:1.3;min-width:84px}
-.bpt-akses th .sub{display:block;font-weight:400;color:var(--text-muted)}
-.bpt-akses th.kunci,.bpt-akses td.kunci{background:var(--subtle-fg,#f8f9fa);color:var(--text-muted)}
-.bpt-akses .nama{text-align:left;position:sticky;left:0;background:var(--card-bg);min-width:220px;z-index:1}
-.bpt-akses tr.grup td{text-align:left;font-weight:600;background:var(--subtle-accent,#f3f4f6);position:sticky;left:0}
-.bpt-akses .chip{display:inline-block;margin-left:6px;padding:0 6px;border-radius:9px;font-size:var(--text-xs);
- background:var(--blue-100,#dbeafe);color:var(--blue-700,#1d4ed8)}
-.bpt-akses .catatan{display:block;font-size:var(--text-xs);color:var(--text-muted)}
-.bpt-akses input[type=checkbox]{width:16px;height:16px;cursor:pointer}
-.bpt-akses input[type=checkbox]:disabled{cursor:not-allowed;opacity:.55}
-.bpt-akses .tombol{display:flex;gap:8px;justify-content:flex-end;margin-top:var(--margin-md);padding-right:88px}
-.bpt-akses .btn-default{border:1px solid var(--gray-300,#d1d5db);background:var(--card-bg);box-shadow:0 1px 2px rgba(0,0,0,.05);font-weight:500}
-.bpt-akses .btn-default:hover{background:var(--gray-100,#f3f4f6);border-color:var(--gray-400,#9ca3af)}`;
-
 bpt.akses.pasang = function (page) {
 	let data = null; // daftar()
 	let pilih = {}; // role -> Set of features, what the matrix shows now
 	let kotor = false;
-	let pesan = null;
+	let pesan = null; // the line on top: a refusal
+	let hitung = null; // the save bar's line: how much is unsaved
+	let tab = "peran"; // "peran" or "semua"
+	let peran = null; // the role open in "Per peran"
 
 	const salin = (aktif) => Object.fromEntries(data.atur.map((r) => [r, new Set(aktif[r] || [])]));
-	const tandai = (k) => {
-		kotor = k;
-		if (pesan && !pesan.classList.contains("gagal")) {
-			pesan.className = "pesan" + (k ? " kotor" : "");
-			pesan.textContent = k ? "Ada perubahan yang belum disimpan." : "";
-		}
+	// a role's features that can be on at all (a MOR has no company scope for stock and DOs, `terkunci_peran`)
+	const mungkin = (r) => data.fitur.map(([f]) => f).filter((f) => !data.terkunci_peran?.[r]?.[f]);
+	const nyala = (r) => mungkin(r).filter((f) => pilih[r].has(f)).length;
+	const beda = () =>
+		data.atur.reduce((n, r) => {
+			const lama = new Set(data.aktif[r] || []);
+			return n + data.fitur.filter(([f]) => lama.has(f) !== pilih[r].has(f)).length;
+		}, 0);
+	const tandai = () => {
+		const n = beda();
+		kotor = n > 0;
+		if (hitung) hitung.textContent = kotor ? `${n} perubahan belum disimpan` : "Semua perubahan tersimpan";
+		hitung?.parentElement.classList.toggle("kotor", kotor);
 	};
 	const galat = (t) => {
 		if (!pesan) return;
-		pesan.className = "pesan gagal";
 		pesan.textContent = t || "";
+		pesan.hidden = !t;
+		if (t) pesan.scrollIntoView({ block: "center" }); // Simpan sits at the foot, the refusal at the top
 	};
+
+	// one switch of role `r` for feature `f`, the same in both views
+	function saklar(r, f, label) {
+		const c = el("input");
+		c.type = "checkbox";
+		c.checked = pilih[r].has(f);
+		const kunciPeran = data.terkunci_peran?.[r]?.[f];
+		c.disabled = !!(data.terkunci[f] || kunciPeran);
+		c.title = kunciPeran ? `${r}: ${label} (${kunciPeran})` : `${r}: ${label}`;
+		c.setAttribute("aria-label", c.title);
+		c.onchange = () => {
+			if (c.checked) pilih[r].add(f);
+			else pilih[r].delete(f);
+			tandai();
+			const jumlah = page.main.find(`.peran[data-peran="${CSS.escape(r)}"] small`);
+			jumlah.text(`${nyala(r)} dari ${mungkin(r).length} fitur`);
+			// an account that never enrolled sees the QR only with a fresh temporary password (akun._boleh_daftar)
+			if (f === "otp" && c.checked)
+				frappe.show_alert(
+					{
+						message: `${r}: setelah disimpan, akun yang belum punya OTP perlu sandi sementara baru (Reset OTP) supaya bisa memindai QR saat login.`,
+						indicator: "orange",
+					},
+					10
+				);
+		};
+		return c;
+	}
+
+	// "Per peran": the roles on the left, the open one's features by group on the right
+	function perPeran(label, perluMax) {
+		const wadah = el("div", "dua");
+		const daftar = el("div", "daftar-peran");
+		for (const r of data.atur) {
+			const b = el("button", "peran" + (r === peran ? " aktif" : ""));
+			b.type = "button";
+			b.dataset.peran = r;
+			b.setAttribute("aria-pressed", r === peran);
+			b.append(el("span", null, r), el("small", null, `${nyala(r)} dari ${mungkin(r).length} fitur`));
+			b.onclick = () => {
+				peran = r;
+				gambar();
+				page.main.find(".peran.aktif").trigger("focus");
+			};
+			daftar.append(b);
+		}
+		const isi = el("div", "isi-peran");
+		for (const [grup, fitur] of data.grup) {
+			const ada = fitur.filter((f) => !data.terkunci_peran?.[peran]?.[f]);
+			if (!ada.length) continue; // nothing of this group can ever be on for this role
+			isi.append(el("h4", null, grup));
+			for (const f of ada) {
+				const baris = el("label", "fitur");
+				const teks = el("span", "teks", label[f]);
+				if (perluMax.has(f) && !peran.includes("Pertamina")) {
+					const chip = el("span", "chip", "Max");
+					chip.title = "Hanya berlaku kalau perusahaannya paket Max";
+					teks.append(chip);
+				}
+				const ket = data.terkunci[f] || CATATAN[f];
+				if (ket) teks.append(el("small", null, ket));
+				const c = saklar(peran, f, label[f]);
+				c.setAttribute("role", "switch");
+				c.className = "saklar-akses";
+				baris.append(teks, c);
+				isi.append(baris);
+			}
+		}
+		// what this role can never have, with why: a switch missing without a word looks like a bug
+		const tidak = Object.entries(data.terkunci_peran?.[peran] || {}).map(([f, kenapa]) => `${label[f]} (${kenapa})`);
+		if (tidak.length) isi.append(el("p", "tidak", `Tidak tersedia untuk peran ini: ${tidak.join("; ")}.`));
+		wadah.append(daftar, isi);
+		return wadah;
+	}
 
 	function gambar() {
 		const wadah = page.main.get(0);
 		wadah.replaceChildren();
 		const akar = el("div", "bpt-akses");
-		akar.append(el("style", null, CSS));
-		akar.append(
-			bpt.fiori.kepala(
-				"Setelan Akses",
-				"Fitur yang menyala untuk tiap peran. Batas data (lokasi sendiri, MOR sendiri, perusahaan sendiri), menu Developer dan Administrator tidak ikut diatur di sini. Untuk Pemilik dan Operator, fitur bertanda Max hanya berlaku kalau perusahaannya paket Max. Mematikan “Boleh login BPT Auto” langsung mengeluarkan penggunanya. “Wajib OTP” hanya berlaku di BPT Auto; Administrator dan System Manager selalu wajib OTP. Menyalakannya mengeluarkan pengguna yang masuk tanpa OTP."
-			)
-		);
-		pesan = el("p", "pesan");
+		akar.append(bpt.fiori.kepala("Setelan Akses", "Pilih peran, lalu nyalakan fitur yang boleh dibuka. Peran tetap hanya melihat data lokasinya sendiri."));
+		pesan = el("p", "pesan gagal fio-galat");
+		pesan.hidden = true;
 		akar.append(pesan);
 		wadah.append(akar);
+		hitung = null;
 		if (!data) return;
+		if (!data.atur.includes(peran)) peran = data.atur[0];
 
 		const perluMax = new Set(data.perlu_max);
 		const label = Object.fromEntries(data.fitur);
+		const kartu = el("div", "fio-kartu");
+		const tabEl = el("div", "fio-tab");
+		tabEl.setAttribute("role", "tablist");
+		for (const [t, judul] of [["peran", "Per peran"], ["semua", "Semua peran"]]) {
+			const b = el("button", t === tab ? "aktif" : null, judul);
+			b.type = "button";
+			b.setAttribute("role", "tab");
+			b.setAttribute("aria-selected", t === tab);
+			b.onclick = () => {
+				tab = t;
+				gambar();
+				page.main.find(".fio-tab .aktif").trigger("focus");
+			};
+			tabEl.append(b);
+		}
+		kartu.append(tabEl, tab === "peran" ? perPeran(label, perluMax) : matriks(label, perluMax));
+		akar.append(kartu, kaki());
+		tandai();
+	}
+
+	// "Semua peran": features down, roles across; the last columns are the roles nobody switches
+	function matriks(label, perluMax) {
 		const gulir = el("div", "gulir");
 		const tabel = el("table");
 		const kepala = el("tr");
@@ -135,29 +223,7 @@ bpt.akses.pasang = function (page) {
 				baris.append(nama);
 				for (const r of data.atur) {
 					const sel = el("td");
-					const c = el("input");
-					c.type = "checkbox";
-					c.checked = pilih[r].has(f);
-					// a role whose scope can't narrow this feature (MOR: no company scope for stock and DOs)
-					const kunciPeran = (data.terkunci_peran || {})[r]?.[f];
-					c.disabled = !!(kunciMode || kunciPeran);
-					c.title = kunciPeran ? `${r}: ${label[f]} (${kunciPeran})` : `${r}: ${label[f]}`;
-					c.setAttribute("aria-label", c.title);
-					c.onchange = () => {
-						if (c.checked) pilih[r].add(f);
-						else pilih[r].delete(f);
-						tandai(true);
-						// an account that never enrolled sees the QR only with a fresh temporary password (akun._boleh_daftar)
-						if (f === "otp" && c.checked)
-							frappe.show_alert(
-								{
-									message: `${r}: setelah disimpan, akun yang belum punya OTP perlu sandi sementara baru (Reset OTP) supaya bisa memindai QR saat login.`,
-									indicator: "orange",
-								},
-								10
-							);
-					};
-					sel.append(c);
+					sel.append(saklar(r, f, label[f]));
 					baris.append(sel);
 				}
 				for (const r of data.kunci) {
@@ -176,9 +242,13 @@ bpt.akses.pasang = function (page) {
 		}
 		tabel.append(badan);
 		gulir.append(tabel);
-		akar.append(gulir);
+		return gulir;
+	}
 
+	// the save bar, stuck to the window's bottom so Simpan is always in reach
+	function kaki() {
 		const tombol = el("div", "tombol");
+		hitung = el("span", "hitung");
 		const bawaan = el("button", "btn btn-sm btn-default", "Kembalikan bawaan");
 		bawaan.onclick = () => {
 			const lama = pilih;
@@ -189,7 +259,6 @@ bpt.akses.pasang = function (page) {
 			for (const [r, fs] of Object.entries(data.terkunci_peran || {}))
 				for (const f of Object.keys(fs)) if (pilih[r]) lama[r].has(f) ? pilih[r].add(f) : pilih[r].delete(f);
 			gambar();
-			tandai(true);
 		};
 		const simpan = el("button", "btn btn-sm btn-primary", "Simpan");
 		simpan.onclick = () => {
@@ -206,9 +275,8 @@ bpt.akses.pasang = function (page) {
 				.catch((t) => galat(t))
 				.finally(() => (simpan.disabled = bawaan.disabled = false));
 		};
-		tombol.append(bawaan, simpan);
-		akar.append(tombol);
-		if (kotor) tandai(true);
+		tombol.append(hitung, bawaan, simpan);
+		return tombol;
 	}
 
 	function muat() {

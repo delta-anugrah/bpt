@@ -27,9 +27,10 @@ List) but out of reach, for everyone including Administrator. To make something 
   `setup.URUTAN`): BPT 0 (Max beside a BPT role, and Pertamina), SPBE 1 (Pemilik SPBE, SPBE User; since 2026-11-30 also
   Pertamina and Pertamina MOR, and since 2026-12-25 an Admin SPBE: Setelan Akses `spbe`, `spbe_live`, `dokumen_spbe`, `cctv` or `data_kendaraan`, `akses.IKON_FITUR`; the one SPBE tile, below), Laporan 2,
   Alokasi 3 (BPT owners, operators and Pertamina), Pengguna 4, Manufacturing 5 and Stock 6 (shown as Stasiun and
-  Persediaan; Paket Max only), System 7, Users 8 (CLAUDE.md, Packages), and Developer 10 (bpt's own, System
+  Persediaan; Paket Max only), and Developer 10 (bpt's own, System
   Manager only: our team's tools by mode, below). Their sidebars (BPT, SPBE, Laporan,
-  Alokasi, Pengguna, Developer, Manufacturing, Stock, System, Users) are in `blokir.SIDEBAR_TETAP`.
+  Alokasi, Pengguna, Developer, Manufacturing, Stock) are in `blokir.SIDEBAR_TETAP`; Frappe's System and Users are too, so their
+  screens stay open, but their tiles are hidden and `_pangkas` drops both sidebars for everyone (2026-12-26).
   It cuts the Manufacturing and Stock sidebars down to `SIDEBAR` (labels in `setup.LABEL`: Workstation, Plant Floor, Downtime; Stock Entry,
   DO, Pelanggan (Customer, missing from ERPNext's Stock sidebar: `setup.TAMBAH_SIDEBAR`, Abel 2026-12-09), stock reports, Item, Warehouse). It also deletes Desktop Layouts. It re-applies on every migrate. Never put a "/" in the name of an icon or sidebar: migrate's orphan cleanup deletes it.
 - **SPBE's sidebar (Jesse 2026-10-30)** (`workspace_sidebar/spbe.json`, in groups since 2026-12-25, when the four tiles Laporan SPBE, Dokumen SPA LO, Data Kendaraan and CCTV Gate were merged into SPBE's: Pantau: SPBE Live, CCTV Gate, Kunjungan Truk, Laporan SPBE; Dokumen: Dokumen SPA/LO; Data Master: Transportir & Agen, Kendaraan, AMT; Lokasi: Daftar SPBE, Gate SPBE, Daftar Stasiun, Stasiun Berhenti (Plant Floor; the gate DocType "SPBE"; Workstation; Downtime Entry). The three Data Master items are the page `master-spbe`, each a Page link with `route_options` `{"tab": ...}` (one page several times in a sidebar: Frappe marks the active item by path only (the last link won, so the highlight jumped to AMT), so `brand.bundle.js` patches `Sidebar.is_route_in_sidebar` to prefer the link on the same path whose `?query` matches the URL plus `frappe.route_options` (in a try/catch: a highlight must never blank the page, Abel 2026-12-20), and `tandaiSidebar` in `master_spbe.bundle.js` marks it again after 100 ms). Its `module` is Desk (Manufacturing until 2026-12-25): Frappe sends a sidebar only to readers of its
@@ -108,7 +109,8 @@ List) but out of reach, for everyone including Administrator. To make something 
     - a route Frappe would hand to a Page the user doesn't have (a typed /desk/company for Pertamina), a query
       report not in `boot.user.all_reports` (`laporanAsing`: Frappe's get_script answered 403 with a blank page)
       and every blocked route go to "not found", which sends the user to the Desk home (Client, above); refused website pages answer Frappe's 404 page, not a 403 with a traceback;
-    - the System, Users and Developer sidebars are only for System Managers; Show Links filters blocked and LAYAR doctypes
+    - the Developer sidebar is only for System Managers, and Frappe's System and Users menus (tile and sidebar) are gone
+      for everyone since 2026-12-26 (their screens stay open, the useful ones linked from Developer); Show Links filters blocked and LAYAR doctypes
       before querying; a form's Connections drop LAYAR doctypes; exports offer no "Export in Background".
     Check after a change: a browser crawl of every kept list, report and form per role, typing into every filter
     and clicking every editable link field, must show no dialog and no 4xx/5xx.
@@ -135,21 +137,24 @@ List) but out of reach, for everyone including Administrator. To make something 
   - Mode salinan (the on-prem copy) shuts more: `SALINAN_TUTUP` (Delivery Note, Stock Entry, Warehouse, Customer, Item, Bin, Stock Ledger Entry) and `SALINAN_METODE` (`sign_up`; and in every mode but tunggal `TUNGGAL_METODE`, Frappe's web `reset_otp_secret`: an OTP reset is bench only or on a screen that judges its target, leak hunt 2026-12-16, `peran.md` User form), laid over the cached set by `_salinan()` so a mode change needs no cache clear. It also shuts the stock reports (`SALINAN_LAPORAN`: the copy pulls no stock, so they are always empty) and drops the Stock and Users desktop icons (`SALINAN_IKON`; Users read "Pengguna" beside Admin Pertamina's own) and the Stock sidebar from boot (an unknown mode too, fail closed). In every mode `_pangkas` drops sidebar links to a blocked doctype, report or page, and a Section Break left with no link (`_tanpa_tertutup`). `blokir.bundle.js` has a second block driven by `frappe.boot.bpt_hanya_baca`: `can_create/write/delete/submit/cancel/import` are false for those doctypes and their forms disable (`replikasi.md`, read-only fence).
   - The Pengguna screens (sidebar and icon "Pengguna", in `SIDEBAR_TETAP`; icon roles Admin Pertamina, Pemilik BPT, System Manager), each in its own modes (`HALAMAN_MODE`, a tuple per page): Admin Pertamina's page `pengguna-pertamina` on the copy (salinan) and, since 2026-11-24, the cloud (sumber: an Admin Pertamina whose Setelan Akses `login` is on keeps the Pengguna icon there; Administrator opens it on the copy only, `HALAMAN_PERAN`'s modes), the owner's page `pengguna-bengkel` (roles Pemilik BPT and Pemilik SPBE since 2026-12-07, its operators; `HALAMAN_PERAN` holds a tuple of roles per page, `replikasi/akun_pemilik.py`; both in `pengguna.bundle.js` `JENIS`) and our team's page `bengkel` (role System Manager, `bpt/bengkel.py`, `bengkel.bundle.js`, Abel 2026-11-06) on the cloud (sumber). `_salinan()` adds a page to the blocked set in every mode but its own (a typo'd mode blocks all three, tunggal all three) and the sidebar outside `MODE_PENGGUNA`; `_pangkas` drops the sidebar's links to the pages this user may not open (`_halaman_pengguna`: `HALAMAN_PERAN` gives each page its role, judged by the user's own Has Role rows, and whether Administrator opens it: the copy's page and `bengkel` yes, the owner's screen no, since Administrator holds every role and would land on a refusal) and, through `_pengguna_terlihat`, the icon and sidebar when none is left (outside `MODE_PENGGUNA` always; on the cloud only an owner keeps it (`pengguna-bengkel`; only `HALAMAN_PENGGUNA` count, so `bengkel`, linked from Developer since 2026-11-19, keeps no Pengguna icon); on the copy a System Manager without Admin Pertamina keeps nothing; any error hides them). The methods refuse by mode themselves (`akun._jaga_admin`, `akun_pemilik._jaga`). `HALAMAN_MODE` also holds one page that is not a Pengguna screen, `cctv-gate` (sumber and tunggal, 2026-12-20): blocked in the other modes the same way, but with no `HALAMAN_PERAN` row, so `_pangkas` leaves its sidebar link to the page roles and Setelan Akses `cctv` (`peran.md`, CCTV Gate). A user with a temporary password is further gated in `akun.tolak_sesi` (only the password change, logout and the Desk shell).
   - **The Developer menu (Abel 2026-11-19)**: icon and sidebar "Developer" (`desktop_icon/developer.json`,
-    `workspace_sidebar/developer.json`), System Manager only, our team's tools: Setelan Kamera, Baca Kamera (shown "Log Baca Kamera") and the
-    page `uji-model` (Kamera; Uji Model, `bpt/uji_model.py`, `kamera.md`),
-    Retest Demo, SPBE Demo (Demo), group "Lokasi & PC" (Lokasi and Perangkat until 2026-12-25): the `bengkel` page, Perangkat Lokasi ("PC Lokasi"),
-    Setelan Rilis ("Jadwal Update PC": site PC updates, `bpt/rilis.py`; a read-only Single whose buttons act in
-    sumber only) and Company as "Perusahaan (Paket)",
-    Status and Arsip Replikasi, and last section Sistem with the page `kunci-api` (Kunci API, `bpt/kunci_api.py`: our
+    `workspace_sidebar/developer.json`), System Manager only, the one admin menu since 2026-12-26 (Abel: it took over
+    what was worth a link in Frappe's System and Users menus). Groups: Akun (User "Pengguna", the page `setelan-akses`,
+    Activity Log "Riwayat Masuk"), "Lokasi & PC" (the `bengkel` page, Perangkat Lokasi "PC Lokasi", Company as
+    "Perusahaan (Paket)"), Kamera (Setelan Kamera, Baca Kamera shown "Log Baca Kamera", the page `uji-model`,
+    `bpt/uji_model.py`, `kamera.md`), Demo (Retest Demo, SPBE Demo), Replikasi (Status and Arsip Replikasi) and Sistem
+    (System Health Report "Kesehatan Sistem", Error Log "Log Error", RQ Job "Tugas Latar", Scheduled Job Type "Jadwal
+    Tugas", and first the page `kunci-api`). Setelan Rilis ("Jadwal Update PC", `bpt/rilis.py`) has no link any more: its
+    window, pause and default sit in the Lokasi page's tab Rilis PC SPBE; the form still opens by the search.
+    `kunci-api` (Kunci API, `bpt/kunci_api.py`: our
     team replaces the API keys in `site_config.json` from Desk, write-only, the caller's own password again, 5 wrong
-    passwords lock it for an hour, audit in `bpt.akun.log` without the value; cards grouped by `KUNCI`'s section
+    passwords lock it for an hour, audit in `bpt.akun.log` without the value; one card per service, `KUNCI`'s section
     (Asisten PERTA PAS, Kamera penimbangan, Pembaruan PC); Tes semua and a Tes per key (`kunci_api.tes`: one cheap call
     per provider from the stored value, Anthropic's model list, OpenRouter's key info, Gemini's model list,
     Telegram getMe, GitHub's release repo (`rilis.repo`); a fixed text per status, never the provider's body or an exception's text), run
     again after every save; check `bpt.kunci_api._check`, which
     writes and removes a throwaway key in the real site_config.json). `DEVELOPER_MODE` maps each `link_to` to its modes (kamera: tunggal, sumber; demo and
     Company: tunggal; `bengkel` and Perangkat Lokasi: sumber, a PC registers on the cloud only, Abel 2026-11-19;
-    replikasi: salinan; Setelan Rilis, `kunci-api`, `uji-model` and `setelan-akses` (Setelan Akses, `bpt/akses.py`, section Sistem before Kunci API): tunggal, sumber); `_pangkas` keeps a Link only in its modes
+    replikasi: salinan; `kunci-api`, `uji-model` and `setelan-akses` (`bpt/akses.py`): tunggal, sumber; User, Activity Log and the four Sistem screens: every mode); `_pangkas` keeps a Link only in its modes
     (`_menurut_mode`; a link not listed stays, an unknown mode keeps none), drops a Section Break left empty, and drops
     the sidebar and the icon when no Link is left. Frappe sends the sidebar (module BPT) to any BPT reader, so a user
     without System Manager loses it here and again in `peran.boot` (second layer). Navigation only: every page and

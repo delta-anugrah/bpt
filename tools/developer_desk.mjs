@@ -3,8 +3,8 @@
 // `bench start`'s web) name it. Each user signs in like `bench browse` (a session deleted at the end, no OTP: the
 // bench flag), as kendaraan_desk.mjs does.
 //   Administrator: the Developer icon and its sidebar for the site's mode (`HARAP`: tunggal Kamera, Demo, Perusahaan
-//     (Paket); sumber Kamera, Bengkel page, Perangkat; salinan Replikasi only); no Company in the BPT
-//     sidebar, no demo switch in System, no Bengkel in Pengguna; /desk/setelan-kamera shows the status box and its buttons (Simulasi salah baca in tunggal only, never clicked)
+//     (Paket); sumber Kamera, Bengkel page, Perangkat; salinan Replikasi; Akun and Sistem in every mode, Abel
+//     2026-12-26); no Company in the BPT sidebar, no System or Users sidebar or tile, no Bengkel in Pengguna; /desk/setelan-kamera shows the status box and its buttons (Simulasi salah baca in tunggal only, never clicked)
 //     (salinan: a "not in this mode" line, no button, no dialog); Tes kirim ke grup answers an alert, clicked
 //     only where Telegram is not set up; a value saved on the form is what the feature reads (the site's own value put
 //     back); every Developer link opens with no dialog; the tile opens the first link.
@@ -70,16 +70,20 @@ const SB = (page, key) => page.evaluate(k => {
 
 // what each mode keeps (blokir.DEVELOPER_MODE), the pages to open, the tile's first link, a non-System-Manager to try
 const MODE = py('from bpt.replikasi import mode\nprint(mode())');
+const AKUN = ['Akun', 'User', 'setelan-akses', 'Activity Log'];
+const SISTEM = ['System Health Report', 'Error Log', 'RQ Job', 'Scheduled Job Type'];
+const BUKA = ['/desk/user', '/desk/activity-log', '/desk/system-health-report', '/desk/error-log', '/desk/rq-job', '/desk/scheduled-job-type'];
 const HARAP = {
-  tunggal: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Demo', 'Retest Demo', 'SPBE Demo', 'Lokasi & PC', 'Setelan Rilis', 'Company', 'Sistem', 'setelan-akses', 'kunci-api'],
-    buka: ['/desk/baca-kamera', '/desk/retest-demo', '/desk/spbe-demo', '/desk/company', '/desk/setelan-akses', '/desk/kunci-api'],
-    tile: /setelan-kamera/, lain: 'pemilik@sumedang.test'},
-  sumber: {sb: ['Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Lokasi & PC', 'bengkel', 'Perangkat Lokasi', 'Setelan Rilis', 'Sistem', 'setelan-akses', 'kunci-api'],
-    buka: ['/desk/baca-kamera', '/desk/bengkel', '/desk/setelan-rilis', '/desk/perangkat-lokasi', '/desk/setelan-akses', '/desk/kunci-api'], tile: /setelan-kamera/,
+  tunggal: {sb: [...AKUN, 'Lokasi & PC', 'Company', 'Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Demo', 'Retest Demo', 'SPBE Demo', 'Sistem', 'kunci-api', ...SISTEM],
+    buka: ['/desk/baca-kamera', '/desk/retest-demo', '/desk/spbe-demo', '/desk/company', '/desk/setelan-akses', '/desk/kunci-api', ...BUKA],
+    tile: /\/user(\/|$|\?)/, lain: 'pemilik@sumedang.test'},
+  sumber: {sb: [...AKUN, 'Lokasi & PC', 'bengkel', 'Perangkat Lokasi', 'Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Sistem', 'kunci-api', ...SISTEM],
+    buka: ['/desk/baca-kamera', '/desk/bengkel', '/desk/perangkat-lokasi', '/desk/setelan-akses', '/desk/kunci-api', ...BUKA], tile: /\/user(\/|$|\?)/,
     lain: py('print((frappe.get_all("Has Role", {"role": "Pemilik BPT", "parenttype": "User"}, pluck="parent", limit=1) or [""])[0])')},
-  salinan: {sb: ['Replikasi', 'Status Replikasi', 'Arsip Replikasi'], buka: ['/desk/status-replikasi', '/desk/arsip-replikasi'],
+  salinan: {sb: ['Akun', 'User', 'Activity Log', 'Replikasi', 'Status Replikasi', 'Arsip Replikasi', 'Sistem', ...SISTEM],
+    buka: ['/desk/status-replikasi', '/desk/arsip-replikasi', ...BUKA],
     // a Pertamina user without a temporary password (an expired one is refused at sign-in, rightly)
-    tile: /status-replikasi/, lain: py(`print(next((u for u in frappe.get_all("Has Role", {"role": "Pertamina", "parenttype": "User"},
+    tile: /\/user(\/|$|\?)/, lain: py(`print(next((u for u in frappe.get_all("Has Role", {"role": "Pertamina", "parenttype": "User"},
   pluck="parent") if not frappe.db.get_value("User", u, "bpt_sandi_sementara")), ""))`)},
 }[MODE];
 if (!HARAP) { console.log('developer_desk: unknown mode ' + MODE); process.exit(1); }
@@ -96,8 +100,8 @@ try {
   const dev = await SB(page, 'developer');
   check(JSON.stringify(dev) === JSON.stringify(HARAP.sb), `Developer sidebar in ${MODE}: ` + JSON.stringify(dev));
   check(!(await SB(page, 'bpt') || []).includes('Company'), 'the BPT sidebar still has Perusahaan (Paket)');
-  const sistem = await SB(page, 'system') || [];
-  check(!sistem.includes('Retest Demo') && !sistem.includes('SPBE Demo'), 'the System sidebar still has the demo switches');
+  // Frappe's own two admin menus are gone: their useful screens are in Developer (Abel 2026-12-26)
+  for (const s of ['system', 'users']) check(await SB(page, s) === null, `the ${s} sidebar is still there`);
   check(!(await SB(page, 'pengguna') || []).includes('bengkel'), 'the Pengguna sidebar still has Bengkel');
   const pola = FITUR ? /Fitur:/ : /tidak dipakai di mode/;
   await page.waitForFunction(p => new RegExp(p).test(document.querySelector('[data-fieldname="status_html"]')?.textContent || ''),
@@ -136,9 +140,26 @@ try {
     await pergi(page, '/desk/setelan-kamera');
   }
   if (HARAP.sb.includes('setelan-akses')) {
-    // Setelan Akses (bpt/akses.py): the page (not the Single DocType's form), 27 rows x 12 columns, Max chips, nothing saved
+    // Setelan Akses (bpt/akses.py): the page (not the Single DocType's form), nothing saved. It opens on "Per peran": one
+    // role's switches, its count and the save bar following a click; then "Semua peran", 27 rows x 12 columns, Max chips
     await pergi(page, '/desk/setelan-akses');
     const akar = '.page-container[data-page-route="setelan-akses"]';
+    await page.waitForSelector(akar + ' .peran', {timeout: 15000}).catch(() => fails.push('Setelan Akses: no roles'));
+    check(await page.locator(akar + ' .peran').count() === 8, 'Setelan Akses: not 8 roles');
+    await page.locator(akar + ' .peran[data-peran="SPBE User"]').click();
+    const tutup = Number(py('from bpt import akses\nprint(len(akses.TANPA_CAKUPAN.get("SPBE User", {})))'));
+    const saklar = page.locator(akar + ' .isi-peran input[role="switch"]');
+    check(await saklar.count() === 27 - tutup, `Setelan Akses: SPBE User has ${await saklar.count()} switches, not ${27 - tutup}`);
+    const jumlah = () => page.textContent(akar + ' .peran[data-peran="SPBE User"] small');
+    const bisa = page.locator(akar + ' .isi-peran input[role="switch"]:not([disabled])').first();
+    const semula = await jumlah();
+    await bisa.click();
+    check(await jumlah() !== semula, 'Setelan Akses: the role count ignored a switch');
+    check(/^1 perubahan belum disimpan/.test(await page.textContent(akar + ' .hitung')), 'Setelan Akses: the save bar does not count the change');
+    await page.screenshot({path: OUT + `developer_akses_peran_${MODE}.jpg`, quality: 70});
+    await bisa.click();
+    check(await jumlah() === semula && /tersimpan/.test(await page.textContent(akar + ' .hitung')), 'Setelan Akses: a change undone still counts');
+    await page.locator(akar + ' .fio-tab button:has-text("Semua peran")').click();
     await page.waitForSelector(akar + ' .bpt-akses tbody input', {timeout: 15000}).catch(() => fails.push('Setelan Akses: no matrix'));
     const baris = await page.locator(akar + ' .bpt-akses tbody tr:not(.grup)').count();
     check(baris === 27, `Setelan Akses: ${baris} feature rows, not 27`);

@@ -3,11 +3,11 @@
 // the SPBE pages, or any route opened under one of the SPBE sidebars (Plant Floor, Workstation and Downtime lists under
 // SPBE's sidebar). Since 2026-12-20 the BPT screens too (Abel: "supaya sama seperti di SPBE"): Dasbor Proses
 // and every route under the BPT, Laporan, Alokasi, Stasiun (Manufacturing) and Persediaan (Stock) sidebars; since 2026-12-25 the
-// Developer sidebar and its pages (Abel). Desk home, BPT Live and Pengguna keep their own look.
+// Developer sidebar and its pages (Abel), since 2026-12-26 the two Pengguna screens. Desk home and BPT Live keep their own.
 frappe.provide("bpt.fiori");
 
 const HALAMAN = ["spbe-live", "dokumen-spa-lo", "master-spbe", "data-kendaraan", "laporan-spbe", "dasbor-proses", "cctv-gate",
-	"bengkel", "uji-model", "setelan-akses", "kunci-api"];
+	"bengkel", "uji-model", "setelan-akses", "kunci-api", "pengguna-pertamina", "pengguna-bengkel"];
 const SIDEBAR = ["SPBE", "BPT", "Laporan", "Alokasi", "Manufacturing", "Stock", "Developer"];
 
 bpt.fiori.aktif = function () {

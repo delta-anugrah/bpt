@@ -3,8 +3,8 @@
 // a still to tools/out/fiori/<screen>-<width>.png and fails on: no `body.bpt-fiori`, a page wider than the window (a
 // sideways scroll outside a `.fio-gulir` table box), two visible text boxes that overlap, a text cut off by its own
 // box, a control spilling out of its card, a Frappe dialog, a JS error or an HTTP 5xx. Also checks Desk home keeps
-// the old look. Env LAYAR=<name,...> runs only those screens, LEBAR=<w,...> only those widths; `bengkel` (Lokasi,
-// cloud only) runs only when named: `LAYAR=bengkel CRAWL_SITE=<sumber site>`. Last line `fiori_desk: lulus`.
+// the old look. Env LAYAR=<name,...> runs only those screens, LEBAR=<w,...> only those widths; the cloud-only
+// screens run only when named: `LAYAR=bengkel,bengkel-rilis,pengguna-bengkel CRAWL_SITE=<sumber site>`. Last line `fiori_desk: lulus`.
 import {chromium} from 'playwright-core';
 import {execFileSync} from 'child_process';
 import {mkdirSync} from 'fs';
@@ -52,10 +52,13 @@ const SEMUA = [
   ['dev-retest-demo', 'Administrator', 'retest-demo', true],
   ['dev-setelan-akses', 'Administrator', 'setelan-akses', true],
   ['dev-kunci-api', 'Administrator', 'kunci-api', true],
+  // cloud only: Lokasi and an owner's operators
   ['bengkel', 'Administrator', 'bengkel', true],
+  ['bengkel-rilis', 'Administrator', 'bengkel?tab=rilis', true],
+  ['pengguna-bengkel', 'pemilik@sumedang.test', 'pengguna-bengkel', true],
 ];
 const pilih = (process.env.LAYAR || '').split(',').filter(Boolean);
-const LAYAR = pilih.length ? SEMUA.filter(([n]) => pilih.includes(n)) : SEMUA.filter(([n]) => n !== 'bengkel');
+const LAYAR = pilih.length ? SEMUA.filter(([n]) => pilih.includes(n)) : SEMUA.filter(([n]) => !/bengkel/.test(n));
 const LEBAR = (process.env.LEBAR || '1440,1024,768,390').split(',').map(Number);
 
 // Runs in the page: every layout fault it can see in the main section (the sidebar is Frappe's own).
