@@ -189,7 +189,7 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
 - **Layout** (Abel 2026-12-18, spec `docs/superpowers/specs/2026-12-18-lokasi-per-pt-design.md`: PT matters and site
   matters no longer mixed; no tabs, no "juga punya" chip). One page, two views, grouped by `company` in the browser
   from `daftar`'s `bengkel` and `situs_spbe` rows; live refresh (`perangkat.kabar`) redraws whichever is open.
-  - **PT list** (`/desk/bengkel`): the count tiles (BPT aktif x/y, SPBE, PC aktif, Menunggu aktivasi, Tidak lapor:
+  - **PT list** (`/desk/bengkel`): a title card "Lokasi" (2026-12-25; it holds the "Diperbarui otomatis" note and is hidden in the PT view), the count tiles (BPT aktif x/y, SPBE, PC aktif, Menunggu aktivasi, Tidak lapor:
     red above 0), a search box (PT name, code, town), an Urutkan select (Terbaru by default, Terlama, A - Z, Z - A; a PT is as new as its oldest site, `_kartu`'s `dibuat`; Abel 2026-12-22), and one row per PT: name, its sites as chips (`BPT UJB`,
     `SPBE UJBS`; a deactivated site greyed), package, PCs active/total. One primary button "PT Baru": its dialog asks
     the first site's kind (BPT or SPBE) first, then runs the BPT Baru flow (`buat_bengkel`, Pertamina's list) or the

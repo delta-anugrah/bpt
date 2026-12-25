@@ -77,26 +77,25 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   for Desk and /login, light and dark. Its selectors are stronger than Frappe's on purpose (login.bundle.css loads
   after it). Fields are white with an inset 1px ring (`--bpt-input-bg`), grid cells keep Frappe's look. The twin
   keeps its own palette. SPBE and BPT screens: the Fiori look below.
-- SPBE and BPT screens in the SAP Fiori Horizon look (Abel 2026-12-19 for SPBE: Pertamina's staff use mySAP every
-  day; BPT's since 2026-12-20): `public/js/fiori_spbe.bundle.js` (app_include_js, last; file name kept) sets
+- SPBE, BPT and Developer screens in the SAP Fiori Horizon look (Abel 2026-12-19 for SPBE: Pertamina's staff use mySAP every
+  day; BPT's since 2026-12-20, the Developer menu's since 2026-12-25): `public/js/fiori_spbe.bundle.js` (app_include_js, last; file name kept) sets
   `body.bpt-fiori` on the pages `spbe-live`, `dokumen-spa-lo`, `master-spbe`, `data-kendaraan`, `laporan-spbe`,
-  `dasbor-proses`, `cctv-gate` and on any route under the SPBE, Master SPBE, Laporan SPBE, Data Kendaraan, Dokumen SPA LO, CCTV Gate, BPT,
-  Laporan, Alokasi, Manufacturing (Stasiun) or Stock (Persediaan) sidebar (`bpt.fiori.aktif`, checked again at 150 and
+  `dasbor-proses`, `cctv-gate`, `bengkel`, `uji-model`, `setelan-akses`, `kunci-api` and on any route under the SPBE, Master SPBE, Laporan SPBE, Data Kendaraan, Dokumen SPA LO, CCTV Gate, BPT,
+  Laporan, Alokasi, Manufacturing (Stasiun), Stock (Persediaan) or Developer sidebar (`bpt.fiori.aktif`, checked again at 150 and
   600 ms because the sidebar settles after the route), never on Desk home, BPT Live (its own dark 3D look; its panels
-  are not in a shadow root, so the Fiori rules would reach them), Pengguna or Developer. BPT's query reports' summary
+  are not in a shadow root, so the Fiori rules would reach them), or Pengguna. BPT's query reports' summary
   row becomes tiles (`.report-summary` in `fiori_laporan.bundle.css`); a list filter's empty Select placeholder sits
   below its label (`fiori_shell.bundle.css`). The home's own `.bpt-beranda` rules in the theme borrow only the 72 font and
-  the page grey. The look is the seven
-  `public/css/fiori_{dasar,shell,dokumen,master,kendaraan,laporan,cctv}.bundle.css` (app_include_css), all scoped under
+  the page grey. The look is the eight
+  `public/css/fiori_{dasar,shell,dokumen,master,kendaraan,laporan,cctv,developer}.bundle.css` (app_include_css), all scoped under
   `body.bpt-fiori`: `dasar` holds the Horizon tokens (SAP's `@sap-theming/theming-base-content`, Apache-2.0), the
   shared `fio-` blocks and the 72 font (`public/fonts/72`, with its `LICENSE.txt`); the others are per screen (`cctv`'s
   video stage rules are not under `body.bpt-fiori`, so they hold in full screen).
   The active sidebar item is a selected background only, no blue left bar (Abel 2026-12-20). One select style covers
-  every `select.form-control` on these screens, page filters and dialogs alike: a drawn chevron (Frappe's `.select-icon`
+  every `select.form-control` on these screens, page filters and dialogs alike: a drawn chevron as far from the right edge as the text from the left (8 px; Frappe's `.select-icon`
   hidden), pale grey placeholders (`--fio-placeholder`), rounded fields, cards and dialogs (the `--fio-radius-*`
   tokens, rounder than Horizon's own). The open list is `fiori_spbe.bundle.js`'s `.fio-pilihan` (Abel 2026-12-20): a
-  rounded popover with a search box on top when it has more than 7 options (a shorter list keeps the box unseen, still
-  taking the keys), opened by mouse or Space/Enter/arrows, Escape closing the list only, the native select keeping its value
+  rounded popover with a search box always on top (Abel 2026-12-25; before, only above 7 options), opened by mouse or Space/Enter/arrows, Escape closing the list only, the native select keeping its value
   and change event (plus Frappe's `select-change`); placed inside a `.modal` when in one (Bootstrap's focus trap), and
   touch screens (`hover: none`) keep the native list. A `.fio-filter` select whose first option is the empty "Semua"
   turns blue while it holds another value, a ticked filter checkbox too (CSS `:has`). Dialogs sit in the middle of the
@@ -107,11 +106,12 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   `frappe.ui.FieldGroup.prototype.make`: a dialog field on a Fiori screen without a `placeholder` gets one from its label
   (`bpt.fiori.placeholder`: "Pilih …" Select, "Cari …" Link, "Tulis …" text, "Ketik …" typed, fixed texts for dates;
   a "(…)" note dropped; read-only fields left alone). `brand.bundle.js` also patches `Sidebar.is_route_in_sidebar`
-  (blokir.md, SPBE's sidebar).
+  (blokir.md, SPBE's sidebar; a Single's link too, such as Setelan Kamera, which Frappe never marked active).
   A `.fio-gulir` table scrolls in its own box (at most `100vh - 8rem`) with a sticky header, so the sideways scrollbar stays
   on screen (Abel 2026-12-23). The "Unduh" button is `unduh.bundle.js` (`bpt.unduh.pasang`).
   Colours apply in the light theme only; in dark mode these screens keep the shadcn colours. Never SAP's logo or name
-  in the UI: PERTA PAS stays the brand. A new SPBE page or sidebar goes in `HALAMAN`/`SIDEBAR`. A relative `@import`
+  in the UI: PERTA PAS stays the brand. A new SPBE, BPT or Developer page or sidebar goes in `HALAMAN`/`SIDEBAR`; its title card is
+  `bpt.fiori.kepala(judul, teks)`. A relative `@import`
   in a bundle CSS fails Frappe's build (postcss plugin), hence one bundle per file. Test: `node tools/fiori_desk.mjs`.
 - Loading states (Abel 2026-11-19): every one shows the PERTA PAS mark (`perta-pas-mark.svg`, the splash's) breathing
   (`bpt-denyut`, theme CSS; `prefers-reduced-motion` stops it): Frappe's freeze overlay (`#freeze .freeze-message`), a

@@ -90,6 +90,9 @@ try {
   // Administrator
   let page = await open('Administrator', '/desk/setelan-kamera');
   check(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Developer')), 'Administrator: no Developer icon');
+  // a Single's own menu item is marked active (brand.bundle.js; Frappe marks none, 2026-12-25); not in the copy's menu
+  if (FITUR) await page.waitForFunction(() => document.querySelector('.active-sidebar')?.innerText.trim() === 'Setelan Kamera', null, {timeout: 15000})
+    .catch(() => fails.push('Setelan Kamera is not the active sidebar item'));
   const dev = await SB(page, 'developer');
   check(JSON.stringify(dev) === JSON.stringify(HARAP.sb), `Developer sidebar in ${MODE}: ` + JSON.stringify(dev));
   check(!(await SB(page, 'bpt') || []).includes('Company'), 'the BPT sidebar still has Perusahaan (Paket)');
@@ -133,13 +136,13 @@ try {
     await pergi(page, '/desk/setelan-kamera');
   }
   if (HARAP.sb.includes('setelan-akses')) {
-    // Setelan Akses (bpt/akses.py): the page (not the Single DocType's form), 27 rows x 11 columns, Max chips, nothing saved
+    // Setelan Akses (bpt/akses.py): the page (not the Single DocType's form), 27 rows x 12 columns, Max chips, nothing saved
     await pergi(page, '/desk/setelan-akses');
     const akar = '.page-container[data-page-route="setelan-akses"]';
     await page.waitForSelector(akar + ' .bpt-akses tbody input', {timeout: 15000}).catch(() => fails.push('Setelan Akses: no matrix'));
     const baris = await page.locator(akar + ' .bpt-akses tbody tr:not(.grup)').count();
     check(baris === 27, `Setelan Akses: ${baris} feature rows, not 27`);
-    check(await page.locator(akar + ' .bpt-akses tbody input').count() === 27 * 11, 'Setelan Akses: not 27 x 11 checkboxes');
+    check(await page.locator(akar + ' .bpt-akses tbody input').count() === 27 * 12, 'Setelan Akses: not 27 x 12 checkboxes');
     check(await page.locator(akar + ' .bpt-akses .chip').count() === 7, 'Setelan Akses: not 7 Max chips');
     check(await page.locator(akar + ' .bpt-akses td.kunci input:not([disabled])').count() === 0, 'Setelan Akses: a locked column is editable');
     const kunciMode = await page.locator(akar + ' .bpt-akses .catatan').count();

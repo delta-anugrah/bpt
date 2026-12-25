@@ -47,7 +47,6 @@ function el(tag, kelas, teks) {
 // .tombol's padding-right keeps Simpan clear of the Asisten's floating button in the bottom-right corner (Abel 2026-11-28)
 const CSS = `
 .bpt-akses{padding:var(--padding-md) 15px 24px}
-.bpt-akses .kop{color:var(--text-muted);margin:0 0 var(--margin-md)}
 .bpt-akses .pesan{margin:0 0 var(--margin-md);font-size:var(--text-sm)}
 .bpt-akses .pesan.gagal{color:var(--red-600)}
 .bpt-akses .pesan.kotor{color:var(--orange-600,#ea580c)}
@@ -94,9 +93,8 @@ bpt.akses.pasang = function (page) {
 		const akar = el("div", "bpt-akses");
 		akar.append(el("style", null, CSS));
 		akar.append(
-			el(
-				"p",
-				"kop",
+			bpt.fiori.kepala(
+				"Setelan Akses",
 				"Fitur yang menyala untuk tiap peran. Batas data (lokasi sendiri, MOR sendiri, perusahaan sendiri), menu Developer dan Administrator tidak ikut diatur di sini. Untuk Pemilik dan Operator, fitur bertanda Max hanya berlaku kalau perusahaannya paket Max. Mematikan “Boleh login BPT Auto” langsung mengeluarkan penggunanya. “Wajib OTP” hanya berlaku di BPT Auto; Administrator dan System Manager selalu wajib OTP. Menyalakannya mengeluarkan pengguna yang masuk tanpa OTP."
 			)
 		);

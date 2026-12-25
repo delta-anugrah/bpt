@@ -8,6 +8,7 @@ frappe.provide("bpt.cctv");
 
 const TEKS = {
 	pilih: "Pilih SPBE",
+	awal: "Pilih SPBE dulu untuk melihat kameranya.",
 	sambung: "Menghubungkan...",
 	gagal: "Kamera tidak terjangkau",
 	kosong: "Tidak ada kamera yang bisa Anda lihat.",
@@ -47,6 +48,7 @@ function panggil(method, args, type) {
 }
 
 bpt.cctv.pasang = function (page, wrapper) {
+	// Until an SPBE is picked the card (`c-awal`) is a light, empty card with one line: no black stage, no toolbar (Abel 2026-12-25).
 	// SAP Fiori look (fiori_cctv.bundle.css, body.bpt-fiori): header with the SPBE pick on its right, then one card whose stage holds the
 	// video full width, the plain state line over it, the P mark while connecting, and a small badge while a renewed
 	// player warms up behind the one playing
@@ -54,13 +56,13 @@ bpt.cctv.pasang = function (page, wrapper) {
 		<div class="fio-kepala"><div><h2 class="fio-judul">CCTV Gate</h2>
 			<div class="fio-subjudul">Kamera gate SPBE, langsung dari lokasi.</div></div>
 			<div class="fio-filter c-filter" style="display: none"><label>SPBE<select class="form-control c-spbe"></select></label></div></div>
-		<div class="fio-kartu c-kartu">
+		<div class="fio-kartu c-kartu c-awal">
 			<div class="fio-toolbar"><h3 class="fio-toolbar-judul c-judul">Kamera</h3>
 				<div class="fio-aksi"><span class="fio-status positif c-langsung" style="display: none">Langsung</span>
 				<button type="button" class="fio-tombol c-penuh" disabled>Layar penuh</button></div></div>
 			<div class="c-panggung">
 				<div class="c-muat" style="display: none"></div>
-				<div class="c-pesan"><div class="c-status"></div>
+				<div class="c-pesan"><div class="c-ikon">${frappe.utils.icon("cctv", "xl")}</div><div class="c-status"></div>
 					<button type="button" class="fio-tombol c-ulang" style="display: none">Coba lagi</button></div>
 				<div class="c-segar" style="display: none">Memperbarui sambungan…</div>
 			</div></div></div>`).appendTo(page.body);
@@ -80,6 +82,7 @@ bpt.cctv.pasang = function (page, wrapper) {
 		status.text(teks || "").toggle(!!teks);
 		ulang.toggle(!!bisaUlang);
 		muat.toggle(!!memuat);
+		kartu.classList.toggle("c-awal", !pilih);
 		isi.find(".c-pesan").toggle(!!teks || !!bisaUlang);
 		panggung.classList.toggle("c-tayang", !teks && !memuat);
 		langsung.toggle(!teks && !memuat && video.style.display !== "none");
@@ -133,7 +136,7 @@ bpt.cctv.pasang = function (page, wrapper) {
 	async function mulai() {
 		berhenti();
 		mati = false;
-		if (!pilih) return tulis(TEKS.pilih);
+		if (!pilih) return tulis(TEKS.awal);
 		if (pcSaya().status !== "online") return tulisPc();
 		if (!Hls.isSupported()) return tulis(TEKS.browser);
 		// shortcut: the first camera only; a select of cameras once an SPBE has a second one
@@ -268,7 +271,7 @@ bpt.cctv.pasang = function (page, wrapper) {
 				pilihan.empty().append($("<option>").val("").text(TEKS.pilih));
 				for (const d of daftar) pilihan.append($("<option>").val(d.kode).text(`${d.nama || d.kode} (${d.kode})`));
 				isi.find(".c-filter").show();
-				tulis(TEKS.pilih);
+				tulis(TEKS.awal);
 			})
 			.catch((m) => tulis(m, true));
 	};

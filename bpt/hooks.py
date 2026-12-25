@@ -13,7 +13,7 @@ required_apps = ["erpnext"]
 # fiori_spbe: the SPBE screens in the look of SAP Fiori Horizon, as in Pertamina's mySAP (body.bpt-fiori only)
 app_include_js = ["warna.bundle.js", "asisten.bundle.js", "brand.bundle.js", "blokir.bundle.js", "fiori_spbe.bundle.js", "unduh.bundle.js", "ikon_tombol.bundle.js"]
 app_include_css = ["bpt_theme.bundle.css"] + [
-	f"fiori_{b}.bundle.css" for b in ("dasar", "shell", "dokumen", "master", "kendaraan", "laporan", "cctv")
+	f"fiori_{b}.bundle.css" for b in ("dasar", "shell", "dokumen", "master", "kendaraan", "laporan", "cctv", "developer")
 ]
 web_include_css = "bpt_theme.bundle.css"
 # /login: the OTP step in Indonesian and the first sign-in's QR on the copy (replikasi.akun._qr_login)

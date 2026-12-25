@@ -150,8 +150,22 @@ frappe.ui.Sidebar.prototype.set_workspace_sidebar = function (...a) {
 // the same path, prefer the one whose query matches the URL plus the route_options a sidebar click hands over.
 const is_route_in_sidebar = frappe.ui.Sidebar.prototype.is_route_in_sidebar;
 frappe.ui.Sidebar.prototype.is_route_in_sidebar = function () {
-	const ada = is_route_in_sidebar.call(this);
+	let ada = is_route_in_sidebar.call(this);
 	try {
+		// a Single's link ends in its name (/desk/setelan-kamera/Setelan Kamera) while the open form's path does not, so
+		// Frappe marked nothing for the Developer menu's settings (Abel 2026-12-25)
+		if (!ada) {
+			const kini = location.pathname.replace(/\/$/, "");
+			const a = $(".item-anchor").filter((_, a) => {
+				const [slug, nama] = String($(a).attr("href") || "").split("/").slice(-2);
+				return nama && kini.endsWith("/" + slug) && frappe.router.slug(decodeURIComponent(nama)) === slug;
+			});
+			if (a.length) {
+				$(this.active_item).removeClass("active-sidebar");
+				this.active_item = a.first().parent();
+				ada = true;
+			}
+		}
 		// a highlight must never break the page: a sidebar error here left the whole page blank
 		const href = ada ? $(this.active_item).find(".item-anchor").addBack(".item-anchor").attr("href") : null;
 		if (typeof href !== "string" || !href.includes("?")) return ada;

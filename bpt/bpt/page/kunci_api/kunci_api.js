@@ -36,7 +36,6 @@ function lupakan() {
 
 const CSS = `
 .bpt-kunci{padding:var(--padding-md) 15px 24px}
-.bpt-kunci .kop{color:var(--text-muted);margin:0 0 var(--margin-lg)}
 .bpt-kunci h4{font-size:var(--text-md);font-weight:600;margin:var(--margin-lg) 0 var(--margin-sm)}
 .bpt-kunci .kartu{display:flex;gap:16px;align-items:center;border:1px solid var(--border-color);border-radius:var(--border-radius-md);
  padding:14px 16px;margin-bottom:8px;background:var(--card-bg)}
@@ -150,7 +149,7 @@ function tampil(page, daftar) {
 	wadah.replaceChildren();
 	const akar = el("div", "bpt-kunci");
 	akar.append(el("style", null, CSS));
-	akar.append(el("p", "kop",
+	akar.append(bpt.fiori.kepala("Kunci API",
 		"Kunci untuk layanan luar yang dipakai aplikasi. Isinya tidak bisa dilihat lagi setelah disimpan, hanya 4 karakter terakhir. Setiap perubahan minta kata sandi Anda dan berlaku paling lambat 1 menit. Tekan Tes semua sebelum aplikasi dipakai."));
 	wadah.append(akar);
 	if (!Array.isArray(daftar)) {
