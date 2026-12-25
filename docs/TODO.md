@@ -114,7 +114,7 @@ card sized for the agreed retention (it overwrites the oldest). SPBE Live driven
    from a visit's time.
 7. Field test of 3 and 4 (Abel 2026-12-21): pc-spbe-01 runs spbe-gate v0.1.16 (agen-lokasi 1.3.0, database 0026)
    since 2026-12-21 17:02 WIB, its photo outbox polled without error, no truck through yet. Drive one truck in and out
-   at UJBS: each gate pass shows its photo in Data Kendaraan on the cloud (as Pertamina MOR 3), and the truck drives
+   at UJBS: each gate pass shows its photo in Kunjungan Truk on the cloud (as Pertamina MOR 3), and the truck drives
    in and out in SPBE Live. A camera that is off must still let the truck through, with no photo.
 8. Daily backup of the CCTV recording (Abel 2026-12-21, not started). Today the only copy is the camera's SD card,
    which overwrites the oldest and is lost with the camera. Proposal: pc-spbe-01 records the RTSP stream itself

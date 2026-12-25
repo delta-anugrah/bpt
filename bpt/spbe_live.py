@@ -152,7 +152,7 @@ def _jaga(kode) -> None:
 	"""The writes' guard: the switch, the cloud, a test SPBE, then the role and MOR."""
 	akses.wajib("spbe_live")
 	if not _mode_pusat():
-		frappe.throw("Simulasi hanya bisa di server pusat.", frappe.PermissionError)
+		frappe.throw("Simulasi hanya bisa di BPT Auto.", frappe.PermissionError)
 	if not isinstance(kode, str) or kode not in DATA_ASLI:
 		frappe.throw("Simulasi hanya untuk SPBE uji.")
 	if not bisa_simulasi(kode):

@@ -21,18 +21,18 @@ from bpt.replikasi import akun
 
 # key -> label of the screen's rows, in screen order
 FITUR = {
-	"login": "Boleh login cloud",
+	"login": "Boleh login BPT Auto",
 	# the OTP at the cloud's sign-in (Abel 2026-12-20): off by default for every ATUR role; Administrator and System
 	# Manager always need it, and the copy every user (`akun.perlu_otp`). Gates nothing else: no DocType, page or icon
-	"otp": "Wajib OTP (login cloud)",
+	"otp": "Wajib OTP (login BPT Auto)",
 	"bpt_live": "BPT Live (peta + 3D)",
 	"asisten": "Asisten PERTA PAS (chat)",
 	"suara": "Suara Asisten",
 	"beranda": "Beranda BPT",
 	"retest": "Retest Tabung & Tabung LPG",
-	"stasiun": "Stasiun & Downtime BPT",
+	"stasiun": "Stasiun BPT & Stasiun Berhenti",
 	"stok": "Stok, Barang, Gudang",
-	"kirim": "DO & Pelanggan",
+	"kirim": "Surat Jalan (DO) & Pelanggan",
 	"dasbor": "Dasbor Proses",
 	"rekap": "Rekap Harian",
 	"status_stasiun": "Status Stasiun",
@@ -42,7 +42,7 @@ FITUR = {
 	"spk_lihat": "Lihat SPK",
 	"spk_ubah": "Upload / batal SPK",
 	"spbe": "SPBE + stasiunnya",
-	"data_kendaraan": "Data Kendaraan",
+	"data_kendaraan": "Kunjungan Truk",
 	"spbe_live": "SPBE Live (3D) + Laporan SPBE",
 	"cctv": "CCTV Gate (live)",
 	"dokumen_spbe": "Dokumen SPA/LO: lihat",
@@ -125,7 +125,7 @@ GRUP = (
 )
 # On a cloud with a copy connected (`ada_salinan`) the copy owns Alokasi and SPK and pushes them every minute: a cloud
 # edit would be overwritten silently (Abel 2026-11-24), so these switches cannot be turned on there.
-TERKUNCI_SUMBER = {"alokasi_ubah": "diisi di on-prem", "spk_ubah": "diisi di on-prem"}
+TERKUNCI_SUMBER = {"alokasi_ubah": "diisi di server Pertamina", "spk_ubah": "diisi di server Pertamina"}
 # role -> feature -> why it can never be on: the feature's DocTypes would read the whole network, and the role's User
 # Permissions don't narrow them. A MOR user has only Plant Floor and Workstation permissions (`peran.atur_mor`), no
 # Company or Warehouse, so stock, DOs and customers would be every company's (review 2026-11-24). Checked per role:
@@ -707,7 +707,7 @@ def terkunci() -> dict[str, str]:
 
 # Pertamina's three on a cloud with a copy connected: they sign in on the copy, so the cloud refuses them whatever the
 # stored switch says (`akun._tanpa_login`, leak hunt RISK 1) and the screen shows their `login` locked
-TERKUNCI_SALINAN = {"login": "login di on-prem"}
+TERKUNCI_SALINAN = {"login": "login di server Pertamina"}
 
 
 def terkunci_peran() -> dict[str, dict[str, str]]:
@@ -1183,7 +1183,7 @@ def _check_simpan(uji: dict, beri) -> None:
 	klien = {"bpt_replikasi_klien": {"klien@contoh.invalid": {}}}
 	with konfig_uji(bpt_mode="sumber", **klien):
 		d = daftar()
-		assert d["terkunci"] == {"alokasi_ubah": "diisi di on-prem", "spk_ubah": "diisi di on-prem"}, d["terkunci"]
+		assert d["terkunci"] == {"alokasi_ubah": "diisi di server Pertamina", "spk_ubah": "diisi di server Pertamina"}, d["terkunci"]
 	with konfig_uji(bpt_mode="sumber", bpt_replikasi_klien=None):
 		assert daftar()["terkunci"] == {}, "no copy connected: Alokasi and SPK are the cloud's to switch"
 	sebelum = baris()

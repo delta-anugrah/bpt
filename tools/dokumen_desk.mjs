@@ -87,7 +87,7 @@ async function alur(user, siapa) {
   await page.click('.modal.show .btn-primary');
   const baris = `.bpt-dokumen tr:has(.nomor[data-nomor="${nomor}"])`;
   await page.waitForSelector(baris, {timeout: 15000}).catch(() => fails.push(`${siapa}: the new LO ${nomor} is not listed`));
-  check(/Terbuka/.test((await page.textContent(baris).catch(() => '')) || ''), `${siapa}: the new LO is not "Terbuka"`);
+  check(/Belum dipakai/.test((await page.textContent(baris).catch(() => '')) || ''), `${siapa}: the new LO is not "Belum dipakai"`);
   check(!RAW.test(await teks(page)), `${siapa}: a raw code on the page: ${RAW.exec(await teks(page))}`);
   if (siapa === 'mor3') {
     // Jumlah is optional (Abel 2026-12-16): an LO without one is listed with "–" as its quantity
@@ -147,7 +147,7 @@ async function alur(user, siapa) {
 
 // Import Excel (Abel 2026-12-22): a small xlsx made here with the bench's openpyxl, one complete LO (a company of the
 // SPBE's MOR by its code) and one with an unknown company; the preview counts them, the import stores one ready and one
-// "Belum lengkap", the search box finds the draft, Lengkapi picks a company and the draft turns Terbuka; both are
+// "Belum lengkap", the search box finds the draft, Lengkapi picks a company and the draft turns Belum dipakai; both are
 // cancelled at the end through `batal`
 async function imporAlur(user, siapa) {
   const stamp = Date.now(), siap = `IMP/PW/${stamp}/1`, draf = `IMP/PW/${stamp}/2`, berkas = OUT + `dokumen_impor_${stamp}.xlsx`;
@@ -199,7 +199,7 @@ wb.save(${JSON.stringify(berkas)}); print(pt[0].nama)`);
   if (pt.length) await page.selectOption('.modal.show select[data-fieldname=company_id]', pt[0]);
   await page.screenshot({path: OUT + `dokumen_${siapa}_lengkapi.jpg`, type: 'jpeg', quality: 85});
   await page.click('.modal.show .btn-primary');
-  await page.waitForFunction(s => { const r = document.querySelector(s); return r && !/Belum lengkap/.test(r.innerText) && /Terbuka/.test(r.innerText); }, bd, {timeout: 15000})
+  await page.waitForFunction(s => { const r = document.querySelector(s); return r && !/Belum lengkap/.test(r.innerText) && /Belum dipakai/.test(r.innerText); }, bd, {timeout: 15000})
     .catch(() => fails.push(`${siapa}: the draft is still Belum lengkap after Lengkapi`));
   for (const n of [siap, draf]) {
     const ok = await page.evaluate(n => frappe.call({method: 'frappe.client.get_value', args: {doctype: 'Dokumen SPBE', filters: {number: n}, fieldname: 'name'}, type: 'POST'})
@@ -211,16 +211,16 @@ wb.save(${JSON.stringify(berkas)}); print(pt[0].nama)`);
 }
 
 // its own desktop tile (2026-12-16: SPBE's opens SPBE Live, which hides the sidebar the page was linked from), named
-// "Dokumen SPA LO" (a slash in a Desktop Icon's name makes migrate delete it) and shown as "Master SPBE" (2026-12-17)
+// "Dokumen SPA LO" (a slash in a Desktop Icon's name makes migrate delete it) and shown as "Dokumen & Data SPBE" (2026-12-25)
 async function ikon(user, siapa, ada) {
   const page = await open(SITE, user, '/desk');
   const tile = '.desktop-icon[data-id="Dokumen SPA LO"], [data-id="Dokumen SPA LO"]';
   await page.waitForSelector('.icons, .desktop-container', {timeout: 30000}).catch(() => {});
   await page.waitForTimeout(1500);
   const el = await page.$(tile);
-  check(!!el === ada, `${siapa}: the Master SPBE tile ${ada ? 'is missing' : 'shows'}`);
+  check(!!el === ada, `${siapa}: the Dokumen & Data SPBE tile ${ada ? 'is missing' : 'shows'}`);
   if (el && ada) {
-    check((await el.innerText()).includes('Master SPBE'), `${siapa}: the tile reads "${(await el.innerText()).trim()}"`);
+    check((await el.innerText()).includes('Dokumen & Data SPBE'), `${siapa}: the tile reads "${(await el.innerText()).trim()}"`);
     await page.screenshot({path: OUT + `dokumen_beranda_${siapa}.jpg`, type: "jpeg", quality: 85});
     await el.click();
     await page.waitForURL(/\/desk\/dokumen-spa-lo/, {timeout: 15000}).catch(() => fails.push(`${siapa}: the tile opened ${page.url()}`));
@@ -233,11 +233,11 @@ async function ikon(user, siapa, ada) {
 // each opens its tab, titles the page and is the one marked active
 async function master(user, siapa) {
   const page = await open(SITE, user, '/desk/dokumen-spa-lo');
-  await page.waitForSelector('.item-anchor[href*="master-spbe?tab=awak"]', {timeout: 30000}).catch(() => fails.push(`${siapa}: no Awak item in the sidebar`));
-  for (const [tab, judul] of [['perusahaan', 'Transportir & Agen'], ['kendaraan', 'Kendaraan'], ['awak', 'Awak']]) {
+  await page.waitForSelector('.item-anchor[href*="master-spbe?tab=awak"]', {timeout: 30000}).catch(() => fails.push(`${siapa}: no AMT item in the sidebar`));
+  for (const [tab, judul] of [['perusahaan', 'Transportir & Agen'], ['kendaraan', 'Kendaraan'], ['awak', 'AMT']]) {
     await page.click(`.item-anchor[href*="master-spbe?tab=${tab}"]`);
     await page.waitForURL(new RegExp(`master-spbe\\?tab=${tab}`), {timeout: 15000}).catch(() => fails.push(`${siapa}: ${judul} opened ${page.url()}`));
-    // Desk's head shows the breadcrumb "Master SPBE"; set_title names the list in the browser tab
+    // Desk's head shows the breadcrumb "Data SPBE"; set_title names the list in the browser tab
     await page.waitForFunction(j => document.title.startsWith(j), judul, {timeout: 10000})
       .catch(async () => fails.push(`${siapa}: the ${judul} tab is titled "${await page.title()}"`));
     await page.waitForTimeout(300);

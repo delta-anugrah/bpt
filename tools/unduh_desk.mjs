@@ -1,7 +1,7 @@
 // The tables' Unduh button and sideways scroll in real Desk (Abel 2026-12-23), as mor3 and Administrator on a mode tunggal
 // site with seed_demo's users and some SPBE data (bpt.spbe.isi_uji). At 1280, 768 and 390 px: the button is on screen,
 // the page never grows wider than the window, a wide table scrolls inside its own box with that box's bottom (the
-// scrollbar) reachable on screen; then an Excel and a PDF of each table really download (first bytes PK / %PDF), and
+// scrollbar) reachable on screen; then an Excel and a PDF of each screen's and script report's report really download (first bytes PK / %PDF), and
 // no person is called driver or pengemudi. Fails on a JS error or HTTP 4xx/5xx. Last line `unduh_desk: lulus`.
 // Usage: WEB=http://bpt.localhost:8001 node tools/unduh_desk.mjs. UNDUH_USER and
 // UNDUH_HALAMAN (comma lists, part of a page name) run one part, so parts can run side by side. Stills to out/unduh_*.png.
@@ -36,7 +36,7 @@ async function jalan(user) {
   let di = '';
   // frappe-charts removes its svg twice when a resize lands in its animation (Frappe's bug, also on main): not ours
   p.on('pageerror', e => /'removeChild' on 'Node'/.test(e.message) || check(false, `${user} ${di}: js ${e.message}`));
-  p.on('response', r => r.status() >= 400 && !/socket\.io|bpt\.unduh\.tabel/.test(r.url()) && check(false, `${user} ${di}: ${r.status()} ${r.url()}`));
+  p.on('response', r => r.status() >= 400 && !/socket\.io|bpt\.unduh\.buat/.test(r.url()) && check(false, `${user} ${di}: ${r.status()} ${r.url()}`));
   for (const h of pilih(HALAMAN)) {
     di = h;
     for (const lebar of [1280, 768, 390]) {
@@ -76,8 +76,9 @@ async function jalan(user) {
         const menu = await p.locator(`.bpt-unduh:visible [data-format=${f}]`).boundingBox();
         check(menu && menu.x >= 0 && menu.x + menu.width <= 390, `${user} ${h}: menu off screen`);
         const unduhan = p.waitForEvent('download', {timeout: 60000}).catch(() => null);
-        const jawab = p.waitForResponse(/bpt\.unduh\.tabel/, {timeout: 60000}).catch(() => null);
+        const jawab = p.waitForResponse(/bpt\.unduh\.buat/, {timeout: 60000}).catch(() => null);
         await p.locator(`.bpt-unduh:visible [data-format=${f}]`).click();
+        if (h === 'data-kendaraan') await p.locator('.modal.show .btn-modal-primary', {hasText: 'Unduh'}).click();  // the period, as offered
         const r = await jawab;
         if (r?.status() === 417 && /PDF lain/.test(await r.text())) { await p.waitForTimeout(1500); continue; }
         d = await unduhan;
@@ -100,10 +101,24 @@ async function jalan(user) {
     const b = p.locator('.inner-group-button:visible', {hasText: 'Unduh'});
     check(await b.waitFor({timeout: 30000}).then(() => true, () => false), `${user} ${h}: no Unduh`);
     await p.locator('.datatable .dt-row:visible').nth(1).waitFor({timeout: 30000}).catch(() => check(false, `${user} ${h}: no rows`));
-    await b.locator('button').first().click();
-    await p.screenshot({path: `${OUT}unduh_${user.split('@')[0]}_${h.replace(/\W+/g, '-')}.png`});
-    await p.locator('.inner-group-button .dropdown-item:visible', {hasText: 'PDF'}).click();
-    check(await p.locator('.modal.show').waitFor({timeout: 8000}).then(() => true, () => false), `${user} ${h}: PDF opens nothing`);
+    for (const [label, kepala] of [['Excel', 'PK\x03\x04'], ['PDF', '%PDF']]) {
+      let d = null;
+      for (let k = 0; k < 8 && !d; k++) {  // one PDF at a time per site, as above
+        await b.locator('button').first().click();
+        await p.screenshot({path: `${OUT}unduh_${user.split('@')[0]}_${h.replace(/\W+/g, '-')}.png`});
+        const unduhan = p.waitForEvent('download', {timeout: 60000}).catch(() => null);
+        const jawab = p.waitForResponse(/bpt\.unduh\.buat/, {timeout: 60000}).catch(() => null);
+        await p.locator('.inner-group-button .dropdown-item:visible', {hasText: label}).click();
+        const r = await jawab;
+        if (r?.status() === 417 && /PDF lain/.test(await r.text())) { await p.waitForTimeout(1500); continue; }
+        d = await unduhan;
+        break;
+      }
+      if (!d) { check(false, `${user} ${h}: no ${label}`); continue; }
+      const jalur = `${OUT}unduh_${user.split('@')[0]}_${h.replace(/\W+/g, '-')}.${label === 'PDF' ? 'pdf' : 'xlsx'}`;
+      await d.saveAs(jalur);
+      check(readFileSync(jalur).subarray(0, 4).toString('latin1') === kepala, `${user} ${h}: bad ${label}`);
+    }
   }
   await ctx.close();
 }

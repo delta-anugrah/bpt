@@ -263,6 +263,7 @@ doctype_js = {
 	"User": "public/js/user.js",
 	"Surat Perintah Kerja": "public/js/surat_perintah_kerja.js",
 	"SPBE": "public/js/spbe.js",
+	"Event Palang SPBE": "public/js/event_palang.js",
 }
 doctype_list_js = {
 	"Warehouse": "public/js/warehouse_list.js",
@@ -272,6 +273,7 @@ doctype_list_js = {
 	"Tabung LPG": "public/js/tabung_lpg_list.js",
 	"Perangkat Lokasi": "public/js/perangkat_lokasi_list.js",
 	"Baca Kamera": "public/js/baca_kamera_list.js",
+	"Event Palang SPBE": "public/js/event_palang.js",
 }
 
 # Close yesterday's stock: cylinders in, lulus/afkir, consumables used (bpt/stok.py). Every minute the on-prem

@@ -267,10 +267,10 @@ const CONTOH = {
 	spbe: [
 		"Berapa truk masuk SPBE hari ini?",
 		"Truk mana yang masih di dalam SPBE?",
-		"Ada override petugas gerbang minggu ini?",
+		"Truk apa saja yang ditahan di gate minggu ini?",
 	],
 };
-const LINGKUP = { bpt: "BPT, produksi dan stok", spbe: "SPBE dan gerbangnya" };
+const LINGKUP = { bpt: "BPT, produksi dan stok", spbe: "SPBE dan gate-nya" };
 const topikSaya = () => ["bpt", "spbe"].filter((t) => (frappe.boot.bpt_asisten_topik || []).includes(t));
 function contoh() {
 	const t = topikSaya();
@@ -319,9 +319,9 @@ const KEY = window.frappe?.utils?.is_mac?.() ? "ketuk ⌥ kanan" : "ketuk Alt ka
 const LANGKAH = {
 	ringkasan_bpt: () => "Membaca ringkasan BPT…",
 	ringkasan_spbe: () => "Membaca ringkasan SPBE…",
-	struktur_data: (a) => `Melihat struktur ${a.doctype || "data"}…`,
-	cari_data: (a) => `Mencari di ${a.doctype || "data"}…`,
-	buka_dokumen: (a) => `Membuka ${a.doctype || "dokumen"}…`,
+	struktur_data: (a) => `Memeriksa data ${__(a.doctype || "")}…`,
+	cari_data: (a) => `Mencari di ${__(a.doctype || "data")}…`,
+	buka_dokumen: (a) => `Membuka ${__(a.doctype || "dokumen")}…`,
 	buat_laporan: () => "Menyusun laporan…",
 	kendali_twin: () => "Menyiapkan BPT Live…",
 	buka_halaman: () => "Menyiapkan halaman…",

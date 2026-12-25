@@ -2,7 +2,7 @@
  "actions": [],
  "autoname": "Prompt",
  "creation": "2026-12-17 02:00:00.000000",
- "description": "Buka dan tutup palang gate SPBE beserta dasarnya (otomatis, override, manual, listrik). Hanya bisa dibaca.",
+ "description": "Catatan palang gate SPBE dibuka dan ditutup, dan sebabnya (otomatis, izin petugas, manual, listrik padam). Hanya bisa dibaca.",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -109,7 +109,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-12-17 02:00:00.000000",
+ "modified": "2026-12-25 10:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Event Palang SPBE",

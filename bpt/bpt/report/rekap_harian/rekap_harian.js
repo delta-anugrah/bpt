@@ -10,7 +10,7 @@ frappe.query_reports["Rekap Harian"] = {
 	// the last 7 days with retests (bpt.dasbor.hari_terakhir; the sample data stops on its seed day); dates from a link or
 	// Asisten stay
 	onload(report) {
-		bpt.unduh.laporan(report);
+		bpt.unduh.laporan(report, "rekap_harian");
 		if (report.get_filter_value("from_date") && report.get_filter_value("to_date")) return;
 		return frappe
 			.xcall("bpt.dasbor.hari_terakhir", { plant_floor: report.get_filter_value("plant_floor") }, "GET")

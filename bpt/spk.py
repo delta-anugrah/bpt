@@ -32,7 +32,7 @@ KIRIM = ("nomor", "tanggal", "berlaku_dari", "berlaku_sampai", "keterangan", "di
 # which BPT and which document an SPK is: fixed after insert, or the history would lie
 TETAP = ("alokasi", "berkas")
 BACA = (None, "read", "report", "print", "export")
-TOLAK_CLOUD = "SPK diunggah Pertamina di salinan on-prem; di cloud hanya bisa dibaca."
+TOLAK_CLOUD = "SPK diunggah di server Pertamina; di BPT Auto hanya bisa dilihat."
 TOLAK_HAPUS = "SPK tidak bisa dihapus. Tandai Dibatalkan dan isi alasannya."
 TOLAK_TETAP = "BPT dan dokumen SPK tidak bisa diubah setelah disimpan. Batalkan SPK ini dan buat yang baru."
 TOLAK_BERKAS = "Dokumen SPK yang sudah disimpan tidak bisa diubah atau dihapus. Batalkan SPK-nya."

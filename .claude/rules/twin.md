@@ -99,7 +99,7 @@ date and UTC badge for one of WIB, WITA and WIT, plus all three. It shows WIB by
 region (the province's zone, `zonaProv`) or a MOR card shows that zone. Tapping a MOR
 (card or region, or zooming in) flies the camera into it: only its BPTs show (`bpt_lintang`/`bpt_bujur`), each a dot in a white
 ring, PERTA blue unless it has an automation level (Automation level, below) (the code sits in a hidden `<b>` the tests read). Hovering a dot shows its card above it
-(name, area, date, tabung, lolos, afkir; no button, `pointer-events:none`); a click on the dot enters (Jesse 2026-10-22: no
+(name, area, date, tabung, lolos, afkir (BPT Live and its map keep the word "Lolos" while reports say "Lulus" since 2026-12-25: `twin.js` is generated and its source is not on Abel's Mac; change them all together); no button, `pointer-events:none`); a click on the dot enters (Jesse 2026-10-22: no
 permanent card, "make it all the same"). Kembali or scrolling out flies back. The map header has a name search
 (`.cari`, hidden at ≤760 px): up to 8 matching pins (a MOR user: its own MOR), ↑/↓/Enter/Esc, and picking one dives into its
 twin; the header is a static shell so the search keeps its text (`isi()` writes only `.t` and `.ks`).
@@ -343,7 +343,7 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
 - **Laporan SPBE** (Abel 2026-11-30): page `laporan-spbe` (`bpt/bpt/page/laporan_spbe/`), its own desktop icon and sidebar
   (`laporan_spbe.json`; SPBE Live hides every sidebar),
   `bpt/spbe_laporan.py` (`hari`, `data`, `situs`, `_check`). A daily recap of the PERTA PAS scales per SPBE from sample figures (DATA
-  CONTOH, nothing stored; its table has Unduh Excel/PDF, marked DATA CONTOH, `bpt/unduh.py`), fixed per SPBE and day (crc32 seed), in line with the twin's rates (empties under 4,95 kg 2-4 %,
+  CONTOH, nothing stored; Unduh gives a full Excel/PDF report, marked DATA CONTOH, `bpt/laporan_layar.py`), fixed per SPBE and day (crc32 seed), in line with the twin's rates (empties under 4,95 kg 2-4 %,
   short fills 3-6 %, leaks a few in a thousand, Sundays about 60 %); no ID, so totals and averages only. `data` and `situs` (SPBE Live's list of SPBEs, with `nonaktif`)
   are behind Setelan Akses `spbe_live` like the twin (`peran.METODE_FITUR`, `akses.HALAMAN_FITUR`). A range the page can send is fixed, never refused (no
   error dialog on a kept screen): reversed dates swapped, cut to 92 days and 5,000 rows (`BARIS_MAKS`, 600 SPBEs planned);

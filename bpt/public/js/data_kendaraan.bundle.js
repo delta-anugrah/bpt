@@ -8,11 +8,11 @@ import { pilihUrut, urutkan } from "./urut.js";
 frappe.provide("bpt.kendaraan");
 
 // The look is Fiori (fiori_kendaraan.bundle.css with the shared fio- blocks, Abel 2026-12-19).
-const STATUS_DOK = { OPEN: "Terbuka", IN_USE: "Sedang dipakai", CONSUMED: "Selesai", CANCELLED: "Batal" };
+const STATUS_DOK = { OPEN: "Belum dipakai", IN_USE: "Sedang dipakai", CONSUMED: "Selesai", CANCELLED: "Batal" };
 // the gate's hold codes (spbe-gate) and override actions in plain words; an unknown code is shown as sent
 const HOLD = {
 	QTY_MISMATCH: "Selisih jumlah",
-	LICENSE_EXPIRED: "SIM awak kedaluwarsa",
+	LICENSE_EXPIRED: "SIM AMT kedaluwarsa",
 	DOCUMENT_NOT_FOUND: "Dokumen tidak ditemukan",
 	DOC_NOT_FOUND: "Dokumen tidak ditemukan",
 	VEHICLE_BLOCKED: "Kendaraan diblokir",
@@ -22,10 +22,32 @@ const HOLD = {
 	QC_MISSING: "QC belum dilakukan",
 	KIR_EXPIRED: "KIR kedaluwarsa",
 	FACE_MISMATCH: "Wajah tidak cocok",
+	DOC_EXPIRED: "Dokumen kedaluwarsa",
+	VEHICLE_UNKNOWN: "Kendaraan tidak dikenal",
+	RFID_MISSING: "Tag RFID tidak terbaca",
+	ANPR_MISS: "Plat tidak terbaca kamera",
+	PLATE_RFID_MISMATCH: "Plat tidak cocok dengan tag RFID",
+	TAG_CHOICE: "Beberapa truk terbaca sekaligus",
+	DOC_CONFLICT: "Nomor dokumen ganda",
+	DOC_CANCELLED: "Dokumen sudah dibatalkan",
+	DOC_USED: "Dokumen sudah dipakai",
+	DOC_NOT_YET: "Dokumen belum berlaku",
+	DOC_WRONG_TYPE: "Jenis dokumen salah",
+	DOC_WRONG_VEHICLE: "Dokumen untuk kendaraan lain",
+	DOC_WRONG_COMPANY: "Dokumen untuk perusahaan lain",
+	NO_DOCUMENT: "Tanpa dokumen",
+	FACE_TIMEOUT: "Wajah tidak terbaca",
+	LIVENESS_FAIL: "Wajah dikira foto atau layar",
+	NO_ENROLLED_CREW: "AMT belum terdaftar wajahnya",
+	CREW_SUBSTITUTE: "AMT dari PT lain",
+	NO_OPEN_VISIT: "Tidak ada catatan truk masuk",
+	CHECKLIST_TIMEOUT: "Checklist belum diisi",
+	CHECKLIST_FAIL: "Checklist tidak lengkap",
+	FACILITY_WAIT: "Menunggu fasilitas siap",
 };
 const AKSI = { ALLOW: "Diizinkan", REJECT: "Ditolak" };
 const KEADAAN = { IN_SITE: "Di dalam", COMPLETED: "Selesai", CANCELLED: "Batal" };
-const JENIS = { SKID_TANK: "Skid tank", AGENT_TRUCK: "Truk agen", OWNER: "Owner" };
+const JENIS = { SKID_TANK: "Skid tank", AGENT_TRUCK: "Truk agen", OWNER: "Milik sendiri" };
 const STATUS = { ACTIVE: "Aktif", BLOCKED: "Diblokir" };
 const waktu = (s) => (s ? frappe.datetime.str_to_user(s) : "");
 // gate in to gate out; a truck still inside counts up to now (stored times are the system zone, as system_datetime)
@@ -39,7 +61,7 @@ function durasi(k) {
 
 bpt.kendaraan.pasang = function (page, wrapper) {
 	const isi = $(`<div class="bpt-kendaraan fio-halaman">
-		<div class="fio-kepala"><div><h2 class="fio-judul judul-spbe">Data Kendaraan</h2>
+		<div class="fio-kepala"><div><h2 class="fio-judul judul-spbe">Kunjungan Truk</h2>
 			<div class="fio-subjudul">Kunjungan dan kendaraan di gate SPBE, diperbarui langsung.</div></div></div>
 		<div class="fio-filter"><label class="label-spbe">SPBE:<select class="form-control input-sm pilih-spbe"></select></label>${pilihUrut()}</div>
 		<div class="galat fio-galat" style="display:none"></div>
@@ -68,9 +90,14 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 	});
 	const pilihan = isi.find(".pilih-spbe");
 	bpt.unduh.pasang(isi.find(".dk-unduh"), {
-		judul: () => `${tabAktif === "kunjungan" ? "Kunjungan" : "Kendaraan"} ${pilihan.find("option:selected").text() || "SPBE"}`,
-		tabel: () => isi.find(`.bungkus.${tabAktif} table`)[0],
-		keterangan: () => `SPBE: ${pilihan.find("option:selected").text() || "-"}`,
+		laporan: () => (tabAktif === "kunjungan" ? "kunjungan" : "kendaraan_spbe"),
+		saringan: () => ({ spbe: pilihan.val() }),
+		// the page has no period: ask one, by default the 7 days up to the newest visit
+		tanya: () => {
+			if (tabAktif !== "kunjungan") return {};
+			const akhir = (terakhir?.kunjungan || []).map((k) => k.gate_in_at || "").sort().pop()?.slice(0, 10) || frappe.datetime.get_today();
+			return bpt.unduh.tanya_periode(frappe.datetime.add_days(akhir, -6), akhir);
+		},
 	});
 	const galat = isi.find(".galat");
 	let pilih = null; // the SPBE shown, whose doc room we join
@@ -245,7 +272,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		hapus.mulai(d.bisa_hapus && tabAktif === "kunjungan", "kunjungan"); // vehicles are deleted on Master SPBE
 		tabel(
 			".kunjungan",
-			["Plat", "Perusahaan", "AMT", "Jenis", "Status", "Masuk", "Keluar", "Durasi", "Foto masuk", "Foto keluar", "Dokumen", "Hold/Override"],
+			["Plat", "Perusahaan", "AMT", "Jenis", "Status", "Masuk", "Keluar", "Durasi", "Foto masuk", "Foto keluar", "Dokumen", "Ditahan / Diizinkan"],
 			urutKj.map((k) => [
 				k.plate,
 				k.company_name,
@@ -282,7 +309,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		isi.find('.tab [data-tab="kendaraan"] .n').text(`(${kd.length})`);
 		judulTab();
 		const s = daftar.find((x) => x.name === d.pilih);
-		isi.find(".judul-spbe").text(s ? s.nama_spbe || s.name : "Data Kendaraan");
+		isi.find(".judul-spbe").text(s ? s.nama_spbe || s.name : "Kunjungan Truk");
 		// KPI tiles (Fiori Insights Tiles), counted from the lists the page holds (the 200 newest visits)
 		const ubin = [
 			["Truk di dalam", "Saat ini", kj.filter((k) => k.state === "IN_SITE").length, "info"],
@@ -326,7 +353,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 	const hapus = alatHapus({
 		judul: isi.find(".judul-tab"),
 		pesan: (_, nama) =>
-			`${nama.length} kunjungan akan dihapus dari cloud, beserta mutasi stok, override, ketidaksesuaian dan catatan palangnya. Catatan di tablet gate tidak ikut terhapus.`,
+			`${nama.length} kunjungan akan dihapus dari BPT Auto, beserta catatan stok, penahanan, ketidaksesuaian dan palangnya. Catatan di tablet gate tidak ikut terhapus.`,
 		sesudah: muat,
 	});
 	const segar = (e) => e && e.spbe === pilih && tampak && muat();

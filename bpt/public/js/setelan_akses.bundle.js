@@ -97,7 +97,7 @@ bpt.akses.pasang = function (page) {
 			el(
 				"p",
 				"kop",
-				"Fitur yang menyala untuk tiap peran. Batas data (situs sendiri, MOR sendiri, perusahaan sendiri), menu Developer dan Administrator tidak ikut diatur di sini. Untuk Pemilik dan Operator, fitur bertanda Max hanya berlaku kalau perusahaannya paket Max. Mematikan “Boleh login cloud” langsung mengeluarkan penggunanya. “Wajib OTP” hanya berlaku di cloud; Administrator dan System Manager selalu wajib OTP. Menyalakannya mengeluarkan pengguna yang masuk tanpa OTP."
+				"Fitur yang menyala untuk tiap peran. Batas data (lokasi sendiri, MOR sendiri, perusahaan sendiri), menu Developer dan Administrator tidak ikut diatur di sini. Untuk Pemilik dan Operator, fitur bertanda Max hanya berlaku kalau perusahaannya paket Max. Mematikan “Boleh login BPT Auto” langsung mengeluarkan penggunanya. “Wajib OTP” hanya berlaku di BPT Auto; Administrator dan System Manager selalu wajib OTP. Menyalakannya mengeluarkan pengguna yang masuk tanpa OTP."
 			)
 		);
 		pesan = el("p", "pesan");

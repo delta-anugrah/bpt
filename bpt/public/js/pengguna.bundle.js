@@ -135,7 +135,7 @@ bpt.pengguna.pasang = function (page, jenis = "pertamina") {
 				(b, i) => `<tr class="${b.aktif ? "" : "mati"}">${J.sel(b, kode).map((s) => `<td>${s}</td>`).join("")}
 				<td class="aksi"><button class="btn btn-xs btn-default" data-a="ubah" data-i="${i}">Ubah</button>
 				<button class="btn btn-xs btn-default" data-a="sandi" data-i="${i}">Sandi sementara</button>
-				<button class="btn btn-xs btn-default" data-a="2fa" data-i="${i}">Reset 2FA</button></td></tr>`
+				<button class="btn btn-xs btn-default" data-a="2fa" data-i="${i}">Reset OTP</button></td></tr>`
 			)
 			.join("");
 		isi.find(".tabel").html(
@@ -148,7 +148,7 @@ bpt.pengguna.pasang = function (page, jenis = "pertamina") {
 		const d = new frappe.ui.Dialog({
 			title: J.judul_form[baru ? 0 : 1],
 			fields: [
-				{ fieldname: "email", label: "Surel / Email", fieldtype: "Data", options: "Email", reqd: 1, read_only: baru ? 0 : 1, default: b?.email },
+				{ fieldname: "email", label: "Email", fieldtype: "Data", options: "Email", reqd: 1, read_only: baru ? 0 : 1, default: b?.email },
 				{ fieldname: "nama", label: "Nama", fieldtype: "Data", reqd: 1, default: b?.nama },
 				...J.field(b, daftar),
 				{ fieldname: "aktif", label: "Aktif", fieldtype: "Check", default: b ? b.aktif : 1 },
@@ -211,12 +211,12 @@ bpt.pengguna.pasang = function (page, jenis = "pertamina") {
 
 	function dua(b) {
 		const lanjut = J.reset_sandi ? " Sandi lamanya juga tidak berlaku lagi: berikan sandi sementara yang muncul sesudah ini." : "";
-		frappe.confirm(`Reset 2FA ${esc(b.nama)}? Saat masuk berikutnya, kode QR baru muncul di layar login.${lanjut}`, async () => {
+		frappe.confirm(`Reset OTP ${esc(b.nama)}? Saat masuk berikutnya, kode QR baru muncul di layar login.${lanjut}`, async () => {
 			try {
 				const pw = await kirim("reset_2fa", { email: b.email });
 				galat();
 				if (J.reset_sandi && pw) tampil_sandi(b.email, pw);
-				else frappe.show_alert({ message: "2FA direset.", indicator: "green" });
+				else frappe.show_alert({ message: "OTP direset.", indicator: "green" });
 			} catch (e) {
 				galat(e);
 			}

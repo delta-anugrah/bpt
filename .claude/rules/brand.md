@@ -25,7 +25,7 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   footer, and adds `id` Translation rows for labels that name Frappe/AutoERP/ERPNext. It also writes three security settings, not
   brand: System Settings `allow_error_traceback` = 0 (Frappe's default 1 shows a full traceback to any Desk user on a
   500), `enable_telemetry` = 0 (with `FRAPPE_SENTRY_DSN` set, `capture_exception` would send the request body and the
-  X-BPT-* gate headers; `replikasi.auth._check` asserts it), and OAuth Settings `enable_dynamic_client_registration` = 0 in a separate save (`.claude/rules/peran.md`, token auth). It also sets the `time_zone` default to System Settings' (a new User form takes the default: a demo account got Asia/Kolkata, 2026-12-09), or Asia/Jakarta when System Settings holds a zone other than WIB, WITA or WIT (`pengguna.ZONA`, 2026-12-22). `TERJEMAHAN` also holds the Address form's labels in Indonesian (Judul Alamat, Kota/Kabupaten, Alamat Baru, ...) and Dokumen SPBE's and Kunjungan SPBE's Select codes (OPEN, IN_USE, CONSUMED, CANCELLED, IN_SITE, COMPLETED, LPG_*, KG, CYL), the same labels as Data Kendaraan (Abel 2026-12-15).
+  X-BPT-* gate headers; `replikasi.auth._check` asserts it), and OAuth Settings `enable_dynamic_client_registration` = 0 in a separate save (`.claude/rules/peran.md`, token auth). It also sets the `time_zone` default to System Settings' (a new User form takes the default: a demo account got Asia/Kolkata, 2026-12-09), or Asia/Jakarta when System Settings holds a zone other than WIB, WITA or WIT (`pengguna.ZONA`, 2026-12-22). `TERJEMAHAN` also holds the Address form's labels in Indonesian (Judul Alamat, Kota/Kabupaten, Alamat Baru, ...) and Dokumen SPBE's and Kunjungan SPBE's Select codes (OPEN, IN_USE, CONSUMED, CANCELLED, IN_SITE, COMPLETED, LPG_*, KG, CYL), the same labels as Data Kendaraan's (Abel 2026-12-15), the stored `sumber` values Cloud and Manual gate, and the shown names of tiles and lists (Words on screen, below). `setup.LABEL` renames the links of the Manufacturing and Stock sidebars; `TERJEMAHAN` is global (`__()` without a context), so check who else uses a word before adding it.
 - bpt runs on AutoERP or on upstream ERPNext at AutoERP's base (`83f5c03`, 2026-02-17): AutoERP only renames
   ERPNext's brand (desktop folder "ERPNext" → "AutoERP", "ERPNext Settings", help links). `setup.IKON` and
   `TERJEMAHAN` carry both names, so a desk looks the same on either.
@@ -51,7 +51,7 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   the date, Horizon's grey page, the 72 font, and every tile a white rounded card (title and a line from `KETERANGAN`
   on top, icon bottom left, figure bottom right; two a row on a phone, overriding Frappe's fixed 117 px tiles). The
   figures come from `bpt.beranda.angka` (POST, silent: a failing figure is just not shown): BPT's visible BPTs, SPBE's
-  SPBE Live sites (`spbe_laporan._spbe`), Data Kendaraan's trucks inside (Kunjungan IN_SITE), Dokumen SPA LO's open documents, each behind its
+  SPBE Live sites (`spbe_laporan._spbe`), Data Kendaraan's trucks inside (Kunjungan IN_SITE), Dokumen SPA LO's unused documents (OPEN, "belum dipakai"), each behind its
   tile's Setelan Akses feature and read through `frappe.get_list` (scope and list hooks); no read right means no figure and no Error Log row; `beranda._check`.
   Desk's home is grouped under the headings BPT, SPBE and Lainnya (`SEKSI_BERANDA`, on Frappe's `desktop_screen` event:
   its one grid of tiles split into one grid per group, `.bpt-seksi-beranda`/`.bpt-seksi-grid` in the theme CSS; Abel
@@ -133,3 +133,38 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   value gets its row in `WARNA`, else it shows gray.
 - Asisten's panel CSS follows shadcn's chat components (Message, Bubble, Marker, InputGroup) on `:host`
   variables mapped to the Desk tokens; new panel styling should use those variables, never fixed colours.
+
+## Words on screen (Abel 2026-12-25)
+
+One thing has one name on every screen. Only the shown text changed: record names, routes, `data-id`s, Setelan Akses
+keys, fieldnames, stored values and the wire contracts keep the old words, and these docs and the code's comments use
+them as internal names (Data Kendaraan, Master SPBE). A Desktop Icon or sidebar is never renamed (a new name is a new
+record and migrate deletes the old one): its shown name is a `setup.TERJEMAHAN` row.
+
+| On screen | Was | Stored or internal name, kept |
+|---|---|---|
+| Kunjungan Truk | Data Kendaraan | icon and sidebar "Data Kendaraan", page `data-kendaraan` |
+| Dokumen & Data SPBE (the tile) | Master SPBE | icon and sidebar "Dokumen SPA LO" |
+| Data SPBE (the page's title) | Master SPBE | page `master-spbe` |
+| AMT | Awak, driver, crew | tab and jenis `awak`, DocType Awak SPBE, role codes AMT and DRIVER |
+| Akun Operator, Akun Pertamina | Pengguna Bengkel, Pengguna Pertamina | pages `pengguna-bengkel`, `pengguna-pertamina` |
+| Daftar BPT, Daftar SPBE | BPT (Plant Floor), SPBE (Plant Floor) | Plant Floor |
+| Daftar Stasiun (menu), Stasiun (list) | Stasiun (Workstation) | Workstation |
+| Stasiun Berhenti, Analisis Stasiun Berhenti | Downtime, Analisis Downtime | Downtime Entry, Downtime Analysis |
+| Stok Masuk & Keluar | Stock Entry, Entri Persediaan | Stock Entry |
+| Surat Jalan (DO) (menu), Surat Jalan (list) | DO (Delivery Note), Nota Pengiriman | Delivery Note |
+| Truk Ditahan SPBE; column Ditahan / Diizinkan | Override SPBE; Hold/Override | Override SPBE |
+| Catatan Palang SPBE | Event Palang SPBE | Event Palang SPBE |
+| Belum dipakai | Terbuka | Dokumen SPBE `status` OPEN |
+| Nomor ganda | Bentrok | `bentrok_dengan` |
+| BPT Auto | Cloud, server pusat | `sumber` "Cloud", mode sumber |
+| Dibuat di gate | Manual gate | `sumber` "Manual gate" |
+| Gate (the place), Palang (the barrier) | Gerbang | `gerbang` keys, `X-BPT-Gerbang` |
+| Plat | Pelat | `plate`, `pelat` |
+| Reset OTP | Reset 2FA | methods `reset_2fa` |
+| server Pertamina | on-prem, salinan | mode salinan |
+| tidak terhubung (CCTV) | offline | PC status `offline` |
+| Lulus (reports and Dasbor Proses) | Lolos | `lolos`; BPT Live still shows Lolos (`twin.md`) |
+
+Event Palang SPBE's `action` shares the code OPEN, so `public/js/event_palang.js` (`doctype_js` and `doctype_list_js`)
+shows it as Dibuka / Ditutup; the list's filter dropdown still offers the shared words.

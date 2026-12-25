@@ -38,7 +38,7 @@ on the diff.
   row, the stock/DO lock, cloud only by `akun.PERAN_CLOUD`), never Paket Max (`atur` gives Max only to `PERAN_PAKET`).
   Setelan Akses: the eighth `ATUR` role, defaults `login`, `unduh`, `dokumen_spbe`, `dokumen_spbe_ubah`,
   `dokumen_spbe_edit` (patch `akses_admin_spbe` adds them once to a stored site), `cctv` locked. Desk: its DocPerms are
-  `dokumen_spbe`'s four DocTypes, no Plant Floor or Company read; its one tile is "Master SPBE" (the Dokumen SPA LO
+  `dokumen_spbe`'s four DocTypes, no Plant Floor or Company read; its one tile is "Dokumen & Data SPBE" (the Dokumen SPA LO
   sidebar: Dokumen SPA/LO and the three Master SPBE items); `akses.IKON_TANPA` keeps it off the SPBE tile, whose sidebar
   Frappe would not send it; `boot` prunes SPBE's sidebar for it like Pertamina's (`PERAN_SPBE_SIDEBAR` holds only the
   owner and operator). Writes: its own SPBE's SPA/LO (`dokumen_spbe._boleh_tulis`; not `simulasi`) and Master SPBE rows
@@ -55,7 +55,7 @@ on the diff.
   `boot` drops Manufacturing and Stock, and BPT's for Pro owners and operators (Pertamina keeps BPT Live alone). Paket Max
   alone is no BPT's: `boot` drops BPT's icon, sidebar, BPT Live (`page_info`) and Beranda workspace for a user with no
   BPT role, and "spbe" for anyone with no SPBE role, except who holds Setelan Akses `spbe_live` (Pertamina and Pertamina MOR
-  by default), `dokumen_spbe` or `cctv`, who keeps it with SPBE Live, Dokumen SPA/LO, CCTV Gate and the three Master SPBE items (Transportir & Agen, Kendaraan, Awak) only, each by its switch (CCTV Gate by `cctv`, the Master SPBE items by `dokumen_spbe`) (2026-11-30: one SPBE icon, as BPT's sidebar is BPT Live alone for them;
+  by default), `dokumen_spbe` or `cctv`, who keeps it with SPBE Live, Dokumen SPA/LO, CCTV Gate and the three Master SPBE items (Transportir & Agen, Kendaraan, AMT) only, each by its switch (CCTV Gate by `cctv`, the Master SPBE items by `dokumen_spbe`) (2026-11-30: one SPBE icon, as BPT's sidebar is BPT Live alone for them;
   any role switched on keeps it too, as long as Frappe sends it the sidebar: it reads Plant Floor; the SPBE icon follows
   the same four switches, `akses.IKON_FITUR` `spbe`, `spbe_live`, `dokumen_spbe`, `cctv`). `boot` also drops
   the `Laporan SPBE` sidebar (module Manufacturing, so every Plant Floor reader got it) for anyone without `spbe_live`.
@@ -216,7 +216,7 @@ on the diff.
   edited permission, the tier, Pertamina, Alokasi, `_isi_kunci`, `_siapkan_perusahaan` and ERPNext's default
   warehouses. Then `_cek_spbe_contoh` (the seeded CNR, skipped with a note when unseeded: its owner reads both PTs and
   BPT screens SMD only, its Max operator its 8 stations and nothing of BPT's, Laporan and BPT Live refuse an SPBE, an
-  MBD owner gets no SPBE sidebar or icon, Pertamina gets them with SPBE Live, Dokumen SPA/LO, CCTV Gate and the three Master SPBE items (Transportir & Agen, Kendaraan, Awak) only), `_cek_spbe_kosong` (a Max operator whose site has no station
+  MBD owner gets no SPBE sidebar or icon, Pertamina gets them with SPBE Live, Dokumen SPA/LO, CCTV Gate and the three Master SPBE items (Transportir & Agen, Kendaraan, AMT) only), `_cek_spbe_kosong` (a Max operator whose site has no station
   yet: Downtime by site, lists, Downtime Analysis and its export, then its first station's downtime; before that, another company's station sent with its own `plant_floor` is
   refused, `peran.tersimpan`), `_cek_tulis_max` (Paket Max's writes and the 2026-12-09 bypasses, below, including the DO form's `ERPNEXT_DO`/`DOK_DO` calls with own and foreign values, a Supplier party, the address overrides (`detail_pihak` and `cek_tautan` without `saring`'s mark, a client's `ignore_permissions`, MBD's address on SMD's DO, the Item search's `customer` filter), `savedocs`/`bulk_update` of a child row, a station's discard, a decoy `method` field and a station with no site; `_cek_spbe_kosong` replays that an SPBE-only Max gets no DO), `_cek_dua_pemilik`
   (an owner holding both owner roles: the union, one default each, Max while either PT is Max), all through the
@@ -469,7 +469,7 @@ widens a scope. Read this before changing a whitelisted method, a list hook, a r
   and `spk_ubah` for every owner and operator role: they never write those; `dokumen_spbe_ubah` and `dokumen_spbe_edit`
   for every role but Pertamina MOR and Admin SPBE, `_HANYA_MOR`: only the SPBE's MOR writes SPA/LO, Abel 2026-12-16). `TERKUNCI_SUMBER`: `alokasi_ubah` and `spk_ubah` cannot be
   turned on for anyone while a copy is connected (the copy owns them and pushes them every minute). `terkunci_peran()` adds, on
-  a cloud with a copy connected, `login` for Pertamina's three (`TERKUNCI_SALINAN`, "login di on-prem"): the screen locks it,
+  a cloud with a copy connected, `login` for Pertamina's three (`TERKUNCI_SALINAN`, "login di server Pertamina"): the screen locks it,
   `simpan` refuses turning it on (keeping a stored "on" is accepted, it is not enforced), and `akun._tanpa_login` refuses those roles
   at the sign-in, the per-request gate and `cek_user`/`cek_peran_baru` whatever is stored (leak hunt RISK 1). A disabled user may be
   saved on the cloud only when every refused role was held before the save (`cek_user`, RISK 4).
@@ -478,7 +478,7 @@ widens a scope. Read this before changing a whitelisted method, a list hook, a r
      needs (a set: any one; a tuple: every one, e.g. `bpt.asisten.unduh` needs `asisten` and `unduh`), and every route to it (v1, v2,
      `cmd`) because it resolves through `blokir.panggilan`; a report run or export by name through `LAPORAN_FITUR`. A refusal is a
      403 with `akses.TOLAK`. `akses.wajib(fitur)` is the same refusal first in the method itself: `cetak.pdf`, `_banyak` and `laporan`
-     (`unduh`), `unduh.tabel` (`unduh`; boot `bpt_unduh` only hides the button), `suara` (`suara`), `asisten._penanya` and `unduh` (`asisten`, `unduh`), `dasbor.data` (`dasbor`), `api.twin_snapshot`
+     (`unduh`), `unduh.buat` (`unduh`, then the screen's own switch in `laporan_layar`; the visit report also holds the gate's typed reasons, BAST/GI and stock totals, which Data Kendaraan does not draw but its roles read by DocPerm; boot `bpt_unduh` only hides the button), `suara` (`suara`), `asisten._penanya` and `unduh` (`asisten`, `unduh`), `dasbor.data` (`dasbor`), `api.twin_snapshot`
      and `peta` (`bpt_live`). The Asisten's `laporan_boleh` offers a report in `LAPORAN_FITUR` only with one of its features on, and
      `suara.sesi`, `alat`, `pilihan` and `pilih` refuse with `suara` off (`akses.wajib("suara")`; `bpt.suara.` needs `asisten` and `suara` in `METODE_FITUR`).
      `bpt.beranda.angka` (Desk home's figures) is not in `METODE_FITUR`: it checks `akses.boleh` per tile inside, so a feature that
