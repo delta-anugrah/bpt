@@ -213,49 +213,40 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   raw camera at `rtsp://127.0.0.1:8554/kamera` with no password (the PC template's `any` user, from `listen_ip` 127.0.0.1): fine
   on a personal Mac for a short test, then `turun`. The first pull through VPN, tunnel and camera may exceed the PC's 10 s
   `sourceOnDemandStartTimeout`: "Kamera tidak terjangkau" once, then "Coba lagi".
-  Copy-paste sequence, read against `bpt-bench-pembaruan` on Abel's Mac (2026-12-21, the bench prep and the login not run; the paths are that bench's and this
-  worktree's; the Mac must be on the Headscale VPN, `pc-spbe-01` is `100.64.0.1` in `~/.ssh/config`). One-time bench prep, first
-  terminal (that bench's `apps/bpt` symlink and `env/lib/python3.14/site-packages/bpt.pth` both point at a worktree that no longer
-  exists, so every `bench` command fails until both name this one; point them back at the pembaruan worktree afterwards; the site
-  already holds `bpt_mode` sumber, `bpt_cctv_url`, `bpt_cctv_kamera` and `bpt_cctv_kunci`, so the two `set-config` lines `naik`
-  prints are a no-op there):
+  Copy-paste sequence for Abel's Mac (rewritten 2026-12-26 for `bpt-bench` after the old `bpt-bench-pembaruan` was deleted; not
+  run since; the Mac must be on the Headscale VPN, `pc-spbe-01` is `100.64.0.1` in `~/.ssh/config`). `bpt-bench`'s `apps/bpt` is
+  the `bpt` checkout, so put the branch to test there. One-time bench prep, with `make dev` not running and `cloud2.localhost` not
+  used by another session (it already holds the CCTV keys, so the two `set-config` lines `naik` prints are a no-op):
   ```
-  B=~/Desktop/Projects/pertamina/bpt-bench-pembaruan
-  R=~/Desktop/Projects/pertamina/bpt-cctv
-  ln -sfn $R $B/apps/bpt
-  echo $R > $B/env/lib/python3.14/site-packages/bpt.pth
-  cd $B
-  redis-server config/redis_cache.conf --daemonize yes     # port 13021
-  redis-server config/redis_queue.conf --daemonize yes     # port 11021
+  cd ~/Desktop/Projects/pertamina/bpt-bench
+  redis-server config/redis_cache.conf --daemonize yes
+  redis-server config/redis_queue.conf --daemonize yes
   bench --site cloud2.localhost migrate
-  FRAPPE_BENCH_ROOT=$B bench build --app bpt               # apps/frappe there is another bench's symlink
+  bench build --app bpt
   bench --site cloud2.localhost execute bpt.cctv._uji_akun # the System Manager cek-cctv-desk-sm@contoh.test and the gate row UJBS
   ```
-  If Desk then shows no CSS (2026-12-21: `sites/assets/assets.json` kept old frappe/erpnext hashes while `apps/frappe` is
-  `bpt-bench`'s, rebuilt since), copy the `/assets/frappe/` and `/assets/erpnext/` entries of `bpt-bench/sites/assets/assets.json`
-  and `assets-rtl.json` into this bench's, then `bench --site cloud2.localhost clear-cache`.
   Then, each in its own terminal, in this order:
   ```
   ssh -o ExitOnForwardFailure=yes -N -L 18554:10.43.0.10:554 pc-spbe-01
   ```
   ```
-  cd ~/Desktop/Projects/pertamina/bpt-bench-pembaruan && bench --site cloud2.localhost serve --port 8037
+  cd ~/Desktop/Projects/pertamina/bpt-bench && bench --site cloud2.localhost serve --port 8037
   ```
   ```
-  cd ~/Desktop/Projects/pertamina/bpt-cctv && tools/cctv_lokal.sh naik --kamera-asli
+  cd ~/Desktop/Projects/pertamina/bpt && tools/cctv_lokal.sh naik --kamera-asli
   ```
   (a real terminal tab, not a `!` command: the prompt is hidden; type the code from the camera's sticker; wait for `kamera: OK`; on
   the 401 message check the code before running it again) and then, from the repo, the page's address signed in as that System
   Manager (a bench session, no OTP; the bench is named by `BPT_BENCH`):
   ```
-  BPT_BENCH=~/Desktop/Projects/pertamina/bpt-bench-pembaruan node tools/cctv_desk.mjs --url-saja
+  BPT_BENCH=~/Desktop/Projects/pertamina/bpt-bench node tools/cctv_desk.mjs --url-saja
   ```
   Open the printed `http://cloud2.localhost:8037/desk/cctv-gate?sid=...` in Chrome (it signs that browser in as the viewer), pick
   UJBS and wait up to about 25 s ("Menghubungkan..."); "Coba lagi" once if the camera was slow. When done:
   ```
-  cd ~/Desktop/Projects/pertamina/bpt-cctv && tools/cctv_lokal.sh turun
-  cd ~/Desktop/Projects/pertamina/bpt-bench-pembaruan && bench --site cloud2.localhost execute bpt.cctv._uji_hapus
-  redis-cli -p 13021 shutdown nosave; redis-cli -p 11021 shutdown nosave
+  cd ~/Desktop/Projects/pertamina/bpt && tools/cctv_lokal.sh turun
+  cd ~/Desktop/Projects/pertamina/bpt-bench && bench --site cloud2.localhost execute bpt.cctv._uji_hapus
+  redis-cli -p 13001 shutdown nosave; redis-cli -p 11001 shutdown nosave
   ```
   then Ctrl-C the ssh tunnel and the `bench serve`. Not covered by any automatic check: the bench prep, the real camera, the tunnel.
 - `node master_desk.mjs`: the page `master-spbe` in real Desk (2026-12-17; needs `bench start` and seed_demo's users). As mor3:
