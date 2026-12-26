@@ -1,9 +1,10 @@
 // Panduan (the tutorial, public/js/panduan/) in real Desk on bpt.localhost:8001 (Abel 2026-12-26; env CRAWL_SITE, BPT_PORT,
-// BPT_CHROME). Needs `bench start`, a fresh `bench build --app bpt` and seed_demo's demo users. `panduan_desk.mjs [user-part] [mission]`
+// BPT_CHROME). Needs `bench start`, a fresh `bench build --app bpt` and seed_demo's demo users;
+// CRAWL_SITE=<a mode sumber dev site> runs the cloud's accounts. `panduan_desk.mjs [user-part] [mission]`
 // runs one account or one mission; LEBAR=390 or 1440 one width; GERAK=1 with the animations.
 //   Every account below does every mission it is offered, at 1440 and 390 px, pressing what is lit and "Lanjut" like a hand:
-//   no step may end in "Tutorial terhenti"; a card shows only once its page has loaded, inside the window, not over the light;
-//   nothing is written (any saving request fails the run); the mission counts as done; Keluar tutorial, the home card,
+//   no step may end in "Panduan terhenti"; a card shows only once its page has loaded, inside the window, not over the light;
+//   nothing is written (any saving request fails the run); the mission counts as done; Keluar panduan, the home card,
 //   Nanti saja and the sidebar's link work; the words hold no em dash or "nggak".
 // Fails on any dialog, JS error or HTTP 4xx/5xx. Stills to out/panduan_*.jpg. Last line `panduan_desk: lulus`.
 import {chromium} from 'playwright-core';
@@ -23,6 +24,16 @@ const AKUN = {
   'operator@sumedang.test': [['kenalan', 'bpt-live', 'laporan'], ['spbe-live', 'spa-lo', 'impor-excel', 'cctv', 'spk', 'akun-pertamina']],
   'operator@chunur.test': [['kenalan', 'spbe-live'], ['bpt-live', 'laporan', 'alokasi', 'spk', 'surat-jalan', 'stok', 'cctv', 'impor-excel']],
 };
+// throwaway accounts for the roles seed_demo has none for, made before the run and deleted after it: [roles, site code or MOR]
+const SEMENTARA = {
+  'admin.spbe@panduan.test': [['Admin SPBE'], 'UJBS'],
+  'pemilik.spbe@panduan.test': [['Pemilik SPBE'], 'UJBS'],
+  'pemilik.pro@panduan.test': [['Pemilik BPT'], 'SMD', 'pro'],
+};
+const SEMENTARA_CLOUD = {
+  'admin.pertamina@panduan.test': [['Admin Pertamina', 'Pertamina'], ''],
+  'mor.cloud@panduan.test': [['Pertamina MOR'], 3],
+};
 const py = code => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe\nfrappe.init(site=${JSON.stringify(SITE)}, sites_path=".")\nfrappe.connect()\n${code}`],
   {cwd: BENCH + '/sites', stdio: ['ignore', 'pipe', 'pipe']}).toString().trim().split('\n').pop();
 // a second run signing the same account in at once clashes on tabUser (error 1020): try again
@@ -31,6 +42,35 @@ const masuk = user => py(`from frappe.auth import CookieManager, LoginManager
 frappe.utils.set_request(path="/"); frappe.local.cookie_manager = CookieManager(); frappe.local.login_manager = LoginManager()
 frappe.flags.bpt_sesi_bench = True
 frappe.local.login_manager.login_as(${JSON.stringify(user)}); frappe.db.commit(); print(frappe.session.sid)`);
+const CLOUD = py('print(frappe.conf.get("bpt_mode") or "tunggal")') === 'sumber';
+const baru = CLOUD ? SEMENTARA_CLOUD : SEMENTARA;
+Object.assign(AKUN, CLOUD ? {
+  'admin.pertamina@panduan.test': [['kenalan', 'akun-pertamina'], ['stok', 'impor-excel']],
+  'mor.cloud@panduan.test': [['kenalan', 'spk', 'alokasi', 'spa-lo'], ['stok', 'akun-pertamina']],
+} : {
+  'admin.spbe@panduan.test': [['kenalan', 'data-master', 'tambah-data', 'spa-lo', 'buat-spa-lo', 'impor-excel'], ['bpt-live', 'spbe-live', 'cctv', 'stok', 'laporan', 'akun-operator']],
+  'pemilik.spbe@panduan.test': [['kenalan', 'spbe-live', 'kunjungan'], ['bpt-live', 'laporan', 'alokasi', 'stok', 'surat-jalan', 'tambah-data', 'cctv']],
+  'pemilik.pro@panduan.test': [['kenalan', 'laporan', 'alokasi'], ['bpt-live', 'stok', 'surat-jalan', 'stasiun', 'spbe-live']],
+});
+if (CLOUD) for (const u of ['pertamina@contoh.test', 'mor3@contoh.test', 'operator@chunur.test']) delete AKUN[u]; // not on a cloud site
+if (CLOUD) AKUN['pemilik@sumedang.test'][0].push('akun-operator');
+const buang = () => py(`import json
+for u in json.loads(${JSON.stringify(JSON.stringify(Object.keys(baru)))}):
+    if frappe.db.exists("User", u):
+        frappe.db.delete("User Permission", {"user": u}); frappe.delete_doc("User", u, force=True, ignore_permissions=True, delete_permanently=True)
+frappe.db.commit(); print("ok")`);
+const siapkan = () => py(`import json
+from bpt import peran, setup
+frappe.set_user("Administrator")
+for u, (roles, di, *lain) in json.loads(${JSON.stringify(JSON.stringify(baru))}).items():
+    if not frappe.db.exists("User", u):
+        setup._pengguna(u, u.split("@")[0].replace(".", " ").title(), "", roles)
+    if isinstance(di, int): frappe.db.set_value("User", u, "bpt_mor", f"MOR {di}"); peran.atur_mor(u, di)
+    elif di:
+        pf = frappe.db.get_value("Plant Floor", {"bpt_kode": di}, ["name", "company"], as_dict=True)
+        peran.atur(u, pf.company, None if roles[0].startswith("Pemilik") else pf.name)
+    if lain: frappe.db.delete("Has Role", {"parent": u, "role": peran.MAX})  # what package Pro leaves an owner
+frappe.db.commit(); frappe.clear_cache(); print("ok")`);
 mkdirSync(OUT, {recursive: true});
 const browser = await chromium.launch({executablePath: process.env.BPT_CHROME || undefined, headless: true, args: ['--use-angle=metal', '--enable-gpu']});
 const fails = [], check = (ok, what) => { if (!ok) { fails.push(what); console.log('  GAGAL ' + what); } }, sids = [];
@@ -85,9 +125,16 @@ async function jalankan(page, id, siapa, foto) {
     if (!k) { check(false, `${siapa} ${id}: stuck after ${lalu} (${await page.evaluate(() => location.pathname + location.search)})`); break; }
     lalu = `${k.kind}/${k.step}`;
     jejak.push(k.step || k.kind);
-    if (foto) await page.screenshot({path: `${OUT}panduan_${foto}_${id}_${String(++n).padStart(2, '0')}_${k.step || k.kind}.jpg`, type: 'jpeg', quality: 70});
+    if (foto) await page.screenshot({path: `${OUT}panduan_${foto}_${id}_${String(++n).padStart(2, '0')}_${(k.step || k.kind).replace(/[^\w-]+/g, "_")}.jpg`, type: 'jpeg', quality: 70});
     if (k.kind === 'lost') { check(false, `${siapa} ${id}: lost after ${jejak.at(-2)} (${await page.evaluate(() => location.pathname + location.search)})`); break; }
     if (k.kind === 'end') break;
+    // every bold word names something: is it on the screen too (else it is only listed, for a human to judge)
+    const hilang = await page.evaluate(() => {
+      const semua = [], jalan = n => { for (const e of n.querySelectorAll('*')) { if (e.closest?.('.bpt-tour')) continue; if (e.shadowRoot) jalan(e.shadowRoot);
+        if (!e.checkVisibility()) continue; for (const t of [e.placeholder, e.title, e.ariaLabel, e.tagName === 'SELECT' && [...e.options].map(o => o.text).join(' '), ...[...e.childNodes].filter(x => x.nodeType === 3).map(x => x.data)]) if (t) semua.push(t); } };
+      jalan(document); const layar = semua.join(' ').replace(/\s+/g, ' ').toLowerCase();
+      return [...document.querySelectorAll('.bpt-tour-card p b')].map(b => b.textContent).filter(t => !layar.includes(t.toLowerCase())); });
+    if (hilang.length) console.log(`  kata ${siapa} ${id}/${k.step}: not on the screen: ${hilang.join(' | ')}`);
     ditekan = Date.now();
     if (k.tekan) await page.mouse.click(k.x, k.y);
     else await page.click('.bpt-tour-card .utama');
@@ -105,6 +152,7 @@ async function jalankan(page, id, siapa, foto) {
 }
 
 try {
+  if (Object.keys(baru).some(u => u.includes(SIAPA))) siapkan();
   for (const [user, [wajib, larang]] of Object.entries(AKUN)) {
     if (!user.includes(SIAPA)) continue;
     for (const lebar of LEBAR) {
@@ -116,7 +164,7 @@ try {
       check(wajib.every(m => misi.includes(m)), `${siapa}: missing ${wajib.filter(m => !misi.includes(m))}`);
       check(!larang.some(m => misi.includes(m)), `${siapa}: must not have ${larang.filter(m => misi.includes(m))}`);
       if (!MISI) {
-        // the home card: Mulai opens the first mission, Keluar tutorial leaves it, and the card is gone for good
+        // the home card: Mulai opens the first mission, Keluar panduan leaves it, and the card is gone for good
         await page.screenshot({path: `${OUT}panduan_${siapa}_depan.jpg`, type: 'jpeg', quality: 80});
         check(await page.$('.bpt-panduan-ajak'), `${siapa}: no invitation on the home`);
         await page.click('.bpt-panduan-ajak .btn-primary');
@@ -144,9 +192,10 @@ try {
     }
   }
 } catch (e) {
-  fails.push(String(e.message || e).slice(0, 400));
+  fails.push(String(e.message || e).slice(-700));
 } finally {
   await browser.close();
+  if (Object.keys(baru).some(u => u.includes(SIAPA))) buang();
   py(`for s in ${JSON.stringify(sids)}: frappe.db.delete("Sessions", {"sid": s}); frappe.cache.hdel("session", s)\nfrappe.db.commit()`);
 }
 if (fails.length) { console.log('\n' + fails.join('\n')); console.log('panduan_desk: gagal'); process.exit(1); }

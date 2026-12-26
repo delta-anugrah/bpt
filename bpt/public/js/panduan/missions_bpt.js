@@ -13,7 +13,7 @@ const live = {
 	id: "bpt-live",
 	group: "BPT",
 	when: (c) => c.fitur("bpt_live") && c.page("bpt-live"),
-	title: "Melihat bengkel di BPT Live",
+	title: "Lihat bengkel dalam 3D",
 	about: "Lihat isi bengkel dalam bentuk 3D, lengkap dengan angka hari ini.",
 	done: "Layarnya bisa digeser untuk melihat dari sisi lain, dan diperbesar pakai roda mouse atau dua jari.",
 	steps: () => [
@@ -23,7 +23,7 @@ const live = {
 			route: ["bpt-live"],
 			target: `${LIVE}.kembali`,
 			title: "Tombol kembali",
-			body: "Tombol ini mundur satu langkah: dari bengkel ke peta, lalu keluar dari BPT Live. Ingat tempatnya, karena menu samping tidak tampil di sini.",
+			body: "Tombol ini untuk mundur, sampai keluar dari BPT Live. Ingat tempatnya, karena menu samping tidak tampil di sini.",
 		},
 		{
 			id: "mor",
@@ -53,6 +53,7 @@ const live = {
 		{
 			id: "angka",
 			target: `${LIVE}#kpis`,
+			optional: true, // a region without a BPT stays on the map
 			title: "Angka hari ini",
 			body: "Lihat berapa tabung yang dikerjakan dan berapa yang lolos. Tanggal datanya tertulis di sini juga.",
 		},
@@ -86,7 +87,7 @@ const reports = {
 	id: "laporan",
 	group: "BPT",
 	when: (c) => c.fitur("dasbor") || c.fitur("rekap") || c.fitur("status_stasiun"),
-	title: "Membaca laporan",
+	title: "Baca Laporan BPT",
 	about: "Lihat hasil kerja bengkel dalam grafik dan tabel.",
 	done: "Semua laporan ini ada di ikon Laporan, tinggal ganti tanggalnya.",
 	steps: (c) => {
@@ -94,7 +95,7 @@ const reports = {
 			id: "unduh",
 			target: `${REPORT} .inner-group-button[data-label="Unduh"]`,
 			optional: true,
-			title: "Simpan ke komputer",
+			title: "Simpan laporannya",
 			body: "Lewat <b>Unduh</b>, laporan yang sedang tampil bisa disimpan jadi <b>Excel</b> atau <b>PDF</b>. Saringannya ikut terbawa.",
 		};
 		return [
@@ -164,7 +165,7 @@ const history = {
 	id: "riwayat-tabung",
 	group: "BPT",
 	when: (c) => c.fitur("retest"),
-	title: "Mencari riwayat tabung",
+	title: "Cari riwayat tabung",
 	about: "Cari satu tabung, lalu lihat kapan dites dan apa hasilnya.",
 	done: "Kalau ada yang tanya soal satu tabung, tinggal cari kodenya di sini.",
 	steps: (c) => [
@@ -221,7 +222,7 @@ const allocation = {
 	id: "alokasi",
 	group: "BPT",
 	when: (c) => c.fitur("alokasi_lihat"),
-	title: "Melihat alokasi tabung",
+	title: "Cek alokasi tabung",
 	about: "Lihat jatah tabung per hari untuk tiap BPT.",
 	done: (c) =>
 		c.fitur("alokasi_ubah")
@@ -232,15 +233,16 @@ const allocation = {
 			id: "tabel",
 			route: ["List", "Alokasi Tabung", "Report"],
 			target: `${list("Alokasi Tabung")} .datatable .dt-row-header`,
+			optional: true, // no rows, no table
 			title: "Cara membaca tabelnya",
 			body: "Satu baris berarti satu BPT. <b>Alokasi (tabung/hari)</b> adalah jatah per harinya, dan <b>Annealing</b> dicentang kalau bengkelnya punya proses itu.",
 		},
 		c.menu("Alokasi Tabung", "Alokasi Tabung"),
-		{
+		c.anyRole("Pertamina", "Pertamina MOR", "System Manager") && { // an owner has one row, nothing to look for
 			id: "cari",
 			target: `${list("Alokasi Tabung")} .page-form`,
 			title: "Cari BPT",
-			body: search(c, "Pilih <b>MOR</b> untuk melihat satu wilayah saja, atau pakai <b>Filter</b> untuk mencari yang lain."),
+			body: search(c, `Isi nama BPT di kotak <b>ID</b>.${c.anyRole("Pertamina", "System Manager") ? " Pilih <b>MOR</b> untuk melihat satu wilayah saja." : ""}`),
 		},
 		c.fitur("alokasi_ubah") && {
 			id: "ubah",
@@ -251,10 +253,10 @@ const allocation = {
 		},
 		{
 			id: "banyak",
-			target: `${list("Alokasi Tabung")} .list-paging-area`,
+			target: `${list("Alokasi Tabung")} .list-paging-area .btn-more`,
 			optional: true,
 			title: "Tampilkan lebih banyak",
-			body: "Belum semua baris tampil? Pilih <b>100</b> atau tekan <b>Muat lebih banyak</b>.",
+			body: "Belum semua baris tampil? Tekan <b>Muat lebih banyak</b>.",
 		},
 	],
 };
@@ -263,7 +265,7 @@ const orders = {
 	id: "spk",
 	group: "BPT",
 	when: (c) => c.fitur("spk_lihat"),
-	title: "Surat Perintah Kerja (SPK)",
+	title: "Cek Surat Perintah Kerja (SPK)",
 	about: "Lihat SPK tiap BPT dan buka dokumennya.",
 	done: "SPK lama tetap ada di daftar, jadi riwayatnya bisa dilihat kapan saja.",
 	steps: (c) => {
@@ -274,7 +276,7 @@ const orders = {
 				route: ["List", "Surat Perintah Kerja", "List"],
 				target: `${list("Surat Perintah Kerja")} .page-form`,
 				title: "Cari SPK",
-				body: search(c, "Pilih <b>BPT</b> atau <b>MOR</b> untuk mencari suratnya."),
+				body: search(c, "Isi <b>Nomor SPK</b>, atau pilih <b>BPT</b>-nya."),
 			},
 			c.menu("Surat Perintah Kerja", "Surat Perintah Kerja"),
 			{
@@ -327,7 +329,7 @@ const stations = {
 	id: "stasiun",
 	group: "BPT",
 	when: (c) => c.fitur("stasiun") && c.anyRole("Pemilik BPT", "BPT User", "System Manager"),
-	title: "Mencatat stasiun berhenti",
+	title: "Catat stasiun berhenti",
 	about: "Ganti status stasiun waktu mesinnya rusak atau dirawat.",
 	done: "Jangan lupa kembalikan statusnya ke Produksi begitu stasiunnya jalan lagi.",
 	steps: (c) => [
@@ -385,7 +387,7 @@ const stock = {
 	id: "stok",
 	group: "BPT",
 	when: (c) => c.fitur("stok"),
-	title: "Mengecek stok gudang",
+	title: "Cek stok gudang",
 	about: "Lihat sisa barang di gudang dan keluar masuknya.",
 	done: "Mau tahu sisanya, buka Stok Gudang. Mau tahu ke mana perginya, buka Buku Stok.",
 	steps: (c) => [
@@ -402,7 +404,7 @@ const stock = {
 			target: `${REPORT} .datatable .dt-row-header`,
 			optional: true,
 			title: "Cara membacanya",
-			body: "Satu baris berarti satu barang di satu gudang. Geser ke kanan untuk melihat jumlahnya.",
+			body: "Satu baris berarti satu barang. Sisanya ada di kolom <b>Jumlah Sekarang</b>, geser ke kanan kalau belum kelihatan.",
 		},
 		{
 			id: "buku",
@@ -436,7 +438,7 @@ const delivery = {
 	id: "surat-jalan",
 	group: "BPT",
 	when: (c) => c.fitur("kirim"),
-	title: "Membuat surat jalan",
+	title: "Buat surat jalan",
 	about: "Kenali cara mengirim tabung yang sudah lulus ke pelanggan.",
 	done: "Kalau telanjur salah kirim, buka suratnya lalu Batalkan. Tabungnya kembali jadi Siap Kirim.",
 	steps: (c) => [
