@@ -3,7 +3,7 @@ import { find } from "./sight.js";
 import { Stage } from "./stage.js";
 
 const NOTHING = { target: null, done: null, open: false, optional: false };
-const BURST_MS = 1000; // quick clicks on something else must not hit the card's "Keluar tutorial" that came up there
+const BURST_MS = 1000; // quick clicks on something else must not hit the card's "Keluar panduan" that came up there
 
 /** The page the browser is on is the one the step is about. */
 function onRoute({ route, query }) {
@@ -65,6 +65,7 @@ const words = (title, body) => {
 /** Runs `mission` with its context `c`. hooks: {onEnd, onList, onOpen(mission), following}. Returns {stop}. */
 export function run(mission, c, { onEnd, onList, onOpen, following }) {
 	const steps = mission.steps(c).flat(Infinity).filter(Boolean);
+	const absent = new Set(); // optional steps passed over: "Langkah 2 dari 9" counts only what is shown
 	let page = { kind: "step", at: 0 };
 	let coming = page;
 
@@ -109,6 +110,10 @@ export function run(mission, c, { onEnd, onList, onOpen, following }) {
 		coming = to;
 		stage.next(sceneOf(to));
 	};
+	const skip = () => {
+		if (coming === page) absent.add(page.at);
+		forward();
+	};
 	const forward = () => {
 		if (page.kind !== "step") return;
 		const at = page.at + 1;
@@ -122,9 +127,11 @@ export function run(mission, c, { onEnd, onList, onOpen, following }) {
 		if (step) {
 			const head = document.createElement("div");
 			head.className = "bpt-tour-head";
-			for (const t of [mission.title, `Langkah ${page.at + 1} dari ${steps.length}`]) head.append(Object.assign(document.createElement("span"), { textContent: t }));
-			const bar = Object.assign(document.createElement("progress"), { max: steps.length, value: page.at + 1, ariaHidden: "true" });
-			acts.append(button("Keluar tutorial", "btn-link bpt-tour-leave", leave));
+			const nth = page.at + 1 - absent.size;
+			const of = steps.length - absent.size;
+			for (const t of [mission.title, `Langkah ${nth} dari ${of}`]) head.append(Object.assign(document.createElement("span"), { textContent: t }));
+			const bar = Object.assign(document.createElement("progress"), { max: of, value: nth, ariaHidden: "true" });
+			acts.append(button("Keluar panduan", "btn-link bpt-tour-leave", leave));
 			if (step.act === "tap") acts.append(Object.assign(document.createElement("span"), { className: "bpt-tour-ask", textContent: "Tekan yang menyala" }));
 			else acts.append(button("Lanjut", "btn-primary utama", forward));
 			card.replaceChildren(head, bar, ...words(step.title, step.body), acts);
@@ -135,7 +142,7 @@ export function run(mission, c, { onEnd, onList, onOpen, following }) {
 			card.replaceChildren(...words("Misi selesai", done), acts);
 		} else {
 			acts.append(button("Daftar misi", "btn-default", leave), button("Ulangi misi", "btn-primary utama", () => go(mission)));
-			card.replaceChildren(...words("Tutorial terhenti", "Bagian layar yang mau ditunjukkan tidak muncul. Ulangi misi ini dari awal, tidak ada data yang berubah."), acts);
+			card.replaceChildren(...words("Panduan terhenti", "Bagian layar yang mau ditunjukkan tidak muncul. Ulangi misi ini dari awal, tidak ada data yang berubah."), acts);
 		}
 		card.setAttribute("aria-label", mission.title);
 		card.dataset.kind = page.kind;
@@ -176,7 +183,7 @@ export function run(mission, c, { onEnd, onList, onOpen, following }) {
 			enter(page);
 		},
 		met: forward,
-		skip: forward,
+		skip,
 		lost: () => {
 			coming = { kind: "lost" };
 		},

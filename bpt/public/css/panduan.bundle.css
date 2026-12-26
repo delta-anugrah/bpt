@@ -180,20 +180,25 @@ html[data-tour]:not(:has(.bpt-tour-card[data-step="asisten"])) #bpt-asisten { vi
 .bpt-panduan-ajak b { display: block; font-size: 1rem; color: var(--text-color); }
 .bpt-panduan-ajak span { color: var(--text-muted); }
 .body-sidebar .bpt-panduan-link {
+	/* in line with Frappe's "Tutup sidebar" under it */
 	display: flex;
 	align-items: center;
-	gap: 8px;
+	justify-content: flex-start;
+	gap: 10px;
 	width: 100%;
-	padding: 6px 8px;
+	margin-bottom: 8px;
+	padding: 0;
 	border: 0;
 	background: none;
-	color: var(--text-color);
-	font-size: var(--text-base);
+	color: inherit;
+	font-size: var(--text-sm);
 	text-align: left;
 	border-radius: var(--border-radius);
 	overflow: hidden;
 	white-space: nowrap;
 }
+.body-sidebar .bpt-panduan-link svg { flex: 0 0 auto; margin: 0; }
+.body-sidebar .bpt-panduan-link span { flex: 0 1 auto; width: auto; margin: 0; }
 .body-sidebar .bpt-panduan-link:hover { background: var(--fg-hover-color); }
 .body-sidebar-container:not(.expanded) .bpt-panduan-link span { display: none; }
 @media (max-width: 575px) {

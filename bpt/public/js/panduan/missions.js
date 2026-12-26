@@ -3,7 +3,7 @@
 // switch a System Manager moves moves the guide too. Practice never saves anything: no step lights a button that writes.
 import bpt from "./missions_bpt.js";
 import spbe from "./missions_spbe.js";
-import { find } from "./sight.js";
+import { find, inTable } from "./sight.js";
 
 const esc = (t) => frappe.utils.escape_html(t);
 
@@ -36,10 +36,10 @@ export function context() {
 const TILES = {
 	BPT: ["BPT", "Kondisi bengkel secara langsung: peta, gambar 3D, dan status setiap stasiun."],
 	Laporan: ["Laporan", "Grafik dan rekap hasil retest tabung setiap hari."],
-	Alokasi: ["Alokasi", "Jumlah tabung per hari untuk setiap BPT, dan Surat Perintah Kerja (SPK)."],
+	Alokasi: ["Alokasi", "Jatah tabung per hari untuk setiap BPT."],
 	Manufacturing: ["Stasiun", "Daftar stasiun kerja dan catatan kapan stasiun berhenti."],
 	Stock: ["Persediaan", "Stok tabung dan bahan, juga Surat Jalan untuk pengiriman."],
-	SPBE: ["SPBE", "Semua tentang SPBE: kondisi langsung, dokumen SPA/LO, dan truk yang datang."],
+	SPBE: ["SPBE", "Semua tentang SPBE: dokumen SPA/LO, truk yang datang, dan datanya."],
 	Pengguna: ["Pengguna", "Tambah akun, atau bantu yang lupa sandi."],
 	Developer: ["Developer", "Setelan sistem, khusus tim BPT Auto."],
 };
@@ -54,12 +54,14 @@ const kenalan = {
 	done: "Sekarang tahu letak semuanya. Lanjutkan ke misi berikutnya, satu misi untuk satu halaman.",
 	steps: (c) => {
 		const start = WITH_MENU.find(c.page);
-		const tiles = Object.entries(TILES).map(([id, [name, body]]) => ({
+		// the home's own tiles in the home's order; a home not drawn yet gets them all and passes over what is not there
+		const drawn = [...document.querySelectorAll(".bpt-beranda .desktop-icon")].map((t) => t.dataset.id).filter((id) => TILES[id]);
+		const tiles = (drawn.length ? drawn : Object.keys(TILES)).map((id) => [id, TILES[id]]).map(([id, [name, body]]) => ({
 			id: `kotak-${id}`,
 			target: `.desktop-icon[data-id="${id}"]`,
 			optional: true,
 			title: name,
-			body,
+			body: id === "Alokasi" && c.fitur("spk_lihat") ? `${body} Surat Perintah Kerja (SPK) juga di sini.` : body,
 		}));
 		return [
 			{ id: "halo", route: [""], target: ".bpt-sapa h1", title: "Selamat datang", body: "Ini halaman depan BPT Auto. Ikuti bagian yang <b>menyala</b>, satu per satu. Panduan ini tidak mengubah data apa pun." },
@@ -71,7 +73,7 @@ const kenalan = {
 				{ id: "menu", route: [start], target: ".body-sidebar .sidebar-items", optional: true, title: "Menu", body: "Daftar halaman ada di sini. Isinya <b>berbeda untuk setiap akun</b>, sesuai pekerjaannya." },
 				{ id: "akun", target: ".body-sidebar .dropdown-navbar-user", optional: true, title: "Akun ini", body: "Tekan nama ini untuk ganti sandi atau keluar.",
 					leave: () => c.phone && frappe.app.sidebar.close() },
-				{ id: "pulang", target: byText(".page-head .navbar-breadcrumbs li a", /^$|desktop|beranda/i), optional: true, act: "tap", done: ".bpt-sapa", title: "Kembali ke depan", body: "Tersesat? Ikon rumah ini selalu membawa pulang ke halaman depan. Coba tekan." },
+				{ id: "pulang", target: byText(".page-head .navbar-breadcrumbs li a", /^$|desktop|beranda/i), optional: true, act: "tap", done: ".bpt-sapa", title: "Kembali ke depan", body: "Tersesat? Tombol ini selalu membawa pulang ke halaman depan. Coba tekan." },
 			],
 			{ id: "panduan", route: [""], target: ".bpt-panduan-buka", optional: true, title: "Panduan selalu ada", body: "Lupa caranya? Buka lagi tombol <b>Panduan</b> ini kapan saja." },
 		];
@@ -79,22 +81,26 @@ const kenalan = {
 };
 
 /** Akun Operator and Akun Pertamina: the same screen for two managers. */
+const FORM = ".modal.show .modal-body";
+const closeForm = () => $(".modal.show").modal("hide");
 const akun = (id, page, fitur, title, add, who, scope) => ({
 	id,
 	group: "Akun",
 	when: (c) => c.page(page) && c.fitur(fitur),
 	title,
 	about: `Tambah akun ${who}, dan bantu yang lupa sandi atau ganti HP.`,
-	done: "Kalau ada yang tidak bisa masuk: <b>lupa sandi</b> pakai Sandi sementara, <b>ganti HP</b> pakai Reset OTP.",
+	done: "Kalau ada yang tidak bisa masuk, buka <b>Kelola</b>: <b>Sandi sementara</b> untuk yang lupa sandi, <b>Reset OTP</b> untuk yang ganti HP.",
 	steps: (c) => [
-		{ id: "daftar", route: [page], target: () => find(".bpt-pengguna table") || find(".bpt-pengguna .tabel"), title: "Daftar akun", body: `Semua akun ${who} ada di sini. ${scope}` },
+		{ id: "daftar", route: [page], target: ".bpt-pengguna .fio-kartu:has(.tabel)", title: "Daftar akun", body: `Semua akun ${who} ada di sini. ${scope}` },
 		c.menu(page, title),
-		{ id: "tambah", target: byText(".page-head button", new RegExp(`^${add}$|^Tambah$`)), act: "tap", done: ".modal.show .modal-body", optional: true, title: `Tombol ${add}`, body: "Ada orang baru? Mulai dari sini. Coba tekan, <b>belum ada yang tersimpan</b>." },
-		{ id: "formulir", target: ".modal.show .modal-body", optional: true, title: "Isi data orangnya", body: "Isi email dan namanya, lalu pilih tempat atau perannya. Setelah disimpan, muncul <b>sandi sementara</b> untuk diberikan ke orangnya.",
-			leave: () => $(".modal.show").modal("hide") },
-		{ id: "ubah", target: byText(".bpt-pengguna button", /^Ubah$/), optional: true, title: "Ubah", body: "Salah nama, pindah tempat, atau sudah tidak bekerja lagi? Ubah di sini. Akun yang tidak dipakai cukup <b>dimatikan</b>." },
-		{ id: "sandi", target: byText(".bpt-pengguna button", /^Sandi sementara$/), optional: true, title: "Lupa sandi", body: "Tombol ini membuat sandi baru yang berlaku <b>24 jam</b>. Orangnya wajib menggantinya saat masuk." },
-		{ id: "otp", target: byText(".bpt-pengguna button", /^Reset OTP$/), optional: true, title: "Ganti HP", body: "Kode OTP ada di HP orangnya. Kalau HP-nya ganti atau hilang, tekan ini supaya ia bisa <b>scan QR baru</b> saat masuk." },
+		{ id: "tambah", target: ".bpt-pengguna .tambah", act: "tap", done: FORM, title: `Tombol ${add}`, body: "Ada orang baru? Mulai dari sini. Coba tekan, <b>belum ada yang tersimpan</b>." },
+		{ id: "formulir", target: FORM, optional: true, title: "Isi data orangnya", body: "Isi email dan namanya, lalu lengkapi pilihan di bawahnya. Setelah disimpan, muncul <b>sandi sementara</b> untuk diberikan ke orangnya.",
+			leave: closeForm },
+		{ id: "kelola", target: inTable(".bpt-pengguna .tabel [data-email]"), act: "tap", done: `${FORM} .bpt-masuk`, optional: true, title: "Kelola satu akun", body: "Mau mengubah akun yang sudah ada? Tekan <b>Kelola</b> di barisnya." },
+		{ id: "aktif", target: `${FORM} .frappe-control[data-fieldname="aktif"]`, optional: true, title: "Orangnya sudah tidak bekerja", body: "Hapus centang <b>Aktif</b>, lalu simpan. Akunnya tidak bisa dipakai masuk lagi, tapi catatannya tetap ada." },
+		{ id: "sandi", target: `${FORM} [data-a="sandi"]`, optional: true, title: "Lupa sandi", body: "Tombol ini membuat sandi baru yang berlaku <b>24 jam</b>. Orangnya wajib menggantinya saat masuk." },
+		{ id: "otp", target: `${FORM} [data-a="2fa"]`, optional: true, title: "Ganti HP", body: "Kode OTP ada di HP orangnya. Kalau HP-nya ganti atau hilang, tekan ini. Saat masuk nanti, <b>kode QR baru</b> muncul untuk discan.",
+			leave: closeForm },
 	],
 });
 

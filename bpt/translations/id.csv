@@ -33,7 +33,7 @@ Connections,Koneksi
 Sessions,Sesi
 Basic Info,Info Dasar
 Middle Name,Nama Tengah
-Login with Email Link,Masuk dengan Tautan Surel
+Login with Email Link,Masuk dengan Tautan Email
 Send login link,Kirim tautan masuk
 Forgot Password,Lupa Kata Sandi
 Reset Password,Atur Ulang Kata Sandi
@@ -220,3 +220,31 @@ Invalid Login. Try again.,Gagal masuk. Coba lagi.
 Add row,Tambah baris
 Add multiple,Tambah banyak
 Upload,Unggah
+Create New,Buat Baru
+Create New,Buat Baru,Create a new document from list view
+Create a new {0},Buat {0} baru,Create a new document from list view
+Attach,Lampirkan
+Automatically applied a filter for recent data. You can disable this behavior from the list view settings.,"Daftar ini cuma menampilkan data terbaru. Untuk melihat semuanya, hapus Filter-nya."
+Material Receipt,Barang Masuk
+Material Issue,Barang Keluar
+Other Info,Info Lainnya
+No rows,Belum ada baris
+Set Target Warehouse,Gudang Tujuan
+Update Rate and Availability,Perbarui harga dan stok
+Edit Posting Date and Time,Ubah tanggal dan waktu
+Rounding Adjustment,Pembulatan
+Total Outgoing Value (Consumption),Total Nilai Keluar
+Total Incoming Value (Receipt),Total Nilai Masuk
+Total Value Difference (Incoming - Outgoing),Selisih Nilai (Masuk - Keluar)
+Basic Rate (as per Stock UOM),Harga Dasar
+Total Taxes and Charges,Total Pajak dan Biaya
+Total Taxes and Charges (Company Currency),Total Pajak dan Biaya
+Run parallel job cards in a workstation,Berapa pekerjaan yang bisa jalan bersamaan di stasiun ini
+Actual Qty,Jumlah Sekarang
+Planned Qty,Jumlah Direncanakan
+Requested Qty,Jumlah Diminta
+Projected Qty,Perkiraan Jumlah
+Item valuation reposting in progress. Report might show incorrect item valuation.,"Nilai barang sedang dihitung ulang, jadi angka nilainya bisa berubah."
+Create your first {0},Buat {0} pertama,Create a new document from list view
+Email,Email
+Refreshing,Memuat,Document count in list view

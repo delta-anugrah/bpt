@@ -223,6 +223,8 @@ html:not([data-theme="dark"]) body.bpt-fiori .indicator-pill.darkgrey { backgrou
 /* paging: 20/100/500/2500 as a Fiori segmented button, "Muat lebih banyak" as a transparent (ghost) button */
 body.bpt-fiori .frappe-list .list-paging-area {
 	padding: 0.5rem 0.75rem;
+	flex-wrap: wrap; /* on a phone "Muat lebih banyak" ran off the screen */
+	row-gap: 0.25rem;
 }
 html:not([data-theme="dark"]) body.bpt-fiori .frappe-list .list-paging-area {
 	background: var(--fio-card);
