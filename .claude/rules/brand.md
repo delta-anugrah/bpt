@@ -139,6 +139,8 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   never `<input type="date">`. It also patches `ControlDatetime.update_datepicker_position`: Frappe never told a
   Datetime's calendar the field's first value, so opening it emptied the field (Buat SPA/LO's "Berlaku sampai").
   Test `node tools/tanggal_desk.mjs`.
+- A Float box leaves out empty decimals (`brand.bundle.js`, `ControlFloat.format_for_input`, Abel 2026-12-27): 560 showed as
+  "560,000", which reads as 560 thousand. Real decimals stay. Test `node tools/dokumen_desk.mjs` (the quantity box).
 - A list Desk shows under two sidebars is titled by the sidebar's own item (`brand.bundle.js`, Plant Floor: Daftar SPBE or
   Daftar BPT; Abel 2026-12-27). The gate DocType SPBE's list is titled "Gate SPBE" and hides the name column (its Kode).
 - Badge colours (Abel 2026-12-14): `public/js/warna.bundle.js` (app_include_js, loaded first) holds `bpt.warna.WARNA`, one

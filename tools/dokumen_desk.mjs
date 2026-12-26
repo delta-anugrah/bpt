@@ -83,6 +83,10 @@ async function alur(user, siapa) {
   await page.waitForFunction(() => document.querySelectorAll('.modal.show select[data-fieldname=company_id] option').length > 0, null, {timeout: 10000});
   await page.fill('.modal.show input[data-fieldname=number]', nomor);
   await page.fill('.modal.show input[data-fieldname=qty]', '120');
+  await page.press('.modal.show input[data-fieldname=qty]', 'Tab');
+  await page.waitForTimeout(500);
+  const jumlah = await page.inputValue('.modal.show input[data-fieldname=qty]');
+  check(jumlah === '120', `${siapa}: the quantity box shows "${jumlah}", not "120"`);
   await page.screenshot({path: OUT + `dokumen_${siapa}_buat.jpg`, type: 'jpeg', quality: 85});
   await page.click('.modal.show .btn-primary');
   const baris = `.bpt-dokumen tr:has(.nomor[data-nomor="${nomor}"])`;

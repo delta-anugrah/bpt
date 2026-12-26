@@ -121,6 +121,17 @@ $(document).on("desktop_screen", (e, { desktop }) => {
 const SETELAN = ["Setelan Kamera", "Setelan Rilis", "Retest Demo", "SPBE Demo", "Status Replikasi"];
 $(document).on("form-refresh", (e, frm) => $(frm.wrapper).toggleClass("bpt-setelan", SETELAN.includes(frm.doctype)));
 
+// A Float box showed 560 as "560,000", which reads as 560 thousand (Abel 2026-12-27): empty decimals are left out.
+const format_float = frappe.ui.form.ControlFloat.prototype.format_for_input;
+frappe.ui.form.ControlFloat.prototype.format_for_input = function (value) {
+	const text = format_float.call(this, value);
+	const koma = get_number_format_info(this.get_number_format()).decimal_str;
+	if (this.df.fieldtype !== "Float" || !koma || !text.includes(koma)) return text;
+	const [bulat, pecahan] = text.split(koma);
+	const sisa = pecahan.replace(/0+$/, "");
+	return sisa ? bulat + koma + sisa : bulat;
+};
+
 // A Tree view (Gudang) or a page picks the first sidebar that lists it, so Stock → Gudang jumped to the BPT sidebar.
 // Keep the current sidebar when it lists the route too, as Frappe already does for lists and forms.
 const set_sidebar_for_page = frappe.ui.Sidebar.prototype.set_sidebar_for_page;
