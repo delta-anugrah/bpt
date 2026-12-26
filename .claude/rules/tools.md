@@ -143,7 +143,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   row linked to its SPBE site (it fills SPBE-UJI-CNR and links it to PT Chunur when no gate row is; committed,
   rows stay), and `spbe.data` for SPBE-UJI3 is empty; a gate photo on CNR's newest visit (`spbe_live._foto`, 2026-12-21):
   mor3 sees its Foto masuk thumbnail and the "Simulasi" pill, CNR's owner the pill and no image; the MBD owner (BPT only) has it in no menu and lands back on the Desk home; on
-  cloud.localhost (migrated) as Administrator the Bengkel
+  cloud.localhost (migrated; env `CLOUD_SITE` names another sumber site) as Administrator the Bengkel
   page's toolbar "Tambah PC SPBE" shows the SPBE field (closed with Batal, nothing made) and "Daftar SPBE" its "SPBE (lokasi)" pick (closed, nothing made); a BPT's Tambah PC sits in its PT view, `bengkel_dua_desk.mjs`.
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
 - `node hapus_desk.mjs` (2026-12-24): deleting SPBE data in real Desk on a tunggal dev site with seed_demo's users
@@ -269,7 +269,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   BPT Live and Desk home as the controls) at 1440, 1024, 768 and 390 px. `cctv-gate` is not among them (it needs a mode
   sumber site): `cctv_desk` covers it, with no layout check; `bengkel`, `bengkel-rilis` and `pengguna-bengkel` run only by name, `LAYAR=bengkel,bengkel-rilis,pengguna-bengkel CRAWL_SITE=<sumber site>`. Fails on
   `body.bpt-fiori` missing (or present on BPT Live or Desk home), a page wider than the window outside a `.fio-gulir` box,
-  overlapping visible text, text cut off by its own box (both judged on the part of a box its overflow-clipping ancestors leave visible; Frappe's placeholder over an empty Select and list cells scrolling under Frappe's sticky right column don't count), a control spilling out of its card, a Frappe dialog, a JS
+  overlapping visible text, text cut off by its own box (both judged on the part of a box its overflow-clipping ancestors leave visible; Frappe's placeholder over an empty Select and list cells scrolling under Frappe's sticky right column don't count, nor Setelan Akses' switches under its sticky save bar), a control spilling out of its card (not that page's role strip, which scrolls sideways on a phone), a Frappe dialog, a JS
   error (a TypeError, ReferenceError or SyntaxError Frappe only logged counts too) or a 5xx. At 1440 also: each Master
   SPBE list marks only its own sidebar item and `bpt.master.kode_dari` suggests the expected codes; on dokumen-spa-lo the
   Status filter opens the `.fio-pilihan` list with its search box visible (5 options; every list has one since 2026-12-25), typing "belum dipakai" and Enter sets

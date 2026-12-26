@@ -149,10 +149,11 @@ const CSS = `
 .bpt-bengkel .saring-rilis input{flex:1;min-width:140px;max-width:220px}
 .bpt-bengkel .chip.jeda{background:var(--red-100,#fee2e2);color:var(--red-700,#b91c1c)}
 @media (max-width:767px){.bpt-bengkel .kaki{flex-wrap:wrap}.bpt-bengkel .kisi{grid-template-columns:1fr}
-.bpt-bengkel .rilis .kepala{flex-wrap:wrap}.bpt-bengkel .rilis .kepala .kanan{margin-left:0}
+.bpt-bengkel .rilis .kepala{flex-wrap:wrap}.bpt-bengkel .rilis .kepala .kanan{margin-left:0;flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px}
+.bpt-bengkel .rilis :is(table,tbody){display:block}
 .bpt-bengkel .rilis tr.kop{display:none}.bpt-bengkel .rilis tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;padding:7px 16px;border-top:1px solid var(--border-color)}
 .bpt-bengkel .rilis td{padding:0;border:0}.bpt-bengkel .rilis td.tgl{margin-left:auto;color:var(--text-muted);font-size:var(--text-xs)}
-.bpt-bengkel .rilis td.aksi{flex-basis:100%;text-align:left}.bpt-bengkel .rilis td.aksi:empty{display:none}.bpt-bengkel .rilis td.aksi .btn{margin:0 4px 0 0}
+.bpt-bengkel .rilis td.aksi{flex-basis:100%;text-align:left;white-space:normal}.bpt-bengkel .rilis td.aksi:empty{display:none}.bpt-bengkel .rilis td.aksi .btn{margin:0 4px 4px 0}
 .bpt-bengkel .rilis tr.lipat-baris{padding:0}.bpt-bengkel .rilis td.lipat{flex:1}}
 .bpt-bengkel-dialog .bpt-salah{color:var(--red-600);font-size:var(--text-sm);margin-top:4px}
 .bpt-bengkel-dialog .bpt-galat .form-control{border:1px solid var(--red-500,#ef4444)!important}
@@ -483,7 +484,7 @@ bpt.bengkel.pasang = function (page) {
 			const aksi = [];
 			if (r.status === "Uji" && r.berkas) aksi.push(tombolR("rilis-siap", "Jadikan Siap", r));
 			if (r.status === "Siap" && r.versi !== bawaan) aksi.push(tombolR("rilis-bawaan", "Jadikan bawaan", r));
-			if (r.status === "Siap") aksi.push(tombolR("rilis-semua", "Terapkan ke semua", r, "utama"));
+			if (r.status === "Siap") aksi.push(tombolR("rilis-semua", "Terapkan ke semua", r));
 			if (r.status !== "Ditarik") aksi.push(tombolR("rilis-tarik", "Tarik", r, "bahaya-kecil"));
 			const chip = r.status === "Siap" ? "aktif" : r.status === "Ditarik" ? "dicabut" : "";
 			const pcs = terpasang(r);
@@ -1408,7 +1409,7 @@ bpt.bengkel.pasang = function (page) {
 			muat();
 		};
 		// the package is the PT's: it holds for both of its sites; "No" or a closed dialog puts the old one back
-		if (situs.length > 1) frappe.confirm(`Paket berlaku untuk BPT dan SPBE PT ini. Ubah paket ${esc(b.company)} jadi ${esc(paket)}?`, ubah, () => muat(true));
+		if (situs.length > 1) frappe.confirm(`Paket berlaku untuk BPT dan SPBE PT ini. Ubah paket ${esc(b.company)} jadi ${esc(paket)}?`, ubah, () => (this.value = b.paket));
 		else ubah();
 	});
 	isi.on("change", ".status-rilis", () => panelRilis());

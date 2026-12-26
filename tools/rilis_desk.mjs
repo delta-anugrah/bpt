@@ -125,6 +125,8 @@ try {
   await page.locator('.modal.show input[data-fieldname="mulai"]').waitFor();
   sama(await page.locator('.modal.show input[type="text"]').evaluateAll(i => i.map(e => e.value)), ['02:00', '04:45'], 'the window dialog');
   await page.screenshot({path: `${OUT}rilis_jendela.jpg`, quality: 80});
+  // Bootstrap ignores Esc while the dialog still fades in
+  await page.waitForFunction(() => { const m = document.querySelector('.modal.show'); return m && getComputedStyle(m).opacity === '1' && window.jQuery(m).data('bs.modal')?._isTransitioning === false; });
   await page.keyboard.press('Escape');
   await page.locator('.modal.show').waitFor({state: 'detached'}).catch(() => {});
   sama(tulis, [], 'calls sent by the window dialog');

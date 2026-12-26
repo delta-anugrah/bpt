@@ -233,7 +233,7 @@ came in, the real cause of that blank page, v0.0.56). A pin dives into that SPBE
 Live, and a twin back to the map or the header's picker go under it too (`lewatAwan`, Abel 2026-12-01); a Kembali
 card goes back up (twin to map, MOR to Indonesia, then the previous Desk page, or the Desk home when opened directly;
 presses queued one level each as on BPT Live), `?plant_floor=` opens a twin directly, and
-a Pertamina MOR user starts in its MOR. In the twin, with 2+ SPBEs a picker in the header. It mounts like the BPT twins (`mount(host, opt)` → `pause`, `resume`, `dispose`; shadow root; sized by its host).
+a Pertamina MOR user starts in its MOR. In the twin, with 2+ SPBEs a picker in the header (at 760 px and below it replaces the site card, 2026-12-26: both did not fit). It mounts like the BPT twins (`mount(host, opt)` → `pause`, `resume`, `dispose`; shadow root; sized by its host).
 The camera starts from the south-west front, wide enough for the building, the storage tank and the gate (Pengisian's station view frames the whole row from inside the loop, `lihat`), so the name board reads; a "Stasiun" list on the left (each station with a
 live figure and the pin's number) flies to a station like its pin; the stations are numbered pins as on the BPT twins, 1-7 in
 `STASIUN_STD` order (`no`; the standard site's pins are G1, G2, 1-7, T; Ujung Berung's `STASIUN_UJB` are P, K, TP, G1, 1-7, T, B, AC, with no G2: its bullet below; the gate's G1 Gate SPBE (one gate for in and out since 2026-12-08) and G2 Pos Gate Keeper (standard site only) in blue, T Tangki Timbun green), green auto and yellow manual, the name only on hover or while the station is chosen (Abel 2026-12-01); it and the scale panel fold to their heading (the viewer's choice kept in

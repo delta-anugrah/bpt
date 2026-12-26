@@ -111,6 +111,9 @@ const PERIKSA = () => {
       // the same in Frappe's list: cells scrolled sideways pass under its opaque sticky right column (time, comments)
       const kanan = (e) => e.closest('.result-container .level-right');
       if (a.closest('.result-container') && a.closest('.result-container') === b.closest('.result-container') && (kanan(a) && !kanan(a).contains(b) || kanan(b) && !kanan(b).contains(a))) continue;
+      // Setelan Akses' save bar is opaque and stays at the bottom while the switches scroll under it
+      const bilah = (e) => e.closest('.bpt-akses .tombol');
+      if (bilah(a) !== bilah(b)) continue;
       salah.push(`tumpang tindih: ${nama(a)} x ${nama(b)}`);
     }
   }
@@ -119,7 +122,7 @@ const PERIKSA = () => {
     if (!tampak(kartu)) continue;
     const rk = r(kartu);
     for (const e of kartu.querySelectorAll('button, input, select, .fio-tombol, .fio-status, label')) {
-      if (!tampak(e) || e.closest('.fio-gulir')) continue;
+      if (!tampak(e) || e.closest('.fio-gulir, .bpt-akses .daftar-peran')) continue; // the role strip scrolls sideways on a phone
       const re = r(e);
       if (re.right > rk.right + 1 || re.left < rk.left - 1) salah.push('keluar kartu: ' + nama(e));
     }
