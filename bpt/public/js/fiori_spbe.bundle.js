@@ -2,13 +2,13 @@
 // sets `body.bpt-fiori` while an SPBE screen is open; the look itself is fiori_*.bundle.css. An SPBE screen is one of
 // the SPBE pages, or any route opened under one of the SPBE sidebars (Plant Floor, Workstation and Downtime lists under
 // SPBE's sidebar). Since 2026-12-20 the BPT screens too (Abel: "supaya sama seperti di SPBE"): Dasbor Proses
-// and every route under the BPT, Laporan, Alokasi, Stasiun (Manufacturing) and Persediaan (Stock) sidebars. Desk home,
-// BPT Live, Pengguna and Developer keep their own look.
+// and every route under the BPT, Laporan, Alokasi, Stasiun (Manufacturing) and Persediaan (Stock) sidebars; since 2026-12-25 the
+// Developer sidebar and its pages (Abel). Desk home, BPT Live and Pengguna keep their own look.
 frappe.provide("bpt.fiori");
 
-const HALAMAN = ["spbe-live", "dokumen-spa-lo", "master-spbe", "data-kendaraan", "laporan-spbe", "dasbor-proses", "cctv-gate"];
-const SIDEBAR = ["SPBE", "Master SPBE", "Laporan SPBE", "Data Kendaraan", "Dokumen SPA LO", "Dokumen SPA/LO", "CCTV Gate",
-	"BPT", "Laporan", "Alokasi", "Manufacturing", "Stock"];
+const HALAMAN = ["spbe-live", "dokumen-spa-lo", "master-spbe", "data-kendaraan", "laporan-spbe", "dasbor-proses", "cctv-gate",
+	"bengkel", "uji-model", "setelan-akses", "kunci-api"];
+const SIDEBAR = ["SPBE", "BPT", "Laporan", "Alokasi", "Manufacturing", "Stock", "Developer"];
 
 bpt.fiori.aktif = function () {
 	const r = frappe.get_route?.() || [];
@@ -28,6 +28,14 @@ frappe.router.on("change", () => {
 });
 $(document).on("page-change app_ready", terapkan);
 $(terapkan);
+
+/** The page header card (title, one muted line under it) for a page built from DOM nodes: the Developer pages. */
+bpt.fiori.kepala = function (judul, teks) {
+	const k = $('<div class="fio-kepala"><div><h2 class="fio-judul"></h2><div class="fio-subjudul"></div></div></div>');
+	k.find(".fio-judul").text(judul);
+	k.find(".fio-subjudul").text(teks);
+	return k[0];
+};
 
 // Every field in a dialog on an SPBE screen gets a placeholder when its code gave none (Abel 2026-12-20): "Pilih …"
 // for a choice, "Ketik …" for typing, from its label without the "(boleh kosong)" note. A Select shows it while empty.
@@ -91,8 +99,6 @@ function buka(sel) {
 	el.innerHTML = '<input class="fio-pilihan-cari" type="text" placeholder="Cari..." aria-label="Cari pilihan"><ul role="listbox"></ul>';
 	const cari = el.firstChild;
 	const ul = el.lastChild;
-	// a short list shows no search box (Abel 2026-12-20); the box stays, unseen, to take the keys
-	el.classList.toggle("sedikit", sel.options.length <= 7);
 	let baris = [];
 	let aktif = -1;
 

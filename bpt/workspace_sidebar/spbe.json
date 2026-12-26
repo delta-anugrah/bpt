@@ -10,6 +10,17 @@
    "child": 0,
    "collapsible": 1,
    "icon": "computer",
+   "indent": 1,
+   "keep_closed": 0,
+   "label": "Pantau",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Section Break"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "computer",
    "indent": 0,
    "keep_closed": 0,
    "label": "SPBE Live",
@@ -19,7 +30,54 @@
    "type": "Link"
   },
   {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "cctv",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "CCTV Gate",
+   "link_to": "cctv-gate",
+   "link_type": "Page",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "truck",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Kunjungan Truk",
+   "link_to": "data-kendaraan",
+   "link_type": "Page",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "chart-line",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Laporan SPBE",
+   "link_to": "laporan-spbe",
+   "link_type": "Page",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
    "child": 0,
+   "collapsible": 1,
+   "icon": "file-text",
+   "indent": 1,
+   "keep_closed": 0,
+   "label": "Dokumen",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Section Break"
+  },
+  {
+   "child": 1,
    "collapsible": 1,
    "icon": "file-text",
    "indent": 0,
@@ -33,17 +91,16 @@
   {
    "child": 0,
    "collapsible": 1,
-   "icon": "video",
-   "indent": 0,
+   "icon": "database",
+   "indent": 1,
    "keep_closed": 0,
-   "label": "CCTV Gate",
-   "link_to": "cctv-gate",
-   "link_type": "Page",
+   "label": "Data Master",
+   "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Link"
+   "type": "Section Break"
   },
   {
-   "child": 0,
+   "child": 1,
    "collapsible": 1,
    "icon": "building-2",
    "indent": 0,
@@ -56,7 +113,7 @@
    "type": "Link"
   },
   {
-   "child": 0,
+   "child": 1,
    "collapsible": 1,
    "icon": "truck",
    "indent": 0,
@@ -69,7 +126,7 @@
    "type": "Link"
   },
   {
-   "child": 0,
+   "child": 1,
    "collapsible": 1,
    "icon": "users",
    "indent": 0,
@@ -84,6 +141,17 @@
   {
    "child": 0,
    "collapsible": 1,
+   "icon": "map-pin",
+   "indent": 1,
+   "keep_closed": 0,
+   "label": "Lokasi",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Section Break"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
    "icon": "building-2",
    "indent": 0,
    "keep_closed": 0,
@@ -95,15 +163,16 @@
    "filters": "[[\"Plant Floor\", \"bpt_jenis\", \"=\", \"SPBE\"]]"
   },
   {
-   "child": 0,
+   "child": 1,
    "collapsible": 1,
-   "icon": "tool",
-   "indent": 1,
+   "icon": "map-pin",
+   "indent": 0,
    "keep_closed": 0,
-   "label": "Stasiun",
+   "label": "Gate SPBE",
+   "link_to": "SPBE",
    "link_type": "DocType",
    "show_arrow": 0,
-   "type": "Section Break"
+   "type": "Link"
   },
   {
    "child": 1,
@@ -130,9 +199,9 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-25 09:00:00.000000",
+ "modified": "2026-12-25 17:00:00.000000",
  "modified_by": "Administrator",
- "module": "Manufacturing",
+ "module": "Desk",
  "name": "SPBE",
  "owner": "Administrator",
  "standard": 1,

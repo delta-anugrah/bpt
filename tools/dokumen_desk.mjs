@@ -1,4 +1,4 @@
-// Dokumen SPA/LO in real Desk on bpt.localhost:8001 (SPA/LO from the cloud, Task 2; env CRAWL_SITE names another tunggal site).
+// Dokumen SPA/LO in real Desk on bpt.localhost:8001 (SPA/LO from the cloud, Task 2; env CRAWL_SITE names another tunggal site, BPT_PORT another port).
 // Needs `bench start` and seed_demo's users, plus a gate row linked to PT Chunur's Plant Floor with companies (run once:
 // `bench --site bpt.localhost execute bpt.spbe.isi_uji --kwargs "{'kode': 'SPBE-UJI-TPM', 'mor': 'MOR 3'}"`).
 // As mor3 (the only writer with System Manager, Abel 2026-12-16): open /desk/dokumen-spa-lo, Buat an LO for the Chunur SPBE through the dialog, see it
@@ -11,7 +11,7 @@ import {execFileSync} from 'child_process';
 import {mkdirSync} from 'fs';
 
 const BENCH = process.env.BPT_BENCH || process.env.HOME + '/Desktop/bpt-bench', OUT = new URL('out/', import.meta.url).pathname;
-const SITE = process.env.CRAWL_SITE || 'bpt.localhost';  // a mode tunggal site with seed_demo's users
+const PORT = process.env.BPT_PORT || 8001, SITE = process.env.CRAWL_SITE || 'bpt.localhost';  // a mode tunggal site with seed_demo's users
 const py = (site, code) => execFileSync(BENCH + '/env/bin/python', ['-c', `import frappe\nfrappe.init(site=${JSON.stringify(site)}, sites_path=".")\nfrappe.connect()\n${code}`],
   {cwd: BENCH + '/sites'}).toString().trim().split('\n').pop();
 const login = (site, user) => py(site, `from frappe.auth import CookieManager, LoginManager
@@ -40,7 +40,7 @@ async function open(site, user, path, {izin4xx = false} = {}) {
   page.on('pageerror', e => page.errs.push('js: ' + e.message));
   page.on('console', m => m.type() === 'error' && !/socket\.io|Failed to load resource|Unauthorized|403|404/.test(m.text()) && page.errs.push('console: ' + m.text()));
   page.on('response', r => r.status() >= 400 && !(izin4xx && r.status() < 500) && !/socket\.io/.test(r.url()) && page.errs.push(`http ${r.status()} ${r.url()}`));
-  const base = `http://${site}:8001`;
+  const base = `http://${site}:${PORT}`;
   await page.goto(`${base}/app?sid=${sid}`);
   await page.goto(base + path);
   await page.waitForFunction(() => window.frappe?.csrf_token && window.frappe?.boot, null, {timeout: 30000});
@@ -210,20 +210,21 @@ wb.save(${JSON.stringify(berkas)}); print(pt[0].nama)`);
   await tutup(page, siapa + ' impor');
 }
 
-// its own desktop tile (2026-12-16: SPBE's opens SPBE Live, which hides the sidebar the page was linked from), named
-// "Dokumen SPA LO" (a slash in a Desktop Icon's name makes migrate delete it) and shown as "Dokumen & Data SPBE" (2026-12-25)
+// one SPBE tile (2026-12-25; Dokumen SPA LO had its own): it opens SPBE Live, whose sidebar leads to SPA/LO
 async function ikon(user, siapa, ada) {
   const page = await open(SITE, user, '/desk');
-  const tile = '.desktop-icon[data-id="Dokumen SPA LO"], [data-id="Dokumen SPA LO"]';
+  const tile = '.desktop-icon[data-id="SPBE"]';
   await page.waitForSelector('.icons, .desktop-container', {timeout: 30000}).catch(() => {});
   await page.waitForTimeout(1500);
   const el = await page.$(tile);
-  check(!!el === ada, `${siapa}: the Dokumen & Data SPBE tile ${ada ? 'is missing' : 'shows'}`);
+  check(!!el === ada, `${siapa}: the SPBE tile ${ada ? 'is missing' : 'shows'}`);
+  check(!(await page.$('[data-id="Dokumen SPA LO"]')), `${siapa}: the old Dokumen SPA LO tile shows`);
   if (el && ada) {
-    check((await el.innerText()).includes('Dokumen & Data SPBE'), `${siapa}: the tile reads "${(await el.innerText()).trim()}"`);
     await page.screenshot({path: OUT + `dokumen_beranda_${siapa}.jpg`, type: "jpeg", quality: 85});
     await el.click();
-    await page.waitForURL(/\/desk\/dokumen-spa-lo/, {timeout: 15000}).catch(() => fails.push(`${siapa}: the tile opened ${page.url()}`));
+    await page.waitForURL(/\/desk\/spbe-live/, {timeout: 15000}).catch(() => fails.push(`${siapa}: the tile opened ${page.url()}`));
+    await page.click('.body-sidebar .item-anchor[href*="dokumen-spa-lo"]', {timeout: 15000}).catch(() => fails.push(`${siapa}: no SPA/LO beside SPBE Live`));
+    await page.waitForURL(/\/desk\/dokumen-spa-lo/, {timeout: 15000}).catch(() => fails.push(`${siapa}: SPA/LO opened ${page.url()}`));
     await page.screenshot({path: OUT + `dokumen_ikon_${siapa}.jpg`, type: 'jpeg', quality: 85});
   }
   await tutup(page, siapa + ' ikon');
@@ -263,7 +264,7 @@ try {
   await page.waitForTimeout(1500);
   check(!RAW.test(await teks(page)), 'Desk list: a raw code: ' + RAW.exec(await teks(page)));
   await page.screenshot({path: OUT + 'dokumen_desk_lista.jpg', type: 'jpeg', quality: 85});
-  await page.goto(`http://${SITE}:8001/desk/dokumen-spbe/${nama}`);
+  await page.goto(`http://${SITE}:${PORT}/desk/dokumen-spbe/${nama}`);
   await page.waitForSelector('.form-layout', {timeout: 30000});
   await page.waitForTimeout(1500);
   check(!RAW.test(await teks(page)), 'Desk form: a raw code: ' + RAW.exec(await teks(page)));

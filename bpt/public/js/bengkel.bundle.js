@@ -76,7 +76,6 @@ const CSS = `
 .bpt-bengkel .alat{display:flex;gap:8px;align-items:center;margin-bottom:12px}
 .bpt-bengkel .alat input{max-width:320px}
 .bpt-bengkel .alat select.urut{width:auto}
-.bpt-bengkel .alat .hidup{margin-left:auto;color:var(--text-muted);font-size:var(--text-xs);white-space:nowrap}
 .bpt-bengkel .bagian{display:flex;align-items:center;gap:8px;margin:0 0 12px}
 .bpt-bengkel .bagian .catatan{color:var(--text-muted);font-size:var(--text-sm);margin-right:auto}
 .bpt-bengkel .kisi{display:grid;grid-template-columns:repeat(auto-fill,minmax(400px,1fr));gap:14px}
@@ -91,6 +90,8 @@ const CSS = `
 .bpt-bengkel .info{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;padding:0 16px 10px;font-size:var(--text-sm)}
 .bpt-bengkel .info dt{color:var(--text-muted);font-weight:400}
 .bpt-bengkel .info dd{margin:0;word-break:break-word}
+.bpt-bengkel .daftar-tablet{display:flex;gap:12px;align-items:center;justify-content:space-between}
+.bpt-bengkel .daftar-tablet .chip{margin-left:0}
 .bpt-bengkel .daftar-pc{border-top:1px solid var(--border-color);padding:8px 16px;flex:1}
 .bpt-bengkel .daftar-pc .kop{color:var(--text-muted);font-size:var(--text-xs);text-transform:uppercase;letter-spacing:.04em;margin:2px 0 6px}
 .bpt-bengkel .kosong{color:var(--text-muted);font-size:var(--text-sm);padding:2px 0 6px}
@@ -309,14 +310,15 @@ function tampilRahasia({ judul, untuk, nilai, qr }) {
 bpt.bengkel.pasang = function (page) {
 	if (!document.getElementById("bpt-bengkel-css")) $(`<style id="bpt-bengkel-css">${CSS}</style>`).appendTo(document.head);
 	const isi = $(`<div class="bpt-bengkel">
+		<div class="fio-kepala"><div><h2 class="fio-judul">Lokasi</h2>
+			<div class="fio-subjudul">PT, BPT, SPBE dan PC-nya. Diperbarui otomatis saat PC aktivasi, lapor atau dicabut.</div></div></div>
 		<div class="peringatan" hidden></div>
 		<div class="galat"></div>
 		<div class="ringkas"></div>
 		<div class="alat"><input type="search" class="form-control cari" placeholder="Cari PT, kode atau kota…">
 			<select class="form-control urut" aria-label="Urutkan">${URUT.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select>
 			<button class="btn btn-sm tombol" data-a="spbebaru" title="Lokasi SPBE yang sudah ada tapi belum punya gate">Daftar SPBE</button>
-			<button class="btn btn-sm tombol" data-a="pcspbe">Tambah PC SPBE</button>
-			<span class="hidup">Diperbarui otomatis saat PC aktivasi, lapor atau dicabut</span></div>
+			<button class="btn btn-sm tombol" data-a="pcspbe">Tambah PC SPBE</button></div>
 		<div class="blok rilis" hidden><div class="kepala"></div>
 			<div class="saring-rilis" hidden><label>Status <select class="form-control input-sm status-rilis">${["Semua", ...STATUS_RILIS].map((x) => `<option>${x}</option>`).join("")}</select></label>
 				<input type="search" class="form-control input-sm cari-rilis" placeholder="Cari versi…" aria-label="Cari versi rilis"></div>
@@ -374,7 +376,7 @@ bpt.bengkel.pasang = function (page) {
 	function gambar() {
 		isi.find(".peringatan").prop("hidden", !!data.pc_aktif).text("Aktivasi PC belum aktif di server ini.");
 		const pt = ptTerbuka();
-		isi.find(".ringkas, .alat").prop("hidden", !!pt);
+		isi.find(".fio-kepala, .ringkas, .alat").prop("hidden", !!pt);
 		isi.find(".rilis").prop("hidden", !!pt || !rilis);
 		if (pt) return isi.find(".daftar").html(halamanPt(pt));
 		const semuaPc = [...(data.bengkel || []).flatMap((b) => b.pc || []), ...(data.pc_spbe || [])];
@@ -682,9 +684,9 @@ bpt.bengkel.pasang = function (page) {
 		// the gate row's "Daftar dari tablet" switch (design 2026-12-22): only an SPBE with a gate row has one
 		const tablet =
 			spbe && b.gerbang
-				? `<dt>Daftar dari tablet</dt><dd class="daftar-tablet">${b.daftar_tablet ? '<span class="chip aktif">Nyala</span>' : '<span class="chip">Mati</span>'}
-					${tombol("tablet", b.daftar_tablet ? "Matikan" : "Nyalakan", b)}
-					<div class="text-muted small">Saat nyala, data yang dibuat tablet gate ini dipakai semua SPBE di MOR-nya.</div></dd>`
+				? `<dt>Daftar dari tablet</dt><dd class="daftar-tablet"><div>${b.daftar_tablet ? '<span class="chip aktif">Nyala</span>' : '<span class="chip mati">Mati</span>'}
+					<div class="text-muted small">Saat nyala, data dari tablet gate ini dipakai semua SPBE di MOR-nya.</div></div>
+					${tombol("tablet", b.daftar_tablet ? "Matikan" : "Nyalakan", b)}</dd>`
 				: "";
 		return `<div class="blok situs-bagian${b.nonaktif ? " mati" : ""}" data-plant-floor="${esc(b.plant_floor)}" data-jenis="${esc(b.jenis)}">
 			<div class="kepala"><div><div class="judul">${judul.map(esc).join(" · ")}${b.nonaktif ? '<span class="chip mati">Nonaktif</span>' : ""}</div>

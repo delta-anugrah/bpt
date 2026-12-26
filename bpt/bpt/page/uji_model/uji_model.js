@@ -32,7 +32,6 @@ const usd = (x) => "US$ " + (x || 0).toFixed(4);
 
 const CSS = `
 .bpt-uji{padding:var(--padding-md) 15px 24px}
-.bpt-uji .kop{color:var(--text-muted);margin:0 0 var(--margin-lg)}
 .bpt-uji h4{font-size:var(--text-md);font-weight:600;margin:var(--margin-lg) 0 var(--margin-sm)}
 .bpt-uji h5{font-size:var(--text-base);font-weight:600;margin:var(--margin-md) 0 var(--margin-xs)}
 .bpt-uji input[type=file]{font-size:var(--text-sm);color:var(--text-muted)}
@@ -91,7 +90,7 @@ function bangun(page) {
 	wadah.replaceChildren();
 	const akar = el("div", "bpt-uji");
 	akar.append(el("style", null, CSS));
-	akar.append(el("p", "kop",
+	akar.append(bpt.fiori.kepala("Uji Model",
 		"Unggah satu atau beberapa panorama tabung, centang model yang mau dibandingkan, lalu tekan Baca. Setiap model membaca gambar yang sama dengan perintah yang sama seperti di lini. Hasil tidak disimpan sebagai retest dan tidak masuk batas harian, tapi biaya panggilannya tetap terpakai (jumlah foto × jumlah model): perhatikan label Mahal dan perkiraan biaya sebelum menekan Baca."));
 	wadah.append(akar);
 	const s = (page.uji = {

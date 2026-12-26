@@ -417,9 +417,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   SPBE and SPBE User, `peran.md`). Linked since Task 7 (2026-11-24): `SPBE.plant_floor` (Link Plant Floor jenis SPBE,
   unique, `skema` `field`; adding it changed the SPBE row hash, so cloud and copy upgrade together), set by Daftar SPBE
   (`bengkel.daftar_spbe`); that SPBE's owner and operator read its gate rows (`peran.lingkup_spbe`).
-- **Data Kendaraan page** (shown "Kunjungan Truk" since 2026-12-25; Abel 2026-11-09, released Phase 4 Task 3, 2026-11-14): `desktop_icon/data_kendaraan.json` (record and label "Data Kendaraan" like its sidebar, translated by `setup.TERJEMAHAN`: Frappe's `DesktopIcon.is_permitted` finds the sidebar by the icon's label, so the old "Vehicle Data" icon never showed; patch `ikon_data_kendaraan` drops it, Abel 2026-11-16), idx 9,
-  a Link to the sidebar `workspace_sidebar/data_kendaraan.json` (in `blokir.SIDEBAR_TETAP`: Page `data-kendaraan` first,
-  then the SPBE list), roles System Manager, Pertamina, Pertamina MOR, plus Pemilik SPBE and SPBE User through Setelan
+- **Data Kendaraan page** (shown "Kunjungan Truk" since 2026-12-25; Abel 2026-11-09, released Phase 4 Task 3, 2026-11-14): in SPBE's
+  sidebar, group Pantau (its own icon and sidebar until 2026-12-25; the SPBE gate list is "Gate SPBE" there), roles System Manager, Pertamina, Pertamina MOR, plus Pemilik SPBE and SPBE User through Setelan
   Akses `data_kendaraan` (2026-11-24; BPT owners and operators never: Samuel's decision), on every package;
   `spbe.PERAN_DATA` lists all five, the rows are scoped by `peran.lingkup_spbe`. Page `data-kendaraan` (same roles) → `public/js/data_kendaraan.bundle.js`: one SPBE
   picked, its 200 newest visits (Plat, Perusahaan, AMT (`driver_name`, Abel 2026-11-17), Jenis, Status Di

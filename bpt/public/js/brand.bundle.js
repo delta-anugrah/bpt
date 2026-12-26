@@ -55,7 +55,7 @@ frappe.utils.get_desktop_icon = function (label, variant) {
 // Edit Layout, which works on that one grid.
 const SEKSI_BERANDA = [
 	["BPT", ["BPT", "Laporan", "Alokasi", "Manufacturing", "Stock"]],
-	["SPBE", ["SPBE", "Laporan SPBE", "Dokumen SPA LO", "Data Kendaraan", "CCTV Gate"]],
+	["SPBE", ["SPBE"]],
 ];
 // Stasiun and Persediaan come with Paket Max on either side, so they don't make a user a BPT one: an SPBE-only Max owner
 // saw them under a "BPT" heading (Abel 2026-12-09)
@@ -64,8 +64,7 @@ const BERSAMA = ["Manufacturing", "Stock"];
 // line on what it holds and, where bpt.beranda.angka gives one, its figure (scoped like the tile's own screen).
 const KETERANGAN = {
 	BPT: "Digital twin bengkel", Laporan: "Dasbor dan rekap retest", Alokasi: "Alokasi tabung dan SPK",
-	SPBE: "Digital twin SPBE", "Laporan SPBE": "Rekap timbangan harian", "Data Kendaraan": "Kunjungan di gate",
-	"Dokumen SPA LO": "SPA/LO, perusahaan, truk, AMT", "CCTV Gate": "Kamera gate langsung", Manufacturing: "Stasiun dan catatan berhenti", Stock: "Stok dan pengiriman",
+	SPBE: "Twin, SPA/LO, kunjungan truk, CCTV", Manufacturing: "Stasiun dan catatan berhenti", Stock: "Stok dan pengiriman",
 	Pengguna: "Akun dan akses", Developer: "Setelan sistem",
 };
 function sapa(desktop) {
@@ -150,8 +149,22 @@ frappe.ui.Sidebar.prototype.set_workspace_sidebar = function (...a) {
 // the same path, prefer the one whose query matches the URL plus the route_options a sidebar click hands over.
 const is_route_in_sidebar = frappe.ui.Sidebar.prototype.is_route_in_sidebar;
 frappe.ui.Sidebar.prototype.is_route_in_sidebar = function () {
-	const ada = is_route_in_sidebar.call(this);
+	let ada = is_route_in_sidebar.call(this);
 	try {
+		// a Single's link ends in its name (/desk/setelan-kamera/Setelan Kamera) while the open form's path does not, so
+		// Frappe marked nothing for the Developer menu's settings (Abel 2026-12-25)
+		if (!ada) {
+			const kini = location.pathname.replace(/\/$/, "");
+			const a = $(".item-anchor").filter((_, a) => {
+				const [slug, nama] = String($(a).attr("href") || "").split("/").slice(-2);
+				return nama && kini.endsWith("/" + slug) && frappe.router.slug(decodeURIComponent(nama)) === slug;
+			});
+			if (a.length) {
+				$(this.active_item).removeClass("active-sidebar");
+				this.active_item = a.first().parent();
+				ada = true;
+			}
+		}
 		// a highlight must never break the page: a sidebar error here left the whole page blank
 		const href = ada ? $(this.active_item).find(".item-anchor").addBack(".item-anchor").attr("href") : null;
 		if (typeof href !== "string" || !href.includes("?")) return ada;

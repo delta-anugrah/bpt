@@ -644,7 +644,9 @@ def ensure_setup():
 	blokir.terapkan()
 	# Frappe turns a script report into a queued "prepared report" after one run over 15 s (Report.execute_script_report,
 	# disable_prepared_report doesn't stop it); our screens, peran._check and the Asisten read `result` at once
-	frappe.db.set_value("Report", {"module": "BPT", "prepared_report": 1}, "prepared_report", 0, update_modified=False)
+	# ERPNext's own that BPT shows (`LAPORAN`) too: Stok Gudang was switched by one slow run (2026-12-25)
+	for saring in ({"module": "BPT"}, {"name": ("in", list(LAPORAN))}):
+		frappe.db.set_value("Report", {**saring, "prepared_report": 1}, "prepared_report", 0, update_modified=False)
 	_ensure_brand()
 	_login_demo()
 	peran.sinkron()
@@ -832,7 +834,7 @@ IKON = {
 	"ERPNext": (1, MAKS),  # the same folder on upstream ERPNext, which AutoERP renamed
 }
 # desktop order after BPT (idx 0), SPBE (1), Laporan (2), Alokasi (3) and Pengguna (4) (their desktop_icon/*.json): the
-# work first, the admin icons on the right (Jesse 2026-10-18); Data Kendaraan (9, desktop_icon/data_kendaraan.json) last
+# work first, the admin icons on the right (Jesse 2026-10-18); Developer (10) last
 URUTAN = {"Manufacturing": 5, "Stock": 6, "System": 7, "Users": 8}
 # ERPNext sidebars that stay, cut down to what BPT uses, in this order (the icon opens the first item)
 SIDEBAR = {
@@ -942,13 +944,13 @@ TERJEMAHAN = {
 	"Collapse": "Tutup sidebar",  # the sidebar toggle (Abel 2026-10-28); Frappe's id file says "Jatuh" (fall)
 	"Stock": "Persediaan",  # ERPNext's id file has it lowercase: the Stock sidebar header and desktop tile
 	"Manufacturing": "Stasiun",  # its tile and sidebar hold the stations; a BPT makes nothing (Jesse 2026-10-29)
-	"Dokumen SPA LO": "Dokumen & Data SPBE",  # its desktop tile and sidebar (Abel 2026-12-17: SPA/LO, companies, vehicles, crews);
-	# the record keeps its name: a renamed Desktop Icon or sidebar is a new record and migrate deletes the old one
-	"Data Kendaraan": "Kunjungan Truk",  # tile and sidebar, same reason (Abel 2026-12-25: it lists visits)
 	# the lists' own titles, in the menu's words (Abel 2026-12-25; ERPNext's id file: Entri Persediaan, Nota Pengiriman;
 	# Workstation and Downtime Entry: translations/id.csv)
 	"Stock Entry": "Stok Masuk & Keluar",
 	"Delivery Note": "Surat Jalan",
+	"Perangkat Lokasi": "PC Lokasi",
+	"Baca Kamera": "Log Baca Kamera",
+	"Setelan Rilis": "Jadwal Update PC",
 	"Awak SPBE": "AMT SPBE",
 	"Override SPBE": "Truk Ditahan SPBE",
 	"Event Palang SPBE": "Catatan Palang SPBE",

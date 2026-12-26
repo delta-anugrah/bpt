@@ -1,0 +1,82 @@
+/* The Developer pages in the Fiori look (Abel 2026-12-25): Lokasi (bengkel.bundle.js), Setelan Akses, Kunci API and
+   Uji Model. Their own style blocks hold the layout; this file only turns their boxes into Fiori cards (shadow, no
+   border), their buttons into Fiori's default and emphasized ones. See fiori_dasar.bundle.css for the tokens. */
+body.bpt-fiori :is(.bpt-bengkel, .bpt-akses, .bpt-kunci, .bpt-uji) {
+	padding: 0 15px 2rem;
+}
+body.bpt-fiori .bpt-bengkel .pt-detail {
+	margin-top: 0.75rem;
+}
+
+/* boxes */
+body.bpt-fiori .bpt-bengkel :is(.angka, .blok, .daftar-pt, .pesan),
+body.bpt-fiori .bpt-akses .gulir,
+body.bpt-fiori .bpt-kunci .kartu,
+body.bpt-fiori .bpt-uji :is(.pilih, .satu) {
+	border: 0;
+	border-radius: var(--fio-radius-card);
+	box-shadow: var(--fio-shadow0);
+	background: var(--fio-card);
+}
+body.bpt-fiori .bpt-bengkel :is(.blok, .daftar-pt) {
+	overflow: hidden;
+}
+body.bpt-fiori .bpt-uji .pilih input {
+	flex: none; /* the text beside it squeezed the box */
+}
+body.bpt-fiori .bpt-uji .pilih:has(input:checked) {
+	background: var(--fio-selected);
+	box-shadow: inset 0 0 0 1px var(--fio-selected-border, var(--fio-brand));
+}
+body.bpt-fiori .bpt-uji .tabel:has(table) {
+	padding: 0.5rem 1.25rem 1rem;
+	border-radius: var(--fio-radius-card);
+	box-shadow: var(--fio-shadow0);
+	background: var(--fio-card);
+}
+
+/* titles and figures, as the KPI tiles and table cards of the other screens */
+body.bpt-fiori .bpt-bengkel .angka .nilai {
+	font-size: 2rem;
+	font-weight: 400;
+}
+body.bpt-fiori .bpt-bengkel :is(.kepala .judul, .pt-baris .nama-pt),
+body.bpt-fiori :is(.bpt-kunci, .bpt-uji) :is(h4, h5, .judul),
+body.bpt-fiori .bpt-akses :is(th, tr.grup td) {
+	font-weight: 700;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .bpt-akses tr.grup td,
+html:not([data-theme="dark"]) body.bpt-fiori .bpt-akses :is(th, td).kunci {
+	background: var(--fio-bg);
+}
+body.bpt-fiori .bpt-bengkel :is(.pt-baris, .rilis td.lipat .btn):is(:hover, :focus-visible) {
+	background: var(--fio-hover);
+}
+
+/* buttons */
+body.bpt-fiori .bpt-bengkel .btn.tombol,
+body.bpt-fiori :is(.bpt-akses, .bpt-kunci, .bpt-uji) .btn-default,
+body.bpt-fiori .bpt-uji input[type="file"]::file-selector-button {
+	background: var(--fio-card);
+	border: 1px solid var(--fio-border-strong);
+	border-radius: var(--fio-radius-btn);
+	box-shadow: none;
+	color: var(--fio-link);
+	font-weight: 600;
+}
+body.bpt-fiori .bpt-bengkel .btn.tombol:hover,
+body.bpt-fiori :is(.bpt-akses, .bpt-kunci, .bpt-uji) .btn-default:hover {
+	background: var(--fio-hover);
+}
+html:not([data-theme="dark"]) body.bpt-fiori .bpt-bengkel .btn.tombol.utama {
+	background: var(--fio-brand);
+	border-color: var(--fio-brand);
+	color: #fff;
+}
+html:not([data-theme="dark"]) body.bpt-fiori .bpt-bengkel .btn.tombol.utama:hover {
+	background: var(--fio-brand-hover);
+}
+body.bpt-fiori .bpt-bengkel .btn.tombol:is(.bahaya, .bahaya-kecil),
+body.bpt-fiori .bpt-kunci .hapus {
+	color: var(--fio-negative);
+}

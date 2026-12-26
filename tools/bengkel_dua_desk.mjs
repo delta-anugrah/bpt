@@ -248,8 +248,8 @@ try {
   await page.screenshot({path: OUT + 'bengkel_dua_7_nonaktif.jpg', quality: 70});
   await dn.locator('.btn-primary').click();
   await tutup();
-  await bagian(LANTAI_SPBE).locator('.chip.mati').waitFor({timeout: 20000}).catch(() => fails.push('the SPBE section did not turn Nonaktif'));
-  check(await bagian(PT).locator('.chip.mati').count() === 0, 'the BPT section turned Nonaktif too');
+  await bagian(LANTAI_SPBE).locator('.judul .chip.mati').waitFor({timeout: 20000}).catch(() => fails.push('the SPBE section did not turn Nonaktif'));
+  check(await bagian(PT).locator('.judul .chip.mati').count() === 0, 'the BPT section turned Nonaktif too');
   const owner = py(`print(frappe.db.get_value("User", ${JSON.stringify(EMAIL)}, "enabled"))`);
   check(owner === '1', 'the PT owner was disabled by the SPBE\'s Nonaktifkan: ' + owner);
   const bpt = py(`print(frappe.db.get_value("Plant Floor", ${JSON.stringify(PT)}, "bpt_nonaktif"))`);
@@ -273,7 +273,7 @@ try {
   check(/Pemilik PT tetap aktif\./.test(kataA) && !/ikut aktif kembali/.test(kataA), 'the Aktifkan lagi text: ' + kataA.slice(0, 300));
   await da.locator('.btn-primary').click();
   await tutup();
-  await bagian(LANTAI_SPBE).locator('.chip.mati').waitFor({state: 'detached', timeout: 20000})
+  await bagian(LANTAI_SPBE).locator('.judul .chip.mati').waitFor({state: 'detached', timeout: 20000})
     .catch(() => fails.push('the SPBE section stayed Nonaktif after Aktifkan lagi'));
   await dialogs('Aktifkan lagi');
 

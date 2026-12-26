@@ -68,13 +68,26 @@
   {
    "child": 0,
    "collapsible": 1,
-   "icon": "tool",
+   "icon": "map-pin",
    "indent": 1,
    "keep_closed": 0,
-   "label": "Stasiun",
+   "label": "Lokasi",
    "link_type": "DocType",
    "show_arrow": 0,
    "type": "Section Break"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "building-2",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Daftar BPT",
+   "link_to": "Plant Floor",
+   "link_type": "DocType",
+   "show_arrow": 0,
+   "type": "Link",
+   "filters": "[[\"Plant Floor\", \"bpt_jenis\", \"=\", \"BPT\"]]"
   },
   {
    "child": 1,
@@ -99,19 +112,6 @@
    "link_type": "DocType",
    "show_arrow": 0,
    "type": "Link"
-  },
-  {
-   "child": 1,
-   "collapsible": 1,
-   "icon": "building-2",
-   "indent": 0,
-   "keep_closed": 0,
-   "label": "Daftar BPT",
-   "link_to": "Plant Floor",
-   "link_type": "DocType",
-   "show_arrow": 0,
-   "type": "Link",
-   "filters": "[[\"Plant Floor\", \"bpt_jenis\", \"=\", \"BPT\"]]"
   },
   {
    "child": 0,
@@ -220,7 +220,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-25 09:00:00.000000",
+ "modified": "2026-12-25 17:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "BPT",

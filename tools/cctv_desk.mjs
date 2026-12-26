@@ -236,13 +236,18 @@ try {
   // a viewer: the list, then the states without a relay (with --lokal: the camera is down by now)
   let page = await open(SM, '/desk/cctv-gate');
   await page.waitForSelector('.bpt-cctv .c-spbe option[value="UJBS"]', {state: 'attached', timeout: 30000});
-  check((await page.textContent('.bpt-cctv .c-status')) === 'Pilih SPBE', 'viewer: no "Pilih SPBE" before a pick');
+  check((await page.textContent('.bpt-cctv .c-status')) === 'Pilih SPBE dulu untuk melihat kameranya.', 'viewer: no "Pilih SPBE dulu" before a pick');
+  // no black stage and no toolbar until an SPBE is picked (Abel 2026-12-25), both once it is
+  const panggung = () => page.evaluate(() => [getComputedStyle(document.querySelector('.bpt-cctv .c-panggung')).backgroundColor !== 'rgba(0, 0, 0, 0)',
+    document.querySelector('.bpt-cctv .fio-toolbar').checkVisibility()].join());
+  check((await panggung()) === 'false,false', 'viewer: the stage or its toolbar shows before a pick');
   await page.evaluate(() => {
     const el = document.querySelector('.bpt-cctv .c-status');
     window.__status = [];
     new MutationObserver(() => window.__status.push(el.textContent)).observe(el, {childList: true, characterData: true, subtree: true});
   });
   await page.selectOption('.bpt-cctv .c-spbe', 'UJBS');
+  check((await panggung()) === 'true,true', 'viewer: no stage or toolbar after a pick');
   await page.waitForFunction(() => document.querySelector('.bpt-cctv .c-status')?.textContent === 'Kamera tidak terjangkau', null, {timeout: 40000})
     .catch(() => fails.push('viewer: never "Kamera tidak terjangkau"'));
   const urutan = await page.evaluate(() => window.__status);

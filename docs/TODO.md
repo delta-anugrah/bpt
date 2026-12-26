@@ -2,13 +2,11 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
-## Bengkel page: tidy the "Daftar dari tablet" switch (Abel 2026-12-22, later)
+## Onboarding for BPT Auto, SPBE and BPT (Abel 2026-12-25, later)
 
-The switch works on the cloud (v0.0.131, turned on for UJBS), but its row looks rough: the chip and the button sit
-loose beside the label and the explanation runs as a long grey line under them. Make it look like the rest of the
-PT view (the package selector or the PC facts): one tidy row, a proper toggle or a labelled button, and a short
-explanation. Only `bpt/public/js/bengkel.bundle.js` (the `tablet` block in the site section) and its CSS; check it
-by hand on a dev site in mode sumber.
+- A guided first use inside BPT Auto, one for SPBE users and one for BPT users.
+- Reference: the tablet's "Belajar" menu in spbe-gate (branch `feat/belajar`).
+- Do it after the menu names and groups are settled (menu audit 2026-12-25), so the steps are not rewritten.
 
 ## GATE_KEEPER may edit SPA/LO on the tablet: temporary, review later (Abel 2026-12-22)
 
@@ -163,8 +161,6 @@ Its own site shipped in v0.0.113 (code `UJBS`, confirmed), its sample SPBE in v0
 - The driver's side on the way out (the gate keeper hands the papers on the cab's near, south side, as Abel asked);
   the office (Kantor) yard south of it is still wide (it follows the building's fence).
 - Not built: pipes and a pump house at the tanks; the trucks' companies are sample names (SIMULASI).
-- `tools/spbe_live_desk.mjs` covers CNR's standard site only, and expects one `master-spbe` sidebar link where main has
-  three (fails on main since the Master SPBE menu).
 
 ## PT Nexio Testing on the cloud (Abel 2026-12-20)
 
@@ -199,7 +195,6 @@ Live on the cloud (v0.0.116) and the demo (v0.0.115), checked on /login 2026-12-
   Paket Max's DO form (v0.0.71) is untested with a customer that has an address.
 - "Functional Test" (v0.0.88): old retests' trails keep the old station name; the default `twin.js` fallback name stays
   old until someone with `MotionClone/bpt-live/index.html` re-ports it.
-- The Plant Floor breadcrumb reads "Laporan SPBE / BPT" for Pertamina (cosmetic).
 - Camera samples: run `kamera.isi_contoh` after every demo refresh. PROD reads on about 1 in 10 PC AI panoramas
   because the camera cuts the handguard's top row; the PC AI team should frame it in. NRP format: `docs/questions.md`
   K5.

@@ -39,11 +39,9 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
 - `bpt/brand.py`: `extend_bootinfo` (sidebar titles and logo) and `welcome_email`. `public/js/brand.bundle.js` drops
   About/Frappe Support from every menu (the Desktop page hard-codes them) and the docs help links, and makes
   `frappe.utils.get_desktop_icon` look in bpt first: `public/icons/desktop_icons/{solid,subtle}/<label>.svg` are
-  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System, Users, Laporan, Alokasi, SPBE, Laporan SPBE, Dokumen SPA LO (glyph `file-text`), CCTV Gate (glyph `cctv`) and Data Kendaraan are PERTA blue like BPT (SPBE's glyph: `fuel`, in `MAP`).
-  Data Kendaraan (labelled "Vehicle Data" with an `id.csv` row until 2026-11-16) was a greyed "Segera Hadir" placeholder from 2026-11-09 until Phase 4 Task 3
-  (2026-11-14) released it: now an ordinary Link icon to the Data Kendaraan sidebar (`replikasi.md`, Data Kendaraan page); the
-  `SEGERA` wrappers, its CSS and the "Coming Soon" row are gone. An icon's label must equal its sidebar's name: Frappe
-  finds the sidebar by the label, and "Vehicle Data" was hidden from everyone (patch `ikon_data_kendaraan`).
+  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System, Users, Laporan, Alokasi and SPBE are PERTA blue like BPT (SPBE's glyph: `fuel`, in `MAP`).
+  An icon's label must equal its sidebar's name: Frappe finds the sidebar by the label, and "Vehicle Data" was hidden from
+  everyone (patch `ikon_data_kendaraan`, for a tile that existed until 2026-12-25).
   `python3 tools/desktop_icons.py` regenerates them (`BLUE` picks the blue ones); new files need `bench clear-cache`.
   Tile URLs end in `?v=` + the icons' newest mtime (`bpt_ikon_versi` in boot), because `/assets` is cached for 12 h.
   `brand.bundle.js` also keeps one live chart per element (`frappe.Chart` destroys the last): a report page never
@@ -52,13 +50,13 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   `.desktop-container`, off in Edit Layout; theme CSS): a greeting ("Selamat pagi/siang/sore/malam, <full name>") with
   the date, Horizon's grey page, the 72 font, and every tile a white rounded card (title and a line from `KETERANGAN`
   on top, icon bottom left, figure bottom right; two a row on a phone, overriding Frappe's fixed 117 px tiles). The
-  figures come from `bpt.beranda.angka` (POST, silent: a failing figure is just not shown): BPT's visible BPTs, SPBE's
-  SPBE Live sites (`spbe_laporan._spbe`), Data Kendaraan's trucks inside (Kunjungan IN_SITE), Dokumen SPA LO's unused documents (OPEN, "belum dipakai"), each behind its
-  tile's Setelan Akses feature and read through `frappe.get_list` (scope and list hooks); no read right means no figure and no Error Log row; `beranda._check`.
+  figures come from `bpt.beranda.angka` (POST, silent: a failing figure is just not shown): BPT's visible BPTs; on the SPBE card
+  SPBE Live's sites (`spbe_laporan._spbe`), then a line each for the trucks inside (Kunjungan IN_SITE) and the open SPA/LO (OPEN), each behind its
+  own Setelan Akses feature (the first one the user has is the big number) and read through `frappe.get_list` (scope and list hooks); no read right means no figure and no Error Log row; `beranda._check`.
   Desk's home is grouped under the headings BPT, SPBE and Lainnya (`SEKSI_BERANDA`, on Frappe's `desktop_screen` event:
   its one grid of tiles split into one grid per group, `.bpt-seksi-beranda`/`.bpt-seksi-grid` in the theme CSS; Abel
   2026-11-30), only when the user has a tile in both BPT (BPT, Laporan, Alokasi)
-  and SPBE (SPBE, Laporan SPBE, Dokumen SPA LO, Data Kendaraan, CCTV Gate): Pertamina, Pertamina MOR, an owner of both, a System
+  and SPBE (the one SPBE tile since 2026-12-25): Pertamina, Pertamina MOR, an owner of both, a System
   Manager; every other tile goes under Lainnya. Manufacturing and Stock (Stasiun, Persediaan) sit in the BPT group but
   don't count as a BPT tile (`BERSAMA`: Paket Max gives them on either side; an SPBE-only Max owner saw them under "BPT",
   Abel 2026-12-09). Not in Edit Layout. A new desktop icon belongs in `SEKSI_BERANDA` (by label)
@@ -77,26 +75,25 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   for Desk and /login, light and dark. Its selectors are stronger than Frappe's on purpose (login.bundle.css loads
   after it). Fields are white with an inset 1px ring (`--bpt-input-bg`), grid cells keep Frappe's look. The twin
   keeps its own palette. SPBE and BPT screens: the Fiori look below.
-- SPBE and BPT screens in the SAP Fiori Horizon look (Abel 2026-12-19 for SPBE: Pertamina's staff use mySAP every
-  day; BPT's since 2026-12-20): `public/js/fiori_spbe.bundle.js` (app_include_js, last; file name kept) sets
+- SPBE, BPT and Developer screens in the SAP Fiori Horizon look (Abel 2026-12-19 for SPBE: Pertamina's staff use mySAP every
+  day; BPT's since 2026-12-20, the Developer menu's since 2026-12-25): `public/js/fiori_spbe.bundle.js` (app_include_js, last; file name kept) sets
   `body.bpt-fiori` on the pages `spbe-live`, `dokumen-spa-lo`, `master-spbe`, `data-kendaraan`, `laporan-spbe`,
-  `dasbor-proses`, `cctv-gate` and on any route under the SPBE, Master SPBE, Laporan SPBE, Data Kendaraan, Dokumen SPA LO, CCTV Gate, BPT,
-  Laporan, Alokasi, Manufacturing (Stasiun) or Stock (Persediaan) sidebar (`bpt.fiori.aktif`, checked again at 150 and
+  `dasbor-proses`, `cctv-gate`, `bengkel`, `uji-model`, `setelan-akses`, `kunci-api` and on any route under the SPBE, BPT,
+  Laporan, Alokasi, Manufacturing (Stasiun), Stock (Persediaan) or Developer sidebar (`bpt.fiori.aktif`, checked again at 150 and
   600 ms because the sidebar settles after the route), never on Desk home, BPT Live (its own dark 3D look; its panels
-  are not in a shadow root, so the Fiori rules would reach them), Pengguna or Developer. BPT's query reports' summary
+  are not in a shadow root, so the Fiori rules would reach them), or Pengguna. BPT's query reports' summary
   row becomes tiles (`.report-summary` in `fiori_laporan.bundle.css`); a list filter's empty Select placeholder sits
   below its label (`fiori_shell.bundle.css`). The home's own `.bpt-beranda` rules in the theme borrow only the 72 font and
-  the page grey. The look is the seven
-  `public/css/fiori_{dasar,shell,dokumen,master,kendaraan,laporan,cctv}.bundle.css` (app_include_css), all scoped under
+  the page grey. The look is the eight
+  `public/css/fiori_{dasar,shell,dokumen,master,kendaraan,laporan,cctv,developer}.bundle.css` (app_include_css), all scoped under
   `body.bpt-fiori`: `dasar` holds the Horizon tokens (SAP's `@sap-theming/theming-base-content`, Apache-2.0), the
   shared `fio-` blocks and the 72 font (`public/fonts/72`, with its `LICENSE.txt`); the others are per screen (`cctv`'s
   video stage rules are not under `body.bpt-fiori`, so they hold in full screen).
   The active sidebar item is a selected background only, no blue left bar (Abel 2026-12-20). One select style covers
-  every `select.form-control` on these screens, page filters and dialogs alike: a drawn chevron (Frappe's `.select-icon`
+  every `select.form-control` on these screens, page filters and dialogs alike: a drawn chevron as far from the right edge as the text from the left (8 px; Frappe's `.select-icon`
   hidden), pale grey placeholders (`--fio-placeholder`), rounded fields, cards and dialogs (the `--fio-radius-*`
   tokens, rounder than Horizon's own). The open list is `fiori_spbe.bundle.js`'s `.fio-pilihan` (Abel 2026-12-20): a
-  rounded popover with a search box on top when it has more than 7 options (a shorter list keeps the box unseen, still
-  taking the keys), opened by mouse or Space/Enter/arrows, Escape closing the list only, the native select keeping its value
+  rounded popover with a search box always on top (Abel 2026-12-25; before, only above 7 options), opened by mouse or Space/Enter/arrows, Escape closing the list only, the native select keeping its value
   and change event (plus Frappe's `select-change`); placed inside a `.modal` when in one (Bootstrap's focus trap), and
   touch screens (`hover: none`) keep the native list. A `.fio-filter` select whose first option is the empty "Semua"
   turns blue while it holds another value, a ticked filter checkbox too (CSS `:has`). Dialogs sit in the middle of the
@@ -107,11 +104,12 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   `frappe.ui.FieldGroup.prototype.make`: a dialog field on a Fiori screen without a `placeholder` gets one from its label
   (`bpt.fiori.placeholder`: "Pilih …" Select, "Cari …" Link, "Tulis …" text, "Ketik …" typed, fixed texts for dates;
   a "(…)" note dropped; read-only fields left alone). `brand.bundle.js` also patches `Sidebar.is_route_in_sidebar`
-  (blokir.md, SPBE's sidebar).
+  (blokir.md, SPBE's sidebar; a Single's link too, such as Setelan Kamera, which Frappe never marked active).
   A `.fio-gulir` table scrolls in its own box (at most `100vh - 8rem`) with a sticky header, so the sideways scrollbar stays
   on screen (Abel 2026-12-23). The "Unduh" button is `unduh.bundle.js` (`bpt.unduh.pasang`).
   Colours apply in the light theme only; in dark mode these screens keep the shadcn colours. Never SAP's logo or name
-  in the UI: PERTA PAS stays the brand. A new SPBE page or sidebar goes in `HALAMAN`/`SIDEBAR`. A relative `@import`
+  in the UI: PERTA PAS stays the brand. A new SPBE, BPT or Developer page or sidebar goes in `HALAMAN`/`SIDEBAR`; its title card is
+  `bpt.fiori.kepala(judul, teks)`. A relative `@import`
   in a bundle CSS fails Frappe's build (postcss plugin), hence one bundle per file. Test: `node tools/fiori_desk.mjs`.
 - Loading states (Abel 2026-11-19): every one shows the PERTA PAS mark (`perta-pas-mark.svg`, the splash's) breathing
   (`bpt-denyut`, theme CSS; `prefers-reduced-motion` stops it): Frappe's freeze overlay (`#freeze .freeze-message`), a
@@ -154,8 +152,10 @@ record and migrate deletes the old one): its shown name is a `setup.TERJEMAHAN` 
 
 | On screen | Was | Stored or internal name, kept |
 |---|---|---|
-| Kunjungan Truk | Data Kendaraan | icon and sidebar "Data Kendaraan", page `data-kendaraan` |
-| Dokumen & Data SPBE (the tile) | Master SPBE | icon and sidebar "Dokumen SPA LO" |
+| Kunjungan Truk | Data Kendaraan | page `data-kendaraan` |
+| PC Lokasi | Perangkat Lokasi | DocType Perangkat Lokasi |
+| Log Baca Kamera | Baca Kamera | DocType Baca Kamera |
+| Jadwal Update PC | Setelan Rilis | DocType Setelan Rilis |
 | Data SPBE (the page's title) | Master SPBE | page `master-spbe` |
 | AMT | Awak, driver, crew | tab and jenis `awak`, DocType Awak SPBE, role codes AMT and DRIVER |
 | Akun Operator, Akun Pertamina | Pengguna Bengkel, Pengguna Pertamina | pages `pengguna-bengkel`, `pengguna-pertamina` |
