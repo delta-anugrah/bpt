@@ -1,0 +1,76 @@
+/* The one date picker (tanggal.bundle.js, Abel 2026-12-27): fields and calendar, in both looks (shadcn and Fiori) and
+   both themes. It sits in a container on <body>, so it takes the page's own tokens. */
+:root {
+	--tgl-utama: var(--primary);
+	--tgl-di-atas: #fff;
+	--tgl-lembut: var(--fg-hover-color);
+	--tgl-ikon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%236b7280' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='3' y='4' width='18' height='18' rx='2'/%3E%3Cpath d='M16 2v4M8 2v4M3 10h18'/%3E%3C/svg%3E");
+}
+body.bpt-fiori {
+	--tgl-utama: var(--fio-brand, var(--primary));
+}
+[data-theme="dark"] { --tgl-di-atas: #18181b; } /* --primary is near white there */
+
+/* the field: a calendar as far from the right edge as the text is from the left */
+.frappe-control:is([data-fieldtype="Date"], [data-fieldtype="Datetime"], [data-fieldtype="DateRange"]) input.form-control:not(.grid-row *) {
+	padding-inline: 0.625rem calc(0.625rem + 1rem + 0.5rem);
+	background-image: var(--tgl-ikon);
+	background-repeat: no-repeat;
+	background-position: right 0.625rem center;
+	background-size: 1rem;
+	text-overflow: ellipsis;
+}
+/* in a filter bar the control stands on the same line as its neighbours */
+body .fio-filter .form-group.frappe-control { margin: 0; }
+
+.datepicker {
+	width: 18rem;
+	max-width: calc(100vw - 1rem);
+	padding: 0.75rem;
+	border-radius: 0.75rem;
+	border-color: var(--border-color);
+	box-shadow: 0 10px 30px rgb(0 0 0 / 0.16);
+	font-size: 0.875rem;
+}
+.datepicker--pointer { display: none; }
+.datepicker--nav {
+	border: 0;
+	padding: 0 0 0.5rem;
+	min-height: 2rem;
+	align-items: center;
+}
+.datepicker--nav-title { font-weight: 600; font-size: 0.9375rem; padding: 0.25rem 0.625rem; border-radius: 0.5rem; }
+.datepicker--nav-title i { font-style: normal; font-weight: 400; color: var(--text-muted); margin-left: 0.3rem; }
+.datepicker--nav-action { width: 2rem; height: 2rem; border-radius: 0.5rem; }
+.datepicker--nav-action path { stroke: var(--text-color); }
+.datepicker--content { padding: 0; }
+.datepicker--days-names { margin: 0 0 0.25rem; }
+.datepicker--day-name { color: var(--text-muted); font-size: 0.75rem; font-weight: 500; text-transform: none; }
+.datepicker--cell { border-radius: 0.5rem; }
+.datepicker--cell-day { height: 2.25rem; }
+.datepicker--cell-month, .datepicker--cell-year { height: 3rem; }
+.datepicker--cell:is(.-focus-, :hover):not(.-selected-, .-disabled-) { background: var(--tgl-lembut); color: var(--text-color); }
+/* the day the keys are on is ringed too: a soft fill alone is easy to miss */
+.datepicker--cell.-focus-:not(:hover, .-disabled-) { box-shadow: inset 0 0 0 1.5px var(--tgl-utama); }
+.datepicker--cell.-current-:not(.-selected-) { color: var(--tgl-utama); font-weight: 700; }
+.datepicker .datepicker--cell.-selected-,
+.datepicker .datepicker--cell.-selected-.-focus-,
+.datepicker .datepicker--cell.-selected-.-current- {
+	background: var(--tgl-utama);
+	color: var(--tgl-di-atas);
+	font-weight: 600;
+	border-radius: 0.5rem;
+}
+.datepicker .datepicker--cell.-in-range- { border-radius: 0; background: color-mix(in srgb, var(--tgl-utama) 14%, transparent); }
+.datepicker .datepicker--cell:is(.-range-from-, .-range-to-) { border: 0; background: var(--tgl-utama); color: var(--tgl-di-atas); }
+.datepicker .datepicker--cell.-disabled- { color: var(--text-light); opacity: 0.5; }
+
+/* hour and minute */
+.datepicker--time { border-color: var(--border-color); padding: 0.75rem 0 0.25rem; margin-top: 0.5rem; }
+.datepicker--time-current { font-size: 1rem; font-weight: 600; }
+.datepicker--time-row { background-image: linear-gradient(to right, var(--border-color), var(--border-color)); background-size: 100% 4px; }
+.datepicker--time-row input[type="range"]::-webkit-slider-thumb { height: 1rem; width: 1rem; margin-top: -0.5rem; border-radius: 50%; border: 2px solid var(--tgl-utama); background: var(--fg-color); }
+.datepicker--time-row input[type="range"]::-moz-range-thumb { height: 0.75rem; width: 0.75rem; border-radius: 50%; border: 2px solid var(--tgl-utama); background: var(--fg-color); }
+
+.datepicker--buttons { border-color: var(--border-color); padding: 0.5rem 0 0; margin-top: 0.5rem; }
+.datepicker .datepicker--button { color: var(--tgl-utama); font-weight: 600; border-radius: 0.5rem; height: 2.25rem; }

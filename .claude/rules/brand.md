@@ -1,6 +1,7 @@
 ---
 paths:
   - "bpt/public/js/ikon_tombol.bundle.js"
+  - "bpt/public/js/tanggal.bundle.js"
   - "tools/ikon_desk.mjs"
   - "bpt/brand.py"
   - "bpt/setup.py"
@@ -77,7 +78,7 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   after it). Fields are white with an inset 1px ring (`--bpt-input-bg`), grid cells keep Frappe's look. The twin
   keeps its own palette. SPBE and BPT screens: the Fiori look below.
 - SPBE, BPT and Developer screens in the SAP Fiori Horizon look (Abel 2026-12-19 for SPBE: Pertamina's staff use mySAP every
-  day; BPT's since 2026-12-20, the Developer menu's since 2026-12-25): `public/js/fiori_spbe.bundle.js` (app_include_js, last; file name kept) sets
+  day; BPT's since 2026-12-20, the Developer menu's since 2026-12-25): `public/js/fiori_spbe.bundle.js` (app_include_js; file name kept) sets
   `body.bpt-fiori` on the pages `spbe-live`, `dokumen-spa-lo`, `master-spbe`, `data-kendaraan`, `laporan-spbe`,
   `dasbor-proses`, `cctv-gate`, `bengkel`, `uji-model`, `setelan-akses`, `kunci-api`, `pengguna-pertamina`, `pengguna-bengkel` (these two
   since 2026-12-26) and on any route under the SPBE, BPT,
@@ -130,6 +131,18 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   adds `.muncul` as they scroll into view, and each chart grows from zero then; a query report's whole footer
   `.col-md-12` (the comparison tip and "Waktu Eksekusi") is hidden, its tree buttons stay. Technical text (code paths,
   method names, contract names) never goes into a field or DocType description users see.
+- One date picker (Abel 2026-12-27): `public/js/tanggal.bundle.js` and `public/css/tanggal.bundle.css` (both app_include, last)
+  set up Frappe's own air-datepicker once for every Date, Datetime, Time and DateRange field, filter and dialog:
+  Indonesian months and days, the week from Monday, keys (Up/Down open and walk it, Enter picks, Escape closes only the
+  calendar), one look in both themes with and without Fiori, the calendar icon as far from the right edge as the text is
+  from the left. A page of ours calls `bpt.tanggal(parent, {nama, label, ubah})` (a Frappe Date control; Laporan SPBE),
+  never `<input type="date">`. It also patches `ControlDatetime.update_datepicker_position`: Frappe never told a
+  Datetime's calendar the field's first value, so opening it emptied the field (Buat SPA/LO's "Berlaku sampai").
+  Test `node tools/tanggal_desk.mjs`.
+- A Float box leaves out empty decimals (`brand.bundle.js`, `ControlFloat.format_for_input`, Abel 2026-12-27): 560 showed as
+  "560,000", which reads as 560 thousand. Real decimals stay. Test `node tools/dokumen_desk.mjs` (the quantity box).
+- A list Desk shows under two sidebars is titled by the sidebar's own item (`brand.bundle.js`, Plant Floor: Daftar SPBE or
+  Daftar BPT; Abel 2026-12-27). The gate DocType SPBE's list is titled "Gate SPBE" and hides the name column (its Kode).
 - Badge colours (Abel 2026-12-14): `public/js/warna.bundle.js` (app_include_js, loaded first) holds `bpt.warna.WARNA`, one
   colour per value for every Desk screen, since Frappe colours a Select pill only for English words and every Indonesian
   value was gray. Status: green normal, orange waiting, red a problem to act on, gray done or no longer used (Dicabut,

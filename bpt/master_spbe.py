@@ -229,15 +229,17 @@ def daftar(mor=None) -> dict:
 		# newest first; the page sorts them again by its Urutkan choice (`dibuat`, Abel 2026-12-22)
 		hasil[jenis] = frappe.get_all(
 			DT[jenis], filters={"mor": mor, "deleted_at": ("is", "not set")},
-			fields=[*KOLOM[jenis][:-1], "spbe", "dibagi_mor", "creation as dibuat"], order_by="creation desc, name desc",
+			fields=[*KOLOM[jenis][:-1], "spbe", "seq", "dibagi_mor", "creation as dibuat"], order_by="creation desc, name desc",
 			limit_page_length=0,
 		)
 		if jenis == "awak" and isinstance(lingkup, list):  # an SPBE role: another gate's unshared crew stays its own
 			hasil[jenis] = [x for x in hasil[jenis] if peran.awak_boleh(x.spbe, x.dibagi_mor, lingkup)]
 		for x in hasil[jenis]:
 			x.pop("dibagi_mor")
-			milik = x.pop("spbe")
-			x["dari_tablet"] = bool(milik)  # gate-made ("Dari tablet" pill); the maker's code stays off the page
+			milik, seq = x.pop("spbe"), x.pop("seq")
+			# gate-made ("Dari tablet" pill); the maker's code stays off the page. An Admin SPBE's row carries its gate too,
+			# but a PC's seq starts at 1; the copy receives no seq and cannot tell them apart
+			x["dari_tablet"] = bool(milik and (seq or replikasi.mode() == "salinan"))
 			x["bisa_ubah"] = bool(penuh or (gerbang and milik == gerbang))  # an Admin SPBE edits its own gate's rows only
 	aktif = {}
 	tag = frappe.get_all(
@@ -1152,6 +1154,8 @@ def _uji_admin(a: str, cnr: dict, pt_mor: str, k_mor: str, tag: str, sebagai, di
 	ubah = {x.name: x["bisa_ubah"] for j in ("perusahaan", "kendaraan", "awak") for x in d[j]}
 	assert ubah.get(pt) and ubah.get(kd) and ubah.get(w) and not ubah.get(pt_mor) and not ubah.get(k_mor), ubah
 	assert asing.name not in ubah or not ubah[asing.name], "another gate's row editable for an Admin SPBE"
+	tablet = {x.name: x["dari_tablet"] for j in ("perusahaan", "kendaraan", "awak") for x in d[j]}
+	assert not (tablet[pt] or tablet[kd] or tablet[w]), "an Admin SPBE's own row says Dari tablet"
 
 
 def _uji_paket(m3, m1, mor, pert, pt, pt_m1, sebagai, ditolak):

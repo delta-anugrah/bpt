@@ -457,7 +457,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				f("product", "Select", "Produk", { reqd: 1, options: opsi(PRODUK.filter(([k]) => k !== "LPG_BULK")) }),
 				f("qty", "Float", "Jumlah (boleh kosong)"),
 				f("valid_from", "Datetime", "Berlaku mulai", { reqd: 1, default: frappe.datetime.now_datetime() }),
-				f("valid_to", "Datetime", "Berlaku sampai", { reqd: 1, default: frappe.datetime.add_days(frappe.datetime.now_datetime(), 3) }),
+				f("valid_to", "Datetime", "Berlaku sampai", { reqd: 1, default: `${frappe.datetime.add_days(frappe.datetime.get_today(), 3)} 23:59:00` }),
 				f("galat", "HTML"),
 			],
 			primary_action_label: "Buat dokumen",
@@ -526,7 +526,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			fields: [
 				{
 					fieldname: "spbe", fieldtype: "Select", label: "SPBE", reqd: 1, options: opsi(spbe),
-					default: spbe.length === 1 ? spbe[0][0] : undefined, read_only: spbe.length === 1 ? 1 : 0,
+					default: spbe.length === 1 ? spbe[0][0] : undefined,
 					onchange: () => berkas && pratinjau(),
 				},
 				{
