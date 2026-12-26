@@ -61,6 +61,8 @@ function scrollerOf(el) {
 	return document.documentElement;
 }
 
+const SEEN = 200; // px of an inner scroller that must be in sight before it is scrolled itself
+
 // always in sight themselves, whatever scrolls under them
 const STANDING = ".page-head, .modal-header, .modal-footer, .body-sidebar-bottom, .sidebar-header, #bpt-asisten";
 
@@ -68,13 +70,21 @@ const STANDING = ".page-head, .modal-header, .modal-footer, .body-sidebar-bottom
 export function scrollTo(el, card) {
 	if (el.closest(STANDING)) return null;
 	const scroller = scrollerOf(el);
-	let view = scroller === document.documentElement ? sight() : clip(boxOf(scroller), sight());
+	const inner = scroller !== document.documentElement;
+	let view = inner ? clip(boxOf(scroller), sight()) : sight();
 	// what stays on top while the rest scrolls under it: the page's or form's head, a table's own (sticky) one
 	const page = [...document.querySelectorAll(el.closest(".modal") ? ".modal.show .modal-header" : ".page-head")].find(visible);
-	const table = el.closest("tbody")?.parentElement.tHead;
+	// a table that scrolls inside a page that scrolls (a phone: it starts below the window): the page first
+	if (inner && view.h < Math.min(SEEN, scroller.clientHeight)) {
+		const outer = scrollerOf(scroller);
+		const top = clampTop(outer, outer.scrollTop + scroller.getBoundingClientRect().top - (page?.getBoundingClientRect().bottom ?? 0) - PAD);
+		if (Math.abs(top - outer.scrollTop) >= 2) return { scroller: outer, top };
+	}
+	const table = el.closest("tbody")?.parentElement.tHead?.rows[0]?.cells[0]; // its cells stick, not the row
 	for (const head of [!el.closest(".body-sidebar") && page, table]) {
 		if (!head || !visible(head)) continue;
-		const { bottom } = head.getBoundingClientRect();
+		let { bottom, height } = head.getBoundingClientRect();
+		if (head === table) bottom = Math.min(bottom, view.y + height); // still lower on the page: it scrolls along, up to the top
 		if (bottom > view.y) view = clip({ ...view, y: bottom, h: view.y + view.h - bottom }, view);
 	}
 	// beside a menu or a form the card may stand outside it: only the part itself has to be in view

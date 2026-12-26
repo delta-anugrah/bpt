@@ -2313,8 +2313,10 @@ def _bisa_ubah() -> list[str]:
 			out.append(
 				'transportir, agen, kendaraan dan AMT (halaman Data SPBE, tombol "Tambah Data": perusahaan, kendaraan, AMT, periksa ringkasan, "Simpan"; '
 				'atau "Tambah" di tiap daftar). Truk yang tidak boleh masuk lagi: daftar Kendaraan, "Ubah" di barisnya, Status jadi Diblokir. '
-				'AMT atau perusahaan yang berhenti: "Ubah", Status jadi Nonaktif. Tag RFID hilang atau diganti: daftar Kendaraan, "Riwayat tag" di barisnya, "Tandai hilang" atau "Tandai diganti"'
+				'AMT atau perusahaan yang berhenti: "Ubah", Status jadi Nonaktif'
 			)
+		if any(master_spbe.penulis_mor(m) for m in {g.mor for g in gerbang}):  # an Admin SPBE writes trucks, never tags
+			out.append('tag RFID yang hilang atau diganti (halaman Data SPBE, daftar Kendaraan, "Riwayat tag" di barisnya, "Tandai hilang" atau "Tandai diganti")')
 	return out
 
 
@@ -2761,6 +2763,16 @@ def _check_topik():
 			ubah = " | ".join(_bisa_ubah())
 			assert "read-only in PERTA PAS as well" not in teks and "Yang bisa diubah akun penanya ini" in konteks, user
 			assert ("Buat SPA/LO" in ubah) == ("Data SPBE" in ubah) == (user in ("Administrator", setup.MOR_USER)), (user, ubah)
+			assert ("Tandai hilang" in ubah) == (user in ("Administrator", setup.MOR_USER)), (user, ubah)
+			if user == setup.MOR_USER:  # as an Admin SPBE: trucks, no tags
+				from bpt import master_spbe
+				asli_penulis, asli_tulis = master_spbe.penulis_mor, master_spbe.boleh_tulis
+				try:
+					master_spbe.penulis_mor, master_spbe.boleh_tulis = (lambda *a: False), (lambda *a: True)
+					admin = " | ".join(_bisa_ubah())
+				finally:
+					master_spbe.penulis_mor, master_spbe.boleh_tulis = asli_penulis, asli_tulis
+				assert "Diblokir" in admin and "Tandai hilang" not in admin, admin
 			assert ("alokasi" in ubah) == (user in ("Administrator", setup.PERTAMINA_USER, setup.MOR_USER)), (user, ubah)
 			assert ("surat jalan (daftar Surat Jalan)" in ubah) == (user in ("Administrator", setup.OPERATOR, situs["MBD"]["pemilik"], tpm["pemilik"])), (user, ubah)
 			assert "spbe" in t or not spbe_kata.search(ubah), (user, ubah)
