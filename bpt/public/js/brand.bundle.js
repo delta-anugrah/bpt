@@ -201,10 +201,17 @@ frappe.listview_settings["Plant Floor"] = {
 		lv.before_refresh = function (...a) {
 			return Promise.resolve(before_refresh.apply(this, a)).then(() => {
 				const jenis = frappe.app.sidebar?.sidebar_title, f = this.page.fields_dict.bpt_jenis;
-				if (["BPT", "SPBE"].includes(jenis) && f && f.get_value() !== jenis) return f.set_value(jenis);
+				if (!["BPT", "SPBE"].includes(jenis)) return;
+				this.page.set_title(`Daftar ${jenis}`); // the DocType itself reads "BPT"
+				if (f && f.get_value() !== jenis) return f.set_value(jenis);
 			});
 		};
 	},
+};
+// the gate row's name is its Kode: no second ID column; the title as its sidebar link says
+frappe.listview_settings["SPBE"] = {
+	hide_name_column: true,
+	onload: (lv) => lv.page.set_title("Gate SPBE"),
 };
 // A list's late refresh sets route_options to null after the next route is parsed, and the Sidebar's own "change"
 // handler reads route_options.sidebar unguarded. Registered before the Sidebar exists, so this one runs first.

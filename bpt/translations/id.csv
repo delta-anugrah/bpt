@@ -79,6 +79,10 @@ Serial and Batch Bundle,Bundel Seri dan Batch
 Time Zone,Zona Waktu
 Old Password,Kata Sandi Lama
 New Password,Kata Sandi Baru
+Change Password,Ganti Kata Sandi
+Set New Password,Kata Sandi Baru
+Logout From All Devices After Changing Password,Keluar dari semua perangkat setelah ganti kata sandi
+No,Tidak
 Please enter your old password.,Masukkan kata sandi lama Anda.
 Your new password has been set successfully.,Kata sandi baru Anda berhasil disimpan.
 New password cannot be same as old password,Kata sandi baru tidak boleh sama dengan kata sandi lama
