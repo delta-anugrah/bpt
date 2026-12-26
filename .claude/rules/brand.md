@@ -103,6 +103,8 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   button in its table toolbar (Dokumen SPA/LO's "Buat SPA/LO", `.buat`, no longer Frappe's page primary action;
   Master SPBE's "Tambah …", `.tambah`), and a new company's Kode is suggested from its name and kind
   (`bpt.master.kode_dari`: TRP-/AGN- plus initials, -2 on a clash) until the user types one. `fiori_spbe.bundle.js` also patches
+  `frappe.views.QueryReport.prototype.render_datatable` (every script report's columns share the spare width, so the table fills its card,
+  again when the window or sidebar changes; a narrow screen keeps the columns' own widths and scrolls, Abel 2026-12-26) and
   `frappe.ui.FieldGroup.prototype.make`: a dialog field on a Fiori screen without a `placeholder` gets one from its label
   (`bpt.fiori.placeholder`: "Pilih …" Select, "Cari …" Link, "Tulis …" text, "Ketik …" typed, fixed texts for dates;
   a "(…)" note dropped; read-only fields left alone). `brand.bundle.js` also patches `Sidebar.is_route_in_sidebar`

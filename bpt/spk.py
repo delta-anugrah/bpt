@@ -687,8 +687,19 @@ def _check():
 				frappe.db.rollback(save_point="cek_spk")
 				frappe.set_user("Administrator")
 
+		def form_buka(user):  # what surat_perintah_kerja.js reads: the form opens for editing on the cloud
+			frappe.set_user(user)
+			try:
+				b = frappe._dict(workspace_sidebar_item={}, docs=[])
+				peran.boot(b)
+				return "spk_ubah" in b.bpt_fitur
+			finally:
+				frappe.set_user("Administrator")
+
 		akses._tulis(akses.BAWAAN)
 		with konfig_uji(bpt_mode="sumber", bpt_replikasi_klien=None):
+			assert form_buka(pertamina) and form_buka(mor3), "the SPK form is locked for who may upload on the cloud"
+			assert not form_buka(pemilik_smd), "the SPK form opens for an owner on the cloud"
 			assert not ditolak(lambda: spk_baru(pertamina, al_mbd, pdf(pertamina).file_url)), "Pertamina upload, cloud"
 			assert not ditolak(lambda: spk_baru(mor3, al_smd, pdf(mor3).file_url)), "mor3 upload for MOR 3, cloud"
 			assert ditolak(lambda: spk_baru(mor3, al_mbd, pdf(mor3).file_url)), "mor3 uploaded for MOR 1 on the cloud"
@@ -708,6 +719,7 @@ def _check():
 		# a copy connected: every refusal of before, Pertamina's upload with TOLAK_CLOUD
 		klien = {"bpt_replikasi_klien": {"cek-klien@contoh.invalid": {}}}
 		with konfig_uji(bpt_mode="sumber", **klien):
+			assert not form_buka(pertamina) and not form_buka("Administrator"), "the SPK form opens with a copy connected"
 			assert teks(lambda: spk_baru(pertamina, al_mbd, pdf(pertamina).file_url), TOLAK_CLOUD), "upload, copy on"
 			assert teks(lambda: ubah(pertamina, s_smd.name, keterangan="Cek"), TOLAK_CLOUD), "edit, copy on"
 

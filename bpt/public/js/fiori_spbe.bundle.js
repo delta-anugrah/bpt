@@ -206,3 +206,51 @@ addEventListener("scroll", (e) => terbuka && !terbuka.el.contains(e.target) && t
 addEventListener("resize", () => tutup());
 frappe.router.on("change", () => tutup());
 $(document).on("hide.bs.modal", () => tutup());
+
+// A script report's table fills its card (Abel 2026-12-26): Frappe keeps each column's fixed width and leaves the rest
+// blank. The spare width goes to the columns in proportion. Not the table's own "fluid" layout: that one also squeezes
+// the columns on a phone and turns the sideways scroll off.
+function penuhi(dt) {
+	const kolom = dt.getColumns().filter((k) => k.resizable && k.width);
+	const badan = dt.bodyScrollable;
+	const ruang = dt.datatableWrapper.clientWidth - (badan.offsetWidth - badan.clientWidth); // minus its scrollbar
+	if (ruang <= 0 || !kolom.length) return; // hidden: the observer calls again once it shows
+	for (const k of kolom) k.width = k.bpt_asal = k.bpt_asal || k.width;
+	dt.style.refreshColumnWidth();
+	const sel = dt.header.querySelector(".dt-row-header")?.children;
+	if (!sel?.length) return;
+	const sisa = Math.floor(ruang - (sel[sel.length - 1].getBoundingClientRect().right - sel[0].getBoundingClientRect().left));
+	if (sisa > 0) {
+		const jumlah = kolom.reduce((a, k) => a + k.bpt_asal, 0);
+		let bagi = 0;
+		for (const k of kolom) {
+			const tambah = Math.floor((sisa * k.bpt_asal) / jumlah);
+			k.width += tambah;
+			bagi += tambah;
+		}
+		kolom[kolom.length - 1].width += sisa - bagi; // the rounding
+		dt.style.refreshColumnWidth();
+	}
+	dt.style.setBodyStyle();
+	// it leaves 10 px for a scrollbar; a Windows one is wider and the table would slide a few px sideways
+	if (sisa > 0) badan.style.width = `${dt.datatableWrapper.clientWidth}px`;
+}
+const gambarTabel = frappe.views.QueryReport.prototype.render_datatable;
+frappe.views.QueryReport.prototype.render_datatable = function (...a) {
+	const hasil = gambarTabel.apply(this, a);
+	const dt = this.datatable;
+	if (!dt?.datatableWrapper) return hasil;
+	penuhi(dt);
+	if (!dt.bpt_amati) {
+		// the window or the sidebar changed the width (only the width: penuhi itself changes the height)
+		let lebar = dt.datatableWrapper.clientWidth;
+		dt.bpt_amati = new ResizeObserver(() => {
+			const kini = dt.datatableWrapper.clientWidth;
+			if (kini === lebar) return;
+			lebar = kini;
+			penuhi(dt);
+		});
+		dt.bpt_amati.observe(dt.datatableWrapper);
+	}
+	return hasil;
+};

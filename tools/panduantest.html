@@ -1,0 +1,82 @@
+<!doctype html><html lang="id"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="/bootstrap.css"><link rel="stylesheet" href="/css/panduan.bundle.css">
+<style>:root{--card-bg:#fff;--text-color:#171717;--text-muted:#666;--border-color:#ddd;--control-bg:#f3f3f3}[data-theme=dark]{--card-bg:#1c1c1c;--text-color:#eee;--text-muted:#aaa;--border-color:#444;--control-bg:#333}
+body{margin:0;font:15px/1.5 Arial;height:100vh;overflow:hidden;background:#f5f6f7;color:var(--text-color)}[data-theme=dark] body{background:#111}
+.page-head{height:52px;background:var(--card-bg);border-bottom:1px solid var(--border-color);display:flex;align-items:center;gap:10px;padding:0 16px}
+.main-section{position:absolute;inset:0 0 0 220px;overflow:auto}.body-sidebar-container{position:absolute;inset:0 auto 0 0;width:220px;background:var(--card-bg)}.body-sidebar{height:100%;display:flex;flex-direction:column;justify-content:space-between}
+.icons{display:grid;grid-template-columns:repeat(4,1fr);gap:16px;padding:24px}.desktop-icon{height:150px;background:var(--card-bg);border-radius:16px;padding:16px}.bpt-sapa{margin:24px}
+.kotak{margin:24px;padding:20px;background:var(--card-bg)}#bpt-asisten{position:fixed;right:20px;bottom:20px}ul{list-style:none;margin:0;padding:0}
+@media(max-width:767px){.main-section{left:0}.body-sidebar-container{z-index:1021}.body-sidebar-container:not(.expanded){display:none}.icons{grid-template-columns:1fr 1fr}}</style></head>
+<body><div class="main-section"></div>
+<script src="/jquery.js"></script><script src="/bootstrap.js"></script>
+<script>
+// a stand-in for the few parts of Desk the guide touches; the pages draw late, like the real ones
+const HP = innerWidth < 768;
+window.LOG = { bentrok: [], kunci: [], tulis: 0 };
+let rute = [""];
+const main = document.querySelector(".main-section");
+const muat = (ms) => new Promise((r) => { frappe.request.ajax_count++; setTimeout(() => { frappe.request.ajax_count--; r(); }, ms); });
+window.frappe = {
+	provide: (p) => p.split(".").reduce((o, k) => (o[k] ??= {}), window), session: { user: "uji@contoh.test" }, request: { ajax_count: 0 },
+	boot: { page_info: { "dasbor-proses": {} }, bpt_fitur: [] }, user_roles: [], route_options: null, is_mobile: () => HP,
+	utils: { escape_html: (t) => $("<i>").text(t).html(), icon: () => "<svg width=16 height=16></svg>" },
+	get_route: () => rute,
+	set_route: async (...r) => { rute = r; const q = frappe.route_options; frappe.route_options = null;
+		history.pushState(null, "", "/desk/" + r.join("/") + (q ? "?" + Object.entries(q).map(([k, v]) => k + "=" + encodeURIComponent(JSON.stringify(v))).join("&") : "")); await gambar(); },
+	ui: {
+		Sidebar: class { make_dom() { this.wrapper = $(`<div class="body-sidebar-container ${HP ? "" : "expanded"}"><div class="body-sidebar"><div class="sidebar-items"><div class="sidebar-item-container" data-id="Laporan"><a class="item-anchor">Laporan</a></div></div>
+			<div class="body-sidebar-bottom"><div class="dropdown-navbar-user"><button>Uji</button></div></div></div></div>`).prependTo("body"); }
+			open() { this.sidebar_expanded = true; this.wrapper.addClass("expanded"); } close() { this.sidebar_expanded = false; this.wrapper.removeClass("expanded"); } },
+		Dialog: class { constructor({ title, fields }) { this.$wrapper = $(`<div class="modal fade" tabindex="-1"><div class="modal-dialog"><div class="modal-content"><div class="modal-header"><h4>${title}</h4><button class="btn-modal-close" data-dismiss="modal">x</button></div><div class="modal-body"></div></div></div></div>`).appendTo("body");
+				this.fields_dict = Object.fromEntries((fields || []).map((f) => { const w = $("<div>").html(f.options || "").appendTo(this.$wrapper.find(".modal-body")); return [f.fieldname, { $wrapper: w }]; })); }
+			show() { this.$wrapper.modal("show"); } hide() { this.$wrapper.modal("hide"); } },
+	},
+};
+async function gambar() {
+	const r = rute[0];
+	main.innerHTML = "";
+	document.querySelector("#bpt-asisten")?.remove();
+	$(".modal.show").modal("hide");
+	await muat(700);
+	if (r === "") {
+		main.innerHTML = `<div class="hal"><div class="bpt-sapa"><h1>Selamat pagi, Uji</h1></div><div class="icons">${["BPT", "SPBE", "Laporan", "Developer"].map((i) => `<div class="desktop-icon" data-id="${i}">${i}</div>`).join("")}</div></div>`;
+		$(document).trigger("desktop_screen", { desktop: { edit_mode: false, wrapper: $(main).children() } });
+	} else {
+		main.innerHTML = `<div class="page-head" style="position:sticky;top:0;z-index:5"><button class="sidebar-toggle-btn">=</button><ul class="navbar-breadcrumbs"><li><a href="#" aria-label="Beranda"></a></li></ul></div><div class="isi"><div class="skeleton" style="height:80px">.</div></div>`;
+		main.querySelector(".navbar-breadcrumbs a").innerHTML = "<svg width=20 height=20></svg>";
+		main.querySelector(".navbar-breadcrumbs a").onclick = (e) => { e.preventDefault(); frappe.set_route(""); };
+		main.querySelector(".sidebar-toggle-btn").onclick = () => frappe.app.sidebar.open();
+		setTimeout(() => { // no request runs any more, the page still draws: only its skeleton says so
+			main.querySelector(".isi").innerHTML = `<div class="kotak atas">Atas</div><div style="height:1400px"></div><button class="kotak bawah">Bawah</button><button class="kotak hapus">Hapus</button><div class="tuan"></div><div style="height:500px"></div>`;
+			main.querySelector(".tuan").attachShadow({ mode: "open" }).innerHTML = `<button id="dalam" style="margin:24px;padding:20px">Di dalam</button>`;
+			main.querySelector(".bawah").onclick = () => new frappe.ui.Dialog({ title: "Formulir", fields: [{ fieldname: "isi", options: '<input class="satu"><div class="dua">Isian kedua</div>' }] }).show();
+			main.querySelector(".hapus").onclick = () => LOG.tulis++;
+			$('<div id="bpt-asisten"></div>').appendTo("body")[0].attachShadow({ mode: "open" }).innerHTML = '<button id="fab">Asisten</button>';
+		}, 900);
+	}
+}
+document.addEventListener("keydown", (e) => LOG.kunci.push(e.key)); // Desk's own shortcuts listen here
+</script>
+<script type="module">
+import "/js/panduan.bundle.js";
+import { run } from "/js/panduan/lesson.js";
+import { ALL } from "/js/panduan/missions.js";
+import { loading } from "/js/panduan/sight.js";
+Object.assign(window, { run, ALL });
+// every card that comes up: had the page finished, does it stand in the window and off the light
+new MutationObserver((l) => { for (const { target: k } of l) { if (k.dataset?.shown !== "true") continue;
+	const a = k.getBoundingClientRect(), ring = document.querySelector(".bpt-tour-ring"), b = ring.getBoundingClientRect();
+	const x = Math.min(a.right, b.right) - Math.max(a.left, b.left), y = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+	if (loading() || document.querySelector(".bpt-tour.wait")) LOG.bentrok.push(k.dataset.step + ": shown while loading");
+	if (a.left < 0 || a.top < 0 || a.right > innerWidth + 1 || a.bottom > innerHeight + 1) LOG.bentrok.push(k.dataset.step + ": outside the window");
+	if (+ring.style.opacity > 0.5 && x > 1 && y > 1) LOG.bentrok.push(k.dataset.step + ": over the light"); } })
+	.observe(document.body, { subtree: true, attributes: true, attributeFilter: ["data-shown"] });
+// and all the time: while the page loads nothing of the lesson may be seen (two frames of grace for the fade to start)
+let bocor = 0;
+setInterval(() => { const p = document.querySelector(".bpt-tour-parts"); bocor = p && loading() && !document.querySelector(".bpt-tour.wait") && +document.querySelector(".bpt-tour-card").style.opacity > 0 && document.querySelector(".bpt-tour-card").dataset.shown !== "true" ? bocor + 1 : 0;
+	if (bocor === 12) LOG.bentrok.push("the lesson is in sight while the page loads"); }, 50);
+frappe.app = { sidebar: new frappe.ui.Sidebar() };
+frappe.app.sidebar.make_dom();
+await gambar();
+window.SIAP = true;
+</script></body></html>
