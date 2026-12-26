@@ -1,0 +1,202 @@
+/* Panduan: the tutorial over the real Desk screens (public/js/panduan/), its mission list and its two ways in.
+   No blur behind the shade: over BPT Live's and SPBE Live's 3D it would redraw every frame. */
+.bpt-tour {
+	--tour: var(--fio-brand, #0070f2);
+	position: fixed;
+	inset: 0;
+	width: 100%;
+	height: 100%;
+	max-width: none;
+	max-height: none;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	overflow: hidden;
+	background: none;
+	color: var(--text-color);
+	pointer-events: none;
+}
+/* hidden until the screen has loaded; the clear block still keeps presses off the page meanwhile */
+.bpt-tour-parts { transition: opacity 0.18s; }
+.bpt-tour.wait .bpt-tour-parts { opacity: 0; }
+.bpt-tour.wait .bpt-tour-card { pointer-events: none !important; }
+.bpt-tour.wait .bpt-tour-block { display: block !important; }
+.bpt-tour-shade, .bpt-tour-block {
+	position: absolute;
+	inset: 0;
+	pointer-events: auto;
+	touch-action: none;
+}
+.bpt-tour-shade { background: rgb(10 18 32 / 0.6); }
+.bpt-tour-ring {
+	position: absolute;
+	top: 0;
+	left: 0;
+	border-radius: 12px;
+	opacity: 0;
+	box-shadow: 0 0 0 2px #fff, 0 0 0 5px var(--tour);
+	will-change: transform, width, height;
+}
+.bpt-tour .bpt-tour-card {
+	position: absolute;
+	top: 0;
+	left: 0;
+	box-sizing: border-box;
+	width: min(360px, calc(100vw - 20px));
+	max-height: calc(100dvh - 20px);
+	overflow: hidden auto;
+	overscroll-behavior: contain;
+	padding: 14px 16px 16px;
+	border: 1px solid var(--border-color);
+	border-radius: 16px;
+	background: var(--card-bg);
+	box-shadow: 0 18px 48px rgb(10 18 32 / 0.38);
+	text-align: left;
+	opacity: 0;
+	pointer-events: none;
+	will-change: transform, opacity;
+}
+.bpt-tour .bpt-tour-card[data-shown="true"] { pointer-events: auto; }
+.bpt-tour .bpt-tour-head {
+	display: flex;
+	justify-content: space-between;
+	gap: 12px;
+	color: var(--text-muted);
+	font-size: 0.8125rem;
+	font-weight: 600;
+}
+.bpt-tour .bpt-tour-head span:last-child { white-space: nowrap; }
+.bpt-tour .bpt-tour-card progress {
+	display: block;
+	width: 100%;
+	height: 4px;
+	margin: 8px 0 12px;
+	border: 0;
+	border-radius: 999px;
+	overflow: hidden;
+	background: var(--border-color);
+	appearance: none;
+}
+.bpt-tour .bpt-tour-card progress::-webkit-progress-bar { background: var(--border-color); }
+.bpt-tour .bpt-tour-card progress::-webkit-progress-value { background: var(--tour); }
+.bpt-tour .bpt-tour-card progress::-moz-progress-bar { background: var(--tour); }
+.bpt-tour .bpt-tour-card h2 {
+	margin: 0;
+	color: var(--text-color);
+	font-size: 1.125rem;
+	font-weight: 700;
+	line-height: 1.3;
+}
+.bpt-tour .bpt-tour-card p {
+	margin: 6px 0 14px;
+	color: var(--text-color);
+	font-size: 0.9375rem;
+	line-height: 1.5;
+}
+.bpt-tour .bpt-tour-acts {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 8px;
+}
+.bpt-tour .bpt-tour-acts .btn { min-height: 36px; padding: 0 14px; }
+.bpt-tour .bpt-tour-acts .bpt-tour-leave {
+	margin-right: auto;
+	padding: 0 2px;
+	color: var(--text-muted);
+}
+.bpt-tour .bpt-tour-ask { color: var(--tour); font-weight: 700; }
+[data-theme="dark"] .bpt-tour { --tour: #4db1ff; }
+/* the same dim behind an open form twice over: the lesson's shade alone does it */
+html[data-tour] .modal-backdrop { opacity: 0 !important; }
+/* the Asisten button stands over the page: on a phone it covered the lit button */
+html[data-tour]:not(:has(.bpt-tour-card[data-step="asisten"])) #bpt-asisten { visibility: hidden; }
+@media (max-width: 767px) {
+	.bpt-tour .bpt-tour-acts .btn { min-height: 44px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+	/* something to press: the ring breathes */
+	.bpt-tour-ring.press::after, .bpt-tour-ring span {
+		content: "";
+		position: absolute;
+		inset: -5px;
+		border-radius: 17px;
+		border: 3px solid var(--tour);
+		animation: bpt-tour-breathe 1.6s ease-out infinite;
+	}
+	.bpt-tour-ring span { border-color: #fff; animation: bpt-tour-breathe 0.5s ease-out 1 both; }
+	@keyframes bpt-tour-breathe {
+		from { opacity: 0.9; transform: scale(1); }
+		to { opacity: 0; transform: scale(1.12); }
+	}
+}
+
+/* the mission list */
+.bpt-panduan .pengantar { margin: 0 0 4px; color: var(--text-muted); }
+.bpt-panduan .maju { font-weight: 600; color: var(--text-color); }
+.bpt-panduan h4 { margin: 20px 0 8px; font-size: 0.875rem; font-weight: 700; color: var(--text-muted); }
+.bpt-panduan ol { list-style: none; margin: 0; padding: 0; }
+.bpt-panduan li {
+	display: grid;
+	grid-template-columns: 32px minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 12px;
+	padding: 12px 0;
+	border-top: 1px solid var(--border-color);
+}
+.bpt-panduan li:first-child { border-top: 0; }
+.bpt-panduan .nomor {
+	display: grid;
+	place-items: center;
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	background: var(--control-bg);
+	color: var(--text-color);
+	font-weight: 700;
+}
+.bpt-panduan li[data-done] .nomor { background: #256f3a; color: #fff; }
+.bpt-panduan .judul { font-weight: 600; color: var(--text-color); }
+.bpt-panduan .guna { color: var(--text-muted); font-size: 0.875rem; line-height: 1.4; }
+
+/* the ways in: a card on Desk's home, a button beside the greeting, a link at the foot of the sidebar */
+.bpt-sapa { position: relative; }
+.bpt-sapa .bpt-panduan-buka { position: absolute; top: 2px; right: 0; }
+.bpt-beranda .bpt-sapa h1 { margin-right: 130px; } /* a long name wraps beside the button, not under it */
+.bpt-panduan-ajak {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 12px 16px;
+	margin-top: 20px;
+	padding: 16px 20px;
+	border-radius: 16px;
+	background: var(--card-bg);
+	box-shadow: 0 0 2px rgba(34, 53, 72, 0.2), 0 2px 4px rgba(34, 53, 72, 0.2);
+}
+[data-theme="dark"] .bpt-panduan-ajak { box-shadow: 0 0 0 1px var(--border-color); }
+.bpt-panduan-ajak > div { flex: 1 1 260px; }
+.bpt-panduan-ajak b { display: block; font-size: 1rem; color: var(--text-color); }
+.bpt-panduan-ajak span { color: var(--text-muted); }
+.body-sidebar .bpt-panduan-link {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	width: 100%;
+	padding: 6px 8px;
+	border: 0;
+	background: none;
+	color: var(--text-color);
+	font-size: var(--text-base);
+	text-align: left;
+	border-radius: var(--border-radius);
+	overflow: hidden;
+	white-space: nowrap;
+}
+.body-sidebar .bpt-panduan-link:hover { background: var(--fg-hover-color); }
+.body-sidebar-container:not(.expanded) .bpt-panduan-link span { display: none; }
+@media (max-width: 575px) {
+	.bpt-sapa .bpt-panduan-buka { position: static; margin-top: 10px; }
+	.bpt-beranda .bpt-sapa h1 { margin-right: 0; }
+}

@@ -711,7 +711,8 @@ reconciliation endpoints `ringkasan`, `daftar`, `ambil` (P3, cloud side) and the
   `spk.cek_tulis` (SPK validate, on_update, on_trash) refuses every write in mode sumber without the flag, and every
   delete outside tunggal; `spk.jaga_berkas` refuses a File attached to an SPK on the cloud. Without a copy (on-prem
   pending, Abel 2026-11-24) a user with Setelan Akses `spk_ubah` (`akses.ubah_cloud`; Pertamina and Pertamina MOR
-  by default) uploads and cancels on the cloud, scoped by `spk.boleh` and `jaga_berkas`'s write check; deletes stay
+  by default) uploads and cancels on the cloud (the form and its Tambah button open there by `frappe.boot.bpt_fitur`;
+  until v0.0.146 they were locked for everyone), scoped by `spk.boleh` and `jaga_berkas`'s write check; deletes stay
   refused (`TOLAK_HAPUS`). **Hand-over when on-prem arrives (required):** before the copy's first `dorong_alokasi`
   or `dorong_spk`, fill its Alokasi rows and SPKs (with PDFs) from the cloud once, or the copy's empty figures
   overwrite the cloud's and cloud-made SPKs never reach the copy; the import also moves the copy's `SPK-.YYYY.-.#####`

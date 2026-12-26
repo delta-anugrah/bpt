@@ -101,6 +101,14 @@ async function jalan(user) {
     const b = p.locator('.inner-group-button:visible', {hasText: 'Unduh'});
     check(await b.waitFor({timeout: 30000}).then(() => true, () => false), `${user} ${h}: no Unduh`);
     await p.locator('.datatable .dt-row:visible').nth(1).waitFor({timeout: 30000}).catch(() => check(false, `${user} ${h}: no rows`));
+    await p.setViewportSize({width: 2400, height: 800});  // wider than the columns: they fill the card (fiori_spbe.bundle.js, penuhi)
+    await p.waitForTimeout(1000);
+    const kosong = await p.evaluate(() => {
+      const w = [...document.querySelectorAll('.datatable')].find(x => x.offsetParent), s = w.querySelector('.dt-scrollable');
+      return w.getBoundingClientRect().right - (s.offsetWidth - s.clientWidth) - w.querySelector('.dt-row-header').lastElementChild.getBoundingClientRect().right;
+    });
+    check(Math.abs(kosong) <= 2, `${user} ${h}: table leaves ${kosong} px blank`);
+    await p.setViewportSize({width: 1280, height: 800});
     for (const [label, kepala] of [['Excel', 'PK\x03\x04'], ['PDF', '%PDF']]) {
       let d = null;
       for (let k = 0; k < 8 && !d; k++) {  // one PDF at a time per site, as above

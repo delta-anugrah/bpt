@@ -10,7 +10,7 @@ frappe.listview_settings["Surat Perintah Kerja"] = {
 		return ["Berlaku", "green", "berlaku_dari,<=," + hari];
 	},
 	onload(listview) {
-		// on the cloud the copy owns SPKs: no "Tambah" button (bpt.spk.cek_tulis would refuse the save)
-		if (frappe.boot.bpt_mode === "sumber") listview.page.clear_primary_action();
+		// no "Tambah" button on the cloud for who bpt.spk.cek_tulis refuses there (as in surat_perintah_kerja.js)
+		if (frappe.boot.bpt_mode === "sumber" && !frappe.boot.bpt_fitur?.includes("spk_ubah")) listview.page.clear_primary_action();
 	},
 };

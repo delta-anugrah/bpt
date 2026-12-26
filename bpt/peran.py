@@ -787,6 +787,10 @@ def boot(bootinfo):
 		from bpt import akses
 
 		bootinfo.bpt_unduh = akses._lolos("unduh")  # the screens' Unduh button (bpt/unduh.py; the server checks again)
+		# the features this user has, less those the cloud locks while a copy is connected: which Panduan missions show and
+		# whether the SPK form opens for editing on the cloud; grants nothing, no server gate reads it
+		kunci_cloud = akses.terkunci()
+		bootinfo.bpt_fitur = [f for f in akses.FITUR if f not in kunci_cloud and akses._lolos(f)]
 	except Exception:
 		try:
 			frappe.log_error("BPT: peran.boot kunci")
@@ -800,6 +804,7 @@ def boot(bootinfo):
 		bootinfo.setdefault("bpt_sandi_sementara", False)
 		bootinfo.setdefault("bpt_cctv", False)
 		bootinfo.setdefault("bpt_unduh", False)
+		bootinfo.setdefault("bpt_fitur", [])
 	try:  # boot must never fail: any error (a sidebar or doc of an unexpected shape, a permission check) fails closed
 		if _bebas(frappe.session.user):
 			return

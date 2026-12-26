@@ -2,11 +2,10 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
-## Onboarding for BPT Auto, SPBE and BPT (Abel 2026-12-25, later)
+## Panduan in BPT Auto (Abel 2026-12-26): built on feat/tabel-penuh, not released
 
-- A guided first use inside BPT Auto, one for SPBE users and one for BPT users.
-- Reference: the tablet's "Belajar" menu in spbe-gate (branch `feat/belajar`).
-- Do it after the menu names and groups are settled (menu audit 2026-12-25), so the steps are not rewritten.
+- Later: progress in the database once people switch computers often (now per browser); a mission for an SPBE's stations.
+- Run `tools/panduan_desk.mjs` again after PR #259 (it redraws the accounts and Developer screens).
 
 ## GATE_KEEPER may edit SPA/LO on the tablet: temporary, review later (Abel 2026-12-22)
 
