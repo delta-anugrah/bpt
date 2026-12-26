@@ -383,6 +383,14 @@ const stations = {
 	],
 };
 
+// an SPBE's own stations: the same screens, under SPBE; an account with both sides sees the one above
+const spbeStations = {
+	...stations,
+	id: "stasiun-spbe",
+	group: "SPBE",
+	when: (c) => c.fitur("stasiun") && c.anyRole("Pemilik SPBE", "SPBE User") && !stations.when(c),
+};
+
 const stock = {
 	id: "stok",
 	group: "BPT",
@@ -490,4 +498,4 @@ const delivery = {
 	],
 };
 
-export default [live, reports, history, allocation, orders, stations, stock, delivery];
+export default [live, reports, history, allocation, orders, stations, spbeStations, stock, delivery];

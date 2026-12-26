@@ -271,10 +271,11 @@ const CONTOH = {
 	],
 };
 const LINGKUP = { bpt: "BPT, produksi dan stok", spbe: "SPBE dan gate-nya" };
+const BANTU = "Fitur apa saja yang bisa saya pakai?"; // help with the app itself, for everyone
 const topikSaya = () => ["bpt", "spbe"].filter((t) => (frappe.boot.bpt_asisten_topik || []).includes(t));
 function contoh() {
 	const t = topikSaya();
-	return t.length > 1 ? [...CONTOH.bpt.slice(0, 2), CONTOH.spbe[0]] : CONTOH[t[0]] || [];
+	return [...(t.length > 1 ? [...CONTOH.bpt.slice(0, 2), CONTOH.spbe[0]] : CONTOH[t[0]] || []), BANTU];
 }
 
 const FORMAT_UNDUH = [["xlsx", "Excel"], ["pdf", "PDF"], ["pptx", "PowerPoint"]];
@@ -535,7 +536,7 @@ function mount() {
 		const d = bubble("b", "");
 		const p = document.createElement("p");
 		p.className = "hint";
-		p.textContent = `Saya hanya membaca data ${topikSaya().map((t) => LINGKUP[t]).join(" serta ")}, sesuai izin Anda. Ketik, atau tekan tombol gelombang untuk bicara. Coba tanya:`;
+		p.textContent = `Saya hanya membaca data ${topikSaya().map((t) => LINGKUP[t]).join(" serta ")}, sesuai izin Anda. Bingung cara pakai aplikasinya? Tanya juga di sini. Ketik, atau tekan tombol gelombang untuk bicara. Coba tanya:`;
 		const chips = document.createElement("div");
 		chips.className = "chips";
 		for (const c of contoh()) {

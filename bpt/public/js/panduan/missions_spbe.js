@@ -15,6 +15,14 @@ const close = (body) => ({
 	id: "tutup", target: `${DIALOG} .btn-modal-close`, act: "tap", optional: true, title: "Tutup lagi", body,
 });
 const field = (name) => `${DIALOG}.bpt-dok-dialog .frappe-control[data-fieldname="${name}"]`;
+const save = `${DIALOG} .modal-footer .btn-primary`;
+const master = (name) => `${DIALOG}.bpt-master-dlg .frappe-control[data-fieldname="${name}"]`;
+// the first truck with an active tag (its cell reads "–" without one): only that one has something to mark
+const tagged = () => {
+	const rows = [...document.querySelectorAll(".bpt-master .bungkus tbody tr")];
+	const i = rows.findIndex((r) => !["–", "0"].includes(r.cells[r.cells.length - 3]?.textContent.trim()));
+	return inTable(`.bpt-master .bungkus tbody tr:nth-child(${i < 0 ? 1 : i + 1}) .riwayat`)();
+};
 const WIZARD = `${DIALOG}.bpt-wizard`;
 
 export default [
@@ -352,6 +360,114 @@ export default [
 				body: "Kalau <b>Buat dokumen</b> ditekan, dokumennya <b>benar-benar dibuat</b> dan bisa dipakai di gate. Sekarang cukup dilihat saja.",
 			},
 			close("Tekan × untuk menutup. Tidak ada dokumen yang dibuat."),
+		],
+	},
+	{
+		id: "ubah-spa-lo",
+		group: "SPBE",
+		when: (c) => c.page("dokumen-spa-lo") && c.fitur("dokumen_spbe_edit") && c.fitur("dokumen_spbe_ubah"),
+		title: "Ubah atau batalkan SPA/LO",
+		about: "Betulkan dokumen yang salah isi, atau batalkan yang tidak jadi dipakai. Tidak ada yang tersimpan.",
+		done: "Salah isi? Tekan <b>Ubah</b>. Tidak jadi dipakai? Tekan <b>Batalkan</b>. Dua-duanya wajib pakai alasan.",
+		steps: () => [
+			{
+				id: "buka", route: ["dokumen-spa-lo"], target: ".bpt-dokumen label:has(.f-status)",
+				title: "Hanya yang belum dipakai",
+				body: "Dokumen yang masih <b>Belum dipakai</b> bisa diubah atau dibatalkan. Kalau truknya sudah masuk, sudah tidak bisa.",
+			},
+			{
+				id: "ubah", target: inTable(".bpt-dokumen .bungkus .ubah"), act: "tap", done: field("alasan"), optional: true,
+				title: "Salah isi",
+				body: "Tekan <b>Ubah</b> di baris yang menyala untuk membuka isiannya.",
+			},
+			{
+				id: "isian", target: field("valid_to"), optional: true,
+				title: "Betulkan yang salah",
+				body: "Perusahaan, truk, jumlah, dan masa berlaku bisa diganti. Nomornya tidak bisa: kalau nomornya salah, batalkan lalu buat yang baru.",
+			},
+			{
+				id: "alasan", target: field("alasan"), optional: true,
+				title: "Tulis alasannya",
+				body: "Alasan wajib diisi. Nanti terlihat di <b>Riwayat</b>, jadi tulis yang jelas.",
+			},
+			{
+				id: "simpan", target: save, optional: true,
+				title: "Tombol yang menyimpan",
+				body: "Kalau <b>Simpan perubahan</b> ditekan, dokumennya <b>benar-benar berubah</b>, juga di gate. Sekarang cukup dilihat saja.",
+			},
+			close("Tekan × untuk menutup. Dokumennya tidak berubah."),
+			{
+				id: "batal", target: inTable(".bpt-dokumen .bungkus .batal"), optional: true,
+				title: "Tidak jadi dipakai",
+				body: "<b>Batalkan</b> meminta alasan dulu. Setelah dibatalkan, dokumennya <b>tidak bisa dipakai lagi</b> di gate. Yang diketik di gate tidak punya tombol ini.",
+			},
+		],
+	},
+	{
+		id: "blokir-truk",
+		group: "SPBE",
+		when: (c) => c.page("master-spbe") && c.anyRole("Pertamina MOR", "Admin SPBE", "System Manager"),
+		title: "Ubah data atau blokir truk",
+		about: "Betulkan data truk, atau blokir truk yang tidak boleh masuk. Tidak ada yang tersimpan.",
+		done: "Buka <b>Kendaraan</b>, tekan <b>Ubah</b>, lalu ganti <b>Status</b> jadi <b>Diblokir</b>. Untuk membukanya lagi, pilih <b>Aktif</b>.",
+		steps: () => [
+			{
+				id: "kendaraan", route: ["master-spbe"], query: { tab: "kendaraan" }, target: ".bpt-master .fio-filter",
+				title: "Cari truknya",
+				body: "Ketik sebagian platnya di <b>Cari</b> supaya daftarnya lebih pendek.",
+			},
+			{
+				id: "ubah", target: inTable(".bpt-master .bungkus .ubah"), act: "tap", done: master("status"), optional: true,
+				title: "Buka isiannya",
+				body: "Tekan <b>Ubah</b> di baris yang menyala.",
+			},
+			{
+				id: "isian", target: master("plate"), optional: true,
+				title: "Betulkan datanya",
+				body: "Plat dan isian di bawahnya bisa dibetulkan di sini.",
+			},
+			{
+				id: "status", target: master("status"), optional: true,
+				title: "Blokir lewat Status",
+				body: "Pilih <b>Diblokir</b> kalau truknya tidak boleh masuk. Pilih <b>Aktif</b> kalau sudah boleh lagi.",
+			},
+			{
+				id: "simpan", target: save, optional: true,
+				title: "Tombol yang menyimpan",
+				body: "Perubahan baru berlaku setelah <b>Simpan</b> ditekan. Sekarang cukup dilihat saja.",
+			},
+			close("Tekan × untuk menutup. Data truknya tidak berubah."),
+		],
+	},
+	{
+		id: "tag-rfid",
+		group: "SPBE",
+		when: (c) => c.page("master-spbe") && c.anyRole("Pertamina MOR", "System Manager"),
+		title: "Tag RFID hilang atau diganti",
+		about: "Matikan tag yang hilang atau sudah diganti. Tidak ada yang tersimpan.",
+		done: "Buka <b>Riwayat tag</b> di baris truknya, lalu tekan <b>Tandai hilang</b> atau <b>Tandai diganti</b>. Tag barunya didaftarkan di gate.",
+		steps: () => [
+			{
+				id: "kendaraan", route: ["master-spbe"], query: { tab: "kendaraan" }, target: ".bpt-master .fio-filter",
+				title: "Cari truknya",
+				body: "Ketik sebagian platnya di <b>Cari</b>.",
+			},
+			{
+				id: "riwayat", target: tagged, act: "tap", done: `${DIALOG}.bpt-master-dlg`, optional: true,
+				title: "Buka tag truk ini",
+				body: "Tekan <b>Riwayat tag</b> di baris yang menyala.",
+			},
+			{
+				id: "tandai", target: `${DIALOG}.bpt-master-dlg .tag .aksi`, optional: true,
+				title: "Pilih yang sesuai",
+				body: "<b>Tandai hilang</b> kalau tagnya copot atau dicuri, <b>Tandai diganti</b> kalau sudah dipasang yang baru. Tombolnya hanya ada di tag yang masih aktif.",
+			},
+			{
+				id: "akibat",
+				title: "Kalau tagnya ditandai",
+				body: "<b>Tandai hilang</b> dan <b>Tandai diganti</b> meminta alasan minimal 5 huruf. Setelah disimpan, tag itu <b>tidak dikenali lagi di gate</b>, dan tidak bisa diaktifkan lagi dari sini.",
+			},
+			close("Tekan × untuk menutup. Tagnya tidak berubah."),
 		],
 	},
 	{

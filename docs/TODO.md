@@ -2,7 +2,7 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
-## Panduan in BPT Auto (Abel 2026-12-26): merged in #260, not released
+## Panduan in BPT Auto (Abel 2026-12-26): merged in #260 and #261
 
 - Later: progress in the database once people switch computers often (now per browser); a mission for an SPBE's stations.
 
@@ -178,9 +178,7 @@ Live on the cloud (v0.0.116) and the demo (v0.0.115), checked on /login 2026-12-
 - Master SPBE and the SOP gate flow (v0.0.102-v0.0.105): end-to-end GR from a BAST and GI from an agent truck leaving
   on a real PC SPBE; open: the bon printer model, the opening stock balance per SPBE, the PDF's contradiction on who
   decides the exit; not built: face templates and the photo upload.
-- Asisten (v0.0.93): confirm with Abel that an SPBE-only user may hear what a BPT retest is (general knowledge only,
-  never data); blocking it needs a code-side filter, not a prompt line. In a regional language Haiku still mixes in
-  Indonesian.
+- Asisten: in a regional language Haiku still mixes in Indonesian.
 - Asisten for SPBE roles: patch `akses_asisten_spbe` turned `asisten` and `suara` on; switch them off in Setelan Akses
   before a real SPBE owner should not have it (its gate data then goes to Anthropic and Google). Check
   `gemini_api_key` on the cloud (Developer > Kunci API, Tes). Without Gemini the voice errors, typed chat still works;

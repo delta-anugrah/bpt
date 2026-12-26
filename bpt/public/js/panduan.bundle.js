@@ -38,14 +38,15 @@ function start(mission) {
 		onEnd: (m) => add(m.id),
 		onList: () => {
 			running = null;
-			open();
+			open(mission.group);
 		},
 		onOpen: start,
 	});
 }
 
-/** The mission list. */
-function open() {
+/** The mission list, a group to open and close per product. Open at first: `from` (the group just practised), the group of
+    the next mission, and an account's only group beside Kenalan. */
+function open(from) {
 	const missions = mine();
 	const done = words();
 	const next = missions.find((m) => !done.includes(m.id));
@@ -57,13 +58,20 @@ function open() {
 			<button type="button" class="btn btn-sm ${m === next ? "btn-primary" : "btn-default"}" data-misi="${m.id}"
 				aria-label="${finished ? "Ulangi" : "Mulai"}: ${esc(m.title)}">${finished ? "Ulangi" : "Mulai"}</button></li>`;
 	};
+	const group = (g) => {
+		const inside = missions.filter((m) => m.group === g);
+		const shown = g === from || g === next?.group || (groups.length === 2 && g === groups[1]);
+		return `<details ${shown ? "open" : ""}><summary><span class="grup">${esc(g)}</span>
+			<span class="hitung">${inside.filter((m) => done.includes(m.id)).length} dari ${inside.length} selesai</span>
+			${frappe.utils.icon("chevron-down", "sm", "", "", "current-color", true)}</summary><ol>${inside.map(row).join("")}</ol></details>`;
+	};
 	dialog?.$wrapper.remove();
 	// no fade: Bootstrap ignores a hide while a dialog fades in, and a quick "Mulai" left the list over the lesson
 	dialog = new frappe.ui.Dialog({ title: "Panduan", animate: false, fields: [{ fieldtype: "HTML", fieldname: "isi" }] });
 	const isi = dialog.fields_dict.isi.$wrapper.addClass("bpt-panduan");
 	isi.html(`<p class="pengantar">Belajar memakai BPT Auto langsung di layarnya. Kerjakan dari nomor 1. Tidak ada data yang berubah.</p>
 		<div class="maju">${missions.filter((m) => done.includes(m.id)).length} dari ${missions.length} misi selesai</div>
-		${groups.map((g) => `<h4>${esc(g)}</h4><ol>${missions.filter((m) => m.group === g).map(row).join("")}</ol>`).join("")}`);
+		${groups.map(group).join("")}`);
 	isi.on("click", "[data-misi]", (e) => start(missions.find((m) => m.id === e.currentTarget.dataset.misi)));
 	dialog.show();
 }
@@ -74,7 +82,7 @@ const button = (text, cls, onclick) => $(`<button type="button" class="btn btn-s
 $(document).on("desktop_screen", (e, { desktop }) => {
 	const sapa = desktop?.edit_mode ? null : desktop?.wrapper?.find(".bpt-sapa");
 	if (!sapa?.length) return;
-	button("Panduan", "btn-default bpt-panduan-buka", open).appendTo(sapa);
+	button("Panduan", "btn-default bpt-panduan-buka", () => open()).appendTo(sapa);
 	if (words().length) return;
 	const ajak = $(`<div class="bpt-panduan-ajak"><div><b>Baru pertama kali di sini?</b>
 		<span>Ikuti panduan singkat, langsung di layarnya. Tidak ada data yang berubah.</span></div></div>`);
@@ -91,6 +99,6 @@ const make_dom = frappe.ui.Sidebar.prototype.make_dom;
 frappe.ui.Sidebar.prototype.make_dom = function () {
 	make_dom.call(this);
 	$(`<button type="button" class="bpt-panduan-link" title="Panduan">${frappe.utils.icon("book-open", "sm", "", "", "current-color", true)}<span>Panduan</span></button>`)
-		.on("click", open)
+		.on("click", () => open())
 		.prependTo(this.wrapper.find(".body-sidebar-bottom"));
 };

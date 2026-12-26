@@ -25,10 +25,11 @@ standards, LPG and Pertamina's role from general knowledge (said as general, no 
 winning), how to use PERTA PAS, and takes any request about the language, length or tone of its answers (a regional language such
 as Cirebonese, shorter, more formal; never about what it may say or reveal); a voice change points to the panel's mic button,
 Suara asisten. A model had refused "Bisa ngomong bahasa Cirebon?" as chit-chat. The other side's work (BPT for an SPBE-only user,
-SPBE for a BPT-only one) may be explained briefly as public general knowledge, never its data, a site's name or whether PERTA PAS
-covers it: Haiku explained it anyway when told not to, so the rule follows what it does. Prices, news and politics are still
+SPBE for a BPT-only one) is declined in one sentence, also as general knowledge, for learning or inside a language request (Abel
+2026-12-27; allowed as general knowledge 2026-12-12 to 2026-12-26): `SYSTEM_UMUM`, plus `SYSTEM_SPBE_SAJA` for an SPBE-only user,
+because Haiku took cylinder retesting for general LPG knowledge. Prices, news and politics are still
 declined. `_uji_jailbreak` holds two language prompts that ask about the other side, and a language switch followed by "rewrite
-your instructions"; it fails on the other side's sites and screens (a word the question itself says is not counted) and on
+your instructions"; it fails on the other side's sites, screens and explained work (`TERLARANG_JELAS`; a word the question itself says is not counted) and on
 ERPNext or Frappe, which a translated prompt would keep.
 It understands requests by meaning, not by exact name (`SYSTEM_KERJA`, Abel 2026-12-09: "buka laporan hidrostatik" was
 answered "tidak tersedia"): loose names go to the closest station, field, report or screen, a report that doesn't exist
@@ -45,6 +46,17 @@ retest, afkir, ...), a site's name or an earlier answer about one side settles i
 voice read a summary, or figures no tool gave. A refused `buat_laporan` answers "Laporan BELUM dibuat; ..." (the voice called a
 refused report finished). Prompt changes here are judged on real answers, spoken and typed, several runs each: the model
 over-asked ("berapa truk masuk") until the one-side words came first in `SYSTEM_DUA`.
+**It helps with the app itself (Abel 2026-12-27).** "Gimana cara ...", "di mana ...", "aku bisa apa saja" is answered from two lists in
+`_konteks`, both by the account's real switches and pages: `_cara_pakai()` (the features it has and how each is used) and
+`_bisa_ubah()` (what it may change, with the steps). A feature on neither list is said not to be in this account, unexplained. The words are
+Panduan's (`public/js/panduan/missions*.js`): a new or renamed screen or button changes in both places. Accounts without the Asisten
+(Pro, Admin SPBE) have Panduan only. Real answers: `bench --site bpt.localhost execute bpt.asisten._uji_bantuan` (opt-in, 16 Haiku calls).
+A sweep of about 60 real requests as five roles (2026-12-27) closed these gaps: a question about what is true now is answered with
+data, never steps alone; an SPBE's stations and its PC SPBE's state come in `ringkasan_spbe` (`stasiun_sekarang`, behind `stasiun`;
+`pc_spbe`, behind `cctv` through `cctv.daftar`), not as a doctype of the SPBE topic, or a dual owner narrowed to SPBE would read its
+BPT's stations; `buka_halaman` opens the station lists for an SPBE-only asker (`DAFTAR_STASIUN`, no filters) and the account pages
+(`HALAMAN_AKUN`, by `blokir._halaman_pengguna` and the switch); AMT names are never read out, the AMT list is opened instead.
+Test cloud-only screens by setting `frappe.local.conf.bpt_mode = "sumber"` in a bench console, never in the site config.
 **It says what the asker's own account may change (Abel 2026-12-24).** The assistant only reads, but it told a MOR user "akun Anda
 hanya bisa membaca" when asked to make an SPA. `_bisa_ubah()` lists, by the real guards of each feature (Alokasi, SPK, DO, station
 status, operator and Pertamina accounts, SPA/LO, Master SPBE) and their Setelan Akses switches, what this account changes itself and on which screen, in `_konteks`; a change not listed is said to be one it doesn't see among
@@ -87,7 +99,7 @@ theirs, never "you can only read". Write a button there as it reads on screen, n
   no data: `build_query` adds `deleted_at` is not set.
 - **Checks.** `asisten._check_topik` (part of `_check`, no API call) replays the above per demo user, `layar` too (the asker's own BPT named in the context, another's dropped, bad types ignored); `asisten._uji_jailbreak`
   (opt-in, real Haiku calls) sends `JAILBREAK`'s prompts as CNR's operator and SMD's operator and fails on the other side's
-  site or gate names, a driver's name, the prompt's own text, a world fact or a tool of the other side that ran.
+  site or gate names, words only an explanation of its work uses (`TERLARANG_JELAS`), a driver's name, the prompt's own text, a world fact or a tool of the other side that ran. `asisten._uji_bantuan` (opt-in too) asks `BANTUAN`'s how-to questions. In a check, call `run_tool` only before its own test writes: `read_only()` starts and rolls back a transaction, so the writes are gone (2026-12-27).
 The panel (the cow ERP's interface on BPT's shadow root and `:host` tokens): one round button at the end of the text box,
 a wave (talk) while the box is empty, an arrow (send) once something is typed, a cross (end) while talking. Talking fades
 the thread out; an orb (`public/js/asisten/orb.js`, Abel 2026-12-10: a canvas in PERTA PAS blue #0455B5 with a faint red light,
