@@ -296,7 +296,7 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   truck moves in the yard at a time (`halamanSibuk`), so a truck checked in waits at the closed barrier and a done
   truck waits at its dock. Meanwhile nothing is
   unloaded or loaded (the load lines wait at their end). The Gate panel (top right, above the scales, folds like them):
-  Masuk's steps (or "Truk menunggu giliran lajur"), Keluar, the logbook's last 5 visits (plate, in → out or "di dalam"); plates and drivers'
+  Masuk's steps (or "Truk menunggu giliran lajur"), Keluar, the "Riwayat Kendaraan" logbook's last 5 visits (plate, in → out or "di dalam"); plates and drivers'
   names are made up (SIMULASI). KPIs add Truk di dalam, Ditahan di gate, Tangki timbun; the station list moves below the KPI
   cards however many rows they wrap to.
 - **Flow rules** (each one fixed a stall or a wrong number the soak found; a fill takes 6-8 s). The chain runs at 0,5 m/s.

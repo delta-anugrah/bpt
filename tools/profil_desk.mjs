@@ -1,5 +1,5 @@
 // The short profile form (public/js/user.js `ringkas`, Abel 2026-12-20) in real Desk on bpt.localhost:8001 (env CRAWL_SITE
-// names another tunggal site). Needs `bench start` and seed_demo's users. As pertamina, mor3, SMD's owner and operator and
+// names another tunggal site, BPT_PORT another port). Needs `bench start` and seed_demo's users. As pertamina, mor3, SMD's owner and operator and
 // CNR's operator: their own /desk/user/<email> shows only Detail Pengguna, Pengaturan (Change Password alone) and Sesi, no
 // comment box, timeline or side panel, no "Reset Password"/"Reset OTP Secret"; the hidden screens (User list, another
 // user, Comment, Version, User Permission, Workspace, Email Account, ...) typed as a URL land on the Desk home, and the
@@ -28,7 +28,7 @@ frappe.local.login_manager.login_as(${JSON.stringify(user)}); frappe.db.commit()
 mkdirSync(OUT, {recursive: true});
 const browser = await chromium.launch({executablePath: process.env.BPT_CHROME || undefined, headless: true});
 const fails = [], check = (ok, what) => { if (!ok) fails.push(what); };
-const base = `http://${SITE}:8001`;
+const base = `http://${SITE}:${process.env.BPT_PORT || 8001}`;
 const JAGA = `(() => { if (window.__dialog) return; window.__dialog = [];
   for (const n of ['msgprint', 'throw']) { const o = frappe[n]; frappe[n] = function (...a) { window.__dialog.push(String(a[0]?.message || a[0] || '')); return o.apply(this, a); }; } })()`;
 

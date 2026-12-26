@@ -257,6 +257,10 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
 - `node unduh_desk.mjs`: the Unduh button and table scroll in real Desk (Abel 2026-12-23; `bench start`, a tunggal site with seed_demo's users and SPBE data). As mor3 and Administrator at 1280, 768 and 390 px: button on screen, page no wider than the window, a wide table scrolls in its own box with a sticky header, Excel and PDF download, no "driver"/"pengemudi" on screen; Data Kendaraan asks a period first; Rekap Harian and Status Stasiun download from their Unduh menu, and at 2400 px their columns fill the table's width. Env `WEB`, `CRAWL_SITE`, `BPT_BENCH`, `BPT_CHROME`, `UNDUH_USER`, `UNDUH_HALAMAN` (comma lists, to run parts side by side). Stills `out/unduh_*.png`; last line `unduh_desk: lulus`.
 - `node ikon_desk.mjs` (needs `bench start`, the assets built and seed_demo's users; env `WEB`, `IKON_USER`, `IKON_HALAMAN` narrows the pages): every labelled Desk button has one icon that adds no text and cuts no label, at 1440 and
   390 px, dialogs of Dokumen SPA/LO and Master SPBE included (`brand.md`, Icons on buttons). Stills `out/ikon_*.png`; last line `ikon_desk: lulus`.
+- `node tanggal_desk.mjs` (Abel 2026-12-27; `bench start`, seed_demo; reads only): the one date picker on Laporan SPBE, Dasbor
+  Proses, Rekap Harian, Buat SPA/LO's Datetime and the SPK form, light, dark and at 390 px (`PUTARAN=1|2|3` one of them, about a
+  minute each, all three may run at once): Monday first, Indonesian month, nothing cut, equal insets, opening it leaves the value alone, the chosen day marked and readable,
+  the keys, Escape leaves the dialog open. Env `BPT_BENCH`, `BPT_PORT` (default 8001), `BPT_CHROME`; `OUT=<folder>` keeps pictures; last line `tanggal OK`.
 - `node fiori_desk.mjs`: the SPBE, BPT and Developer screens in their Fiori look (Abel 2026-12-19, BPT's 2026-12-20, Developer's 2026-12-25; needs `bench
   start` and seed_demo's users; env `CRAWL_SITE`, `BPT_PORT`, `BPT_BENCH`, `LAYAR=<name,...>`, `LEBAR=<w,...>`, `TUNGGU_MS`).
   Twenty-nine screens (master-spbe's three lists, dokumen-spa-lo as mor3 and as pertamina, data-kendaraan,
@@ -309,7 +313,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   Reset items), then 14 hidden screens (User list, another user, Comment, Version, User Permission, Workspace, ...) must
   land on the Desk home, two typed as a URL and the rest through Desk's router, and the search bar's option builders offer
   none (judged after the bar's own `deduplicate`, where `blokir.bundle.js` drops blocked screens); Administrator keeps
-  the full form. Needs a tunggal site (port 8001 fixed), `bench start` and seed_demo's users (`pertamina@contoh.test`,
+  the full form. Needs a tunggal site (`BPT_PORT`, default 8001), `bench start` and seed_demo's users (`pertamina@contoh.test`,
   `mor3@contoh.test`, `pemilik@sumedang.test`, `operator@sumedang.test`, `operator@chunur.test`); `BPT_CHROME` picks the
   browser. Env `CRAWL_SITE` (default bpt.localhost), `BPT_BENCH`, `PROFIL_MS` (every wait, default 90 s; 300000 on a busy dev server). Stills
   `out/profil_*.jpg`; last line `profil_desk: lulus`.

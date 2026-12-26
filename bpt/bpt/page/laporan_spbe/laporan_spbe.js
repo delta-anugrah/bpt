@@ -11,8 +11,8 @@ frappe.pages["laporan-spbe"].on_page_load = function (wrapper) {
 			<div class="fio-subjudul">Angka simulasi, belum dari timbangan SPBE. Tanpa ID tabung, timbangan hanya mencatat jumlah dan rata-rata.</div></div>
 			<div class="fio-aksi"><span class="fio-status lembut kritis">DATA CONTOH</span></div></div>
 		<div class="fio-filter">
-			<label>Dari:<input type="date" class="form-control input-sm ls-dari"></label>
-			<label>Sampai:<input type="date" class="form-control input-sm ls-sampai"></label>
+			<label>Dari:<span class="ls-dari"></span></label>
+			<label>Sampai:<span class="ls-sampai"></span></label>
 			<label class="ls-label-spbe">SPBE:<select class="form-control input-sm ls-spbe"><option value="">Semua SPBE</option></select></label>
 		</div>
 		<div class="ls-kartu fio-ubin-baris"></div>
@@ -20,26 +20,24 @@ frappe.pages["laporan-spbe"].on_page_load = function (wrapper) {
 			<div class="ls-grafik"></div></div>
 		<div class="fio-kartu"><div class="fio-toolbar"><h3 class="fio-toolbar-judul ls-judul-tabel">Rekap harian</h3><div class="fio-aksi ls-unduh"></div></div>
 			<div class="ls-tabel fio-gulir"></div></div></div>`).appendTo(page.body);
-	const dari = body.find(".ls-dari");
-	const sampai = body.find(".ls-sampai");
+	const dari = bpt.tanggal(body.find(".ls-dari"), { nama: "dari", label: "Dari", ubah: () => load() });
+	const sampai = bpt.tanggal(body.find(".ls-sampai"), { nama: "sampai", label: "Sampai", ubah: () => load() });
 	const spbe = body.find(".ls-spbe");
-	body.find(".ls-dari, .ls-sampai, .ls-spbe").on("change", () => load());
+	spbe.on("change", () => load());
 	let sibuk = false;
 	bpt.unduh.pasang(body.find(".ls-unduh"), {
 		laporan: () => "timbangan",
-		saringan: () => ({ dari: dari.val(), sampai: sampai.val(), plant_floor: spbe.val() }),
+		saringan: () => ({ dari: dari.get_value(), sampai: sampai.get_value(), plant_floor: spbe.val() }),
 	});
 
 	function load() {
 		if (sibuk) return;
 		sibuk = true;
 		frappe
-			.xcall("bpt.spbe_laporan.data", { dari: dari.val() || null, sampai: sampai.val() || null, plant_floor: spbe.val() || null }, "GET")
+			.xcall("bpt.spbe_laporan.data", { dari: dari.get_value() || null, sampai: sampai.get_value() || null, plant_floor: spbe.val() || null }, "GET")
 			.then((d) => {
-				sibuk = false;
-				// the server fixes a reversed or too long range: show the dates it used (setting a value fires no change)
-				dari.val(d.dari);
-				sampai.val(d.sampai);
+				// the server fixes a reversed or too long range: show the dates it used (`sibuk` keeps that from loading again)
+				Promise.all([dari.set_value(d.dari), sampai.set_value(d.sampai)]).finally(() => (sibuk = false));
 				const pilih = spbe.val();
 				spbe.find("option:not([value=''])").remove();
 				for (const s of d.spbe) spbe.append($("<option></option>").val(s.name).text(s.name));
