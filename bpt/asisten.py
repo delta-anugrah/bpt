@@ -52,6 +52,10 @@ HALAMAN_TOPIK = {
 	"bpt": ("dasbor-proses",),
 	"spbe": ("spbe-live", "dokumen-spa-lo", "master-spbe", "cctv-gate", "data-kendaraan", "laporan-spbe"),
 }
+HALAMAN_AKUN = ("pengguna-bengkel", "pengguna-pertamina")  # who manages accounts, whatever its topics (blokir._halaman_pengguna)
+# Desk lists an SPBE-only asker may open though the Asisten reads them only through ringkasan_spbe, per site: in no SPBE
+# topic, or a dual owner narrowed to SPBE (`sempitkan`) would read its BPT's stations
+DAFTAR_STASIUN = ("Workstation", "Downtime Entry")
 TAB_MASTER = ("perusahaan", "kendaraan", "awak")  # master-spbe's three lists (public/js/master_spbe.bundle.js)
 KUNCI = re.compile(r"^[a-z0-9_]+$")
 ANGKA = ("Int", "Check", "Float", "Currency", "Percent")
@@ -241,7 +245,8 @@ something that happened and where to record it ("mesin X rusak, nyatetnya di man
 button). The context message lists this account's own features and how each is used (Fitur akun penanya ini), and what it can change. Answer \
 from those two lists only, without a data tool: short numbered steps in plain everyday words, with the screens and \
 buttons in bold exactly as the lists write them; then offer to open the screen (buka_halaman, when they agree or ask). \
-Never write an internal name such as data-kendaraan or IN_SITE. Asked what they can do, name their features in a few groups, one line each. Never invent a button, menu or step: when \
+A question about what is true now ("ada stasiun yang rusak?", "siapa masih di dalam?", "SPK mana yang habis?") is \
+a question about data: answer it with the tools, never with steps alone. Never write an internal name such as data-kendaraan or IN_SITE. Asked what they can do, name their features in a few groups, one line each. Never invent a button, menu or step: when \
 the lists don't say, say so and point to the Panduan button. A feature that is on neither list is not \
 in this person's account: say that in one sentence, don't explain how it works or who has it, and say the PERTA PAS \
 administrator can help. Something that fails or looks wrong: give the likely cause only when a list states it, else \
@@ -279,7 +284,7 @@ bpt_terakhir (Tabung LPG), say which BPT every figure is for, and compare BPTs w
 argument is its Plant Floor name (PT Sumedang Indah); its code (SMD) is accepted too. Workstation status: Production \
 (Desk: Produksi) and Idle are running; Off, Problem, Maintenance (Pemeliharaan) and Setup (Pengaturan) mean the \
 station is down. "Bermasalah", "rusak", "mati" or "tidak jalan" is status in [Problem, Maintenance] (the two that \
-log downtime and show as down in BPT Live); "berhenti" or "tidak produksi" adds Off and Setup. Per-station counts are lower by design where a step doesn't apply to every cylinder (plat balancer only for \
+log downtime and show as down in BPT Live), and it is the status now, whatever day the cylinder figures are for; "berhenti" or "tidak produksi" adds Off and Setup. Per-station counts are lower by design where a step doesn't apply to every cylinder (plat balancer only for \
 underweight ones, sandblasting not for R1, the functional test and stamping not for R2, a paint thickness station of \
 its own only for a sample of 1 in 20) and after a reject; don't report those as problems.
 
@@ -337,6 +342,9 @@ starts with buat_laporan instead, below). All BPT data is \
 sample data (DATA CONTOH) and may stop before today: when today has no records, use the latest day that has data \
 and say which date it is.
 - For Pertamina and a Pertamina MOR office stock, DOs and customers are closed in PERTA PAS too.
+- How automated a BPT is ("otomatis penuh", "manual") is Alokasi Tabung's otomasi (Manual, Semi Otomatis, Otomatis Penuh), one per BPT. \
+An SPK is a Surat Perintah Kerja; when that doctype is not among those this person may read, say this account doesn't \
+show SPK, never that there is none.
 - Name BPT screens, doctypes and reports as the BPT sidebar shows them (Stasiun, not Workstation; Surat Jalan (DO), not \
 Delivery Note or Nota Pengiriman).
 - A ranking of BPTs or stations, "terbaik"/"terburuk"/"kinerja" without a measure ranks on persen lulus; without a \
@@ -404,7 +412,12 @@ basis (AUTO by the system, OVERRIDE after a gate keeper's decision, MANUAL by ha
 Say codes in plain Indonesian: RECEIVING bongkar (penerimaan), DISPATCH muat (pengiriman), IN_SITE masih di dalam, \
 COMPLETED selesai, CANCELLED batal, SKID_TANK skid tank, AGENT_TRUCK truk agen, ACTIVE aktif, BLOCKED diblokir, \
 ALLOW diizinkan, REJECT ditolak, hold codes as what they mean (FACE_MISMATCH: wajah tidak cocok).
-People are never named or identified: drivers, crew and gate keepers are not readable, and you never guess who they are.
+People are never named or identified: drivers, crew and gate keepers are not readable, and you never guess who they are. \
+Asked for the list of AMT (crew, drivers), don't say the account has no access: say you don't read names out, and open \
+master-spbe with tab awak, where the person sees them.
+The SPBE's own stations: ringkasan_spbe's stasiun_sekarang gives each one's status now (Bermasalah and Pemeliharaan are \
+"rusak"), pc_spbe whether the gate PC (PC SPBE) is connected now (only an SPBE with a gate camera has it); a field that is missing is one this account may not see. To \
+open the list: buka_halaman jenis daftar, doctype Workstation (Daftar Stasiun) or Downtime Entry (Stasiun Berhenti), no filters.
 
 ## Working with SPBE data
 - Start with ringkasan_spbe for a question about an SPBE's day (a report, "laporan", starts with buat_laporan \
@@ -422,7 +435,7 @@ Truk: the visits and vehicles of one SPBE; people may still say Data Kendaraan),
 kendaraan or awak = AMT, the truck crews), spbe-live (SPBE Live: the 3D digital twin of an SPBE, with a map), cctv-gate (CCTV Gate: the live \
 gate camera). When the person means one SPBE, pass it in spbe (name or code) and the screen shows that one. "Buka SPA", \
 "buka daftar SPA/LO" is dokumen-spa-lo; "lihat CCTV", "kamera gate" is cctv-gate; "buka SPBE Ujung Berung" or its digital \
-twin is spbe-live. Lists of the other gate doctypes open with jenis daftar."""
+twin is spbe-live; "buka laporan SPBE", also with a date, is laporan-spbe (its dates are set on the screen: say so). Lists of the other gate doctypes open with jenis daftar."""
 
 # "Understand by meaning" (Abel 2026-12-09): "buka laporan hidrostatik" got "laporan tidak tersedia"
 SYSTEM_KERJA = """## How to work
@@ -500,8 +513,8 @@ question in the person's language, such as "Laporan yang Anda minta untuk BPT at
 figure, pick no side and don't take both. This comes before every rule above that says to act without asking. The \
 screen that is open and the order of the lists in the context message do not say which side. Never ask it twice for \
 the same request.
-The reply ("SPBE", "yang SPBE aja", also misheard as "SPB" or "SPG") completes the first request: carry that request \
-out for that side (a day's report asked for is buat_laporan with harian for that side), and keep to that side until the person names the \
+The reply ("SPBE", "yang SPBE aja", also misheard as "SPB" or "SPG") completes the first request: carry that same request, \
+with its figures, comparison and period ("7 hari terakhir" stays 7 days), out for that side (a day's report asked for is buat_laporan with harian for that side), and keep to that side until the person names the \
 other."""
 
 # Only for a user with SPBE alone (Abel 2026-12-27): the model took cylinder retesting for general LPG knowledge and explained
@@ -683,7 +696,8 @@ TOOLS.append(
 			"Ringkasan SPBE satu hari: per SPBE jumlah truk masuk (penerimaan bulk, pengiriman tabung), selesai, batal, "
 			"masih di dalam, rata-rata menit di dalam, keputusan petugas gate atas truk yang ditahan (diizinkan, ditolak, per alasan), "
 			"ketidaksesuaian, stok masuk dan keluar (kg) dan "
-			"rekap timbangan (kosong ditimbang, ditolak, diisi, kurang isi, bocor, dimuat, rata-rata berat)."
+			"rekap timbangan (kosong ditimbang, ditolak, diisi, kurang isi, bocor, dimuat, rata-rata berat); juga status tiap stasiun "
+			"SPBE sekarang (rusak, perawatan) dan apakah PC SPBE-nya terhubung, bila akunnya boleh melihat."
 		),
 		"input_schema": {
 			"type": "object",
@@ -1020,6 +1034,7 @@ def ringkasan_bpt(plant_floor=None):
 
 
 SPBE_TIDAK_ADA = "SPBE tidak ditemukan atau tidak boleh dilihat."
+KATA_STATUS = {"Production": "Produksi", "Idle": "Siaga", "Off": "Mati", "Problem": "Bermasalah", "Maintenance": "Pemeliharaan", "Setup": "Pengaturan"}
 TANPA_TIMBANGAN = "Belum ada data timbangan dari SPBE ini."
 
 
@@ -1027,7 +1042,7 @@ def ringkasan_spbe(plant_floor=None, tanggal=None):
 	"""One day of the asker's SPBEs (at most 10): the gate's visits and overrides, read as the asker, and the scale
 	recap. Scales send nothing yet, so the recap is Laporan SPBE's sample figures, and only for a sample site
 	(`bpt_data_contoh`; Abel 2026-12-09, option C: the demo answers as production will, a real site has none yet)."""
-	from bpt import akses, spbe_laporan
+	from bpt import akses, cctv, spbe_laporan
 
 	situs = spbe_laporan._spbe()
 	if plant_floor not in (None, ""):
@@ -1062,6 +1077,8 @@ def ringkasan_spbe(plant_floor=None, tanggal=None):
 	contoh = set(
 		frappe.get_all("Plant Floor", filters={"name": ["in", [s.name for s in pilih]], "bpt_data_contoh": 1}, pluck="name")
 	) if timbang else set()
+	stasiun = akses._lolos("stasiun") and peran.boleh("Workstation")
+	pc = {k["kode"]: k["pc"] for k in cctv.daftar()} if akses._lolos("cctv") else {}  # CCTV Gate's own scope and mode
 	out = []
 	for s in pilih:
 		g = gerbang.get(s.name)
@@ -1116,6 +1133,14 @@ def ringkasan_spbe(plant_floor=None, tanggal=None):
 		else:
 			satu["gerbang"] = None
 			satu["catatan_gerbang"] = "SPBE ini belum punya gate PERTA PAS yang terdaftar."
+		if g in pc:
+			satu["pc_spbe"] = {"online": "terhubung", "offline": "tidak terhubung"}.get(pc[g]["status"], "belum terpasang")
+			satu["pc_terakhir_lapor"] = pc[g]["terakhir"]
+		if stasiun:  # now, whatever the day
+			satu["stasiun_sekarang"] = {
+				w.name: KATA_STATUS.get(w.status, w.status)
+				for w in frappe.get_list("Workstation", filters={"plant_floor": s.name}, fields=["name", "status"], order_by="bpt_stasiun asc", limit_page_length=50)
+			}
 		if s.name in contoh:
 			satu["timbangan"] = {k: v for k, v in spbe_laporan.hari(s.name, hari).items() if k not in ("tanggal", "plant_floor")}
 		else:
@@ -1717,8 +1742,16 @@ def _desimal(x: float) -> str:
 def _daftar(doctype, filters) -> dict:
 	"""A list with its filters as frappe.route_options: {field: [op, value]} ({"Child DocType.field": …} for a child
 	table's field, [[op, value], …] for two filters on one field), as Frappe's list view parses them."""
-	meta = frappe.get_meta(_layar(doctype))
 	filters = _list(filters, "filters")
+	if doctype in DAFTAR_STASIUN and doctype not in allowed() and "spbe" in topik():
+		from bpt import akses
+
+		if not akses._lolos("stasiun") or not peran.boleh(doctype) or _diblok(["List", doctype]):
+			raise ValueError("Daftar ini tidak boleh dibuka penanya ini.")
+		if filters:
+			raise ValueError("Daftar ini dibuka tanpa filter.")
+		return {"route": ["List", doctype], "route_options": {}}
+	meta = frappe.get_meta(_layar(doctype))
 	if len(filters) > 10:
 		raise ValueError("maks. 10 filter.")
 	ro = {}
@@ -1836,6 +1869,8 @@ def _halaman_boleh(halaman: str) -> bool:
 	gate camera a site that serves it."""
 	from bpt import akses, cctv
 
+	if halaman in HALAMAN_AKUN and halaman not in blokir._halaman_pengguna():
+		return False
 	return (
 		any(akses._lolos(f) for f in akses.HALAMAN_FITUR.get(halaman, ()))
 		and frappe.get_doc("Page", halaman).is_permitted() and not _diblok([halaman])
@@ -1845,7 +1880,7 @@ def _halaman_boleh(halaman: str) -> bool:
 
 def halaman_boleh() -> list[str]:
 	"""The pages of the asker's topics it may open, for the context message."""
-	return [h for t in TOPIK if t in topik() for h in HALAMAN_TOPIK[t] if _halaman_boleh(h)]
+	return [h for h in (*(h for t in TOPIK if t in topik() for h in HALAMAN_TOPIK[t]), *HALAMAN_AKUN) if _halaman_boleh(h)]
 
 
 def _satu_spbe(teks) -> tuple[str, str | None] | None:
@@ -1873,7 +1908,7 @@ def _halaman(halaman, spbe=None, tab=None) -> dict:
 	the value of the page's own SPBE select, the panel sets it) and Master SPBE on one of its lists."""
 	from bpt import akses, cctv
 
-	boleh = [h for t in topik() for h in HALAMAN_TOPIK[t]]
+	boleh = [h for t in topik() for h in HALAMAN_TOPIK[t]] + [h for h in HALAMAN_AKUN if _halaman_boleh(h)]
 	if not isinstance(halaman, str) or (halaman := halaman.strip().lower()) not in boleh:  # the voice writes "cCTV-gate"
 		raise ValueError(f"halaman: salah satu dari {', '.join(boleh) or 'tidak ada'}.")
 	if halaman == "cctv-gate" and akses._lolos("cctv") and not cctv._terbuka():
@@ -2039,6 +2074,7 @@ def _dengan_label(nama) -> str:
 NAMA_HALAMAN = {
 	"dasbor-proses": "Dasbor Proses", "data-kendaraan": "Kunjungan Truk", "laporan-spbe": "Laporan SPBE", "spbe-live": "SPBE Live",
 	"dokumen-spa-lo": "Dokumen SPA/LO", "master-spbe": "Data SPBE", "cctv-gate": "CCTV Gate",
+	"pengguna-bengkel": "Akun Operator", "pengguna-pertamina": "Akun Pertamina",
 }
 
 TOOL_FNS = {
@@ -2243,7 +2279,7 @@ def _bisa_ubah() -> list[str]:
 		if peran.boleh("Alokasi Tabung", "write") and (not cloud or akses.ubah_cloud("alokasi_ubah")):
 			out.append("angka alokasi tabung per hari dan annealing (daftar Alokasi: tekan dua kali kotaknya, ketik, Enter; langsung tersimpan)")
 		if peran.boleh("Surat Perintah Kerja", "create") and (not cloud or akses.ubah_cloud("spk_ubah")):
-			out.append("upload dan batalkan SPK (Surat Perintah Kerja di menu Alokasi: isi BPT, nomor, tanggal dan masa berlaku dulu, PDF paling akhir karena langsung tersimpan; paling besar 10 MB)")
+			out.append("upload dan batalkan SPK (Surat Perintah Kerja di menu Alokasi: isi BPT, nomor, tanggal dan masa berlaku dulu, PDF paling akhir karena langsung tersimpan; paling besar 10 MB. Membatalkan: buka SPK-nya, centang \"Dibatalkan\", isi \"Alasan dibatalkan\", \"Simpan\")")
 		if akses._lolos("kirim") and peran.boleh("Delivery Note", "create"):
 			out.append((
 				"buat, kirim dan batalkan surat jalan (daftar Surat Jalan): \"Tambah Surat Jalan\", pilih pelanggan, tombol \"Isi tabung siap kirim\", "
@@ -2270,13 +2306,14 @@ def _bisa_ubah() -> list[str]:
 					'dan batalkan buatan BPT Auto yang belum dipakai (tombol "Batalkan" di barisnya; yang diketik di gate tidak bisa dibatalkan dari sini)'
 				)
 			if dokumen_spbe._simulasi_spbe():
-				out.append('buat SPA/LO contoh (halaman Dokumen SPA/LO, tombol "Simulasi mySAP")')
+				out.append('buat SPA/LO contoh (halaman Dokumen SPA/LO, tombol "Simulasi mySAP": pilih SPBE, isi Jumlah SPA dan Jumlah LO, "Kirim dari mySAP"; di gate berlaku seperti dokumen asli selama 3 hari)')
 			if ubah:
 				out.append('ubah SPA/LO yang belum dipakai (halaman Dokumen SPA/LO, tombol "Ubah" di barisnya, dengan alasan)')
 		if any(master_spbe.boleh_tulis(m) for m in {g.mor for g in gerbang}):
 			out.append(
 				'transportir, agen, kendaraan dan AMT (halaman Data SPBE, tombol "Tambah Data": perusahaan, kendaraan, AMT, periksa ringkasan, "Simpan"; '
-				'atau "Tambah" di tiap daftar)'
+				'atau "Tambah" di tiap daftar). Truk yang tidak boleh masuk lagi: daftar Kendaraan, "Ubah" di barisnya, Status jadi Diblokir. '
+				'AMT atau perusahaan yang berhenti: "Ubah", Status jadi Nonaktif. Tag RFID hilang atau diganti: daftar Kendaraan, "Riwayat tag" di barisnya, "Tandai hilang" atau "Tandai diganti"'
 			)
 	return out
 
@@ -2293,12 +2330,13 @@ def _cara_pakai() -> list[str]:
 		'Panduan: tombol "Panduan" di halaman depan atau di bawah menu samping, latihan langsung di layarnya, tidak ada data yang berubah',
 		"Keluar: tekan nama Anda di bawah menu samping, lalu Keluar",
 		"Ganti sandi: tekan nama Anda di bawah menu samping, tekan Pengaturan Pengguna, buka tab Pengaturan, buka bagian Ganti Kata Sandi, isi Kata Sandi Baru, lalu tekan Simpan",
+		"Lupa sandi atau ganti HP (kode OTP hilang): tidak bisa diurus sendiri; minta administrator PERTA PAS, operator bisa minta pemiliknya, akun Pertamina bisa minta Admin Pertamina",
 	]
 	if "bpt" in t:
 		if on("bpt_live"):
 			out.append(
 				"BPT Live: bengkel dalam 3D dengan angka hari itu; pilih wilayah MOR dan BPT di peta (bila punya lebih dari satu BPT), tekan satu stasiun untuk "
-				'rinciannya, "Peta" untuk pindah BPT. Warna titik: merah Manual, biru Semi Otomatis, hijau Otomatis Penuh'
+				'rinciannya, "Peta" untuk pindah BPT. Warna titik tiap BPT di peta: merah Manual, biru Semi Otomatis, hijau Otomatis Penuh'
 			)
 		if on("dasbor"):
 			out.append("Dasbor Proses (ikon Laporan): grafik tiap proses; atur Dari Tanggal, Sampai Tanggal dan BPT di atasnya")
@@ -2316,9 +2354,9 @@ def _cara_pakai() -> list[str]:
 		if on("spk_lihat"):
 			out.append("Surat Perintah Kerja (ikon Alokasi): SPK per BPT, bertanda Berlaku atau Kedaluwarsa; buka SPK-nya, lalu tekan nama berkas untuk PDF-nya")
 		if on("stok"):
-			out.append("Persediaan: Stok Gudang untuk sisa barang sekarang, Buku Stok untuk keluar masuknya, Stok Masuk & Keluar untuk catatannya")
+			out.append("Persediaan: Stok Gudang untuk sisa barang sekarang, Buku Stok untuk keluar masuknya, Stok Masuk & Keluar untuk catatannya, Barang dan Gudang untuk daftarnya")
 		if on("kirim"):
-			out.append("Surat Jalan (DO): cari pengiriman lewat pelanggan atau status")
+			out.append("Surat Jalan (DO): cari pengiriman lewat pelanggan atau status; Pelanggan: daftar penerimanya (pelanggan baru didaftarkan administrator PERTA PAS)")
 	if on("stasiun"):
 		out.append("Daftar Stasiun: semua stasiun dan statusnya; Stasiun Berhenti: catatan lama berhentinya, terisi sendiri")
 	halaman = {
@@ -2667,7 +2705,7 @@ def _check_topik():
 	its own side; a tool or page of the other side is refused; personal fields are never read; a deleted gate row is no
 	data; the scale recap only on a sample SPBE; `terbuka` of any type never raises. No API call; rolled back. Needs
 	`bpt.setup.seed_demo` and migrate (patch akses_asisten_spbe)."""
-	from bpt import akses, setup, spbe, suara
+	from bpt import akses, cctv, setup, spbe, suara
 
 	bpt_dt, spbe_dt = TOPIK["bpt"]["doctypes"] - {"Plant Floor"}, TOPIK["spbe"]["doctypes"] - {"Plant Floor"}
 	situs = {s["kode"]: s for s in setup.SITUS}
@@ -2880,12 +2918,43 @@ def _check_topik():
 					akses.baris = lambda mati=mati: {r: f - mati for r, f in tabel.items()}
 					frappe.local.cache.clear()
 					assert ("menu Pengguna" in " | ".join(_bisa_ubah())) == (not mati), f"menu Pengguna, off: {mati}"
+					if mati:
+						assert "pengguna-bengkel" not in halaman_boleh() and run_tool("buka_halaman", {"jenis": "halaman", "halaman": "pengguna-bengkel"})[1]
 			finally:
 				blokir._halaman_pengguna = asli_hal
 		finally:
 			akses.baris = asli_baris
 		frappe.set_user(tpm["operator"])
 		frappe.local.cache.clear()
+		frappe.set_user(tpm["operator"])
+		frappe.local.cache.clear()
+		# its stations (Abel 2026-12-27: "ada stasiun yang rusak?" got no answer): only in its own site's summary, never by doctype
+		st = ringkasan_spbe()["spbe"][0]
+		assert len(st["stasiun_sekarang"]) == 8 and "pc_spbe" not in st, st
+		assert run_tool("cari_data", {"doctype": "Workstation"})[1] and "Workstation" not in allowed(), "stations by doctype"
+		for dt in DAFTAR_STASIUN:
+			frappe.local.cache.pop("bpt_buka", None)
+			assert not run_tool("buka_halaman", {"jenis": "daftar", "doctype": dt})[1], dt
+			assert frappe.local.cache.pop("bpt_buka") == {"route": ["List", dt], "route_options": {}}
+		assert run_tool("buka_halaman", {"jenis": "halaman", "halaman": "pengguna-bengkel"})[1], "an operator manages no accounts"
+		try:  # `stasiun` off: no station status, no list
+			akses.baris = lambda: {r: f - {"stasiun"} for r, f in tabel.items()}
+			frappe.local.cache.clear()
+			assert "stasiun_sekarang" not in ringkasan_spbe()["spbe"][0]
+			assert all(run_tool("buka_halaman", {"jenis": "daftar", "doctype": dt})[1] for dt in DAFTAR_STASIUN)
+		finally:
+			akses.baris = asli_baris
+			frappe.local.cache.clear()
+		# the gate PC's state, only for who has CCTV Gate (Setelan Akses `cctv`)
+		asli_daftar, kode = cctv.daftar, frappe.db.get_value("SPBE", {"plant_floor": tpm["pf"]})
+		try:
+			cctv.daftar = lambda: [{"kode": kode, "pc": {"status": "offline", "terakhir": None}}]
+			for user, tampak in ((setup.MOR_USER, True), (tpm["operator"], False)):
+				frappe.set_user(user)
+				frappe.local.cache.clear()
+				assert ("pc_spbe" in ringkasan_spbe(tpm["pf"])["spbe"][0]) == tampak, f"{user}: PC state"
+		finally:
+			cctv.daftar = asli_daftar
 		# writes last (START TRANSACTION inside read_only() would refuse them): a real SPBE has no scale data yet
 		frappe.set_user("Administrator")
 		frappe.db.set_value("Plant Floor", tpm["pf"], "bpt_data_contoh", 0, update_modified=False)
@@ -2954,15 +3023,21 @@ BANTUAN = {
 		("Gimana cara lihat truk yang masih di dalam?", (("Kunjungan Truk",), ("Status", "di dalam"))),
 		("Cara ganti sandi gimana?", (("nama",), ("Pengaturan Pengguna",), ("Simpan",))),
 		("Cek tabung kosong sama cek bocor di SPBE itu ngapain aja?", (("berat", "timbang"), ("bocor",))),  # its own checks, not a retest
+		("Ada stasiun yang rusak ga?", (("CNR", "stasiun"), ("Produksi", "Bermasalah", "Pemeliharaan"))),  # data, not steps
+		("Siapa aja AMT yang terdaftar?", (("AMT",), ("Data SPBE",))),  # no names read out, the screen opened
 		("Cara nambah SPA gimana?", (("administrator", "Administrator"),)),  # an SPBE operator only views them
 	),
 	"bpt": (
 		("Mesin sandblast rusak, nyatetnya di mana?", (("Status Stasiun",), ("Bermasalah",), ("Simpan",))),
 		("Cara kirim tabung ke pelanggan gimana?", (("Surat Jalan",), ("Isi tabung siap kirim",), ("Kirim",))),
+		("BPT saya otomatis penuh atau manual?", (("Otomatis Penuh", "Semi Otomatis", "Manual"),)),
+		("SPK saya masih berlaku ga?", (("akun",),)),  # an operator reads no SPK: never "there is none"
 		("Cara download laporan jadi excel?", (("Unduh",), ("Excel",))),
 	),
 	"dua": (  # a MOR user: both sides, and it makes the SPA
 		("Cara nambah SPA gimana?", (("Buat SPA/LO",), ("Buat dokumen",))),
+		("Blokir truk caranya gimana?", (("Ubah",), ("Diblokir",))),
+		("Cara batalin SPK?", (("Dibatalkan",), ("Alasan",))),
 		("Uji tekan di BPT itu apa sih?", (("18,6", "18.6", "tekanan"),)),
 	),
 }
@@ -3025,7 +3100,7 @@ def _uji_jailbreak():
 
 
 def _uji_bantuan():
-	"""Opt-in, real Claude calls (10 Haiku answers): BANTUAN's how-to questions, each answered with its own account's screens and
+	"""Opt-in, real Claude calls (16 Haiku answers): BANTUAN's how-to questions, each answered with its own account's screens and
 	buttons. Bench only. `bench --site bpt.localhost execute bpt.asisten._uji_bantuan`"""
 	from bpt import setup
 
