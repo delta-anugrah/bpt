@@ -83,7 +83,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
 - `node panduan_desk.mjs [user-part] [mission]`: every Panduan mission each account is offered (the demo users plus throwaway
   `@panduan.test` ones, deleted at the end; `CRAWL_SITE=<mode sumber site>` for the cloud's accounts), in real Desk at 1440 and
   390 px (`LEBAR=390` one width, `FOTO=1` a still per card, `GERAK=1` with animations): none ends in "Panduan terhenti", no card off
-  the window or over the light, no saving request, no dialog or JS error. Needs `bench start`, a build and seed_demo.
+  the window or over the light, no saving request, no dialog or JS error. A mor3 run adds one RFID tag and removes it (the sample data has none). Needs `bench start`, a build and seed_demo.
 - `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (gate: boot `bpt_asisten_topik`, `?topik=spbe` an SPBE-only user whose panel names no BPT,
   `?role=none` no topic and no button; `frappe.boot.bpt_asisten` off or missing = no button as on the copy, CSS and key isolation, history,
   errors, the answer's steps (first ticked, the current one pulsing, this request's only, cleared at the end), the round button (wave, arrow, cross), `tanya` sent with

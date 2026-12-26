@@ -19,16 +19,19 @@ const LEBAR = process.env.LEBAR ? [+process.env.LEBAR] : [1440, 390];
 const AKUN = {
   'Administrator': [['kenalan', 'spbe-live', 'bpt-live'], []],
   'pertamina@contoh.test': [['kenalan', 'spbe-live', 'bpt-live', 'alokasi'], ['stok', 'surat-jalan', 'stasiun', 'impor-excel']],
-  'mor3@contoh.test': [['kenalan', 'spbe-live', 'bpt-live', 'spa-lo', 'impor-excel'], ['stok', 'surat-jalan', 'stasiun']],
+  'mor3@contoh.test': [['kenalan', 'spbe-live', 'bpt-live', 'spa-lo', 'impor-excel', 'ubah-spa-lo', 'blokir-truk', 'tag-rfid'], ['stok', 'surat-jalan', 'stasiun']],
   'pemilik@sumedang.test': [['kenalan', 'bpt-live', 'laporan'], ['impor-excel', 'cctv', 'akun-pertamina']],
   'operator@sumedang.test': [['kenalan', 'bpt-live', 'laporan'], ['spbe-live', 'spa-lo', 'impor-excel', 'cctv', 'spk', 'akun-pertamina']],
-  'operator@chunur.test': [['kenalan', 'spbe-live'], ['bpt-live', 'laporan', 'alokasi', 'spk', 'surat-jalan', 'stok', 'cctv', 'impor-excel']],
+  'operator@chunur.test': [['kenalan', 'spbe-live', 'stasiun-spbe'], ['ubah-spa-lo', 'blokir-truk', 'tag-rfid', 'bpt-live', 'laporan', 'alokasi', 'spk', 'surat-jalan', 'stok', 'cctv', 'impor-excel']],
 };
 // throwaway accounts for the roles seed_demo has none for, made before the run and deleted after it: [roles, site code or MOR]
 const SEMENTARA = {
   'admin.spbe@panduan.test': [['Admin SPBE'], 'UJBS'],
   'pemilik.spbe@panduan.test': [['Pemilik SPBE'], 'UJBS'],
   'pemilik.pro@panduan.test': [['Pemilik BPT'], 'SMD', 'pro'],
+  'operator.pro@panduan.test': [['BPT User'], 'SMD', 'pro'],
+  'pemilik.spbe.pro@panduan.test': [['Pemilik SPBE'], 'UJBS', 'pro'],
+  'operator.spbe.pro@panduan.test': [['SPBE User'], 'UJBS', 'pro'],
 };
 const SEMENTARA_CLOUD = {
   'admin.pertamina@panduan.test': [['Admin Pertamina', 'Pertamina'], ''],
@@ -43,14 +46,18 @@ frappe.utils.set_request(path="/"); frappe.local.cookie_manager = CookieManager(
 frappe.flags.bpt_sesi_bench = True
 frappe.local.login_manager.login_as(${JSON.stringify(user)}); frappe.db.commit(); print(frappe.session.sid)`);
 const CLOUD = py('print(frappe.conf.get("bpt_mode") or "tunggal")') === 'sumber';
-const baru = CLOUD ? SEMENTARA_CLOUD : SEMENTARA;
+// only the accounts this run uses, so two runs beside each other never delete each other's
+const baru = Object.fromEntries(Object.entries(CLOUD ? SEMENTARA_CLOUD : SEMENTARA).filter(([u]) => u.includes(SIAPA)));
 Object.assign(AKUN, CLOUD ? {
   'admin.pertamina@panduan.test': [['kenalan', 'akun-pertamina'], ['stok', 'impor-excel']],
   'mor.cloud@panduan.test': [['kenalan', 'spk', 'alokasi', 'spa-lo'], ['stok', 'akun-pertamina']],
 } : {
-  'admin.spbe@panduan.test': [['kenalan', 'data-master', 'tambah-data', 'spa-lo', 'buat-spa-lo', 'impor-excel'], ['bpt-live', 'spbe-live', 'cctv', 'stok', 'laporan', 'akun-operator']],
-  'pemilik.spbe@panduan.test': [['kenalan', 'spbe-live', 'kunjungan'], ['bpt-live', 'laporan', 'alokasi', 'stok', 'surat-jalan', 'tambah-data', 'cctv']],
+  'admin.spbe@panduan.test': [['kenalan', 'data-master', 'tambah-data', 'spa-lo', 'buat-spa-lo', 'impor-excel', 'ubah-spa-lo', 'blokir-truk'], ['tag-rfid', 'stasiun-spbe', 'bpt-live', 'spbe-live', 'cctv', 'stok', 'laporan', 'akun-operator']],
+  'pemilik.spbe@panduan.test': [['kenalan', 'spbe-live', 'kunjungan', 'stasiun-spbe'], ['ubah-spa-lo', 'blokir-truk', 'tag-rfid', 'bpt-live', 'laporan', 'alokasi', 'stok', 'surat-jalan', 'tambah-data', 'cctv']],
   'pemilik.pro@panduan.test': [['kenalan', 'laporan', 'alokasi'], ['bpt-live', 'stok', 'surat-jalan', 'stasiun', 'spbe-live']],
+  'operator.pro@panduan.test': [['kenalan', 'laporan', 'alokasi'], ['bpt-live', 'stok', 'surat-jalan', 'stasiun', 'spbe-live', 'spk']],
+  'pemilik.spbe.pro@panduan.test': [['kenalan', 'spbe-live', 'kunjungan', 'spa-lo'], ['stasiun-spbe', 'ubah-spa-lo', 'blokir-truk', 'tag-rfid', 'laporan', 'bpt-live']],
+  'operator.spbe.pro@panduan.test': [['kenalan', 'spbe-live', 'kunjungan', 'spa-lo'], ['stasiun-spbe', 'ubah-spa-lo', 'blokir-truk', 'tag-rfid', 'laporan', 'bpt-live']],
 });
 if (CLOUD) for (const u of ['pertamina@contoh.test', 'mor3@contoh.test', 'operator@chunur.test']) delete AKUN[u]; // not on a cloud site
 if (CLOUD) AKUN['pemilik@sumedang.test'][0].push('akun-operator');
@@ -71,6 +78,12 @@ for u, (roles, di, *lain) in json.loads(${JSON.stringify(JSON.stringify(baru))})
         peran.atur(u, pf.company, None if roles[0].startswith("Pemilik") else pf.name)
     if lain: frappe.db.delete("Has Role", {"parent": u, "role": peran.MAX})  # what package Pro leaves an owner
 frappe.db.commit(); frappe.clear_cache(); print("ok")`);
+// one active RFID tag (the sample data has none), so that the MOR's `tag-rfid` lights the real buttons; per run, removed after it
+const TAG = !CLOUD && 'mor3@contoh.test'.includes(SIAPA) && `panduan-${process.pid}`;
+const pasangTag = () => py(`k = frappe.db.get_value("Kendaraan SPBE", {"mor": "MOR 3"}, ["name", "plate_display"], order_by="creation desc", as_dict=True)
+frappe.get_doc({"doctype": "Tag RFID SPBE", "name": "${TAG}", "mor": "MOR 3", "vehicle_id": k.name, "plate": k.plate_display, "epc": "${TAG}", "status": "ACTIVE", "didaftar_pada": frappe.utils.now_datetime()}).db_insert()
+frappe.db.commit(); print("ok")`);
+const lepasTag = () => py(`frappe.db.delete("Tag RFID SPBE", {"name": "${TAG}"}); frappe.db.commit(); print("ok")`);
 mkdirSync(OUT, {recursive: true});
 const browser = await chromium.launch({executablePath: process.env.BPT_CHROME || undefined, headless: true, args: ['--use-angle=metal', '--enable-gpu']});
 const fails = [], check = (ok, what) => { if (!ok) { fails.push(what); console.log('  GAGAL ' + what); } }, sids = [];
@@ -139,6 +152,7 @@ async function jalankan(page, id, siapa, foto) {
     if (k.tekan) await page.mouse.click(k.x, k.y);
     else await page.click('.bpt-tour-card .utama');
   }
+  if (TAG && id === 'tag-rfid') check(jejak.includes('tandai') || !siapa.startsWith('mor3'), `${siapa} ${id}: the tag's buttons were passed over`);
   for (const k of await page.evaluate(() => window.__kartu)) {
     check(!k.luar, `${siapa} ${id}/${k.langkah}: the card is outside the window`);
     check(k.tutup <= 35, `${siapa} ${id}/${k.langkah}: the card covers ${k.tutup}% of the light`);
@@ -147,12 +161,13 @@ async function jalankan(page, id, siapa, foto) {
   }
   await page.evaluate(() => document.querySelector('.bpt-tour-card button')?.click()); // Daftar misi
   await page.waitForFunction(() => !document.querySelector('.bpt-tour') && document.querySelector('.modal.show .bpt-panduan'), null, {timeout: 20000}).catch(() => check(false, `${siapa} ${id}: the list did not come back`));
-  check(await page.evaluate(id => !!document.querySelector(`.bpt-panduan [data-misi="${id}"]`)?.closest('li[data-done]'), id), `${siapa} ${id}: not marked done`);
+  check(await page.evaluate(id => !!document.querySelector(`.bpt-panduan [data-misi="${id}"]`)?.closest('details[open] li[data-done]'), id), `${siapa} ${id}: not marked done in an open group`);
   console.log(`  ${siapa} ${id}: ${jejak.length} cards, ${((Date.now() - t0) / 1000).toFixed(1)} s: ${jejak.join(' ')}`);
 }
 
 try {
-  if (Object.keys(baru).some(u => u.includes(SIAPA))) siapkan();
+  if (Object.keys(baru).length) siapkan();
+  if (TAG) pasangTag();
   for (const [user, [wajib, larang]] of Object.entries(AKUN)) {
     if (!user.includes(SIAPA)) continue;
     for (const lebar of LEBAR) {
@@ -195,7 +210,8 @@ try {
   fails.push(String(e.message || e).slice(-700));
 } finally {
   await browser.close();
-  if (Object.keys(baru).some(u => u.includes(SIAPA))) buang();
+  if (Object.keys(baru).length) buang();
+  if (TAG) lepasTag();
   py(`for s in ${JSON.stringify(sids)}: frappe.db.delete("Sessions", {"sid": s}); frappe.cache.hdel("session", s)\nfrappe.db.commit()`);
 }
 if (fails.length) { console.log('\n' + fails.join('\n')); console.log('panduan_desk: gagal'); process.exit(1); }

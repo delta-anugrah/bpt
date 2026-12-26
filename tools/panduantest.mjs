@@ -96,6 +96,26 @@ await Promise.all([[1280, 800, 0], [390, 844, 1]].map(async ([w, h, gelap]) => {
     await page.waitForSelector('.bpt-panduan-buka');
     check(!(await page.$('.bpt-panduan-ajak')), `${w}: the home card came back`);
     check(await page.evaluate(() => { document.querySelector('.bpt-panduan-link').click(); return !!document.querySelector('.bpt-panduan'); }), `${w}: the sidebar link opens nothing`);
+    // the list's groups: the next mission's is open, the others open by a press or Enter, a practised one comes back open
+    const buka = () => page.evaluate(() => [...document.querySelectorAll('.modal.show .bpt-panduan details')].map(d => d.querySelector('.grup').textContent + (d.open ? '+' : '-')).join());
+    const punya = async fitur => {
+      await page.waitForSelector('.modal.show .bpt-panduan');
+      await page.waitForTimeout(400); // Bootstrap ignores a hide while the stand-in's dialog fades in
+      await page.evaluate(() => $('.modal.show').modal('hide'));
+      await page.waitForFunction(() => !document.querySelector('.modal.show, .modal-backdrop'));
+      await page.evaluate(f => { localStorage.clear(); frappe.boot.bpt_fitur = f; frappe.boot.page_info = {'dasbor-proses': {}, 'bpt-live': {}, 'spbe-live': {}, 'laporan-spbe': {}}; bpt.panduan.open(); }, fitur);
+      await page.waitForSelector('.modal.show .bpt-panduan');
+      return buka();
+    };
+    const dua = await punya(['spbe_live', 'bpt_live', 'dasbor', 'laporan_spbe']);
+    check(dua === 'Mulai dari sini+,SPBE-,BPT-', `${w}: groups at first ${dua}`);
+    await page.click('.modal.show summary:has-text("BPT") >> nth=-1');
+    await page.focus('.modal.show summary:has-text("SPBE")'); await page.keyboard.press('Enter');
+    const semua = await buka();
+    check(semua === 'Mulai dari sini+,SPBE+,BPT+', `${w}: groups after two presses ${semua}`);
+    await page.screenshot({path: `${OUT}panduantest_${w}_grup.jpg`, type: 'jpeg', quality: 85});
+    const satu = await punya(['spbe_live']);
+    check(satu === 'Mulai dari sini+,SPBE+', `${w}: an account's only group ${satu}`);
     const bentrok = await page.evaluate(() => LOG.bentrok);
     check(!bentrok.length, `${w}: ${bentrok.join('; ')}`);
     // the missions' own data, with every feature and with none

@@ -85,7 +85,7 @@ Check every change against the bypass classes found so far:
     `sempitkan("suara"/"unduh")`, never on the union (a dual owner with `suara` off on its BPT side must not talk BPT).
     People are never read: `TANPA_FIELD` is refused by `_pribadi` in fields, filters, group/order, Link hops and reports,
     and rows with `deleted_at` set (`HIDUP_DT`) are no data. The screen's site (`layar`) and `buka_halaman`'s `spbe` count only through
-    `_satu_spbe` (the asker's own SPBEs), and `spbe`/`tab` and the `harian` enum follow the topics (`alat_model`). `_bisa_ubah` is help text, never a guard.
+    `_satu_spbe` (the asker's own SPBEs), and `spbe`/`tab` and the `harian` enum follow the topics (`alat_model`). `_bisa_ubah` and `_cara_pakai` are help text, never guards, and name only the asker's own sides, features and pages.
     Voice (`bpt/suara.py`, Gemini Live, Jesse 2026-12-07): the key never reaches a browser; `sesi` mints a single-use
     token (`uses` 1, 60 min `SESI_MENIT`, a new session within 2 min) whose `bidiGenerateContentSetup` locks model, voice, the
     persona (`asisten.sistem()` + `_konteks` of the asker, tools `alat_model()`) and the tools, so the browser cannot change them; the key lives
