@@ -65,7 +65,7 @@ const BERSAMA = ["Manufacturing", "Stock"];
 const KETERANGAN = {
 	BPT: "Digital twin bengkel", Laporan: "Dasbor dan rekap retest", Alokasi: "Alokasi tabung dan SPK",
 	SPBE: "Twin, SPA/LO, kunjungan truk, CCTV", Manufacturing: "Stasiun dan catatan berhenti", Stock: "Stok dan pengiriman",
-	Pengguna: "Akun dan akses", Developer: "Setelan sistem",
+	Pengguna: "Akun dan akses", Developer: "Akun, lokasi, kamera, sistem",
 };
 function sapa(desktop) {
 	const jam = new Date().getHours();
@@ -116,6 +116,11 @@ $(document).on("desktop_screen", (e, { desktop }) => {
 	grid.remove();
 });
 
+// The Developer menu's settings are one record each that nobody comments on, shares or tags: no side panel, comment box
+// or activity on them (Abel 2026-12-26: simpler), only the fields. CSS: fiori_developer.bundle.css
+const SETELAN = ["Setelan Kamera", "Setelan Rilis", "Retest Demo", "SPBE Demo", "Status Replikasi"];
+$(document).on("form-refresh", (e, frm) => $(frm.wrapper).toggleClass("bpt-setelan", SETELAN.includes(frm.doctype)));
+
 // A Tree view (Gudang) or a page picks the first sidebar that lists it, so Stock → Gudang jumped to the BPT sidebar.
 // Keep the current sidebar when it lists the route too, as Frappe already does for lists and forms.
 const set_sidebar_for_page = frappe.ui.Sidebar.prototype.set_sidebar_for_page;
@@ -124,8 +129,8 @@ frappe.ui.Sidebar.prototype.set_sidebar_for_page = function () {
 	if (this.get_workspace_sidebars(route.length == 2 ? route[1] : route[0]).includes(this.sidebar_title)) return;
 	return set_sidebar_for_page.call(this);
 };
-// A screen in no sidebar the user has (Pelanggan or Company on a full page load, the own User form; System and Users
-// are only for System Managers) got an empty sidebar: fall back to BPT's, Laporan's on the Pro package (no BPT), or
+// A screen in no sidebar the user has (Pelanggan or Company on a full page load, the own User form, Frappe's Role
+// or Permission Manager) got an empty sidebar: fall back to BPT's, Laporan's on the Pro package (no BPT), or
 // SPBE's for an SPBE-only owner or operator.
 const set_workspace_sidebar = frappe.ui.Sidebar.prototype.set_workspace_sidebar;
 frappe.ui.Sidebar.prototype.set_workspace_sidebar = function (...a) {

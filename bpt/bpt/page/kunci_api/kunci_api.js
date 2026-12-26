@@ -1,6 +1,6 @@
 // Kunci API (System Manager, modes tunggal/sumber; bpt/kunci_api.py, Abel 2026-11-19). Write-only: the server sends
 // set/empty and the last 4 characters, never a key. Every value goes in through textContent; a refusal is a line in
-// the dialog or an alert, never an error dialog (Jesse 2026-10-21).
+// the dialog or an alert, never an error dialog (Jesse 2026-10-21). Look: fiori_developer.bundle.css.
 const KA = "bpt.kunci_api.";
 
 function galatDari(r, bawaan) {
@@ -33,26 +33,6 @@ function lupakan() {
 	frappe.last_request = null;
 	frappe.last_response = null;
 }
-
-const CSS = `
-.bpt-kunci{padding:var(--padding-md) 15px 24px}
-.bpt-kunci h4{font-size:var(--text-md);font-weight:600;margin:var(--margin-lg) 0 var(--margin-sm)}
-.bpt-kunci .kartu{display:flex;gap:16px;align-items:center;border:1px solid var(--border-color);border-radius:var(--border-radius-md);
- padding:14px 16px;margin-bottom:8px;background:var(--card-bg)}
-.bpt-kunci .isi{flex:1;min-width:0}
-.bpt-kunci .judul{font-weight:600;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
-.bpt-kunci .ket{color:var(--text-muted);font-size:var(--text-sm);margin-top:4px}
-.bpt-kunci .aksi{display:flex;flex-direction:column;align-items:flex-end;gap:6px;white-space:nowrap}
-.bpt-kunci .btn-default{border:1px solid var(--gray-300,#d1d5db);background:var(--card-bg);box-shadow:0 1px 2px rgba(0,0,0,.05);font-weight:500}
-.bpt-kunci .btn-default:hover{background:var(--gray-100,#f3f4f6);border-color:var(--gray-400,#9ca3af)}
-.bpt-kunci .hapus{font-size:var(--text-xs);color:var(--red-600,#dc2626);cursor:pointer;background:var(--card-bg);border:1px solid var(--red-200,#fecaca);border-radius:var(--border-radius-sm,6px);padding:2px 8px}
-.bpt-kunci .hapus:hover{background:var(--red-50,#fef2f2);border-color:var(--red-400,#f87171)}
-.bpt-kunci .tombol{display:flex;gap:6px}
-.bpt-kunci .hasil{font-size:var(--text-sm);margin-top:6px}
-.bpt-kunci .hasil.ok{color:var(--green-600)}
-.bpt-kunci .hasil.gagal{color:var(--red-600)}
-.bpt-kunci .hasil.proses{color:var(--text-muted)}
-@media (max-width:640px){.bpt-kunci .kartu{flex-direction:column;align-items:stretch}.bpt-kunci .aksi{align-items:flex-start}}`;
 
 function ubah(page, k, hapus) {
 	const fields = [];
@@ -95,6 +75,15 @@ function ubah(page, k, hapus) {
 		const p = document.createElement("p");
 		p.textContent = k.label + " akan dikosongkan. Fitur yang memakainya berhenti sampai diisi lagi.";
 		d.fields_dict.galat.$wrapper.get(0).prepend(p);
+	}
+	// removing a key is rare and stops a feature: a quiet button in Ganti's dialog, not one on every row (2026-12-26)
+	if (!hapus && k.terisi) {
+		d.set_secondary_action_label("Hapus kunci");
+		d.set_secondary_action(() => {
+			d.hide();
+			ubah(page, k, true);
+		});
+		d.get_secondary_btn().addClass("hapus-kunci");
 	}
 	const salah = (t) => (kotak.textContent = t || "");
 	// ControlPassword posts what is typed to test_password_strength on every keyup (leak hunt 2026-11-19): off
@@ -148,33 +137,36 @@ function tampil(page, daftar) {
 	const wadah = page.main.get(0);
 	wadah.replaceChildren();
 	const akar = el("div", "bpt-kunci");
-	akar.append(el("style", null, CSS));
-	akar.append(bpt.fiori.kepala("Kunci API",
-		"Kunci untuk layanan luar yang dipakai aplikasi. Isinya tidak bisa dilihat lagi setelah disimpan, hanya 4 karakter terakhir. Setiap perubahan minta kata sandi Anda dan berlaku paling lambat 1 menit. Tekan Tes semua sebelum aplikasi dipakai."));
+	const terisi = Array.isArray(daftar) ? `${daftar.filter((k) => k.terisi).length} dari ${daftar.length} terisi. ` : "";
+	akar.append(bpt.fiori.kepala("Kunci API", `${terisi}Kunci layanan luar. Setelah disimpan hanya 4 karakter terakhir yang terlihat; perubahan berlaku paling lambat 1 menit.`));
 	wadah.append(akar);
 	if (!Array.isArray(daftar)) {
 		const p = el("p", null, daftar || "Daftar kunci belum bisa dimuat.");
-		p.style.color = "var(--red-600)";
+		p.className = "fio-galat";
 		akar.append(p);
 		return;
 	}
 	let bagian = null;
+	let kotak = null;
 	for (const k of daftar) {
 		if (k.bagian !== bagian) {
 			bagian = k.bagian;
-			akar.append(el("h4", null, bagian));
+			kotak = el("div", "fio-kartu");
+			const atas = el("div", "fio-toolbar");
+			atas.append(el("h3", "fio-toolbar-judul", bagian));
+			kotak.append(atas);
+			akar.append(kotak);
 		}
 		const kartu = el("div", "kartu");
 		const isi = el("div", "isi");
 		const judul = el("div", "judul", k.label);
 		judul.append(el("span", "indicator-pill " + (k.terisi ? "green" : "gray"), k.terisi ? "Terisi ••••" + k.akhir : "Belum diisi"));
-		isi.append(judul, el("div", "ket", k.ket));
+		isi.append(judul, el("div", "ket", k.ket.split(". ")[0].replace(/\.?$/, "."))); // the whole text is in the dialog
 		const h = HASIL[k.nama];
 		if (h) {
 			const teks = h.proses ? "Mengetes…" : (h.ok ? "✓ " : h.ok === false ? "✗ " : "") + h.pesan;
 			isi.append(el("div", "hasil " + (h.proses ? "proses" : h.ok ? "ok" : h.ok === false ? "gagal" : ""), teks));
 		}
-		const aksi = el("div", "aksi");
 		const tombol = el("div", "tombol");
 		if (k.terisi) {
 			const t = el("button", "btn btn-sm btn-default", "Tes");
@@ -182,18 +174,11 @@ function tampil(page, daftar) {
 			t.onclick = () => tesKunci(page, k.nama);
 			tombol.append(t);
 		}
-		const utama = el("button", "btn btn-sm " + (k.terisi ? "btn-default" : "btn-primary"),
-			k.terisi ? "Ganti" : "Isi");
+		const utama = el("button", "btn btn-sm btn-default", k.terisi ? "Ganti" : "Isi");
 		utama.onclick = () => ubah(page, k, false);
 		tombol.append(utama);
-		aksi.append(tombol);
-		if (k.terisi) {
-			const h = el("button", "hapus", "Hapus");
-			h.onclick = () => ubah(page, k, true);
-			aksi.append(h);
-		}
-		kartu.append(isi, aksi);
-		akar.append(kartu);
+		kartu.append(isi, tombol);
+		kotak.append(kartu);
 	}
 }
 

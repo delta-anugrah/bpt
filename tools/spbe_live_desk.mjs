@@ -206,8 +206,13 @@ print(hapus_simulasi("UJBS")["dihapus"])`);
   check(await simTunggu(page, s => !s.hidden, 20000),
     'Administrator on UJBS: no Simulasi buttons');
   check((await asli(page))?.aktif, 'UJBS twin is not in real-data mode: ' + JSON.stringify(await asli(page)));
+  // where each arriving truck is first seen, noted in the page: `tekan` starts a Python process after the press, and on a
+  // busy Mac the truck is nearly at the gate by the time it answers (failed 2026-12-25 and 26, f 0.79 and 0.91)
+  await page.evaluate(() => { const w = window.__awal = {};
+    setInterval(() => { for (const t of bpt.spbe_live.twin?._asli?.()?.truk || []) if (t.kunj && t.keadaan === 'datang') w[t.kunj] ??= {...t}; }, 50); });
   const id = await tekan(page, 'RECEIVING');
-  const datang = await tunggu(page, a => a.truk.find(t => t.kunj === id && t.keadaan === 'datang'), 20000);
+  let datang = null;
+  for (const akhir = Date.now() + 20000; !datang && Date.now() < akhir; await page.waitForTimeout(250)) datang = await page.evaluate(id => window.__awal[id] || null, id);
   check(datang && datang.f < 0.1, 'the simulated truck did not start at the road: ' + JSON.stringify(datang));
   await page.screenshot({path: OUT + 'spbe_live_sim.jpg', type: 'jpeg', quality: 85});
   const diGerbang = await tunggu(page, a => a.truk.find(t => t.kunj === id && !['luar', 'datang', 'gerbangMasuk'].includes(t.keadaan)), 20000, 5);

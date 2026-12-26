@@ -97,7 +97,9 @@ select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:4px 8
 .kosong{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:14px}
 @media (max-height:640px){.daftar{display:none}}
 @media (max-width:760px){.kanan,.hint,.daftar{display:none}.kpis{max-width:calc(100% - 32px)}.kpi{min-width:0;padding:8px 10px}.kpi b{font-size:17px}
-  .top h1,.top img{display:none}.info{left:16px;right:16px;width:auto}}`;
+  .top h1,.top img{display:none}.info{left:16px;right:16px;width:auto}
+  /* the picker already names the site; both do not fit */
+  .top:has(select) :is(.site,.sp){display:none}.top select{flex:1;min-width:0;max-width:none}}`;
 
 // thresholds from the proposal's narration
 const MIN_KOSONG = 4.95, MIN_ISI = 7.98;

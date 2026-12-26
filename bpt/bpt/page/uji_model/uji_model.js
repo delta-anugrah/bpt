@@ -34,11 +34,9 @@ const CSS = `
 .bpt-uji{padding:var(--padding-md) 15px 24px}
 .bpt-uji h4{font-size:var(--text-md);font-weight:600;margin:var(--margin-lg) 0 var(--margin-sm)}
 .bpt-uji h5{font-size:var(--text-base);font-weight:600;margin:var(--margin-md) 0 var(--margin-xs)}
-.bpt-uji input[type=file]{font-size:var(--text-sm);color:var(--text-muted)}
-.bpt-uji input[type=file]::file-selector-button,.bpt-uji .btn-default{border:1px solid var(--gray-300,#d1d5db);background:var(--card-bg);
+.bpt-uji .btn-default{border:1px solid var(--gray-300,#d1d5db);background:var(--card-bg);
  box-shadow:0 1px 2px rgba(0,0,0,.05);font-weight:500;color:var(--text-color);border-radius:var(--border-radius-sm,6px);cursor:pointer}
-.bpt-uji input[type=file]::file-selector-button{padding:5px 12px;margin-right:10px}
-.bpt-uji input[type=file]::file-selector-button:hover,.bpt-uji .btn-default:hover{background:var(--gray-100,#f3f4f6);border-color:var(--gray-400,#9ca3af)}
+.bpt-uji .btn-default:hover{background:var(--gray-100,#f3f4f6);border-color:var(--gray-400,#9ca3af)}
 .bpt-uji .baris{display:flex;gap:12px;flex-wrap:wrap;align-items:flex-end}
 .bpt-uji .baris label{display:flex;flex-direction:column;gap:4px;font-size:var(--text-sm);color:var(--text-muted)}
 .bpt-uji .model{display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px}
@@ -91,15 +89,15 @@ function bangun(page) {
 	const akar = el("div", "bpt-uji");
 	akar.append(el("style", null, CSS));
 	akar.append(bpt.fiori.kepala("Uji Model",
-		"Unggah satu atau beberapa panorama tabung, centang model yang mau dibandingkan, lalu tekan Baca. Setiap model membaca gambar yang sama dengan perintah yang sama seperti di lini. Hasil tidak disimpan sebagai retest dan tidak masuk batas harian, tapi biaya panggilannya tetap terpakai (jumlah foto × jumlah model): perhatikan label Mahal dan perkiraan biaya sebelum menekan Baca."));
+		"Bandingkan beberapa model pada foto tabung yang sama. Hasilnya tidak disimpan, tapi biaya panggilannya tetap terpakai."));
 	wadah.append(akar);
 	const s = (page.uji = {
 		akar, pilih: new Set(), model: {}, hasil: {}, gambar: [], nama: [], jawab: [], maks: 10, maksMb: 5,
 		urut: { kolom: null, naik: true }, sibuk: false,
 	});
 
-	akar.append(el("h4", null, "1. Gambar dan jawaban benar"));
-	const baris = el("div", "baris");
+	akar.append(el("h4", null, "1. Foto tabung"));
+	const jatuh = el("label", "jatuh");
 	const berkas = el("input");
 	berkas.type = "file";
 	berkas.accept = "image/jpeg,image/png";
@@ -107,18 +105,29 @@ function bangun(page) {
 	const tumpuk = el("input");
 	tumpuk.type = "checkbox";
 	tumpuk.checked = true;
-	const labelTumpuk = el("label");
-	labelTumpuk.style.flexDirection = "row";
-	labelTumpuk.style.alignItems = "center";
-	labelTumpuk.append(tumpuk, el("span", null, " Potong jadi 4 strip seperti di lini (disarankan)"));
-	baris.append(berkas, labelTumpuk);
-	akar.append(baris, el("div", "ket",
-		"Jawaban benar per foto boleh dikosongkan; kalau diisi, tiap bacaan ditandai ✓ atau ✗ dan dihitung di ringkasan."));
+	const labelTumpuk = el("label", "potong");
+	labelTumpuk.append(tumpuk, el("span", null, "Potong jadi 4 strip seperti di lini (disarankan)"));
+	// our own button and drop zone: the browser's file button is English and can't be styled (Abel 2026-12-26)
+	const AJAKAN = "atau seret ke sini. JPG atau PNG, paling banyak 10 foto.";
+	const terpilih = el("span", null, AJAKAN);
+	jatuh.append(berkas, el("span", "fio-tombol", "Pilih gambar"), terpilih);
+	jatuh.ondragover = (e) => {
+		e.preventDefault();
+		jatuh.classList.add("atas");
+	};
+	jatuh.ondragleave = () => jatuh.classList.remove("atas");
+	jatuh.ondrop = (e) => {
+		e.preventDefault();
+		jatuh.classList.remove("atas");
+		terima([...e.dataTransfer.files].filter((x) => ["image/jpeg", "image/png"].includes(x.type)));
+	};
+	akar.append(jatuh, labelTumpuk);
 	s.fotoIsi = el("div", "foto-isi");
 	akar.append(s.fotoIsi);
 	s.tumpuk = tumpuk;
-	berkas.onchange = async () => {
-		const f = [...berkas.files];
+	berkas.onchange = () => terima([...berkas.files]);
+	async function terima(f) {
+		terpilih.textContent = AJAKAN;
 		s.gambar = [];
 		s.nama = [];
 		s.jawab = [];
@@ -142,10 +151,11 @@ function bangun(page) {
 		}
 		s.nama = f.map((x) => x.name);
 		s.jawab = f.map(() => ({ nrp: "", prod: "" }));
+		terpilih.textContent = `${f.length} foto dipilih. Isi jawaban benarnya kalau mau tiap bacaan ditandai ✓ atau ✗.`;
 		isiFoto(page);
 		galat(page, "");
 		perkiraan(page);
-	};
+	}
 
 	akar.append(el("h4", null, "2. Model"));
 	s.daftar = el("div", "model");

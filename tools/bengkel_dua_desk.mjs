@@ -3,7 +3,7 @@
 // site (a *.localhost one), BPT_PORT (default 8001) its web port, BPT_BENCH the bench. Administrator signs in like
 // `bench browse` (the bench's session flag, no OTP), as developer_desk.mjs does.
 // It makes a throwaway PT (PT Uji Dua Lokasi, abbreviation UJ2, BPT UJ2B, its owner) through the bench, then on
-// /desk/bengkel: no cards, tabs or "juga punya" chips anywhere; the PT list's row shows one site chip "BPT UJ2B";
+// /desk/bengkel: no old cards, BPT/SPBE tabs or "juga punya" chips anywhere; the PT list's row shows one site chip "BPT UJ2B";
 // the row opens the PT view (`?pt=`), whose one BPT section offers "Tambah SPBE"; the one-site Nonaktifkan text
 // stops the owner (answered No); the Tambah SPBE dialog is prefilled (kode UJ2BS prefilled, UJ2S typed; the BPT's
 // coordinates, MOR read-only) and refuses a bad kode; "Buat" makes the SPBE; the owner dialog opens with "akun yang

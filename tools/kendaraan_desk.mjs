@@ -12,7 +12,7 @@
 //   Gate photo (2026-12-21): the newest visit of CNR's gate row gets a sample photo and `simulasi` 1 (committed); mor3
 //     sees the Foto masuk thumbnail (loaded, a /private/files URL) and the "Simulasi" pill, CNR's owner the pill only.
 //   Pemilik MBD (a BPT-only owner): no Data Kendaraan icon, /desk/data-kendaraan goes back to the Desk home.
-//   cloud.localhost as Administrator (extra 9 of Task 3): /desk/bengkel, "Tambah PC SPBE" opens the dialog with the SPBE
+//   cloud.localhost (env CLOUD_SITE: another sumber site) as Administrator (extra 9 of Task 3): /desk/bengkel, "Tambah PC SPBE" opens the dialog with the SPBE
 //     field; a bengkel row's "Tambah PC" with jenis SPBE shows it too. Nothing is created (the dialog is closed).
 // Fails on any dialog, JS error or HTTP 4xx/5xx (but the owner's). Stills to out/kendaraan_*.jpg. Last line
 // `kendaraan_desk: lulus`.
@@ -140,7 +140,7 @@ print(k)`);
 from bpt.spbe_live import _foto
 v = frappe.get_all("Kunjungan SPBE", filters={"spbe": ${JSON.stringify(milik)}}, fields=["name", "plate"], order_by="creation desc", limit=1)[0]
 url = _foto(v.name, "foto_masuk")
-frappe.db.set_value("Kunjungan SPBE", v.name, {"foto_masuk": url, "simulasi": 1}, update_modified=False)
+frappe.db.set_value("Kunjungan SPBE", v.name, {"foto_masuk": url, "foto_keluar": None, "simulasi": 1}, update_modified=False)
 frappe.db.commit(); print(v.plate)`);
   const barisFoto = (page) => page.waitForFunction((p) => {
     const r = [...document.querySelectorAll('.bpt-kendaraan .kunjungan tr')].find(x => x.cells[0]?.textContent === p);
@@ -180,10 +180,10 @@ frappe.db.commit(); print(v.plate)`);
   await page.context().close();
 
   // cloud: the Bengkel page's PC SPBE section and dialog (extra 9)
-  page = await open('cloud.localhost', 'Administrator', '/desk/bengkel');
+  page = await open(process.env.CLOUD_SITE || 'cloud.localhost', 'Administrator', '/desk/bengkel');
   // the PT list's toolbar holds both buttons since the page's PT list and PT view (2026-12-18)
-  await page.waitForSelector('.alat [data-a="pcspbe"]', {timeout: 30000});
-  await page.click('.alat [data-a="pcspbe"]');
+  await page.waitForSelector('.bpt-bengkel .kartu-pt [data-a="pcspbe"]', {timeout: 30000});
+  await page.click('.bpt-bengkel .kartu-pt [data-a="pcspbe"]');
   const dlg = '.modal.show [data-fieldname="lokasi"]';
   await page.waitForSelector(dlg, {timeout: 10000}).catch(() => fails.push('Tambah PC SPBE: no SPBE field'));
   check(await page.isVisible(dlg), 'Tambah PC SPBE: the SPBE field is hidden');
@@ -195,7 +195,7 @@ frappe.db.commit(); print(v.plate)`);
   };
   await tutupDialog();
   // Daftar SPBE (Task 7): its SPBE (lokasi) pick; closed, nothing registered
-  await page.click('.alat [data-a="spbebaru"]');
+  await page.click('.bpt-bengkel .kartu-pt [data-a="spbebaru"]');
   await page.waitForSelector('.modal.show [data-fieldname="plant_floor"] select', {timeout: 10000})
     .catch(() => fails.push('Daftar SPBE: no SPBE (lokasi) field'));
   await page.screenshot({path: OUT + 'kendaraan_daftar_spbe.jpg', type: 'jpeg', quality: 85});

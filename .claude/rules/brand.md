@@ -14,6 +14,7 @@ paths:
   - "bpt/templates/**"
   - "tools/desktop_icons.py"
   - "bpt/public/js/fiori_spbe.bundle.js"
+  - "bpt/public/js/daftar.js"
   - "bpt/public/fonts/**"
   - "tools/fiori_desk.mjs"
 ---
@@ -39,7 +40,7 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
 - `bpt/brand.py`: `extend_bootinfo` (sidebar titles and logo) and `welcome_email`. `public/js/brand.bundle.js` drops
   About/Frappe Support from every menu (the Desktop page hard-codes them) and the docs help links, and makes
   `frappe.utils.get_desktop_icon` look in bpt first: `public/icons/desktop_icons/{solid,subtle}/<label>.svg` are
-  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System, Users, Laporan, Alokasi and SPBE are PERTA blue like BPT (SPBE's glyph: `fuel`, in `MAP`).
+  zinc tiles with Lucide glyphs replacing Frappe/ERPNext's blue ones; Manufacturing, Stock, System and Users (both hidden since 2026-12-26), Laporan, Alokasi and SPBE are PERTA blue like BPT (SPBE's glyph: `fuel`, in `MAP`).
   An icon's label must equal its sidebar's name: Frappe finds the sidebar by the label, and "Vehicle Data" was hidden from
   everyone (patch `ikon_data_kendaraan`, for a tile that existed until 2026-12-25).
   `python3 tools/desktop_icons.py` regenerates them (`BLUE` picks the blue ones); new files need `bench clear-cache`.
@@ -78,10 +79,11 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
 - SPBE, BPT and Developer screens in the SAP Fiori Horizon look (Abel 2026-12-19 for SPBE: Pertamina's staff use mySAP every
   day; BPT's since 2026-12-20, the Developer menu's since 2026-12-25): `public/js/fiori_spbe.bundle.js` (app_include_js, last; file name kept) sets
   `body.bpt-fiori` on the pages `spbe-live`, `dokumen-spa-lo`, `master-spbe`, `data-kendaraan`, `laporan-spbe`,
-  `dasbor-proses`, `cctv-gate`, `bengkel`, `uji-model`, `setelan-akses`, `kunci-api` and on any route under the SPBE, BPT,
+  `dasbor-proses`, `cctv-gate`, `bengkel`, `uji-model`, `setelan-akses`, `kunci-api`, `pengguna-pertamina`, `pengguna-bengkel` (these two
+  since 2026-12-26) and on any route under the SPBE, BPT,
   Laporan, Alokasi, Manufacturing (Stasiun), Stock (Persediaan) or Developer sidebar (`bpt.fiori.aktif`, checked again at 150 and
   600 ms because the sidebar settles after the route), never on Desk home, BPT Live (its own dark 3D look; its panels
-  are not in a shadow root, so the Fiori rules would reach them), or Pengguna. BPT's query reports' summary
+  are not in a shadow root, so the Fiori rules would reach them). BPT's query reports' summary
   row becomes tiles (`.report-summary` in `fiori_laporan.bundle.css`); a list filter's empty Select placeholder sits
   below its label (`fiori_shell.bundle.css`). The home's own `.bpt-beranda` rules in the theme borrow only the 72 font and
   the page grey. The look is the eight
@@ -109,6 +111,10 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   (blokir.md, SPBE's sidebar; a Single's link too, such as Setelan Kamera, which Frappe never marked active).
   A `.fio-gulir` table scrolls in its own box (at most `100vh - 8rem`) with a sticky header, so the sideways scrollbar stays
   on screen (Abel 2026-12-23). The "Unduh" button is `unduh.bundle.js` (`bpt.unduh.pasang`).
+  Our own list pages share `public/js/daftar.js` (Abel 2026-12-26, an ES module, not a bundle: import it): `tabelDaftar`
+  (sortable headers with `aria-sort`, "1 sampai 25 dari N", rows per page) and `saringDaftar` (search box, dropdowns,
+  Hapus saringan), over rows that arrive whole; used by Lokasi and the two Pengguna screens. The Developer menu's
+  settings forms (`SETELAN` in `brand.bundle.js`) hide the side panel, comments and timeline (`.bpt-setelan`).
   Colours apply in the light theme only; in dark mode these screens keep the shadcn colours. Never SAP's logo or name
   in the UI: PERTA PAS stays the brand. A new SPBE, BPT or Developer page or sidebar goes in `HALAMAN`/`SIDEBAR`; its title card is
   `bpt.fiori.kepala(judul, teks)`. A relative `@import`
@@ -157,7 +163,8 @@ record and migrate deletes the old one): its shown name is a `setup.TERJEMAHAN` 
 | Kunjungan Truk | Data Kendaraan | page `data-kendaraan` |
 | PC Lokasi | Perangkat Lokasi | DocType Perangkat Lokasi |
 | Log Baca Kamera | Baca Kamera | DocType Baca Kamera |
-| Jadwal Update PC | Setelan Rilis | DocType Setelan Rilis |
+| Rilis PC SPBE (the Lokasi page's tab); Jadwal Update PC (the form) | Setelan Rilis | DocType Setelan Rilis |
+| Riwayat Masuk, Kesehatan Sistem, Log Error, Tugas Latar, Jadwal Tugas | Frappe's System and Users menus | Activity Log, System Health Report, Error Log, RQ Job, Scheduled Job Type |
 | Data SPBE (the page's title) | Master SPBE | page `master-spbe` |
 | AMT | Awak, driver, crew | tab and jenis `awak`, DocType Awak SPBE, role codes AMT and DRIVER |
 | Akun Operator, Akun Pertamina | Pengguna Bengkel, Pengguna Pertamina | pages `pengguna-bengkel`, `pengguna-pertamina` |

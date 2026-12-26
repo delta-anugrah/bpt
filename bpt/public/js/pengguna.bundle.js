@@ -2,27 +2,54 @@
 // bpt/replikasi/akun.py) and Pengguna Bengkel (Pemilik BPT or Pemilik SPBE, cloud, bpt/replikasi/akun_pemilik.py: the owner's
 // operators). The server refuses everything else, so this only draws what `daftar` returns and calls the POST
 // methods. Errors show inside the screen, never as a dialog; a temporary password shows once in a dialog of its own.
-import { URUT, urutkan } from "./urut.js";
+// Since 2026-12-26 a Fiori list (daftar.js: filter bar, sortable columns, pages) with one Kelola button per row: its
+// dialog holds the fields and the two sign-in actions, which were three buttons on every row.
+import { cocok, saringDaftar, tabelDaftar } from "./daftar.js";
 
 frappe.provide("bpt.pengguna");
 
 const PERAN = ["Pertamina", "Pertamina MOR", "Admin Pertamina"];
 const MOR = [1, 2, 3, 4, 5, 6, 7, 8].map((n) => `MOR ${n}`);
 const esc = (s) => frappe.utils.escape_html(String(s ?? ""));
-const login = (b) => esc(b.login_terakhir ? frappe.datetime.str_to_user(b.login_terakhir) : "Belum pernah");
+const tanggal = (s) => esc(frappe.datetime.str_to_user(String(s).slice(0, 10)));
+// a column: {judul, sel(b) -> HTML, nilai(b) what it sorts by}; the first and the last ones are the same on both screens
+const NAMA = {
+	judul: "Nama",
+	sel: (b) => `<span class="fio-utama">${esc(b.nama)}</span><span class="fio-kecil">${esc(b.email)}</span>`,
+	nilai: (b) => b.nama || b.email,
+};
 // coloured by bpt.warna (Abel 2026-12-14): Aktif green, Nonaktif gray, roles by side, OTP Terdaftar green, Belum orange
-const aktif = (b) => bpt.warna.pil(b.aktif ? "Aktif" : "Nonaktif");
+const STATUS = { judul: "Status", sel: (b) => bpt.warna.pil(b.aktif ? "Aktif" : "Nonaktif"), nilai: (b) => (b.aktif ? 0 : 1) };
+const LOGIN = {
+	judul: "Login terakhir",
+	sel: (b) => esc(b.login_terakhir ? frappe.datetime.str_to_user(b.login_terakhir).replace(/:\d\d$/, "") : "Belum pernah"),
+	nilai: (b) => b.login_terakhir,
+};
+const DIBUAT = { judul: "Dibuat", sel: (b) => (b.dibuat ? tanggal(b.dibuat) : bpt.warna.kosong()), nilai: (b) => b.dibuat };
+const PILIH_STATUS = ["status", "Status", [["Aktif", "Aktif"], ["Nonaktif", "Nonaktif"]]];
+// the cloud lets this operator in by password alone (Setelan Akses `otp` off, Abel 2026-12-20)
+const otp = (b) => (b.otp_wajib === false ? "Tidak wajib" : b.otp ? "Terdaftar" : "Belum");
+// "PT SMD (SMD), PT Chunur (CNR)": an operator's sites with their codes
+const lokasi = (b, nama_bpt) => (b.bpt ? String(b.bpt).split(", ").map((n) => nama_bpt[n] || n).join(", ") : "");
 
 // what differs between the two screens; everything else is shared
 const JENIS = {
 	pertamina: {
 		metode: "bpt.replikasi.akun.",
+		judul: "Akun Pertamina",
+		sub: "Akun Pertamina dan Pertamina MOR yang boleh masuk ke aplikasi ini.",
 		tambah: "Tambah Pengguna",
-		judul_form: ["Tambah Pengguna", "Ubah Pengguna"],
+		judul_form: ["Tambah Pengguna", "Kelola Pengguna"],
 		kosong: "Belum ada akun.",
 		baris: (r) => r || [],
-		kolom: ["Nama", "Peran", "MOR", "Status", "Login terakhir"],
-		sel: (b) => [`${esc(b.nama)}<div class="text-muted small">${esc(b.email)}</div>`, bpt.warna.pil(b.peran), b.mor ? esc(b.mor) : bpt.warna.kosong(), aktif(b), login(b)],
+		kolom: () => [
+			NAMA,
+			{ judul: "Peran", sel: (b) => bpt.warna.pil(b.peran), nilai: (b) => b.peran },
+			{ judul: "MOR", sel: (b) => (b.mor ? esc(b.mor) : bpt.warna.kosong()), nilai: (b) => b.mor },
+			STATUS, LOGIN, DIBUAT,
+		],
+		pilih: [["peran", "Peran", PERAN.map((p) => [p, p])], PILIH_STATUS],
+		lolos: (b, f) => !f.peran || b.peran === f.peran,
 		field: (b) => [
 			{ fieldname: "peran", label: "Peran", fieldtype: "Select", options: PERAN.join("\n"), reqd: 1, default: b?.peran || "Pertamina" },
 			{ fieldname: "mor", label: "MOR (Marketing Operation Region)", description: "Wilayah Pertamina: akun ini hanya melihat BPT di wilayah ini.", fieldtype: "Select", options: ["", ...MOR].join("\n"), default: b?.mor, depends_on: "eval:doc.peran=='Pertamina MOR'", mandatory_depends_on: "eval:doc.peran=='Pertamina MOR'" },
@@ -32,19 +59,21 @@ const JENIS = {
 	},
 	bengkel: {
 		metode: "bpt.replikasi.akun_pemilik.",
+		judul: "Akun Operator",
+		sub: "Operator BPT dan SPBE milik perusahaan Anda.",
 		tambah: "Tambah Operator",
-		judul_form: ["Tambah Operator", "Ubah Operator"],
+		judul_form: ["Tambah Operator", "Kelola Operator"],
 		kosong: "Belum ada operator.",
 		baris: (r) => r?.pengguna || [],
-		kolom: ["Nama", "Lokasi", "Status", "OTP", "Login terakhir"],
-		sel: (b, nama_bpt) => [
-			`${esc(b.nama)}<div class="text-muted small">${esc(b.email)}</div>`,
-			b.bpt ? esc(String(b.bpt).split(", ").map((n) => nama_bpt[n] || n).join(", ")) : bpt.warna.kosong(),
-			aktif(b),
-			// the cloud lets this operator in by password alone (Setelan Akses `otp` off, Abel 2026-12-20)
-			bpt.warna.pil(b.otp_wajib === false ? "Tidak wajib" : b.otp ? "Terdaftar" : "Belum"),
-			login(b),
+		kolom: (nama_bpt) => [
+			NAMA,
+			{ judul: "Lokasi", sel: (b) => (b.bpt ? esc(lokasi(b, nama_bpt())) : bpt.warna.kosong()), nilai: (b) => lokasi(b, nama_bpt()) },
+			STATUS,
+			{ judul: "OTP", sel: (b) => bpt.warna.pil(otp(b)), nilai: otp },
+			LOGIN, DIBUAT,
 		],
+		pilih: [["lokasi", "Lokasi", []], PILIH_STATUS],
+		lolos: (b, f) => !f.lokasi || String(b.bpt || "").split(", ").includes(f.lokasi),
 		field: (b, daftar) => {
 			// Frappe's Select writes labels with .html(): escape them (the server fences bpt_kode too, utils.TEKS_FIELD)
 			// an owner of a BPT and an SPBE picks either (Abel 2026-12-07): the kind is in the label, the server gives the role
@@ -57,18 +86,10 @@ const JENIS = {
 		reset_sandi: true,
 	},
 };
-const CSS = `
-.bpt-pengguna{padding:0 15px 24px}
-.bpt-pengguna .galat{color:var(--red-600);margin:8px 0;min-height:1.2em}
-.bpt-pengguna .alat{display:flex;gap:8px;align-items:center;margin:8px 0;color:var(--text-muted);font-size:var(--text-sm)}
-.bpt-pengguna .alat select{width:auto}
-.bpt-pengguna table{width:100%;background:var(--card-bg);border:1px solid var(--border-color);border-radius:var(--border-radius-lg)}
-.bpt-pengguna th,.bpt-pengguna td{padding:8px 12px;border-bottom:1px solid var(--border-color);vertical-align:middle}
-.bpt-pengguna th{color:var(--text-muted);font-weight:500;font-size:var(--text-sm)}
-.bpt-pengguna td.aksi{white-space:nowrap;text-align:right}
-.bpt-pengguna .mati{opacity:.55}
-.bpt-pengguna .pesan{color:var(--text-muted);padding:40px 0;text-align:center}
-@media (max-width:767px){.bpt-pengguna{overflow-x:auto}}`;
+// the sign-in actions at the foot of an account's dialog, each with what it is for
+const MASUK = `<div class="bpt-masuk"><h4>Tidak bisa masuk?</h4>
+	<div><span>Lupa kata sandi</span><button type="button" class="fio-tombol kecil" data-a="sandi">Sandi sementara</button></div>
+	<div><span>HP hilang atau ganti HP</span><button type="button" class="fio-tombol kecil" data-a="2fa">Reset OTP</button></div></div>`;
 
 // Frappe's error callback gets the parsed body of a 417, an xhr for some other statuses and nothing for a 403: read the
 // server's message from whichever it is
@@ -104,16 +125,27 @@ function panggil(awalan, metode, args, tipe = "POST") {
 bpt.pengguna.pasang = function (page, jenis = "pertamina") {
 	const J = JENIS[jenis] || JENIS.pertamina;
 	const kirim = (metode, args, tipe) => panggil(J.metode, metode, args, tipe);
-	if (!document.getElementById("bpt-pengguna-css")) $(`<style id="bpt-pengguna-css">${CSS}</style>`).appendTo(document.head);
-	const isi = $(`<div class="bpt-pengguna"><div class="galat"></div>
-		<label class="alat">Urutkan:<select class="form-control input-sm urut">${URUT.map(([v, t]) => `<option value="${v}">${t}</option>`).join("")}</select></label>
-		<div class="tabel"></div></div>`).appendTo(page.main);
+	const isi = $(`<div class="bpt-pengguna fio-halaman">
+		<div class="fio-kepala"><div><h2 class="fio-judul">${esc(J.judul)}</h2><div class="fio-subjudul">${esc(J.sub)}</div></div>
+			<div class="fio-aksi"><button type="button" class="fio-tombol utama tambah">${esc(J.tambah)}</button></div></div>
+		<div class="fio-galat galat"></div>
+		<div class="fio-kartu"><div class="fio-toolbar"><h3 class="fio-toolbar-judul"></h3></div><div class="tabel"></div></div></div>`).appendTo(page.main);
 	const galat = (e) => isi.find(".galat").text(e ? e.message : "");
 	let baris = [];
 	let daftar = null;
+	// site name -> "name (code)", from the last `daftar`
+	const namaBpt = () => Object.fromEntries((daftar?.bpt || []).map((x) => [x.nama, x.kode ? `${x.nama} (${x.kode})` : x.nama]));
+	const saring = saringDaftar({ petunjuk: "Nama atau email", pilih: J.pilih }, () => gambar(true));
+	saring.el.insertAfter(isi.find(".galat"));
+	const kolom = [...J.kolom(namaBpt), { judul: "", sel: (b) => `<button type="button" class="fio-tombol kecil" data-email="${esc(b.email)}">Kelola</button>` }];
+	const tabel = tabelDaftar(isi.find(".tabel"), {
+		kolom, urut: kolom.indexOf(DIBUAT), turun: true, // the newest account first (Abel 2026-12-22)
+		atribut: (b) => (b.aktif ? "" : 'class="mati"'),
+	});
 
 	async function muat() {
-		isi.find(".tabel").html('<div class="pesan bpt-memuat">Memuat…</div>');
+		tabel.lupa();
+		isi.find(".tabel").html('<div class="pesan bpt-memuat fio-kosong">Memuat…</div>');
 		try {
 			daftar = await kirim("daftar", {}, "GET");
 			baris = J.baris(daftar);
@@ -122,25 +154,18 @@ bpt.pengguna.pasang = function (page, jenis = "pertamina") {
 			return galat(e);
 		}
 		galat();
+		saring.opsi("lokasi", (daftar?.bpt || []).map((x) => [x.nama, namaBpt()[x.nama]]));
 		gambar();
 	}
 
-	// the rows in Urutkan's order (newest first by default); `data-i` indexes this sorted `baris`
-	function gambar() {
-		baris = urutkan(baris, isi.find("select.urut").val(), (b) => b.dibuat, (b) => b.nama || b.email);
-		if (!baris.length) return isi.find(".tabel").html(`<div class="pesan">${esc(J.kosong)}</div>`);
-		const kode = Object.fromEntries((daftar?.bpt || []).map((x) => [x.nama, x.kode ? `${x.nama} (${x.kode})` : x.nama]));
-		const tr = baris
-			.map(
-				(b, i) => `<tr class="${b.aktif ? "" : "mati"}">${J.sel(b, kode).map((s) => `<td>${s}</td>`).join("")}
-				<td class="aksi"><button class="btn btn-xs btn-default" data-a="ubah" data-i="${i}">Ubah</button>
-				<button class="btn btn-xs btn-default" data-a="sandi" data-i="${i}">Sandi sementara</button>
-				<button class="btn btn-xs btn-default" data-a="2fa" data-i="${i}">Reset OTP</button></td></tr>`
-			)
-			.join("");
-		isi.find(".tabel").html(
-			`<table><thead><tr>${J.kolom.map((k) => `<th>${esc(k)}</th>`).join("")}<th></th></tr></thead><tbody>${tr}</tbody></table>`
+	function gambar(keAwal) {
+		if (!daftar) return; // typed in the filter while the rows are still on their way
+		const f = saring.nilai();
+		const kena = baris.filter(
+			(b) => cocok(f.cari, [b.nama, b.email]) && (!f.status || (f.status === "Aktif") === !!b.aktif) && J.lolos(b, f)
 		);
+		isi.find(".fio-toolbar-judul").text(kena.length === baris.length ? `Akun (${baris.length})` : `Akun (${kena.length} dari ${baris.length})`);
+		tabel.isi(kena, baris.length ? "Tidak ada akun yang cocok." : J.kosong, keAwal);
 	}
 
 	function form(b) {
@@ -152,6 +177,7 @@ bpt.pengguna.pasang = function (page, jenis = "pertamina") {
 				{ fieldname: "nama", label: "Nama", fieldtype: "Data", reqd: 1, default: b?.nama },
 				...J.field(b, daftar),
 				{ fieldname: "aktif", label: "Aktif", fieldtype: "Check", default: b ? b.aktif : 1 },
+				...(baru ? [] : [{ fieldname: "masuk", fieldtype: "HTML", options: MASUK }]),
 				{ fieldname: "pesan", fieldtype: "HTML", options: '<div class="text-danger galat-form"></div>' },
 			],
 			primary_action_label: "Simpan",
@@ -177,6 +203,10 @@ bpt.pengguna.pasang = function (page, jenis = "pertamina") {
 					d.get_primary_btn().prop("disabled", false);
 				}
 			},
+		});
+		d.$wrapper.on("click", "[data-a]", function () {
+			d.hide();
+			(this.dataset.a === "sandi" ? sandi : dua)(b);
 		});
 		d.show();
 	}
@@ -204,8 +234,13 @@ bpt.pengguna.pasang = function (page, jenis = "pertamina") {
 				d.hide();
 			},
 		});
-		// every close (the button, the X, Esc, a click outside) takes the password out of the DOM
-		d.onhide = () => d.$wrapper.remove();
+		// every close (the button, the X, Esc, a click outside) takes the password out of the DOM and out of
+		// request.js's memory of the last answer
+		d.onhide = () => {
+			frappe.last_response = null;
+			frappe.last_request = null;
+			d.$wrapper.remove();
+		};
 		d.show();
 	}
 
@@ -223,11 +258,9 @@ bpt.pengguna.pasang = function (page, jenis = "pertamina") {
 		});
 	}
 
-	isi.on("change", "select.urut", () => gambar());
-	page.set_primary_action(J.tambah, () => form(), "add");
-	isi.on("click", "button[data-a]", function () {
-		const b = baris[+this.dataset.i];
-		({ ubah: form, sandi, "2fa": dua })[this.dataset.a](b);
+	isi.on("click", ".tambah", () => form());
+	isi.on("click", "[data-email]", function () {
+		form(baris.find((b) => b.email === this.dataset.email));
 	});
 	muat();
 	return { muat };

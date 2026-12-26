@@ -148,7 +148,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   row linked to its SPBE site (it fills SPBE-UJI-CNR and links it to PT Chunur when no gate row is; committed,
   rows stay), and `spbe.data` for SPBE-UJI3 is empty; a gate photo on CNR's newest visit (`spbe_live._foto`, 2026-12-21):
   mor3 sees its Foto masuk thumbnail and the "Simulasi" pill, CNR's owner the pill and no image; the MBD owner (BPT only) has it in no menu and lands back on the Desk home; on
-  cloud.localhost (migrated) as Administrator the Bengkel
+  cloud.localhost (migrated; env `CLOUD_SITE` names another sumber site) as Administrator the Bengkel
   page's toolbar "Tambah PC SPBE" shows the SPBE field (closed with Batal, nothing made) and "Daftar SPBE" its "SPBE (lokasi)" pick (closed, nothing made); a BPT's Tambah PC sits in its PT view, `bengkel_dua_desk.mjs`.
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
 - `node hapus_desk.mjs` (2026-12-24): deleting SPBE data in real Desk on a tunggal dev site with seed_demo's users
@@ -213,49 +213,40 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   raw camera at `rtsp://127.0.0.1:8554/kamera` with no password (the PC template's `any` user, from `listen_ip` 127.0.0.1): fine
   on a personal Mac for a short test, then `turun`. The first pull through VPN, tunnel and camera may exceed the PC's 10 s
   `sourceOnDemandStartTimeout`: "Kamera tidak terjangkau" once, then "Coba lagi".
-  Copy-paste sequence, read against `bpt-bench-pembaruan` on Abel's Mac (2026-12-21, the bench prep and the login not run; the paths are that bench's and this
-  worktree's; the Mac must be on the Headscale VPN, `pc-spbe-01` is `100.64.0.1` in `~/.ssh/config`). One-time bench prep, first
-  terminal (that bench's `apps/bpt` symlink and `env/lib/python3.14/site-packages/bpt.pth` both point at a worktree that no longer
-  exists, so every `bench` command fails until both name this one; point them back at the pembaruan worktree afterwards; the site
-  already holds `bpt_mode` sumber, `bpt_cctv_url`, `bpt_cctv_kamera` and `bpt_cctv_kunci`, so the two `set-config` lines `naik`
-  prints are a no-op there):
+  Copy-paste sequence for Abel's Mac (rewritten 2026-12-26 for `bpt-bench` after the old `bpt-bench-pembaruan` was deleted; not
+  run since; the Mac must be on the Headscale VPN, `pc-spbe-01` is `100.64.0.1` in `~/.ssh/config`). `bpt-bench`'s `apps/bpt` is
+  the `bpt` checkout, so put the branch to test there. One-time bench prep, with `make dev` not running and `cloud2.localhost` not
+  used by another session (it already holds the CCTV keys, so the two `set-config` lines `naik` prints are a no-op):
   ```
-  B=~/Desktop/Projects/pertamina/bpt-bench-pembaruan
-  R=~/Desktop/Projects/pertamina/bpt-cctv
-  ln -sfn $R $B/apps/bpt
-  echo $R > $B/env/lib/python3.14/site-packages/bpt.pth
-  cd $B
-  redis-server config/redis_cache.conf --daemonize yes     # port 13021
-  redis-server config/redis_queue.conf --daemonize yes     # port 11021
+  cd ~/Desktop/Projects/pertamina/bpt-bench
+  redis-server config/redis_cache.conf --daemonize yes
+  redis-server config/redis_queue.conf --daemonize yes
   bench --site cloud2.localhost migrate
-  FRAPPE_BENCH_ROOT=$B bench build --app bpt               # apps/frappe there is another bench's symlink
+  bench build --app bpt
   bench --site cloud2.localhost execute bpt.cctv._uji_akun # the System Manager cek-cctv-desk-sm@contoh.test and the gate row UJBS
   ```
-  If Desk then shows no CSS (2026-12-21: `sites/assets/assets.json` kept old frappe/erpnext hashes while `apps/frappe` is
-  `bpt-bench`'s, rebuilt since), copy the `/assets/frappe/` and `/assets/erpnext/` entries of `bpt-bench/sites/assets/assets.json`
-  and `assets-rtl.json` into this bench's, then `bench --site cloud2.localhost clear-cache`.
   Then, each in its own terminal, in this order:
   ```
   ssh -o ExitOnForwardFailure=yes -N -L 18554:10.43.0.10:554 pc-spbe-01
   ```
   ```
-  cd ~/Desktop/Projects/pertamina/bpt-bench-pembaruan && bench --site cloud2.localhost serve --port 8037
+  cd ~/Desktop/Projects/pertamina/bpt-bench && bench --site cloud2.localhost serve --port 8037
   ```
   ```
-  cd ~/Desktop/Projects/pertamina/bpt-cctv && tools/cctv_lokal.sh naik --kamera-asli
+  cd ~/Desktop/Projects/pertamina/bpt && tools/cctv_lokal.sh naik --kamera-asli
   ```
   (a real terminal tab, not a `!` command: the prompt is hidden; type the code from the camera's sticker; wait for `kamera: OK`; on
   the 401 message check the code before running it again) and then, from the repo, the page's address signed in as that System
   Manager (a bench session, no OTP; the bench is named by `BPT_BENCH`):
   ```
-  BPT_BENCH=~/Desktop/Projects/pertamina/bpt-bench-pembaruan node tools/cctv_desk.mjs --url-saja
+  BPT_BENCH=~/Desktop/Projects/pertamina/bpt-bench node tools/cctv_desk.mjs --url-saja
   ```
   Open the printed `http://cloud2.localhost:8037/desk/cctv-gate?sid=...` in Chrome (it signs that browser in as the viewer), pick
   UJBS and wait up to about 25 s ("Menghubungkan..."); "Coba lagi" once if the camera was slow. When done:
   ```
-  cd ~/Desktop/Projects/pertamina/bpt-cctv && tools/cctv_lokal.sh turun
-  cd ~/Desktop/Projects/pertamina/bpt-bench-pembaruan && bench --site cloud2.localhost execute bpt.cctv._uji_hapus
-  redis-cli -p 13021 shutdown nosave; redis-cli -p 11021 shutdown nosave
+  cd ~/Desktop/Projects/pertamina/bpt && tools/cctv_lokal.sh turun
+  cd ~/Desktop/Projects/pertamina/bpt-bench && bench --site cloud2.localhost execute bpt.cctv._uji_hapus
+  redis-cli -p 13001 shutdown nosave; redis-cli -p 11001 shutdown nosave
   ```
   then Ctrl-C the ssh tunnel and the `bench serve`. Not covered by any automatic check: the bench prep, the real camera, the tunnel.
 - `node master_desk.mjs`: the page `master-spbe` in real Desk (2026-12-17; needs `bench start` and seed_demo's users). As mor3:
@@ -272,9 +263,9 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   Status Stasiun, Retest Tabung's list and a form, Alokasi's report grid, SPK, Workstation, Stock Entry and DO lists;
   Developer's Setelan Kamera, Baca Kamera, Uji Model, Retest Demo, Setelan Akses and Kunci API;
   BPT Live and Desk home as the controls) at 1440, 1024, 768 and 390 px. `cctv-gate` is not among them (it needs a mode
-  sumber site): `cctv_desk` covers it, with no layout check; `bengkel` (Lokasi) runs only by name, `LAYAR=bengkel CRAWL_SITE=<sumber site>`. Fails on
+  sumber site): `cctv_desk` covers it, with no layout check; `bengkel`, `bengkel-rilis` and `pengguna-bengkel` run only by name, `LAYAR=bengkel,bengkel-rilis,pengguna-bengkel CRAWL_SITE=<sumber site>`. Fails on
   `body.bpt-fiori` missing (or present on BPT Live or Desk home), a page wider than the window outside a `.fio-gulir` box,
-  overlapping visible text, text cut off by its own box (both judged on the part of a box its overflow-clipping ancestors leave visible; Frappe's placeholder over an empty Select and list cells scrolling under Frappe's sticky right column don't count), a control spilling out of its card, a Frappe dialog, a JS
+  overlapping visible text, text cut off by its own box (both judged on the part of a box its overflow-clipping ancestors leave visible; Frappe's placeholder over an empty Select and list cells scrolling under Frappe's sticky right column don't count, nor Setelan Akses' switches under its sticky save bar), a control spilling out of its card (not that page's role strip, which scrolls sideways on a phone), a Frappe dialog, a JS
   error (a TypeError, ReferenceError or SyntaxError Frappe only logged counts too) or a 5xx. At 1440 also: each Master
   SPBE list marks only its own sidebar item and `bpt.master.kode_dari` suggests the expected codes; on dokumen-spa-lo the
   Status filter opens the `.fio-pilihan` list with its search box visible (5 options; every list has one since 2026-12-25), typing "belum dipakai" and Enter sets
@@ -307,10 +298,10 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   Nonaktifkan text (owner stops too) is read and cancelled. `*.localhost` sites only. Deletes what it made (also before the run and on failure; its
   Log Replikasi rows stay, the count is printed); fails on a dialog, JS error or
   4xx/5xx. Stills `out/bengkel_dua_*.jpg`; last line `bengkel_dua_desk: lulus`.
-- `node rilis_desk.mjs`: the Lokasi page's Rilis PC SPBE panel with 42 releases (Abel 2026-12-23; needs `bench start` and
+- `node rilis_desk.mjs`: the Lokasi page's Rilis PC SPBE tab (`?tab=rilis`) with 42 releases (Abel 2026-12-23; needs `bench start` and
   a mode sumber `*.localhost` site; env `CRAWL_SITE`, `BPT_PORT`, `BPT_BENCH`, `BPT_CHROME`). The page's reads are answered
   by the test, so nothing is stored but Administrator's session (deleted at the end). Checks the folded list, the toggle, the
-  status filter, the version search, each status's buttons, Tarik's confirm (No), the Atur and Ambil rilis dropdowns and that
+  status filter, the version search, each status's buttons, Tarik's confirm (No), the update window's dialog, the Atur and Ambil rilis dropdowns and that
   nothing is wider than the screen at 1440 and 390 px. Stills `out/rilis_*.jpg`; last line `rilis_desk: lulus`.
 - `node profil_desk.mjs`: the short profile form (`user.js` `ringkas`, Abel 2026-12-20) as pertamina, mor3, SMD's owner
   and operator and CNR's operator (tabs, Pengaturan holding Change Password alone, no comments, timeline, side panel or
@@ -324,15 +315,15 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
 - `node developer_desk.mjs`: the Developer menu in real Desk (Abel 2026-11-19), on a site of any mode (its `HARAP`
   table): tunggal with seed_demo's users, `cloud.localhost` (sumber) or `onprem.localhost` (salinan); env `CRAWL_SITE`
   default bpt.localhost, `BPT_PORT` default 8001, `DEVELOPER_NAV_MS` raises the 60 s navigation timeout; sessions carry
-  `bpt_sesi_bench`, so no OTP. As Administrator: the Developer icon and the mode's sidebar (tunggal Kamera, Demo,
-  Perusahaan (Paket), Sistem; sumber Kamera, Bengkel page, Perangkat, Sistem; salinan Replikasi), no Company in the BPT
-  sidebar, no demo switch in System, no Bengkel in Pengguna; /desk/setelan-kamera is the sidebar's active item and shows the status box and its buttons (Simulasi salah baca in tunggal only, never clicked)
+  `bpt_sesi_bench`, so no OTP. As Administrator: the Developer icon and the mode's sidebar (Akun and Sistem in every mode; tunggal
+  also Perusahaan (Paket), Kamera, Demo; sumber Bengkel page, Perangkat, Kamera; salinan Replikasi), no Company in the BPT
+  sidebar, no System or Users sidebar, no Bengkel in Pengguna; /desk/setelan-kamera is the sidebar's active item and shows the status box and its buttons (Simulasi salah baca in tunggal only, never clicked)
   (salinan: one "not in this mode" line, no button), Tes kirim ke grup answers an alert (never a dialog),
   clicked only where Telegram is not set up (a configured site would really post to the group); a value saved on the
-  form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); /desk/kunci-api lists five keys as set or empty, never a whole key from site config, has Tes semua (not clicked: real
+  form is what `baca_manual._angka` reads (the site's own `batas_menit` put back after; not on the copy); /desk/kunci-api lists six keys as set or empty, never a whole key from site config, has Tes semua (not clicked: real
   provider calls; `kunci_api._check` fakes them), and typing in its
-  dialog sends no request (Frappe's password strength check is off; nothing is saved); /desk/setelan-akses (tunggal and sumber,
-  Sistem before Kunci API) shows the matrix (27 feature rows x 12 columns of checkboxes, 7 Paket Max chips, the locked columns
+  dialog sends no request (Frappe's password strength check is off; nothing is saved); /desk/setelan-akses (tunggal and sumber)
+  opens on Per peran (8 roles, SPBE User's switches, a click moves the count and the save bar and back), then Semua peran shows the matrix (27 feature rows x 12 columns of checkboxes, 7 Paket Max chips, the locked columns
   not editable, the "Kembalikan bawaan" and "Simpan" buttons; on sumber with a copy connected 2 rows are locked "diisi di server Pertamina",
   none elsewhere: cloud.localhost's own config holds `bpt_replikasi_klien`), nothing is saved; /desk/uji-model shows one price-tagged
   card per Setelan Kamera model, and Baca without an image answers "Pilih gambar dulu." with no model call (a real

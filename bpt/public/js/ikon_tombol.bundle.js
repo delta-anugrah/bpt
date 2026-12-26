@@ -8,7 +8,8 @@ const IKON = [
 	[/^(muat|tampilkan) lebih\b/i, "chevron-down"],
 	[/^(tambah|buat|daftar(kan)?|pt baru|spbe baru|baris baru)\b/i, "plus"],
 	[/^(simpan|submit|kirim ulang)\b/i, "save"],
-	[/^(ubah|edit|ganti|atur|lengkapi|sesuaikan|isi)\b/i, "pencil"],
+	[/^hapus saringan\b/i, "x"],
+	[/^(kelola|ubah|edit|ganti|atur|lengkapi|sesuaikan|isi)\b/i, "pencil"],
 	[/^(hapus|bersihkan|kosongkan|discard|buang)\b/i, "trash-2"],
 	[/^(batal|batalkan|tutup|tidak|cabut|nonaktifkan|tolak)\b/i, "x"],
 	[/^(unduh|download|ambil|ekspor)\b/i, "download"],
@@ -19,6 +20,7 @@ const IKON = [
 	[/^pasang\b/i, "link"],
 	[/^salin\b/i, "copy"],
 	[/^cetak\b/i, "printer"],
+	[/^pilih gambar\b/i, "image"],
 	[/^(cari|periksa)\b/i, "search"],
 	[/^(lihat|buka|tampilkan)\b/i, "eye"],
 	[/^sembunyikan\b/i, "eye-off"],
@@ -33,7 +35,7 @@ const IKON = [
 	[/^truk\b/i, "truck"],
 	[/^baca\b/i, "scan-text"],
 ];
-const TOMBOL = "button.btn, a.btn, button.fio-tombol, button.tombol";
+const TOMBOL = "button.btn, a.btn, .fio-tombol, button.tombol";
 const LEWATI = "[role=tab], [role=switch], .dropdown-item, .btn-link, .btn-paging, .saklar button";
 
 const untuk = (teks) => IKON.find(([pola]) => pola.test(teks))?.[1];

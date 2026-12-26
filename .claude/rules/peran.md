@@ -425,7 +425,7 @@ on the diff.
 
 ## Setelan Akses (`bpt/akses.py`, Abel 2026-11-24)
 
-Which features each role has, switched from Desk (Developer > Sistem > Setelan Akses, page `setelan-akses`, System Manager,
+Which features each role has, switched from Desk (Developer > Akun > Setelan Akses, page `setelan-akses`, System Manager,
 modes tunggal and sumber). The roles and packages above are its defaults; a switch only narrows what those rules give, it never
 widens a scope. Read this before changing a whitelisted method, a list hook, a role grant in `setup.py` or a `BAWAAN` row.
 
@@ -444,8 +444,10 @@ widens a scope. Read this before changing a whitelisted method, a list hook, a r
   refused a temporary password, an OTP reset or a role/switch-on change of an account that needs the OTP
   (`akun.jaga_otp_pengelola`), so switch `otp` on for the managing role (Admin Pertamina, Pemilik BPT/SPBE) too, or
   let a System Manager do it.
-  What users see: the Setelan Akses page says under its title that "Wajib OTP" holds on the cloud only and that
-  Administrator and System Manager always need it, and ticking `otp` for a role shows an orange alert that its
+  What users see: the page has two tabs since 2026-12-26: "Per peran" (one role's features as switches, "x dari y
+  fitur" beside each role, a line naming what that role can never have and why) and "Semua peran" (the matrix); one save
+  bar counts the unsaved changes of both. `CATATAN` in the bundle says what `login` and `otp` do beside the switch, and
+  ticking `otp` for a role shows an orange alert that its
   accounts without an OTP yet need a new temporary password (Reset OTP) to scan the QR (`setelan_akses.bundle.js`);
   the owner's Pengguna screen shows "Tidak wajib" in the OTP column for an account the cloud lets in by password
   (`akun_pemilik.daftar` `otp_wajib` false); the Bengkel page's owner rows carry `wajib_otp`, and its OTP reset note

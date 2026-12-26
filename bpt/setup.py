@@ -826,16 +826,17 @@ def _kunci_stasiun() -> None:
 # Manufacturing and Stock: owners and operators on Max only (Jesse 2026-10-22), not Pertamina.
 ADMIN, MAKS = ("System Manager",), ("System Manager", peran.MAX)
 IKON = {
-	"Users": (0, ADMIN),
-	"System": (0, ADMIN),
+	# their screens worth a link are in the Developer menu (Abel 2026-12-26: three admin tiles were two too many)
+	"Users": (1, ADMIN),
+	"System": (1, ADMIN),
 	"Manufacturing": (0, MAKS),
 	"Stock": (0, MAKS),
 	"AutoERP": (1, MAKS),  # the folder of Manufacturing and Stock: a child whose parent isn't permitted is dropped
 	"ERPNext": (1, MAKS),  # the same folder on upstream ERPNext, which AutoERP renamed
 }
 # desktop order after BPT (idx 0), SPBE (1), Laporan (2), Alokasi (3) and Pengguna (4) (their desktop_icon/*.json): the
-# work first, the admin icons on the right (Jesse 2026-10-18); Developer (10) last
-URUTAN = {"Manufacturing": 5, "Stock": 6, "System": 7, "Users": 8}
+# work first (Jesse 2026-10-18), Developer (10) last
+URUTAN = {"Manufacturing": 5, "Stock": 6}
 # ERPNext sidebars that stay, cut down to what BPT uses, in this order (the icon opens the first item)
 SIDEBAR = {
 	"Manufacturing": ("Workstation", "Plant Floor", "Downtime Entry", "Downtime Analysis", "Workstation Type"),

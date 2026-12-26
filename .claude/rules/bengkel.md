@@ -17,10 +17,14 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
 ## Where
 
 - Page `bengkel` (`/desk/bengkel`, roles System Manager; `bpt/bpt/page/bengkel/`), drawn by
-  `public/js/bengkel.bundle.js`. Shown as "Lokasi" (title, Developer sidebar section and link; Abel 2026-12-18: "Bengkel" read as BPT only), the route stays `bengkel`. It sits in the Developer sidebar (section Lokasi, since 2026-11-19;
+  `public/js/bengkel.bundle.js`. Shown as "Lokasi" (title, Developer sidebar section and link; Abel 2026-12-18: "Bengkel" read as BPT only), the route stays `bengkel`. It sits in the Developer sidebar (group Lokasi & PC, since 2026-11-19;
   `blokir.DEVELOPER_MODE`: sumber only) and opens in mode sumber only (`blokir.HALAMAN_MODE`; `HALAMAN_PERAN` keeps
   it in the boot of Administrator and of a System Manager by its own Has Role rows, `blokir.md`). It no longer keeps
   the Pengguna icon (`blokir.HALAMAN_PENGGUNA`).
+- Layout since 2026-12-26: the header's "PT Baru" button, two tabs, "Daftar PT" (count tiles, a filter bar: search,
+  Lokasi, MOR, Paket, PC; a sortable paged table, newest PT first, `daftar.js`) and "Rilis PC SPBE" (`?tab=rilis`: the
+  releases, Ambil rilis, Jeda semua, and "Ubah jendela" for the nightly update window, `rilis.setelan`), and the PT view
+  (`?pt=`). The Rilis tab is missing when `rilis.daftar` refuses.
 - Whitelisted: `daftar` (GET), `buat_bengkel`, `buat_spbe`, `tambah_lokasi`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`,
   `aktifkan`, `daftar_spbe`, `atur_daftar_tablet` (POST).
   Nothing else in the module is whitelisted (`_check` asserts the exact set). A PC is added through
@@ -187,10 +191,10 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   `perangkat.ca_siap()`, the device CA usable; never the values). The page warns
   "Aktivasi PC belum aktif di server ini." when it is false.
 - **Layout** (Abel 2026-12-18, spec `docs/superpowers/specs/2026-12-18-lokasi-per-pt-design.md`: PT matters and site
-  matters no longer mixed; no tabs, no "juga punya" chip). One page, two views, grouped by `company` in the browser
+  matters no longer mixed; no BPT/SPBE tabs, no "juga punya" chip; since 2026-12-26 the list has the tabs Daftar PT and Rilis PC SPBE). One page, two views, grouped by `company` in the browser
   from `daftar`'s `bengkel` and `situs_spbe` rows; live refresh (`perangkat.kabar`) redraws whichever is open.
   - **PT list** (`/desk/bengkel`): a title card "Lokasi" (2026-12-25; it holds the "Diperbarui otomatis" note and is hidden in the PT view), the count tiles (BPT aktif x/y, SPBE, PC aktif, Menunggu aktivasi, Tidak lapor:
-    red above 0), a search box (PT name, code, town), an Urutkan select (Terbaru by default, Terlama, A - Z, Z - A; a PT is as new as its oldest site, `_kartu`'s `dibuat`; Abel 2026-12-22), and one row per PT: name, its sites as chips (`BPT UJB`,
+    red above 0), a filter bar (search over PT, code, town and MOR; Lokasi, MOR, Paket and PC dropdowns, which also hide the "Gate SPBE tanpa lokasi" blocks; Hapus saringan) and a sortable, paged table (`public/js/daftar.js`, 25 rows, newest first; a PT is as new as its oldest site, `_kartu`'s `dibuat`), one row per PT: name, Kota, MOR, Paket, PC aktif, Dibuat, and its sites as chips (`BPT UJB`,
     `SPBE UJBS`; a deactivated site greyed), package, PCs active/total. One primary button "PT Baru": its dialog asks
     the first site's kind (BPT or SPBE) first, then runs the BPT Baru flow (`buat_bengkel`, Pertamina's list) or the
     SPBE Baru flow (`buat_spbe`), then the owner, then Tambah PC. The toolbar keeps "Daftar SPBE" (a gate row for an
@@ -256,8 +260,8 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   `bengkel.js`'s `on_page_show` calls `wrapper.bengkel.tampil()` to hook it again. A one-minute timer redraws the
   relative times and stale marks without a call. Check: `perangkat._check_umur` asserts lapor's event.
 - **Site PC updates** (2026-12-20, `bpt/rilis.py`, `replikasi.md` Site PC updates): `muat` also calls
-  `bpt.rilis.daftar`; a refusal there only hides the update parts. The PT list starts with a "Rilis PC SPBE" panel
-  (Ambil rilis, a dropdown of the signed GitHub releases from `bpt.rilis.daftar_tag` that `tarik` still has work for:
+  `bpt.rilis.daftar`; a refusal there only hides the update parts. The tab "Rilis PC SPBE" (`?tab=rilis`) holds the releases
+  (Ubah jendela, the nightly window; Ambil rilis, a dropdown of the signed GitHub releases from `bpt.rilis.daftar_tag` that `tarik` still has work for:
   newer than every stored one, or stored without its bundle; typed by hand when that list fails or nothing is left;
   Jeda semua / Lanjutkan, per release Jadikan Siap, Jadikan bawaan, Terapkan ke semua, Tarik). With 40+ releases
   (Abel 2026-12-23) it shows the newest `RILIS_BARU` (5), the default ("bawaan" chip) and every version a PC runs
