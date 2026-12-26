@@ -147,7 +147,7 @@ async function jalankan(page, id, siapa, foto) {
   }
   await page.evaluate(() => document.querySelector('.bpt-tour-card button')?.click()); // Daftar misi
   await page.waitForFunction(() => !document.querySelector('.bpt-tour') && document.querySelector('.modal.show .bpt-panduan'), null, {timeout: 20000}).catch(() => check(false, `${siapa} ${id}: the list did not come back`));
-  check(await page.evaluate(id => !!document.querySelector(`.bpt-panduan [data-misi="${id}"]`)?.closest('li[data-done]'), id), `${siapa} ${id}: not marked done`);
+  check(await page.evaluate(id => !!document.querySelector(`.bpt-panduan [data-misi="${id}"]`)?.closest('details[open] li[data-done]'), id), `${siapa} ${id}: not marked done in an open group`);
   console.log(`  ${siapa} ${id}: ${jejak.length} cards, ${((Date.now() - t0) / 1000).toFixed(1)} s: ${jejak.join(' ')}`);
 }
 

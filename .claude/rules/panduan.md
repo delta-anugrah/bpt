@@ -14,6 +14,8 @@ Missions with a light on one part of the real screen and a card beside it, as on
 - **Ways in** (`panduan.bundle.js`): a card in Desk's home greeting until it is used or put away ("Nanti saja"), a "Panduan"
   button beside the greeting, a "Panduan" link at the foot of the sidebar. It never opens by itself. Finished missions are
   kept in the browser per user (`localStorage` `bpt-panduan:<user>`).
+- **The list** (Abel 2026-12-27): one `<details>` per product (Mulai dari sini, SPBE, BPT, Akun) with its "2 dari 9 selesai". Open at
+  first: the next mission's group, the group just practised, and an account's only group beside Kenalan.
 - **Which missions an account gets** (`when(c)`): by `frappe.boot.bpt_fitur` (`peran.boot`: the Setelan Akses features the
   user has, `akses.boleh`, less those the cloud locks while a copy is connected; it grants nothing, the SPK form's lock
   reads it too) and `boot.page_info`, not by role name, so a switch, the package or a second
@@ -32,7 +34,7 @@ Missions with a light on one part of the real screen and a card beside it, as on
   the page (but Tab, and Enter or Space on the card or the lit part). A mission closes the dialogs it opened; a new full-page
   form (Surat Jalan, SPK) stays open, unsaved.
 - **Words:** short, everyday Indonesian, no "Anda", the names of `brand.md`'s Words on screen. A renamed menu or button changes
-  its missions too.
+  its missions too, and `asisten._cara_pakai` and `_bisa_ubah`, which repeat these words.
 - The Asisten's button is hidden during a lesson (but in the step that shows it): on a phone it covered the lit button.
 - A part that may be missing (an empty list, a one-BPT account) is `optional`: skipped after about a second, or 4 s after
   a new screen opened, and, once passed over, left out of the card's "Langkah 2 dari 9" (the total can shrink on the way). Kenalan lights only the tiles the home has, in its order. So a report that Frappe turned into a prepared one (over 15 s once, `CLAUDE.md`, Laporan) loses its

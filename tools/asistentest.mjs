@@ -67,7 +67,7 @@ try {
   check(host.join() === 'fixed,20px,32px,1030', 'host fixed bottom-right (32px up) z 1030: ' + host);
   check((await S(page, `return r.querySelector('.kb').textContent`)) === ' · ketuk Alt kanan untuk bicara', 'Windows/Linux shows the right Alt tap');
   await page.locator('#fab').click();
-  check(await S(page, `return r.querySelector('.panel').classList.contains('open') && r.querySelectorAll('.chips button').length === 3`), 'panel opens with 3 examples');
+  check(await S(page, `return r.querySelector('.panel').classList.contains('open') && r.querySelectorAll('.chips button').length === 4`), 'panel opens with 4 examples');
   const iso = await S(page, `return [getComputedStyle(r.querySelector('.panel')).backgroundColor, getComputedStyle(r.querySelector('.fab')).color]`);
   check(!iso.some(c => c === 'rgb(255, 0, 0)'), 'Desk CSS does not reach the shadow root: ' + iso);
   check(await page.evaluate(() => getComputedStyle(document.getElementById('probe')).fontFamily === 'serif'), 'panel CSS does not leak into Desk');
