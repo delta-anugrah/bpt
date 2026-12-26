@@ -39,6 +39,18 @@ export function sight() {
 	return v ? { x: v.offsetLeft, y: v.offsetTop, w: v.width, h: v.height } : { x: 0, y: 0, w: innerWidth, h: innerHeight };
 }
 
+/** A part of a wide table, brought into sight sideways first (the light scrolls up and down only). */
+export const inTable = (css) => () => {
+	const el = [...document.querySelectorAll(css)].find(visible);
+	const box = el?.closest(".fio-gulir");
+	if (box) {
+		const [a, b] = [el.getBoundingClientRect(), box.getBoundingClientRect()];
+		if (a.right > b.right) box.scrollLeft += a.right - b.right + 12;
+		else if (a.left < b.left) box.scrollLeft -= b.left - a.left + 12;
+	}
+	return el;
+};
+
 const parent = (el) => el.parentElement || el.getRootNode().host || null;
 
 function scrollerOf(el) {

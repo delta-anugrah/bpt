@@ -1,7 +1,7 @@
 // Panduan's engine and its missions' rules without a server (Abel 2026-12-26): panduantest.html stands in for Desk, with pages
 // that draw late. Checks at 1280 and 390 px, light and dark: nothing of a lesson shows before its page has loaded and drawn; the
 // card stands in the window, off the light; a press works only on the lit part (also in a shadow root and in an open form);
-// keys do not reach Desk; a missing optional part is skipped, a missing part ends in "Tutorial terhenti"; the home card, the
+// keys do not reach Desk; a missing optional part is skipped, a missing part ends in "Panduan terhenti"; the home card, the
 // list, the sidebar link and the finished mark. Then every mission's data: unique ids, words, and no pressed button that writes.
 // jQuery and Bootstrap come from the bench ($BPT_BENCH). Real screens: panduan_desk.mjs. Last line `panduantest: lulus`.
 import {chromium} from 'playwright-core';
@@ -45,6 +45,7 @@ await Promise.all([[1280, 800, 0], [390, 844, 1]].map(async ([w, h, gelap]) => {
     check(!(await page.evaluate(() => LOG.kunci.length)), `${w}: keys reached Desk`);
     await lanjut(page);
     await kartu(page, 'dalam');
+    check(await page.evaluate(() => document.querySelector('.bpt-tour-head').textContent.includes('Langkah 2 dari 5')), `${w}: a step passed over is counted`);
     // a press beside the light reaches nothing
     await page.evaluate(() => { window.LUAR = 0; document.querySelector('.main-section').addEventListener('click', () => LUAR++); });
     await page.mouse.click(8, h - 8);

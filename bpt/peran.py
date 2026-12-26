@@ -790,7 +790,7 @@ def boot(bootinfo):
 		# the features this user has, less those the cloud locks while a copy is connected: which Panduan missions show and
 		# whether the SPK form opens for editing on the cloud; grants nothing, no server gate reads it
 		kunci_cloud = akses.terkunci()
-		bootinfo.bpt_fitur = [f for f in akses.FITUR if f not in kunci_cloud and akses._lolos(f)]
+		bootinfo.bpt_fitur = [f for f in akses.FITUR if f not in kunci_cloud and akses.boleh(f)]
 	except Exception:
 		try:
 			frappe.log_error("BPT: peran.boot kunci")

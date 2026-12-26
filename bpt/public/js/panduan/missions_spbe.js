@@ -1,6 +1,6 @@
 // Panduan: the SPBE missions. Practice never writes: no step taps a button that saves, sends, cancels, deletes,
 // downloads, imports or simulates; those are only lit and explained.
-import { visible } from "./sight.js";
+import { inTable, visible } from "./sight.js";
 
 // SPBE Live draws in three sibling shadow roots; while its PERTA PAS mark covers them nothing under it counts as there
 const LIVE = ".spbe-live-host";
@@ -9,18 +9,6 @@ const inLive = (css) =>
 const live = (css) => () => (inLive(".awan.tutup, .awan.lewat").length ? null : inLive(css)[0]);
 // a region with at least one SPBE: an empty one would open without a dot to press
 const region = () => inLive(".kartu.mor").find((k) => Number(k.querySelector(".g b")?.textContent) > 0);
-
-// a part of a wide table: brought into sight sideways first (the engine scrolls up and down only)
-const inTable = (css) => () => {
-	const el = [...document.querySelectorAll(css)].find(visible);
-	const box = el?.closest(".fio-gulir");
-	if (box) {
-		const [a, b] = [el.getBoundingClientRect(), box.getBoundingClientRect()];
-		if (a.right > b.right) box.scrollLeft += a.right - b.right + 12;
-		else if (a.left < b.left) box.scrollLeft -= b.left - a.left + 12;
-	}
-	return el;
-};
 
 const DIALOG = ".modal.show";
 const close = (body) => ({
@@ -152,7 +140,7 @@ export default [
 			{
 				id: "grafik", target: ".laporan-spbe .ls-grafik-kartu", optional: true,
 				title: "Naik turunnya per hari",
-				body: "Grafik ini menunjukkan berapa tabung yang dimuat ke truk tiap hari. Arahkan ke satu hari untuk melihat angkanya.",
+				body: "Grafik ini menunjukkan berapa tabung yang dimuat ke truk tiap hari. Tekan atau arahkan ke satu hari untuk melihat angkanya.",
 			},
 			{
 				id: "tabel", target: ".laporan-spbe .fio-kartu:not(.ls-grafik-kartu) .fio-toolbar",
@@ -161,7 +149,7 @@ export default [
 			},
 			c.fitur("unduh") && {
 				id: "unduh", target: ".laporan-spbe .ls-unduh .bpt-unduh", optional: true,
-				title: "Simpan ke komputer",
+				title: "Simpan laporannya",
 				body: "Tombol <b>Unduh</b> menyimpan laporan sebagai Excel atau PDF, sesuai tanggal dan SPBE yang dipilih. Di latihan ini cukup dilihat.",
 			},
 		],
@@ -299,7 +287,7 @@ export default [
 			{
 				id: "cari", target: ".bpt-dokumen .fio-filter",
 				title: "Cari dokumennya",
-				body: "Ketik nomor, perusahaan, atau plat di <b>Cari</b>. Pakai pilihan di sebelahnya supaya daftarnya lebih pendek.",
+				body: "Ketik nomor, perusahaan, atau plat di <b>Cari</b>. Pakai pilihan lainnya supaya daftarnya lebih pendek.",
 			},
 			{
 				id: "status", target: ".bpt-dokumen label:has(.f-status)",
