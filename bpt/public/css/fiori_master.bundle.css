@@ -134,7 +134,7 @@ body.bpt-fiori .bpt-wizard .baris-isian .baris {
 	align-items: center;
 	margin-bottom: 0.5rem;
 }
-body.bpt-fiori .bpt-wizard .baris-isian.truk .baris { grid-template-columns: 1.5rem 2fr 1.5fr 1fr 1fr auto; }
+body.bpt-fiori .bpt-wizard .baris-isian.truk .baris { grid-template-columns: 1.5rem 1.7fr 1.3fr 1.1fr 1.4fr auto; }
 body.bpt-fiori .bpt-wizard .baris-isian.supir .baris { grid-template-columns: 1.5rem 3fr 1.5fr auto; }
 body.bpt-fiori .bpt-wizard .baris-isian .kepala { font-size: 0.75rem; color: var(--fio-label); margin-bottom: 0.25rem; }
 body.bpt-fiori .bpt-wizard .baris-isian .urut { color: var(--fio-label); text-align: right; }
@@ -147,7 +147,9 @@ body.bpt-fiori .bpt-wizard .galat:empty { display: none; }
 @media (max-width: 767px) {
 	body.bpt-fiori .bpt-wizard .langkah-wizard li .nama { display: none; }
 	body.bpt-fiori .bpt-wizard .langkah-wizard li.aktif .nama { display: inline; }
+	body.bpt-fiori .bpt-wizard .langkah-wizard li.aktif { flex-grow: 2.5; }
 	body.bpt-fiori .bpt-wizard .baris-isian.truk .baris { grid-template-columns: 1.5rem 1fr 1fr; }
+	body.bpt-fiori .bpt-wizard .baris-isian.truk .urut { grid-row: 1 / span 3; align-self: start; padding-top: 0.5rem; }
 	body.bpt-fiori .bpt-wizard .baris-isian .kepala { display: none; }
 }
 

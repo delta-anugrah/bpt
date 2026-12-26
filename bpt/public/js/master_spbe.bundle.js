@@ -579,8 +579,8 @@ bpt.master.pasang = function (page, wrapper) {
 					? {
 						plate: masukan(r, "plate", "B 1234 XY"),
 						type: pilihan(r, "type", JENIS_TRUK, "Jenis kendaraan"),
-						capacity_kg: masukan(r, "capacity_kg", "boleh kosong", true),
-						capacity_cylinders: masukan(r, "capacity_cylinders", "boleh kosong", true),
+						capacity_kg: masukan(r, "capacity_kg", "kg (opsional)", true),
+						capacity_cylinders: masukan(r, "capacity_cylinders", "tabung (opsional)", true),
 					}
 					: { nama: masukan(r, "nama", "Nama lengkap"), role: pilihan(r, "role", PERAN_SUPIR, "Peran") };
 				baris.append(el("span", "urut", String(i + 1)), ...Object.values(sel), hapus);

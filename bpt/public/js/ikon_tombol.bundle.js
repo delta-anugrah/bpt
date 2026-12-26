@@ -6,6 +6,7 @@ frappe.provide("bpt.ikon");
 
 const IKON = [
 	[/^(muat|tampilkan) lebih\b/i, "chevron-down"],
+	[/^daftar misi\b/i, "list"],
 	[/^(tambah|buat|daftar(kan)?|pt baru|spbe baru|baris baru)\b/i, "plus"],
 	[/^(simpan|submit|kirim ulang)\b/i, "save"],
 	[/^hapus saringan\b/i, "x"],

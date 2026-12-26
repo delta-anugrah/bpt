@@ -80,8 +80,9 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   `UJI-SPK-DESK…`), their files and sessions at the end. Stills to `out/spk_*.jpg`.
 - `node panduantest.mjs`: Panduan's engine on stand-in pages that draw late (`panduantest.html`) and its missions' rules, at 1280
   and 390 px; no server, no build; jQuery and Bootstrap from `$BPT_BENCH/apps/frappe/node_modules`. About a minute.
-- `node panduan_desk.mjs [user-part] [mission]`: every Panduan mission each demo account is offered, in real Desk at 1440 and
-  390 px (`LEBAR=390` one width, `FOTO=1` a still per card, `GERAK=1` with animations): none ends in "Tutorial terhenti", no card off
+- `node panduan_desk.mjs [user-part] [mission]`: every Panduan mission each account is offered (the demo users plus throwaway
+  `@panduan.test` ones, deleted at the end; `CRAWL_SITE=<mode sumber site>` for the cloud's accounts), in real Desk at 1440 and
+  390 px (`LEBAR=390` one width, `FOTO=1` a still per card, `GERAK=1` with animations): none ends in "Panduan terhenti", no card off
   the window or over the light, no saving request, no dialog or JS error. Needs `bench start`, a build and seed_demo.
 - `node asistentest.mjs`: tests the built Asisten panel outside Frappe with stubs (gate: boot `bpt_asisten_topik`, `?topik=spbe` an SPBE-only user whose panel names no BPT,
   `?role=none` no topic and no button; `frappe.boot.bpt_asisten` off or missing = no button as on the copy, CSS and key isolation, history,
