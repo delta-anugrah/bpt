@@ -224,7 +224,8 @@ only, no identification ("timbangan doang, gaada id; cuman before and after kg";
 ("org ketok-ketok") and a water basin on the conveyor for the leak test, like the BPT's. Page `spbe-live`
 (`bpt/bpt/page/spbe_live/`), `public/js/spbe_live.bundle.js`, twin `public/js/spbe_live/twin_spbe.js`: hand-written, edited
 directly (no standalone, no port, not under the generated-file hook). It opens on BPT Live's map of Indonesia (`peta.js` with `jenis: 'SPBE'`, `angka: false`: the pins and cards
-carry names and counts only), always, even with one SPBE (Abel 2026-11-30); the first view loads under BPT Live's PERTA
+carry names and counts only); a user who sees one SPBE (its owner, operator or Admin) skips the map and lands in that SPBE's
+twin, and its Kembali leaves SPBE Live (Abel 2026-12-27; the map always, until then); the first view loads under BPT Live's PERTA
 PAS mark (`bpt_live/awan.js`, shared) until the list is in and the map has drawn (`peta.siap`, 15 s cap), and the list is
 read through the request's own promise, so a 401/403 or a handled exception shows "SPBE Live belum bisa dimuat." instead of
 a blank page that needed a refresh, and the next show tries again (Abel 2026-12-01). `tampil` takes a null
@@ -351,7 +352,7 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   the SPBEs are the user's own readable SPBE Plant Floors, none without a Plant Floor read (Setelan Akses `spbe` off). Check: `bench --site bpt.localhost execute bpt.spbe_laporan._check`; browser:
   `tools/spbe_live_desk.mjs`. Layout (Abel 2026-12-19, Fiori): Dari, Sampai and SPBE are plain inputs in the page body
   (`.fio-filter`), not `page.add_field`, whose placeholder covered the select; six KPI tiles from `data`'s rows, then the
-  chart in its own card, then the table.
+  chart in its own card, then the table. A user with one SPBE has it picked, with no "Semua SPBE" (Abel 2026-12-27).
 
 ## Jesse's layout rules (the sites, stations and what is real are in CLAUDE.md)
 

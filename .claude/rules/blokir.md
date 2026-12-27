@@ -152,8 +152,8 @@ List) but out of reach, for everyone including Administrator. To make something 
     per provider from the stored value, Anthropic's model list, OpenRouter's key info, Gemini's model list,
     Telegram getMe, GitHub's release repo (`rilis.repo`); a fixed text per status, never the provider's body or an exception's text), run
     again after every save; check `bpt.kunci_api._check`, which
-    writes and removes a throwaway key in the real site_config.json). `DEVELOPER_MODE` maps each `link_to` to its modes (kamera: tunggal, sumber; demo and
-    Company: tunggal; `bengkel` and Perangkat Lokasi: sumber, a PC registers on the cloud only, Abel 2026-11-19;
+    writes and removes a throwaway key in the real site_config.json). `DEVELOPER_MODE` maps each `link_to` to its modes (kamera: tunggal, sumber; demo:
+    tunggal; Company: tunggal, and sumber since Abel 2026-12-27; `bengkel` and Perangkat Lokasi: sumber, a PC registers on the cloud only, Abel 2026-11-19;
     replikasi: salinan; `kunci-api`, `uji-model` and `setelan-akses` (`bpt/akses.py`): tunggal, sumber; User, Activity Log and the four Sistem screens: every mode); `_pangkas` keeps a Link only in its modes
     (`_menurut_mode`; a link not listed stays, an unknown mode keeps none), drops a Section Break left empty, and drops
     the sidebar and the icon when no Link is left. Frappe sends the sidebar (module BPT) to any BPT reader, so a user

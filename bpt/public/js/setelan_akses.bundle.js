@@ -16,6 +16,7 @@ const KUNCI_KET = {
 // what a switch does beyond showing a screen; the rest of the names say it
 const CATATAN = {
 	login: "Dimatikan: penggunanya langsung keluar.",
+	asisten: "Untuk SPBE, Kunjungan Truk harus menyala juga.",
 	otp: "Dinyalakan: pengguna yang masuk tanpa OTP langsung keluar.",
 };
 

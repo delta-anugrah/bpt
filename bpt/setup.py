@@ -430,7 +430,7 @@ def ensure_setup():
 				# the section stays in every mode: bpt_mor and bpt_mesin_bpt sit in it. It follows a custom field:
 				# Frappe moves a custom Section Break inserted after a standard field down to the next Section Break,
 				# which for user_image is past the Roles tab (meta.sort_fields)
-				dict(fieldname="bpt_peran_sec", fieldtype="Section Break", label="Peran BPT",
+				dict(fieldname="bpt_peran_sec", fieldtype="Section Break", label="Peran & Akses",
 					insert_after="bpt_sandi_sementara"),
 				dict(fieldname="bpt_peran", fieldtype="Select", label="Peran", options="\n" + "\n".join(pengguna.PERAN),
 					insert_after="bpt_peran_sec", permlevel=1, no_copy=1, depends_on='eval:["tunggal","sumber"].includes(frappe.boot.bpt_mode)'),
@@ -455,7 +455,7 @@ def ensure_setup():
 				# the User list's columns (pengguna.daftar fills them live in public/js/user_list.js; always empty here)
 				*(dict(fieldname=f, fieldtype="Data", label=l, insert_after=a, read_only=1, hidden=1, in_list_view=1,
 					permlevel=1, no_copy=1, print_hide=1, report_hide=1)
-					for f, l, a in (("bpt_kolom_peran", "Peran BPT", "bpt_sandi_ulang"),
+					for f, l, a in (("bpt_kolom_peran", "Peran", "bpt_sandi_ulang"),
 						("bpt_kolom_pt", "Perusahaan / MOR", "bpt_kolom_peran"), ("bpt_kolom_paket", "Paket", "bpt_kolom_pt"))),
 				# when an Admin Pertamina issued the account's temporary password (replikasi/akun.py). Permlevel 1 and
 				# read only: the user can't clear it by saving its own record; only `akun.ganti_sandi` does

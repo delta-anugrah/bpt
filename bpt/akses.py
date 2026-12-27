@@ -25,9 +25,9 @@ FITUR = {
 	# the OTP at the cloud's sign-in (Abel 2026-12-20): off by default for every ATUR role; Administrator and System
 	# Manager always need it, and the copy every user (`akun.perlu_otp`). Gates nothing else: no DocType, page or icon
 	"otp": "Wajib OTP (login BPT Auto)",
-	"bpt_live": "BPT Live (peta + 3D)",
 	"asisten": "Asisten PERTA PAS (chat)",
 	"suara": "Suara Asisten",
+	"bpt_live": "BPT Live (peta + 3D)",
 	"beranda": "Beranda BPT",
 	"retest": "Retest Tabung & Tabung LPG",
 	"stasiun": "Stasiun BPT & Stasiun Berhenti",
@@ -70,6 +70,9 @@ KUNCI = ("System Manager", peran.MAX, *PC)
 # a TERCAKUP role counts these only when the user also holds Paket Max; Pertamina's roles need no package.
 # `spbe` is not here: the SPBE Plant Floor is on for Pro too (its stations stay Max through Paket Max's own grant).
 PERLU_MAX = frozenset({"bpt_live", "asisten", "suara", "beranda", "stasiun", "stok", "kirim"})
+# what an Admin SPBE gets from its PT's Max package (Abel 2026-12-27: the site manager's account asks the Asisten too).
+# Never the role Paket Max itself: that would open the stations and their status (`peran.PERAN_PAKET`, `paket_admin`)
+ADMIN_IKUT_PAKET = frozenset({"asisten", "suara"})
 
 # Defaults = what each role reaches today (CLAUDE.md "Packages", peran.py, setup.BACA*, page/report/icon roles), plus
 # Abel's 2026-11-24 changes: `login` on for the three Pertamina roles (on-prem is pending, so Pertamina works on the
@@ -116,7 +119,8 @@ BAWAAN_ONPREM: dict[str, frozenset[str]] = {
 # the screen's row groups, every FITUR key once, in FITUR's order
 GRUP = (
 	("Akun", ["login", "otp"]),
-	("BPT Live & Asisten", ["bpt_live", "asisten", "suara", "beranda"]),
+	("Asisten PERTA PAS", ["asisten", "suara"]),  # for BPT and SPBE alike, so not under BPT Live (Abel 2026-12-27)
+	("BPT Live & Beranda", ["bpt_live", "beranda"]),
 	("Data BPT", ["retest", "stasiun", "stok", "kirim"]),
 	("Laporan", ["dasbor", "rekap", "status_stasiun", "unduh"]),
 	("Alokasi & SPK", ["alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah"]),
@@ -142,6 +146,8 @@ _HANYA_MOR = {f: "hanya MOR dan Admin SPBE yang membuat SPA/LO" for f in _SPA_TU
 # customer rows an SPBE role would otherwise read (the owner of both keeps them through Pemilik BPT)
 _SPBE_TANPA = {"stok": "SPBE tidak pakai gudang", "kirim": "SPBE tidak pakai DO"}
 _CCTV = {"cctv": "hanya Pertamina Pusat dan MOR"}
+# the package features outside `ADMIN_IKUT_PAKET` never reach an Admin SPBE: shown as unavailable, not as a dead switch
+_ADMIN_TANPA = {f: "tidak ada untuk Admin SPBE" for f in ("bpt_live", "beranda", "stasiun")}
 TANPA_CAKUPAN = {
 	peran.PERTAMINA_MOR: {"stok": "MOR tidak punya cakupan perusahaan", "kirim": "MOR tidak punya cakupan perusahaan"},
 	peran.PERTAMINA: dict(_HANYA_MOR),
@@ -150,7 +156,7 @@ TANPA_CAKUPAN = {
 	**{
 		r: {
 			**_PERTAMINA_SAJA, **({} if r == peran.ADMIN_SPBE else _HANYA_MOR), **_CCTV,
-			**(_SPBE_TANPA if r in peran.PERAN_SPBE else {}),
+			**(_SPBE_TANPA if r in peran.PERAN_SPBE else {}), **(_ADMIN_TANPA if r == peran.ADMIN_SPBE else {}),
 		}
 		for r in peran.TERCAKUP
 	},
@@ -159,12 +165,14 @@ MODE = ("tunggal", "sumber")  # the copy's roles are managed on the copy's own P
 
 _CACHE = "bpt_akses_baris"
 _PERAN = "bpt_akses_peran"  # user -> own Has Role rows, per request (boleh is asked many times per request)
+_PAKET = "bpt_akses_paket"  # user -> an Admin SPBE's PT on Max, per request (`paket_admin`)
 
 
 def lupa() -> None:
-	"""Drop this request's cached rows and roles (after a save, and in checks)."""
+	"""Drop this request's cached rows, roles and packages (after a save, and in checks)."""
 	setattr(frappe.local, _CACHE, None)
 	setattr(frappe.local, _PERAN, None)
+	setattr(frappe.local, _PAKET, None)
 
 
 def _terisi() -> bool:
@@ -236,18 +244,40 @@ def boleh(fitur: str, user: str | None = None, tabel: dict | None = None) -> boo
 		return True
 	if not roles & set(ATUR):  # a PC account (or nobody) has no features, whatever else it holds
 		return False
-	return boleh_peran(fitur, roles, tabel)
+	return boleh_peran(fitur, roles, tabel, paket_admin(user))
 
 
-def boleh_peran(fitur: str, roles, tabel: dict | None = None) -> bool:
+def paket_admin(user: str) -> bool:
+	"""Is `user` an Admin SPBE whose PT is on Max (blank counts as Max, as in `peran.atur`)? It holds no Paket Max, so
+	its PT's package is read here, once per request. No Company permission: no."""
+	if peran.ADMIN_SPBE not in _peran_user(user):
+		return False
+	memo = getattr(frappe.local, _PAKET, None)
+	if memo is None:
+		memo = {}
+		setattr(frappe.local, _PAKET, memo)
+	if user not in memo:
+		pt = frappe.get_all("User Permission", filters={"user": user, "allow": "Company"}, pluck="for_value")
+		paket = frappe.get_all("Company", filters={"name": ("in", pt)}, pluck="bpt_paket") if pt else []
+		memo[user] = any(p != "Pro" for p in paket)
+	return memo[user]
+
+
+def boleh_peran(fitur: str, roles, tabel: dict | None = None, paket_admin: bool = False) -> bool:
 	"""`boleh` over the given own roles only (one side's: the Asisten's BPT or SPBE topic, `asisten.topik`); Paket Max
-	still counts when it is among them. No Administrator or System Manager shortcut: the caller decides those."""
+	still counts when it is among them, and `paket_admin` (the function above) for an Admin SPBE's `ADMIN_IKUT_PAKET`.
+	No Administrator or System Manager shortcut: the caller decides those."""
 	roles = frozenset(roles)
 	tabel = baris() if tabel is None else tabel
 	max_ = peran.MAX in roles
 	return any(
 		fitur in tabel.get(r, frozenset())
-		and (max_ or r not in peran.TERCAKUP or fitur not in PERLU_MAX)
+		and (
+			max_
+			or r not in peran.TERCAKUP
+			or fitur not in PERLU_MAX
+			or (paket_admin and r == peran.ADMIN_SPBE and fitur in ADMIN_IKUT_PAKET)
+		)
 		and fitur not in TANPA_CAKUPAN.get(r, {})
 		for r in roles & set(ATUR)
 	)
@@ -832,6 +862,12 @@ def _check() -> None:
 	assert not boleh_peran("cctv", {adm}, {**BAWAAN, adm: BAWAAN[adm] | {"cctv"}}), "Admin SPBE got cctv by a stored row"
 	assert boleh_peran("dokumen_spbe_ubah", {adm}) and boleh_peran("dokumen_spbe_edit", {adm}), "Admin SPBE lost SPA/LO"
 	assert adm not in peran.PERAN_PAKET, "Admin SPBE must never get Paket Max (peran.PERAN_PAKET)"
+	# its PT's package opens the Asisten and its voice alone, and only with the switch on (Abel 2026-12-27)
+	semua_nyala = {**BAWAAN, adm: frozenset(FITUR)}
+	assert {f for f in PERLU_MAX if boleh_peran(f, {adm}, semua_nyala, True)} == ADMIN_IKUT_PAKET, "Admin SPBE on Max"
+	assert not any(boleh_peran(f, {adm}, semua_nyala) for f in PERLU_MAX), "Admin SPBE without Max got a Max feature"
+	assert not boleh_peran("asisten", {adm}, BAWAAN, True), "Admin SPBE got the Asisten with its switch off"
+	assert not boleh_peran("asisten", {peran.OPERATOR_SPBE}, BAWAAN, True), "paket_admin opened another role"
 	# ada_salinan: the config set means a copy is connected; unreadable counts as connected (fail closed)
 	from bpt.replikasi import konfig_uji
 
@@ -1186,7 +1222,8 @@ def _check_simpan(uji: dict, beri) -> None:
 	# owners and operators never get Alokasi/SPK edits, in any mode (fix round 1): locked, refused, never projected
 	for r in peran.TERCAKUP:
 		spa = () if r == peran.ADMIN_SPBE else _SPA_TULIS  # an Admin SPBE writes its own SPBE's SPA/LO (Abel 2026-12-22)
-		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *spa, *_CCTV, *(_SPBE_TANPA if r in peran.PERAN_SPBE else ())}, r
+		tanpa = {*(_SPBE_TANPA if r in peran.PERAN_SPBE else ()), *(_ADMIN_TANPA if r == peran.ADMIN_SPBE else ())}
+		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *spa, *_CCTV, *tanpa}, r
 	# an SPBE role has no stock or DOs, even when the stored rows say on (a PT with a BPT and an SPBE, 2026-12-17)
 	for r in peran.PERAN_SPBE:
 		assert {"stok", "kirim"} <= set(daftar()["terkunci_peran"][r]) and not {"stok", "kirim"} & BAWAAN[r], r

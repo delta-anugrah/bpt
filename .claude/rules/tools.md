@@ -122,7 +122,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   LOCAL Docker stack only (`make up`, http://bpt-docker.localhost:8090; it refuses any URL not `*.localhost`: the demo
   droplet shares its server with sawit production). Plain Node `fetch`, no `npm ci` or Chromium. Each virtual user signs
   in with its own session as one of `BPT_LT_AKUN` (comma-separated; default `lt-pertamina,lt-mor3,lt-pemilik,lt-operator`
-  `@loadtest.invalid`, made by hand on the local site with one password, through the User form's "Peran BPT" as
+  `@loadtest.invalid`, made by hand on the local site with one password, through the User form's "Peran & Akses" as
   System Manager: `lt-pertamina` Pertamina, `lt-mor3` Pertamina MOR with MOR 3, `lt-pemilik` Pemilik BPT of PT Sumedang
   Indah, `lt-operator` BPT User of PT Sumedang Indah's BPT), then loops a screen and 1-3 s of thinking: BPT
   Live (`api.peta` + `twin_snapshot`), Dasbor (`dasbor.data`), Rekap Harian (`query_report.run`), the Retest Tabung
@@ -287,7 +287,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   minutes through the twin's `_langkah` must keep the loaded count growing every 5 minutes (no deadlock) and pass 600, with no unsealed cylinder on a load line (`_uji().tanpaSegel`) at most 1 % empties past filling (`stat.kosongLewat`, the held empty's release valve) and the fill operators turning under 20 rad per loaded cylinder (`stat.putarIsi`: no spinning; `SPBE_JEJAK=1` prints the state every 5 minutes);
   at least 5 trucks through the gate with in and out within 2; the 7 KPI cards (the last the tank in kg), the Gate panel and the scale panel show figures; three fast Kembali presses on the twin leave SPBE Live; Pertamina's Desk home is grouped BPT (BPT, Laporan, Alokasi) and SPBE
   (the one SPBE tile), the MBD owner's has no headings, each home greets ("Selamat …") and, where the user has one, the SPBE
-  card shows its figure (stills `out/beranda_*.jpg`); CNR's operator gets SPBE Live first in SPBE, the map, its own SPBE and no picker; the MBD owner (BPT only)
+  card shows its figure (stills `out/beranda_*.jpg`); CNR's operator gets SPBE Live first in SPBE, its own SPBE's twin at once with no map or picker, a Kembali that leaves SPBE Live, a home card that names no CCTV, a Plant Floor list with no Jenis filter or BPT wording, and Laporan SPBE on its one SPBE; the MBD owner (BPT only)
   no SPBE icon and lands back on the Desk home; `/desk/laporan-spbe` as Pertamina and CNR's operator (in the SPBE menu, DATA CONTOH, at least 7 rows, CNR's only for
   the operator, ditimbang = tolak + diisi and dimuat = diisi - bocor on every row, a chart), the MBD owner no SPBE sidebar, no Laporan SPBE page and a 403
   on `bpt.spbe_laporan.data`. Fails on a dialog, JS error or 4xx/5xx. Stills `out/spbe_live_*.jpg`, `out/laporan_spbe_*.jpg`; last line
@@ -325,7 +325,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   table): tunggal with seed_demo's users, `cloud.localhost` (sumber) or `onprem.localhost` (salinan); env `CRAWL_SITE`
   default bpt.localhost, `BPT_PORT` default 8001, `DEVELOPER_NAV_MS` raises the 60 s navigation timeout; sessions carry
   `bpt_sesi_bench`, so no OTP. As Administrator: the Developer icon and the mode's sidebar (Akun and Sistem in every mode; tunggal
-  also Perusahaan (Paket), Kamera, Demo; sumber Bengkel page, Perangkat, Kamera; salinan Replikasi), no Company in the BPT
+  also Perusahaan (Paket), Kamera, Demo; sumber Bengkel page, Perangkat, Perusahaan (Paket), Kamera; salinan Replikasi), no Company in the BPT
   sidebar, no System or Users sidebar, no Bengkel in Pengguna; /desk/setelan-kamera is the sidebar's active item and shows the status box and its buttons (Simulasi salah baca in tunggal only, never clicked)
   (salinan: one "not in this mode" line, no button), Tes kirim ke grup answers an alert (never a dialog),
   clicked only where Telegram is not set up (a configured site would really post to the group); a value saved on the

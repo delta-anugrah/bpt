@@ -10,6 +10,10 @@ const live = (css) => () => (inLive(".awan.tutup, .awan.lewat").length ? null : 
 // a region with at least one SPBE: an empty one would open without a dot to press
 const region = () => inLive(".kartu.mor").find((k) => Number(k.querySelector(".g b")?.textContent) > 0);
 
+// a user with one SPBE goes straight to its twin and never gets the map: nothing to go back to
+const hasMap = () => [...document.querySelectorAll(LIVE)].some((h) => h.shadowRoot?.querySelector(".net"));
+const back = live(".kembali:not(.gelap):not(.buka-menu)");
+
 const DIALOG = ".modal.show";
 const close = (body) => ({
 	id: "tutup", target: `${DIALOG} .btn-modal-close`, act: "tap", optional: true, title: "Tutup lagi", body,
@@ -31,8 +35,8 @@ export default [
 		group: "SPBE",
 		when: (c) => c.page("spbe-live"),
 		title: "Lihat SPBE dalam 3D",
-		about: "Cari SPBE di peta Indonesia, lalu lihat isinya dalam tampilan 3D.",
-		done: "Urutannya: <b>pilih wilayah, pilih SPBE, lalu lihat stasiunnya</b>. Untuk pindah SPBE, kembali dulu ke peta.",
+		about: "Buka SPBE dalam tampilan 3D, lalu lihat stasiunnya satu per satu.",
+		done: "Tekan <b>satu stasiun</b> untuk tahu apa yang dikerjakan di sana. Punya lebih dari satu SPBE? Pindahnya lewat peta.",
 		steps: (c) => [
 			{
 				id: "buka", route: ["spbe-live"], target: live(".net, .top"),
@@ -72,7 +76,7 @@ export default [
 				body: "Kotak ini menjelaskan apa yang dikerjakan di stasiun itu. Tekan × kalau sudah selesai membaca.",
 			},
 			{
-				id: "kembali", target: live(".kembali:not(.gelap):not(.buka-menu)"), act: "tap", done: live(".net"), optional: true,
+				id: "kembali", target: () => (hasMap() ? back() : null), act: "tap", done: live(".net"), optional: true,
 				title: "Kembali ke peta",
 				body: "Tekan panah ini untuk kembali ke peta, lalu pilih SPBE lain kalau perlu.",
 			},

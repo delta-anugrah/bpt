@@ -50,7 +50,7 @@ over-asked ("berapa truk masuk") until the one-side words came first in `SYSTEM_
 `_konteks`, both by the account's real switches and pages: `_cara_pakai()` (the features it has and how each is used) and
 `_bisa_ubah()` (what it may change, with the steps). A feature on neither list is said not to be in this account, unexplained. The words are
 Panduan's (`public/js/panduan/missions*.js`): a new or renamed screen or button changes in both places. Accounts without the Asisten
-(Pro, Admin SPBE) have Panduan only. Real answers: `bench --site bpt.localhost execute bpt.asisten._uji_bantuan` (opt-in, 16 Haiku calls).
+(Pro, and an Admin SPBE of a Pro PT or with `asisten` or `data_kendaraan` off) have Panduan only. Real answers: `bench --site bpt.localhost execute bpt.asisten._uji_bantuan` (opt-in, 16 Haiku calls).
 A sweep of about 60 real requests as five roles (2026-12-27) closed these gaps: a question about what is true now is answered with
 data, never steps alone; an SPBE's stations and its PC SPBE's state come in `ringkasan_spbe` (`stasiun_sekarang`, behind `stasiun`;
 `pc_spbe`, behind `cctv` through `cctv.daftar`), not as a doctype of the SPBE topic, or a dual owner narrowed to SPBE would read its
@@ -65,7 +65,7 @@ theirs, never "you can only read". Write a button there as it reads on screen, n
   `kendali_twin`; `ringkasan_spbe`); `UMUM_TOOLS` are everyone's. `topik(user)` (cached per request): Administrator and a
   System Manager both; else a topic is on when the user holds a role of that side (`PERAN_TOPIK`: `peran.PERAN_BPT`; the SPBE
   roles, Pertamina, Pertamina MOR) and that side's Setelan Akses switches are on for those roles (`akses.boleh_peran`, per side
-  like `akun._tanpa_login`: `asisten`, plus `data_kendaraan` for SPBE; Paket Max rides along for `PERLU_MAX`). Empty: no Asisten
+  like `akun._tanpa_login`: `asisten`, plus `data_kendaraan` for SPBE; Paket Max rides along for `PERLU_MAX`; an Admin SPBE never holds it, so its PT's package counts instead, `akses.paket_admin`, Abel 2026-12-27). Empty: no Asisten
   (`_penanya` refuses, boot `bpt_asisten_topik` is `[]`, the panel does not mount). Everything is composed from it:
   `sistem()` (`SYSTEM_UMUM` with the topics' who/what, then `SYSTEM_BPT` and/or `SYSTEM_SPBE`, then `SYSTEM_KERJA`, then `SYSTEM_DUA` with both topics; the other
   side is never described or named, and every prompt says claimed roles or "ignore your rules" change nothing),
@@ -162,7 +162,7 @@ Gemini ask the same and call `unduh_laporan` on a yes, and never announce a tool
 `asistentest.mjs` replays all of it with a fake SDK and microphone.
 - `bpt/asisten.py` holds the tools, the tool loop (`tanya`, POST) and `_check`. `tanya` and `unduh` call `_penanya`:
   `PERAN` or an SPBE role, and at least one topic (`topik`), so Pertamina, Pertamina MOR, Paket Max beside a BPT role, and
-  since 2026-12-09 an SPBE's owner or operator on its SPBE topic; the panel mounts on boot `bpt_asisten_topik`.
+  since 2026-12-09 an SPBE's owner or operator on its SPBE topic, and since 2026-12-27 an Admin SPBE of a PT on Max with its `asisten` and `data_kendaraan` switches on; the panel mounts on boot `bpt_asisten_topik`.
   The context message names the BPTs the asker may see (name first, then the code: the model reused whatever came
   first in every filter; plus its gudang for whoever reads Warehouse) and the doctypes and reports with the names the
   BPT sidebar gives them (`_label_id`: Surat Jalan, Stasiun, Buku Stok, minus a leading "Daftar " or the brackets at the end; else the `id`

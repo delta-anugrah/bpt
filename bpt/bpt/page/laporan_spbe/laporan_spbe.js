@@ -39,9 +39,11 @@ frappe.pages["laporan-spbe"].on_page_load = function (wrapper) {
 				// the server fixes a reversed or too long range: show the dates it used (`sibuk` keeps that from loading again)
 				Promise.all([dari.set_value(d.dari), sampai.set_value(d.sampai)]).finally(() => (sibuk = false));
 				const pilih = spbe.val();
-				spbe.find("option:not([value=''])").remove();
+				spbe.empty();
+				// one SPBE: picked already, no "Semua SPBE" (Abel 2026-12-27)
+				if (d.spbe.length !== 1) spbe.append('<option value="">Semua SPBE</option>');
 				for (const s of d.spbe) spbe.append($("<option></option>").val(s.name).text(s.name));
-				spbe.val(d.spbe.some((s) => s.name === pilih) ? pilih : "");
+				spbe.val(d.spbe.some((s) => s.name === pilih) ? pilih : d.spbe.length === 1 ? d.spbe[0].name : "");
 				gambar(d);
 			})
 			.catch(() => (sibuk = false));

@@ -8,8 +8,8 @@
 //     truck starts at the road (first 10 % of its trip), passes the barrier, sits at its dock after a reload;
 //     `bpt.spbe_live.tutup_simulasi` (bench, clock +200 s) closes it and it drives out; Hapus data simulasi asks with a
 //     count, deletes the visits (committed; also run before and after) and a Truk muat still coming leaves.
-//   Operator CNR (SPBE User): the SPBE icon with SPBE Live first; the map, then its own SPBE only (no picker with one SPBE),
-//     no Simulasi bar.
+//   Operator CNR (SPBE User): the SPBE icon with SPBE Live first; its own twin at once, no map and no picker with one SPBE
+//     (Abel 2026-12-27), Kembali leaves SPBE Live, no Simulasi bar; the home card and Daftar SPBE name only what it has.
 //   Laporan SPBE (/desk/laporan-spbe, sample figures): DATA CONTOH, rows per day (the operator: CNR's only), sums that
 //     add up, a chart; as Pertamina and Operator CNR.
 //   Pemilik MBD (a BPT-only owner): no SPBE icon or sidebar, /desk/spbe-live goes back to the Desk home, no Laporan SPBE and its data is a 403.
@@ -79,6 +79,9 @@ async function laporan(user, siapa, hanyaCnr) {
   const n = s => +s.replace(/\./g, '');
   check(t.sel.every(c => n(c[2]) === n(c[3]) + n(c[4]) && n(c[7]) === n(c[4]) - n(c[6])), `${siapa}: Laporan SPBE sums: ${JSON.stringify(t.sel[0])}`);
   check(t.svg, `${siapa}: Laporan SPBE has no chart`);
+  // one SPBE: picked already, no "Semua SPBE" (Abel 2026-12-27)
+  const saring = await page.evaluate(() => { const s = document.querySelector('.ls-spbe'); return {nilai: s.value, semua: [...s.options].some(o => !o.value)}; });
+  check(hanyaCnr ? saring.nilai === 'PT Chunur' && !saring.semua : saring.nilai === '' && saring.semua, `${siapa}: Laporan SPBE picker ${JSON.stringify(saring)}`);
   await page.waitForTimeout(2000);  // frappe-charts draws its lines up from zero
   await page.screenshot({path: OUT + `laporan_spbe_${siapa.split(' ')[0].toLowerCase()}.jpg`, type: 'jpeg', quality: 85});
   await tutup(page, siapa + ' (Laporan SPBE)');
@@ -246,14 +249,24 @@ print(tutup_simulasi(add_to_date(now_datetime(), seconds=200)))`) === '1', 'tutu
   page = await open('operator@chunur.test', '/desk/spbe-live');
   check(await ikon(page), 'Operator CNR has no SPBE icon');
   check((await sidebar(page))[0] === 'spbe-live', 'Operator CNR: SPBE Live is not first in SPBE: ' + JSON.stringify(await sidebar(page)));
-  await peta(page);
-  await keTwin(page);
-  await twin(page);
+  await twin(page);  // no ?plant_floor=: one SPBE opens its twin
   check((await akar(page, '.nm'))[0] === 'PT Chunur', 'Operator CNR: not its SPBE');
+  check(await page.evaluate(() => ![...document.querySelectorAll('.spbe-live-host')].some(h => /Pengawasan SPBE/.test(h.shadowRoot?.textContent || ''))), 'Operator CNR: the map was drawn');
   check(!(await akar(page, 'select')).length, 'Operator CNR sees an SPBE picker');
   // CNR is not a real-data SPBE and the operator may not simulate: no Simulasi bar
   check((await simLihat(page))?.hidden !== false, 'Operator CNR sees the Simulasi buttons');
   await page.screenshot({path: OUT + 'spbe_live_operator.jpg', type: 'jpeg', quality: 85});
+  await page.evaluate(() => [...document.querySelectorAll('.spbe-live-host')].find(h => h.shadowRoot?.querySelector('.kembali'))?.shadowRoot.querySelector('.kembali').click());
+  await page.waitForFunction(() => !location.pathname.startsWith('/desk/spbe-live'), null, {timeout: 15000}).catch(() => fails.push('Operator CNR: Kembali did not leave SPBE Live'));
+  await page.goto(`http://${SITE}:${PORT}/desk`);
+  await page.waitForSelector('.desktop-icon[data-id="SPBE"] .icon-subtitle', {timeout: 30000});
+  await page.waitForTimeout(1000);
+  const kartu = await page.textContent('.desktop-icon[data-id="SPBE"] .icon-subtitle');
+  check(/^Twin, SPA\/LO, kunjungan truk$/.test(kartu.trim()), 'Operator CNR: the SPBE card says "' + kartu + '"');
+  await page.goto(`http://${SITE}:${PORT}/desk/plant-floor?sidebar=SPBE`);
+  await page.waitForFunction(() => window.cur_list?.page?.fields_dict?.bpt_jenis && window.cur_list.bpt_sisi, null, {timeout: 30000}).catch(() => {});
+  const df = await page.evaluate(() => ({sisi: cur_list.bpt_sisi, saring: cur_list.page.fields_dict.bpt_jenis.$wrapper.is(':visible'), nilai: cur_list.page.fields_dict.bpt_jenis.get_value(), kosong: cur_list.get_no_result_message()}));
+  check(df.sisi === 'SPBE' && !df.saring && df.nilai === 'SPBE' && /Belum ada SPBE/.test(df.kosong), 'Daftar SPBE: ' + JSON.stringify(df));
   await tutup(page, 'Operator CNR');
   await laporan('operator@chunur.test', 'Operator CNR', true);
 

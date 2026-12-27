@@ -144,8 +144,8 @@ def topik(user: str | None = None) -> frozenset[str]:
 			cache[user] = frozenset(
 				t
 				for t, (sisi, fitur) in PERAN_TOPIK.items()
-				# Paket Max rides along: a PERLU_MAX feature of an owner or operator role needs it
-				if (r := roles & sisi) and all(akses.boleh_peran(f, r | (roles & {peran.MAX})) for f in fitur)
+				# Paket Max rides along: a PERLU_MAX feature of an owner or operator role needs it (an Admin SPBE: its PT's)
+				if (r := roles & sisi) and all(akses.boleh_peran(f, r | (roles & {peran.MAX}), paket_admin=akses.paket_admin(user)) for f in fitur)
 			)
 	return cache[user]
 
@@ -168,16 +168,25 @@ def sisi_fitur(fitur: str) -> frozenset[str]:
 	t = topik(user)
 	roles = akses._peran_user(user)
 	if user != "Administrator" and "System Manager" not in roles:
-		t = frozenset(x for x in t if akses.boleh_peran(fitur, (roles & PERAN_TOPIK[x][0]) | (roles & {peran.MAX})))
+		t = frozenset(x for x in t if akses.boleh_peran(fitur, (roles & PERAN_TOPIK[x][0]) | (roles & {peran.MAX}), paket_admin=akses.paket_admin(user)))
 	return t
+
+
+def _situs_spbe() -> list[dict]:
+	"""The asker's SPBE sites. Without a Plant Floor read (Setelan Akses `spbe` off, an Admin SPBE's default) they come
+	from its gate rows, scoped by get_list: the Asisten said "belum ada SPBE" to someone who reads that SPBE's visits."""
+	from bpt import spbe_laporan
+
+	if situs := spbe_laporan._spbe():
+		return situs
+	nama = frappe.get_list("SPBE", filters={"plant_floor": ["is", "set"]}, pluck="plant_floor", limit_page_length=0) if "SPBE" in allowed() else []
+	return frappe.get_all("Plant Floor", filters={"name": ["in", nama]}, fields=["name", "bpt_kode"], order_by="name asc") if nama else []
 
 
 def _situs_pilihan() -> str:
 	"""The sites to name in a refusal: only the asker's topics' (an SPBE-only asker never hears of a BPT)."""
-	from bpt import spbe_laporan
-
 	t = topik()
-	nama = [*(bpt_terlihat() if "bpt" in t else []), *(s.name for s in spbe_laporan._spbe() if "spbe" in t)]
+	nama = [*(bpt_terlihat() if "bpt" in t else []), *(s.name for s in _situs_spbe() if "spbe" in t)]
 	return f"pilih dari: {', '.join(nama)} (nama atau kode {_label_id('Plant Floor')})"
 
 
@@ -1044,7 +1053,7 @@ def ringkasan_spbe(plant_floor=None, tanggal=None):
 	(`bpt_data_contoh`; Abel 2026-12-09, option C: the demo answers as production will, a real site has none yet)."""
 	from bpt import akses, cctv, spbe_laporan
 
-	situs = spbe_laporan._spbe()
+	situs = _situs_spbe()
 	if plant_floor not in (None, ""):
 		cari = str(plant_floor).strip().casefold()
 		situs = [s for s in situs if cari in (s.name.casefold(), (s.bpt_kode or "").casefold())]
@@ -1886,14 +1895,13 @@ def halaman_boleh() -> list[str]:
 def _satu_spbe(teks) -> tuple[str, str | None] | None:
 	"""(site name, gate code) of one of the asker's SPBEs, by site name, site code, gate code or gate name; a gate row
 	with no site gives its gate name and code. None when it is not one of them."""
-	from bpt import spbe_laporan
 
 	if not isinstance(teks, str) or not teks.strip():
 		return None
 	cari = teks.strip().casefold()
 	gerbang = frappe.get_list("SPBE", fields=["name", "nama_spbe", "plant_floor"], limit_page_length=0) if "SPBE" in allowed() else []
 	milik = {g.plant_floor: g for g in gerbang if g.plant_floor}
-	for s in spbe_laporan._spbe():
+	for s in _situs_spbe():
 		g = milik.get(s.name)
 		if cari in {x.casefold() for x in (s.name, s.bpt_kode, g and g.name, g and g.nama_spbe) if x}:
 			return s.name, g.name if g else None
@@ -2366,7 +2374,7 @@ def _cara_pakai() -> list[str]:
 	if on("stasiun"):
 		out.append("Daftar Stasiun: semua stasiun dan statusnya; Stasiun Berhenti: catatan lama berhentinya, terisi sendiri")
 	halaman = {
-		"spbe-live": "SPBE Live: SPBE dalam 3D; pilih wilayah lalu titik SPBE di peta, tekan satu stasiun untuk penjelasannya. Angka tabungnya masih simulasi",
+		"spbe-live": "SPBE Live: SPBE dalam 3D; langsung terbuka kalau SPBE-nya cuma satu, selain itu pilih wilayah lalu titik SPBE di peta; tekan satu stasiun untuk penjelasannya. Angka tabungnya masih simulasi",
 		"data-kendaraan": "Kunjungan Truk: truk yang masuk dan keluar gate, plat, jam, dokumen dan alasan tertahan; pilih SPBE, yang belum keluar bertanda "
 			"\"Di dalam\" di kolom Status, tekan nomor dokumen untuk isinya, bagian Kendaraan untuk truk terdaftar",
 		"laporan-spbe": "Laporan SPBE: rekap timbangan per hari; isi Dari, Sampai dan SPBE. Angkanya masih contoh",
@@ -2383,14 +2391,13 @@ def _cara_pakai() -> list[str]:
 
 def _konteks_spbe() -> str:
 	"""The asker's SPBEs (site name first, then the gate code the gate records use) and the latest day with a visit."""
-	from bpt import spbe_laporan
 
 	semua = frappe.get_list("SPBE", fields=["name", "nama_spbe", "mor", "plant_floor"], order_by="name asc", limit_page_length=0)
 	gerbang = {g.plant_floor: g for g in semua if g.plant_floor}
 	daftar = "; ".join(
 		[
 			f"{s.name} (kode situs {s.bpt_kode}" + (f", kode gate {g.name}, {g.mor or 'tanpa MOR'})" if (g := gerbang.get(s.name)) else ", belum punya gate)")
-			for s in spbe_laporan._spbe()
+			for s in _situs_spbe()
 		]
 		# a gate row with no site yet (Pertamina and its MOR read those): its gate data, but no scale recap
 		+ [f"gate {g.name} ({g.nama_spbe or 'tanpa nama'}, {g.mor or 'tanpa MOR'}, belum terhubung ke situs)" for g in semua if not g.plant_floor]

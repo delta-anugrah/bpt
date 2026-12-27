@@ -36,6 +36,11 @@ on the diff.
 - **Admin SPBE (Abel 2026-12-22, spec `docs/superpowers/specs/2026-12-22-admin-spbe-design.md`).** One SPBE site's own
   admin: in `TERCAKUP` and `PERAN_SPBE` (scoped by `atur` like SPBE User, fail closed, `lingkup_spbe` its linked gate
   row, the stock/DO lock, cloud only by `akun.PERAN_CLOUD`), never Paket Max (`atur` gives Max only to `PERAN_PAKET`).
+  Its Asisten (Abel 2026-12-27) is the one thing that follows the PT's package without that role: `akses.paket_admin(user)`
+  (an Admin SPBE whose Company permission is a PT not on Pro) satisfies `PERLU_MAX` for `akses.ADMIN_IKUT_PAKET`
+  (`asisten`, `suara`) alone, and only with the switch on (off by default). Its `bpt_live`, `beranda` and `stasiun`
+  switches are locked (`TANPA_CAKUPAN`): they did nothing for it. `peran.ubah` clears its boot cache when the package
+  changes, since no role moves. Check: `peran._cek_asisten_admin`.
   Setelan Akses: the eighth `ATUR` role, defaults `login`, `unduh`, `dokumen_spbe`, `dokumen_spbe_ubah`,
   `dokumen_spbe_edit` (patch `akses_admin_spbe` adds them once to a stored site), `cctv` locked. Desk: its DocPerms are
   `dokumen_spbe`'s four DocTypes, no Plant Floor or Company read; its one tile is SPBE (2026-12-25), its sidebar
@@ -184,7 +189,7 @@ on the diff.
   judges the stored roles too. An existing owner's form saves (its role is held, nothing re-scoped); the owner roles are refused as a new pick ("Pemilik dibuat dari
   halaman Lokasi (menu Developer).": one owner per bengkel, `bengkel.md`), Administrator's password is never set there
   (bench only, `akun.reset_otp`) and `akun.cek_user` still refuses a role whose Setelan Akses `login` is off. Guest
-  and the copy (salinan) are skipped. The User list's Peran BPT,
+  and the copy (salinan) are skipped. The User list's Peran ("Peran BPT" until 2026-12-27, like the form's section, now "Peran & Akses"),
   Perusahaan / MOR and Paket columns (Abel 2026-12-09, `public/js/user_list.js`, every mode) come from `pengguna.daftar` (POST,
   `frappe.only_for("System Manager")`, at most `BATAS_DAFTAR` names): it reads Has Role, the Company User Permissions and
   `User.bpt_mor` with `frappe.get_all`, so the System Manager check is its only guard. Its permlevel-1 fields `bpt_kolom_*`
@@ -473,7 +478,7 @@ widens a scope. Read this before changing a whitelisted method, a list hook, a r
   defaults on a stored site are set by hand on the screen.
 - **`boleh(fitur, user)`**: the union over the user's own Has Role rows in `ATUR` (never `frappe.get_roles`: Administrator holds
   them all); Administrator and System Manager always, a PC account never. `PERLU_MAX` features (`bpt_live`, `asisten`, `suara`, `beranda`,
-  `stasiun`, `stok`, `kirim`) count for an owner or operator role (`TERCAKUP`) only with Paket Max; `TANPA_CAKUPAN` features never
+  `stasiun`, `stok`, `kirim`) count for a `TERCAKUP` role only with Paket Max (an Admin SPBE never holds it: its `ADMIN_IKUT_PAKET`, `asisten` and `suara`, follow its PT's package); `TANPA_CAKUPAN` features never
   count for that role (stock and DOs for a MOR user: no Company or Warehouse scope, so they would read every company's; and, since a PT may run a BPT and an SPBE (2026-12-17), `stok` and `kirim` for Pemilik SPBE and SPBE User too (`_SPBE_TANPA`, an SPBE has no gudang: with the PT's Company permission they would read the Company-wide stock, DOs and customers; the owner of both kinds keeps them through Pemilik BPT); `alokasi_ubah`
   and `spk_ubah` for every owner and operator role: they never write those; `dokumen_spbe_ubah` and `dokumen_spbe_edit`
   for every role but Pertamina MOR and Admin SPBE, `_HANYA_MOR`: only the SPBE's MOR writes SPA/LO, Abel 2026-12-16). `TERKUNCI_SUMBER`: `alokasi_ubah` and `spk_ubah` cannot be
