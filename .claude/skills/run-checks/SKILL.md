@@ -169,3 +169,8 @@ points at.
   at the newest `tabSessions` rows (`order by lastupdate desc`); rerun only on a quiet bench.
 - Three groups of `_check`s ran at once on ONE site (2026-12-24): lock wait timeouts and false failures. Run them one
   after another per site, and look for another session's `bench … execute bpt.*` first (`ps aux | grep "[e]xecute bpt"`).
+- Two database checks at once on bpt.localhost (2026-12-27): a long rolled-back trial held locks, so two Desk tests failed
+  ("Gagal memproses", goto timeout), and parallel sign-ins of one user clashed (error 1020). Run them one after another,
+  one browser session per user; check `uptime` before reading a timeout as a bug.
+- `tools/hapus_desk.mjs`'s cleanup deleted rows, then called `hapus.lokasi`, whose first line is a rollback: the deletes
+  came back and the next run hit a duplicate key (2026-12-27). Commit before calling a method that rolls back.
