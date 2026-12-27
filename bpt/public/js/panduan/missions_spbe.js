@@ -368,7 +368,7 @@ export default [
 		when: (c) => c.page("dokumen-spa-lo") && c.fitur("dokumen_spbe_edit") && c.fitur("dokumen_spbe_ubah"),
 		title: "Ubah atau batalkan SPA/LO",
 		about: "Betulkan dokumen yang salah isi, atau batalkan yang tidak jadi dipakai. Tidak ada yang tersimpan.",
-		done: "Salah isi? Tekan <b>Ubah</b>. Tidak jadi dipakai? Tekan <b>Batalkan</b>. Dua-duanya wajib pakai alasan.",
+		done: "Salah isi? Tekan <b>Ubah</b>. Tidak jadi dipakai? Tekan <b>Batalkan</b> (silang merah). Dua-duanya wajib pakai alasan.",
 		steps: () => [
 			{
 				id: "buka", route: ["dokumen-spa-lo"], target: ".bpt-dokumen label:has(.f-status)",
@@ -399,7 +399,7 @@ export default [
 			{
 				id: "batal", target: inTable(".bpt-dokumen .bungkus .batal"), optional: true,
 				title: "Tidak jadi dipakai",
-				body: "<b>Batalkan</b> meminta alasan dulu. Setelah dibatalkan, dokumennya <b>tidak bisa dipakai lagi</b> di gate. Yang diketik di gate tidak punya tombol ini.",
+				body: "Silang merah ini <b>Batalkan</b>: meminta alasan dulu. Setelah dibatalkan, dokumennya <b>tidak bisa dipakai lagi</b> di gate. Yang diketik di gate tidak punya tombol ini.",
 			},
 		],
 	},
@@ -506,9 +506,9 @@ export default [
 			},
 			close("Tekan × untuk menutup. Tidak ada dokumen yang masuk."),
 			{
-				id: "lengkapi", target: ".bpt-dokumen label:has(.f-belum)",
+				id: "lengkapi", target: ".bpt-dokumen label:has(.f-cek)",
 				title: "Cari yang belum lengkap",
-				body: "Centang ini untuk melihat dokumen yang datanya masih kurang, lalu tekan <b>Lengkapi</b> di barisnya.",
+				body: "Pilih <b>Belum lengkap</b> di sini untuk melihat dokumen yang datanya masih kurang, lalu tekan <b>Lengkapi</b> di barisnya.",
 			},
 		],
 	},

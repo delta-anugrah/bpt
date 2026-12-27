@@ -28,6 +28,7 @@ let dialog = null;
 const esc = frappe.utils.escape_html;
 
 function start(mission) {
+	if (dialog) dialog.at_once = true; // the lesson starts now, it does not wait for the list to fade
 	dialog?.hide();
 	running?.stop();
 	add(SEEN);
@@ -42,6 +43,40 @@ function start(mission) {
 		},
 		onOpen: start,
 	});
+}
+
+const still = () => matchMedia("(prefers-reduced-motion: reduce)").matches || !Element.prototype.animate;
+
+/** A group opens and closes by growing and shrinking; a press halfway turns it around from where it is. */
+function fold(e) {
+	const box = e.currentTarget.parentElement, list = box.querySelector("ol");
+	if (still()) return; // the browser's own jump
+	e.preventDefault();
+	const opening = !box.open || box.classList.contains("closing");
+	const from = box.open ? list.getBoundingClientRect().height : 0;
+	box.open = true;
+	box.classList.toggle("closing", !opening);
+	list.getAnimations().forEach((a) => a.cancel());
+	const full = list.offsetHeight;
+	const to = opening ? full : 0;
+	list.animate(
+		[{ height: `${from}px`, opacity: from / full, overflow: "hidden" }, { height: `${to}px`, opacity: to / full, overflow: "hidden" }],
+		{ duration: 240, easing: "cubic-bezier(0.2, 0, 0, 1)" },
+	).onfinish = () => {
+		if (opening) return;
+		box.open = false;
+		box.classList.remove("closing");
+	};
+}
+
+/** The dialog's way out: held for a short fade, then closed for real. */
+function leave(e) {
+	const d = dialog;
+	if (e.target !== d.$wrapper[0] || d.at_once || still()) return;
+	e.preventDefault();
+	d.at_once = true; // the second call, and an impatient second press, close it
+	d.$wrapper.addClass("leaving");
+	setTimeout(() => d.hide(), 150);
 }
 
 /** The mission list, a group to open and close per product. Open at first: `from` (the group just practised), the group of
@@ -66,12 +101,15 @@ function open(from) {
 			${frappe.utils.icon("chevron-down", "sm", "", "", "current-color", true)}</summary><ol>${inside.map(row).join("")}</ol></details>`;
 	};
 	dialog?.$wrapper.remove();
-	// no fade: Bootstrap ignores a hide while a dialog fades in, and a quick "Mulai" left the list over the lesson
+	// no Bootstrap fade: it ignores a hide while a dialog fades in, and a quick "Mulai" left the list over the lesson.
+	// The CSS plays the way in, `leave` the way out
 	dialog = new frappe.ui.Dialog({ title: "Panduan", animate: false, fields: [{ fieldtype: "HTML", fieldname: "isi" }] });
 	const isi = dialog.fields_dict.isi.$wrapper.addClass("bpt-panduan");
 	isi.html(`<p class="pengantar">Belajar memakai BPT Auto langsung di layarnya. Kerjakan dari nomor 1. Tidak ada data yang berubah.</p>
 		<div class="maju">${missions.filter((m) => done.includes(m.id)).length} dari ${missions.length} misi selesai</div>
 		${groups.map(group).join("")}`);
+	dialog.$wrapper.addClass("bpt-panduan-dialog").on("hide.bs.modal", leave);
+	isi.on("click", "summary", fold);
 	isi.on("click", "[data-misi]", (e) => start(missions.find((m) => m.id === e.currentTarget.dataset.misi)));
 	dialog.show();
 }

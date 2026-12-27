@@ -479,3 +479,10 @@ html:not([data-theme="dark"]) .bpt-beranda {
 .fio-tombol .bpt-ikon {
 	margin-right: 0;
 }
+
+/* the list's Filter popover (Field / Condition / Value) is for our team: the fields above every list already filter
+   (Abel 2026-12-27). A list that arrives with an extra filter (a link, a saved view) keeps the button, so it can be cleared.
+   .filter-toggle is the phone's button that unfolds the fields above the list */
+body:not(.bpt-tim) .filter-selector .filter-button.btn-default:not(.filter-toggle) {
+	display: none;
+}

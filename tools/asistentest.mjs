@@ -51,7 +51,7 @@ try {
   // an SPBE-only user (Abel 2026-12-09): the panel, with SPBE examples and no word of BPT
   page = await open('?topik=spbe');
   await page.locator('#fab').click();
-  const spbe = await S(page, `return r.querySelector('.hint').textContent + '|' + [...r.querySelectorAll('.chips button')].map(b => b.textContent).join('|') + '|' + r.querySelector('.panel .t').textContent`);
+  const spbe = await S(page, `return r.querySelector('.bisa').textContent + '|' + [...r.querySelectorAll('.chips button')].map(b => b.textContent).join('|') + '|' + r.querySelector('.panel .t').textContent`);
   check(spbe.includes('SPBE') && !/\bBPT\b/.test(spbe.replace(/SPBE/g, '')) && spbe.includes('Asisten PERTA PAS'), 'SPBE-only panel: ' + spbe);
   await page.close();
   // the on-prem copy (peran.boot sets bpt_asisten false) and a boot without the flag: no button, even for Paket Max
@@ -68,6 +68,7 @@ try {
   check((await S(page, `return r.querySelector('.kb').textContent`)) === ' · ketuk Alt kanan untuk bicara', 'Windows/Linux shows the right Alt tap');
   await page.locator('#fab').click();
   check(await S(page, `return r.querySelector('.panel').classList.contains('open') && r.querySelectorAll('.chips button').length === 4`), 'panel opens with 4 examples');
+  check(await S(page, `return r.querySelectorAll('.bisa li').length >= 4 && r.querySelector('.bisa').textContent.includes('Excel')`), 'the empty chat lists what it can do');
   const iso = await S(page, `return [getComputedStyle(r.querySelector('.panel')).backgroundColor, getComputedStyle(r.querySelector('.fab')).color]`);
   check(!iso.some(c => c === 'rgb(255, 0, 0)'), 'Desk CSS does not reach the shadow root: ' + iso);
   check(await page.evaluate(() => getComputedStyle(document.getElementById('probe')).fontFamily === 'serif'), 'panel CSS does not leak into Desk');

@@ -38,6 +38,9 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   station board prints a status without `__()`, so `peran.stasiun_lantai` translates it server-side. bpt loads last, so its rows win; a row with a
   third column only matches calls with that context. Needs `bench clear-cache`. `brand.bahasa_tamu`
   (`before_request`) gives guests the site language instead of their browser's.
+- **List Filter** (Abel 2026-12-27): Frappe's Field / Condition / Value popover is for our team; `bpt_theme.bundle.css` hides its
+  button unless `brand.bundle.js` put `bpt-tim` on the body (System Manager) or a filter is active, so it can be cleared (Frappe opens a big list such as Tabung LPG with its own "last 90 days" filter: the button shows there).
+  Cosmetic only. Its words are in `setup.TERJEMAHAN` (Frappe's id file had "Aku S" for Is, "Suka" for Like).
 - `bpt/brand.py`: `extend_bootinfo` (sidebar titles and logo) and `welcome_email`. `public/js/brand.bundle.js` drops
   About/Frappe Support from every menu (the Desktop page hard-codes them) and the docs help links, and makes
   `frappe.utils.get_desktop_icon` look in bpt first: `public/icons/desktop_icons/{solid,subtle}/<label>.svg` are

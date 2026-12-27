@@ -155,7 +155,8 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
 - `node hapus_desk.mjs` (2026-12-24): deleting SPBE data in real Desk on a tunggal dev site with seed_demo's users
   (`CRAWL_SITE`, `HAPUS_PORT`): the checkboxes on Data Kendaraan, Master SPBE and Dokumen SPA/LO as Administrator, none as
   mor3 (its own call 403), a revoked PC deleted from the list while a living one is refused, a whole SPBE after its code is
-  typed. Commits a throwaway SPBE ZZPWH and removes it. Stills `out/hapus_*.jpg`; last line `hapus_desk: lulus`.
+  typed, a gate row and a whole site (ZZPL, with its stations and PT) from their lists (2026-12-27), two ticked refused, the list
+  Filter button only for our team. Commits a throwaway SPBE ZZPWH and site "PT ZZPWH Lokasi" and removes them. Stills `out/hapus_*.jpg`; last line `hapus_desk: lulus`.
 - `node dokumen_desk.mjs`: the page `dokumen-spa-lo` in real Desk (2026-12-15/16; needs `bench start`, seed_demo's users and a gate
   row linked to PT Chunur, made once with `bench execute bpt.spbe.isi_uji`, see its header). As pertamina, mor3 and pemilik.smd:
   the list, Buat an LO through the dialog (the toolbar's "Buat SPA/LO", `.buat`; a row is found by `.nomor[data-nomor]`,

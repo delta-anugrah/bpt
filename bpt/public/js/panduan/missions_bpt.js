@@ -181,8 +181,8 @@ const history = {
 			id: "saring",
 			target: `${list("Retest Tabung")} .filter-section`,
 			optional: true,
-			title: "Saring dan urutkan",
-			body: "Masih terlalu banyak? <b>Filter</b> menambah saringan lain, dan tombol di sebelahnya mengatur urutan.",
+			title: "Urutkan",
+			body: "Masih terlalu banyak? Tombol di sini mengatur urutan daftar, misalnya yang terbaru dulu.",
 		},
 		{
 			id: "buka",

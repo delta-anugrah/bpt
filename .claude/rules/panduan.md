@@ -15,7 +15,8 @@ Missions with a light on one part of the real screen and a card beside it, as on
   button beside the greeting, a "Panduan" link at the foot of the sidebar. It never opens by itself. Finished missions are
   kept in the browser per user (`localStorage` `bpt-panduan:<user>`).
 - **The list** (Abel 2026-12-27): one `<details>` per product (Mulai dari sini, SPBE, BPT, Akun) with its "2 dari 9 selesai". Open at
-  first: the next mission's group, the group just practised, and an account's only group beside Kenalan.
+  first: the next mission's group, the group just practised, and an account's only group beside Kenalan. The dialog fades and a
+  group folds in height (`still`, `fold`, `leave`; 2026-12-27), reversible midway; none of it with reduced motion.
 - **Which missions an account gets** (`when(c)`): by `frappe.boot.bpt_fitur` (`peran.boot`: the Setelan Akses features the
   user has, `akses.boleh`, less those the cloud locks while a copy is connected; it grants nothing, the SPK form's lock
   reads it too) and `boot.page_info`, not by role name, so a switch, the package or a second

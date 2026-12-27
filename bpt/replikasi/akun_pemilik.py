@@ -182,7 +182,7 @@ def _jaga_aktif(aksi: str, email: str, company: str) -> None:
 	from bpt import bengkel
 
 	frappe.db.get_value("Company", company, "name", for_update=True)
-	if any(frappe.db.sql(bengkel.SQL_NONAKTIF, pf) for pf in _izin(email, "Plant Floor")):
+	if any(bengkel._status_situs(pf) != 0 for pf in _izin(email, "Plant Floor")):
 		akun._tidak(aksi, email, "nonaktif")
 
 
@@ -243,12 +243,12 @@ def simpan_user(email: str, nama: str, plant_floor: str, aktif: int = 1) -> dict
 	# created active while its site is marked; deactivating stays open (a dismissed employee). The Company row is
 	# locked first (`bengkel.aktifkan` takes it too) and the mark read with a locking read: a plain select reads
 	# this request's snapshot, which misses an `aktifkan(0)` committed meanwhile (leak hunt RISK 2)
-	if aktif:
-		from bpt import bengkel
+	from bpt import bengkel
 
-		frappe.db.get_value("Company", company, "name", for_update=True)
-		if frappe.db.sql(bengkel.SQL_NONAKTIF, plant_floor):  # the operator's own site, not its PT's other one
-			akun._tidak(aksi, email, "nonaktif")
+	frappe.db.get_value("Company", company, "name", for_update=True)
+	nonaktif = bengkel._status_situs(plant_floor)  # the operator's own site, not its PT's other one
+	if nonaktif is None or (aktif and nonaktif):  # deleted meanwhile (`hapus.lokasi`): no account on a dead scope
+		akun._tidak(aksi, email, "nonaktif")
 	ada = frappe.db.get_value("User", email, "name")
 	sebelum = None
 	if ada:

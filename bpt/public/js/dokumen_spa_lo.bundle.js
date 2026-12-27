@@ -107,9 +107,8 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			<label>Jenis:<select class="form-control input-sm f-type"></select></label>
 			<label>Status:<select class="form-control input-sm f-status"></select></label>
 			<label>Sumber:<select class="form-control input-sm f-sumber"></select></label>
+			<label>Perlu dicek:<select class="form-control input-sm f-cek"></select></label>
 			${pilihUrut()}
-			<div class="fio-filter-ujung"><label class="centang"><input type="checkbox" class="f-belum"> Hanya belum lengkap</label>
-			<label class="centang"><input type="checkbox" class="f-bentrok"> Hanya nomor ganda</label></div>
 		</div>
 		<div class="galat fio-galat"></div>
 		<div class="fio-kartu">
@@ -127,6 +126,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 	isiPilih(".f-type", [["SPA", LABEL.SPA], ["LO", LABEL.LO]]);
 	isiPilih(".f-status", ["OPEN", "IN_USE", "CONSUMED", "CANCELLED"].map((k) => [k, LABEL[k]]));
 	isiPilih(".f-sumber", [["Cloud", lbl("Cloud")], ["Manual gate", lbl("Manual gate")], ["Simulasi mySAP", "Simulasi mySAP"], ["Import Excel", "Import Excel"]]);
+	isiPilih(".f-cek", [["belum", "Belum lengkap"], ["bentrok", "Nomor ganda"]]);
 	let namaSpbe = {};
 	frappe.call({
 		method: "frappe.client.get_list", silent: true,
@@ -154,7 +154,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 
 	let mulai = 0;
 	let giliran = 0;
-	const kolom = ["Dokumen", "SPBE / Perusahaan", "Plat", "Muatan", "Berlaku", "Status", "Sumber", ""];
+	const kolom = ["Dokumen", "SPBE / Perusahaan", "Truk / Muatan", "Berlaku", "Status", ""];
 
 	function sel(tr, v, kelas) {
 		const td = tr.insertCell();
@@ -187,7 +187,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		for (const b of baris) {
 			const tr = badan.insertRow();
 			hapus.sel(tr, b.name);
-			// the document cell: number, its type under it, then its notes (clash, gate edit, reason)
+			// the document cell: number, its type and source under it, then its notes (clash, gate edit, reason)
 			const dok = el("div");
 			// the number may break after a "/" only (<wbr>: nothing extra when it is copied), never inside its digits
 			const nomor = el("div", "nomor fio-utama");
@@ -199,6 +199,10 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			dok.appendChild(nomor);
 			const jenis = el("div", "jenis");
 			jenis.appendChild(status(lbl(b.type) || "Jenis belum dipilih", b.type === "SPA" ? "info" : "netral", true));
+			// where it came from, and who made it (a simulation's or import's maker is only in the tooltip: the line stays one)
+			const sumber = el("span", "fio-kecil sumber", [lbl(b.sumber), b.sumber === "Cloud" && b.dibuat_oleh].filter(Boolean).join(", "));
+			if (b.dibuat_oleh) sumber.title = `Dibuat oleh ${b.dibuat_oleh}`;
+			jenis.appendChild(sumber);
 			dok.appendChild(jenis);
 			const ket = el("div", "ket");
 			// an Excel draft: the gate does not get it until Lengkapi fills what it lacks
@@ -214,19 +218,19 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			}
 			if (b.diubah_di_gate) ket.appendChild(status("Diubah di gate", "kritis", true));
 			const teks = b.alasan_batal || b.alasan;
-			if (teks) ket.appendChild(el("span", "alasan", teks));
+			if (teks) ket.appendChild(el("span", "alasan", `Alasan: ${teks}`));
 			if (ket.childNodes.length) dok.appendChild(ket);
 			sel(tr, dok, "kol-dok");
 			sel(tr, dua(b.spbe_nama, b.company_name), "kol-spbe");
-			sel(tr, b.plate, "tanggal");
-			// product, then its quantity under it ("–" when none)
-			sel(tr, dua(lbl(b.product), b.qty ? `${frappe.format(b.qty, { fieldtype: "Float" }, { only_value: true })} ${lbl(b.uom)}` : "–"), "tanggal");
+			// the plate, then the load under it
+			const jumlah = b.qty ? `${frappe.format(b.qty, { fieldtype: "Float" }, { only_value: true })} ${lbl(b.uom)}` : "";
+			sel(tr, dua(b.plate, [lbl(b.product), jumlah].filter(Boolean).join(", ")), "tanggal");
 			sel(tr, dua(waktu(b.valid_from), b.valid_to ? `s.d. ${waktu(b.valid_to)}` : ""), "tanggal");
 			sel(tr, status(lbl(b.status), NADA_STATUS[b.status] || "netral"));
-			sel(tr, dua(lbl(b.sumber), b.dibuat_oleh));
 			const aksi = el("span", "aksi");
 			for (const a of AKSI.filter((x) => x.tampak(b))) {
 				const tombol = el("button", `fio-tombol kecil ${a.kelas}`, a.nama);
+				tombol.title = a.nama; // Riwayat and Batalkan show their icon only (fiori_dokumen.bundle.css)
 				tombol.onclick = () => a.jalan(b);
 				aksi.appendChild(tombol);
 			}
@@ -246,7 +250,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		const q = (s) => isi.find(s).val() || null;
 		return {
 			spbe: q(".f-spbe"), jenis: q(".f-type"), status: q(".f-status"), sumber: q(".f-sumber"),
-			bentrok: isi.find(".f-bentrok").prop("checked") ? 1 : 0, belum: isi.find(".f-belum").prop("checked") ? 1 : 0,
+			bentrok: q(".f-cek") === "bentrok" ? 1 : 0, belum: q(".f-cek") === "belum" ? 1 : 0,
 			cari: (isi.find(".f-cari").val() || "").trim() || null, urut: q(".f-urut") || "baru",
 		};
 	}
@@ -281,7 +285,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			(m) => nomor === giliran && (isi.find(".bungkus").empty(), isi.find(".jumlah").text("Dokumen"), tampil(m))
 		);
 	}
-	isi.find("select, .f-bentrok, .f-belum").on("change", () => muat(false));
+	isi.find("select").on("change", () => muat(false));
 	bpt.unduh.pasang(isi.find(".dok-unduh"), {
 		laporan: () => "dokumen",
 		saringan,

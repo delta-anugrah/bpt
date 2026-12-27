@@ -536,9 +536,15 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"aktivasi, jaga (sidik_lama cleared), lapor; _check_umur's alarm fixture: Perangkat Lokasi is not replicated"
 		" (skema)",
 	),
+	("bpt/hapus.py", "insert into `tabPlant Floor`"): (
+		1,
+		"_check_paralel: a second connection commits a bare BPT site and deletes it in finally; tunggal site only"
+		" (Log Replikasi asserted empty)",
+	),
+	("bpt/hapus.py", "delete from `tabPlant Floor`"): (1, "_check_paralel: removes that throwaway site in finally"),
 	("bpt/hapus.py", "frappe.db.set_value(perangkat.DOCTYPE,"): (
-		2,
-		"_check (rolled back): Perangkat Lokasi is not replicated (skema)",
+		3,
+		"_check and _check_lokasi (rolled back): Perangkat Lokasi is not replicated (skema)",
 	),
 	("bpt/perangkat.py", "frappe.db.set_value(DOCTYPE,"): (
 		8,
