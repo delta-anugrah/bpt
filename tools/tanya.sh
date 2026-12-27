@@ -193,7 +193,7 @@ email_benar() { [[ $1 =~ ^[^@[:space:]]+@[^@[:space:]]+\.[^@[:space:]]+$ ]]; }
 # The accounts, one per role a standalone site has (mode tunggal: Admin Pertamina lives on the on-prem copy only,
 # PC BPT is a site PC's token). Keys match tools/akun_lokal.py's PERAN.
 PROFIL=(administrator pertamina mor pemilik operator)
-LABEL=("Administrator" "Pertamina" "Pertamina MOR" "Pemilik BPT" "Operator BPT")
+LABEL=("Administrator" "Pertamina Pusat" "Pertamina MOR" "Pemilik BPT" "Operator BPT")
 KETERANGAN=(
 	"selalu dibuat; super user bawaan"
 	"lihat semua BPT: BPT Live, Laporan, Alokasi, Asisten"
@@ -217,7 +217,7 @@ pilih_akun() {
 			local tanda="[ ]" kursor="  "
 			[ "${DIPILIH[$i]}" = 1 ] && tanda="[x]"
 			[ $i = $di ] && kursor="> "
-			printf '\033[2K %s%s %-14s %s\n' "$kursor" "$tanda" "${LABEL[$i]}" "${KETERANGAN[$i]}"
+			printf '\033[2K %s%s %-15s %s\n' "$kursor" "$tanda" "${LABEL[$i]}" "${KETERANGAN[$i]}"
 		done
 		IFS= read -rsn1 k
 		if [ "$k" = $'\e' ]; then

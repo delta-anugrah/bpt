@@ -150,7 +150,8 @@ on the diff.
   the bengkel (Company and BPT), then one enabled owner per bengkel (exactly Pemilik BPT, scope from `peran.atur`, Paket
   Max by the package) and its PCs (Tambah PC: a one-time activation code, the PC makes its own account at `aktivasi`). Owners create their operators on their own screen (`akun_pemilik`). `make
   setup-cloud`'s owners CSV (`pasang.cloud`) and `seed_demo` are the only other paths, besides the User
-  form (`bpt/pengguna.py`, Abel 2026-11-09, mode tunggal; the cloud too since 2026-12-16): a System Manager picks one role of Pertamina, Pertamina MOR, Pemilik BPT,
+  form (`bpt/pengguna.py`, Abel 2026-11-09, mode tunggal; the cloud too since 2026-12-16): a System Manager picks one role of Pertamina (shown as "Pertamina Pusat", `setup.TERJEMAHAN`; a screen that
+  draws a role itself uses `__(role)`), Pertamina MOR, Pemilik BPT,
   BPT User, Pemilik SPBE, SPBE User, Admin SPBE, System Manager (not the two owner roles on the cloud), plus Company (and the site for an operator, or MOR); the scope
   comes from `atur`/`atur_mor`. Its fields
   (`bpt_peran`, `bpt_mor`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`, `bpt_sandi_ulang`) are permlevel 1 and `pengguna._aktif` checks

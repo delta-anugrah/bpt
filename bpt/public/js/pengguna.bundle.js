@@ -37,18 +37,18 @@ const JENIS = {
 	pertamina: {
 		metode: "bpt.replikasi.akun.",
 		judul: "Akun Pertamina",
-		sub: "Akun Pertamina dan Pertamina MOR yang boleh masuk ke aplikasi ini.",
+		sub: "Akun Pertamina Pusat dan Pertamina MOR yang boleh masuk ke aplikasi ini.",
 		tambah: "Tambah Pengguna",
 		judul_form: ["Tambah Pengguna", "Kelola Pengguna"],
 		kosong: "Belum ada akun.",
 		baris: (r) => r || [],
 		kolom: () => [
 			NAMA,
-			{ judul: "Peran", sel: (b) => bpt.warna.pil(b.peran), nilai: (b) => b.peran },
+			{ judul: "Peran", sel: (b) => bpt.warna.pil(b.peran), nilai: (b) => __(b.peran) },
 			{ judul: "MOR", sel: (b) => (b.mor ? esc(b.mor) : bpt.warna.kosong()), nilai: (b) => b.mor },
 			STATUS, LOGIN, DIBUAT,
 		],
-		pilih: [["peran", "Peran", PERAN.map((p) => [p, p])], PILIH_STATUS],
+		pilih: [["peran", "Peran", PERAN.map((p) => [p, __(p)])], PILIH_STATUS],
 		lolos: (b, f) => !f.peran || b.peran === f.peran,
 		field: (b) => [
 			{ fieldname: "peran", label: "Peran", fieldtype: "Select", options: PERAN.join("\n"), reqd: 1, default: b?.peran || "Pertamina" },

@@ -499,7 +499,7 @@ def _uji() -> None:
 					akses.simpan(json.dumps({r: sorted(akses.BAWAAN[r] | {"cctv"})}))
 					raise AssertionError(f"akses.simpan switched cctv on for {r}")
 				except frappe.ValidationError as e:
-					assert "hanya Pertamina dan MOR" in str(e), e
+					assert "hanya Pertamina Pusat dan MOR" in str(e), e
 			frappe.local.message_log = []
 			akses._tulis(akses.BAWAAN)
 			akses.terapkan()

@@ -180,6 +180,7 @@ record and migrate deletes the old one): its shown name is a `setup.TERJEMAHAN` 
 | Riwayat Masuk, Kesehatan Sistem, Log Error, Tugas Latar, Jadwal Tugas | Frappe's System and Users menus | Activity Log, System Health Report, Error Log, RQ Job, Scheduled Job Type |
 | Data SPBE (the page's title) | Master SPBE | page `master-spbe` |
 | AMT | Awak, driver, crew | tab and jenis `awak`, DocType Awak SPBE, role codes AMT and DRIVER |
+| Pertamina Pusat (Abel 2026-12-27; the role only, "Pertamina" stays the company) | Pertamina | role `Pertamina` |
 | Akun Operator, Akun Pertamina | Pengguna Bengkel, Pengguna Pertamina | pages `pengguna-bengkel`, `pengguna-pertamina` |
 | Daftar BPT, Daftar SPBE | BPT (Plant Floor), SPBE (Plant Floor) | Plant Floor |
 | Daftar Stasiun (menu), Stasiun (list) | Stasiun (Workstation) | Workstation |

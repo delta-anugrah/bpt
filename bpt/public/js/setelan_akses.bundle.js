@@ -89,7 +89,7 @@ bpt.akses.pasang = function (page) {
 		c.checked = pilih[r].has(f);
 		const kunciPeran = data.terkunci_peran?.[r]?.[f];
 		c.disabled = !!(data.terkunci[f] || kunciPeran);
-		c.title = kunciPeran ? `${r}: ${label} (${kunciPeran})` : `${r}: ${label}`;
+		c.title = kunciPeran ? `${__(r)}: ${label} (${kunciPeran})` : `${__(r)}: ${label}`;
 		c.setAttribute("aria-label", c.title);
 		c.onchange = () => {
 			if (c.checked) pilih[r].add(f);
@@ -101,7 +101,7 @@ bpt.akses.pasang = function (page) {
 			if (f === "otp" && c.checked)
 				frappe.show_alert(
 					{
-						message: `${r}: setelah disimpan, akun yang belum punya OTP perlu sandi sementara baru (Reset OTP) supaya bisa memindai QR saat login.`,
+						message: `${__(r)}: setelah disimpan, akun yang belum punya OTP perlu sandi sementara baru (Reset OTP) supaya bisa memindai QR saat login.`,
 						indicator: "orange",
 					},
 					10
@@ -119,7 +119,7 @@ bpt.akses.pasang = function (page) {
 			b.type = "button";
 			b.dataset.peran = r;
 			b.setAttribute("aria-pressed", r === peran);
-			b.append(el("span", null, r), el("small", null, `${nyala(r)} dari ${mungkin(r).length} fitur`));
+			b.append(el("span", null, __(r)), el("small", null, `${nyala(r)} dari ${mungkin(r).length} fitur`));
 			b.onclick = () => {
 				peran = r;
 				gambar();
@@ -197,7 +197,7 @@ bpt.akses.pasang = function (page) {
 		const tabel = el("table");
 		const kepala = el("tr");
 		kepala.append(el("th", "nama", "Fitur"));
-		for (const r of data.atur) kepala.append(el("th", null, r));
+		for (const r of data.atur) kepala.append(el("th", null, __(r)));
 		for (const r of data.kunci) {
 			const th = el("th", "kunci", r);
 			th.append(el("span", "sub", KUNCI_KET[r] || "Terkunci"));

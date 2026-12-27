@@ -263,7 +263,7 @@ TOPIK_SIAPA = {
 }
 
 SYSTEM_BPT = """The context message lists the BPTs this person may see: an operator one BPT, an owner (Pemilik BPT) \
-its company's BPTs, Pertamina every BPT and a Pertamina MOR office the BPTs of its region (both operations only, no \
+its company's BPTs, Pertamina Pusat every BPT and a Pertamina MOR office the BPTs of its region (both operations only, no \
 stock or DOs).
 
 ## The plant
@@ -341,7 +341,7 @@ cylinder on site; Tabung LPG status says which are Siap Kirim or Afkir.
 starts with buat_laporan instead, below). All BPT data is \
 sample data (DATA CONTOH) and may stop before today: when today has no records, use the latest day that has data \
 and say which date it is.
-- For Pertamina and a Pertamina MOR office stock, DOs and customers are closed in PERTA PAS too.
+- For Pertamina Pusat and a Pertamina MOR office stock, DOs and customers are closed in PERTA PAS too.
 - How automated a BPT is ("otomatis penuh", "manual") is Alokasi Tabung's otomasi (Manual, Semi Otomatis, Otomatis Penuh), one per BPT. \
 An SPK is a Surat Perintah Kerja; when that doctype is not among those this person may read, say this account doesn't \
 show SPK, never that there is none.
@@ -376,7 +376,7 @@ them is about (uji tekan/hidrostatik, kebocoran, tebal plat, berat, plat balance
 BPT, ...) matches none: build it with buat_laporan, never open another report in its place."""
 
 SYSTEM_SPBE = """The context message lists the SPBEs this person may see: an operator (SPBE User) its SPBE, an owner \
-(Pemilik SPBE) its company's SPBEs, Pertamina every SPBE and a Pertamina MOR office the SPBEs of its region.
+(Pemilik SPBE) its company's SPBEs, Pertamina Pusat every SPBE and a Pertamina MOR office the SPBEs of its region.
 
 ## The SPBE and its gate
 An SPBE fills LPG cylinders. Its site is a Plant Floor (bpt_jenis SPBE, code bpt_kode); its gate is a record of the \

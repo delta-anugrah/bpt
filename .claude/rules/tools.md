@@ -628,7 +628,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   name is an extra company without a BPT; also refused: a name with `` < > " ' & ` `` and an abbreviation over 10
   letters), all three kept in `.local/wizard` (printf %q, sourced on a rerun; a file with WIZARD only falls back to PT
   Sumedang Indah / SMD) and passed to the tools container as `-e COMPANY -e ABBR`, and the accounts (`tools/tanya.sh`:
-  a checklist of Administrator, Pertamina, Pertamina MOR with its MOR, Pemilik BPT and Operator BPT of PT Sumedang
+  a checklist of Administrator, Pertamina Pusat, Pertamina MOR with its MOR, Pemilik BPT and Operator BPT of PT Sumedang
   Indah, all ticked; typed passwords, optionally one for every demo account) before anything long, then runs the
   first-time setup below. Right after new-site `tools/akun_lokal.py admin` gives Administrator its typed password
   and `ADMIN_PASSWORD` leaves `.local/.env`; the wizard by hand turns `id` on, starts the stack, prints the values,

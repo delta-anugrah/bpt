@@ -146,6 +146,9 @@ try {
     const akar = '.page-container[data-page-route="setelan-akses"]';
     await page.waitForSelector(akar + ' .peran', {timeout: 15000}).catch(() => fails.push('Setelan Akses: no roles'));
     check(await page.locator(akar + ' .peran').count() === 8, 'Setelan Akses: not 8 roles');
+    // the role Pertamina reads "Pertamina Pusat" (setup.TERJEMAHAN); the other two of Pertamina's keep their names
+    const nama = await page.locator(akar + ' .peran > span').allTextContents();
+    check(nama.slice(0, 3).join() === 'Pertamina Pusat,Pertamina MOR,Admin Pertamina', 'Setelan Akses: role names ' + nama);
     await page.locator(akar + ' .peran[data-peran="SPBE User"]').click();
     const tutup = Number(py('from bpt import akses\nprint(len(akses.TANPA_CAKUPAN.get("SPBE User", {})))'));
     const saklar = page.locator(akar + ' .isi-peran input[role="switch"]');
