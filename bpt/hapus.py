@@ -209,11 +209,14 @@ def _isi_lokasi(plant_floor) -> dict:
 	return pf
 
 
-def _dibatasi_tangan(plant_floor: str) -> list[str]:
-	"""Accounts limited to this site by hand, with no role `peran.sinkron` scopes (a Pertamina user): without the row
-	they would read every site."""
+def _dibatasi_tangan(pf) -> list[str]:
+	"""Accounts limited by hand to this site, a station of it or its PT (when that goes too), with no role
+	`peran.sinkron` scopes (a Pertamina user): without the row they would read every site."""
 	aman = {*peran.TERCAKUP, peran.MAX, peran.PERTAMINA_MOR, *akun.PERAN_PC, akun.SYSMAN}
-	izin = frappe.get_all("User Permission", {"allow": "Plant Floor", "for_value": plant_floor}, pluck="user", distinct=True)
+	izin = set()
+	for allow, nilai in (("Plant Floor", [pf.name]), ("Workstation", pf.stasiun), ("Company", [pf.company] if pf.sendiri else [])):
+		if nilai:
+			izin |= set(frappe.get_all("User Permission", {"allow": allow, "for_value": ("in", nilai)}, pluck="user"))
 	return sorted(u for u in izin if u not in akun.BEBAS and not aman & akun.peran_user(u))
 
 
@@ -256,7 +259,7 @@ def lokasi(plant_floor, yakin=None) -> dict:
 	frappe.db.rollback()
 	frappe.db.sql("select name from tabCompany where name = %s for update", pf.company)
 	pf = _isi_lokasi(plant_floor)
-	if tangan := _dibatasi_tangan(pf.name):
+	if tangan := _dibatasi_tangan(pf):
 		frappe.throw(f"Akun ini dibatasi ke lokasi ini lewat Izin Pengguna: {', '.join(tangan)}. Hapus batasannya dulu.")
 	hasil = {"tetap": 0}
 	sasaran = bengkel._akun_bengkel(pf.company, pf.name)
@@ -306,6 +309,12 @@ def _pt(company: str) -> set[str]:
 		kena = _cabut_izin([("Company", [company])])
 		# an account this PT's owner made, even one with no scope left, never stays on without that mark
 		_matikan(frappe.get_all("User", {"bpt_dibuat_pemilik": company, "enabled": 1}, pluck="name"))
+		# the mark kept them operators for good (leak hunt H1); without it the owner's password and phone must not
+		# open the account should our team ever give it another role, so every marked account loses both
+		for u in frappe.get_all("User", {"bpt_dibuat_pemilik": company}, pluck="name"):
+			akun.lupakan_otp(u)
+			frappe.db.delete("__Auth", {"doctype": "User", "name": u, "fieldname": "password"})
+			frappe.db.set_value("User", u, {"reset_password_key": None, "api_key": None}, update_modified=False)
 		for field in ("bpt_perusahaan", "bpt_dibuat_pemilik"):
 			frappe.db.set_value("User", {field: company}, field, None)
 		frappe.delete_doc("Company", company, ignore_permissions=True)
@@ -501,6 +510,8 @@ def _check_lokasi(baru, ditolak) -> None:
 	from unittest.mock import patch
 
 	from frappe.model.base_document import get_controller
+	from frappe.twofactor import get_default, set_default
+	from frappe.utils.password import update_password
 
 	pt, dua = "PT ZZHL Satu", "PT ZZHL Dua"
 
@@ -549,14 +560,18 @@ def _check_lokasi(baru, ditolak) -> None:
 	assert (r["kode"], r["pt"], r["stasiun"], r["akun"], r["pc"]) == ("ZZHL1", pt, len(ws), 2, 0), r
 	assert rencana_lokasi(spbe2)["pt"] is None and rencana_lokasi(spbe2)["akun"] == 0
 
-	# an account the owner made that lost its scope, and a Pertamina account limited to the site by hand
+	# an account the owner made that lost its scope, and a Pertamina account limited by hand to the site, a station or the PT
 	lepas, tangan = orang("zzhl-lepas", peran.OPERATOR_SPBE), orang("zzhl-tangan", peran.PERTAMINA)
 	frappe.db.set_value("User", lepas, "bpt_dibuat_pemilik", pt)
-	up = frappe.get_doc({"doctype": "User Permission", "user": tangan, "allow": "Plant Floor", "for_value": satu, "apply_to_all_doctypes": 1})
-	up.insert(ignore_permissions=True)
-	ditolak(lambda: lokasi(satu, "ZZHL1"))
-	assert frappe.db.exists("SPBE", "ZZHL1") and _dibatasi_tangan(satu) == [tangan]
-	up.delete(ignore_permissions=True)
+	for u in (lepas, op):
+		update_password(u, frappe.generate_hash(length=20))
+		set_default(f"{u}_otplogin", 1)
+	for allow, nilai in (("Plant Floor", satu), ("Workstation", ws[-1]), ("Company", pt)):
+		up = frappe.get_doc({"doctype": "User Permission", "user": tangan, "allow": allow, "for_value": nilai, "apply_to_all_doctypes": 1})
+		up.insert(ignore_permissions=True)
+		ditolak(lambda: lokasi(satu, "ZZHL1"))
+		assert frappe.db.exists("SPBE", "ZZHL1") and _dibatasi_tangan(_isi_lokasi(satu)) == [tangan], allow
+		up.delete(ignore_permissions=True)
 
 	# a living PC refuses before anything is touched
 	pc = baru(perangkat.DOCTYPE, name="PL-ZZHL1", jenis="SPBE", spbe="ZZHL1", status="Aktif", terakhir_lapor=now_datetime())
@@ -569,6 +584,10 @@ def _check_lokasi(baru, ditolak) -> None:
 	sisa = [x for x in (("Plant Floor", satu), ("SPBE", "ZZHL1"), ("Company", pt), ("Downtime Entry", "ZZHL-DT"), *(("Workstation", w) for w in ws)) if frappe.db.exists(*x)]
 	assert not sisa, sisa
 	assert not frappe.db.get_value("User", lepas, "enabled") and not frappe.db.get_value("User", lepas, "bpt_dibuat_pemilik")
+	# the owner's password and phone no longer open an account that lost its owner-made mark (`op` was off already by then)
+	for u in (lepas, op):
+		assert not frappe.db.get_value("User", u, "bpt_dibuat_pemilik") and not frappe.db.exists("__Auth", {"doctype": "User", "name": u, "fieldname": "password"}), u
+		assert not get_default(f"{u}_otplogin"), u
 	assert bengkel._status_situs(satu) is None and bengkel._status_situs(bpt) == 0  # no account is made on a deleted site
 	for u in (pemilik, op):
 		assert not frappe.db.get_value("User", u, "enabled") and not izin(u) and peran.MAX not in frappe.get_roles(u), (u, izin(u))
