@@ -392,8 +392,10 @@ BACA_SAJA = {("Company", "check_if_transactions_exist")}
 LAPORAN = ("frappe.desk.query_report.run", "frappe.desk.query_report.export_query")
 # refused outright: the tree views' raw queries (every company's and warehouse's names), and a background report, whose job
 # runs the report as the user with no hold on its filters and no `laporan`: every company's stock and downtime, in a
-# file the user may download (leak hunt 2026-10-31; no kept report is a prepared one)
-DILARANG = ("frappe.desk.treeview.", "frappe.core.doctype.prepared_report.prepared_report.make_prepared_report")
+# file the user may download (leak hunt 2026-10-31; no kept report is a prepared one). And Frappe's mapper: it calls any
+# whitelisted method with positional arguments no rule here sees (get_link_title with a filter for a name listed every
+# company's customers; leak hunt 2026-12-27); no screen of a scoped user maps a document
+DILARANG = ("frappe.desk.treeview.", "frappe.model.mapper.", "frappe.core.doctype.prepared_report.prepared_report.make_prepared_report")
 STOK = ("Stock Projected Qty", "Stock Ledger", "Stock Balance")  # rows have no Company column: Frappe's row filter lets
 # another company's rows through, so the company filter itself is held to the user's own
 TOLAK = "Tidak diizinkan untuk BPT Anda."
@@ -456,13 +458,13 @@ def saring(*args, **kwargs):
 	elif _tanpa_cakupan_saya(user):  # a scoped role with no scope would see every BPT: refuse instead
 		frappe.throw("Akun Anda belum diberi BPT. Hubungi admin.", frappe.PermissionError)
 	fd.pop("ignore_user_permissions", None)  # reportview, get_list, link search honour it where a field allows it
-	if method == "frappe.client.validate_link_and_fetch" and fd.get("doctype") == "Address" and (
+	if method == "frappe.client.validate_link_and_fetch" and fd.get("doctype") in ("Address", "Contact") and (
 		set(PERAN_BPT) & set(frappe.get_roles(user)) and boleh("Delivery Note", "create", user=user)):
-		# the DO form checks the address detail_pihak put on it; no scoped role reads Address, so the same answer for
+		# the DO form checks the address and contact detail_pihak put on it; no scoped role reads either, so the same answer for
 		# a missing one and one not linked to a Customer or Company the user reads, else `pengiriman.cek_tautan`
 		# answers with its name only
-		_cek_alamat(fd.get("docname"), user)
-		frappe.flags.bpt_alamat_dicek = fd.get("docname")
+		_cek_alamat(fd.get("docname"), user, fd.get("doctype"))
+		frappe.flags.bpt_alamat_dicek = (fd.get("doctype"), fd.get("docname"))
 	if method.startswith("frappe.desk.search.search_") or method == "frappe.client.validate_link_and_fetch":
 		fd.pop("query", None)  # ERPNext's custom link queries run raw SQL on any table (get_filtered_child_rows)
 		_tanpa_saringan_pihak(fd)
@@ -542,6 +544,9 @@ def saring(*args, **kwargs):
 			isinstance(fd.get("name"), str) and frappe.db.get_value("Customer", fd.get("name"), "bpt_perusahaan")))):
 			hitung = [d for d in hitung if not frappe.get_meta(d).has_field("company")]
 		fd["items"] = json.dumps(hitung)
+	# Customer shows its name for its ID (blokir.rapikan_form); Frappe answers a title with no permission check
+	if method == "frappe.desk.search.get_link_title" and fd.get("doctype") == "Customer":
+		_cek_nilai("Customer", fd.get("docname"), user)
 	# Frappe's whitelisted get_default_address names any party's address with no check (leak hunt 2026-12-09)
 	if method == "frappe.contacts.doctype.address.address.get_default_address" and _pt_saya(user) is not None:
 		dt, dn = fd.get("doctype"), fd.get("name")
@@ -646,9 +651,9 @@ def _tanpa_saringan_pihak(fd) -> None:
 		fd["filters"] = json.dumps({k: v for k, v in f.items() if k not in ("customer", "supplier")})
 
 
-def _cek_alamat(nama, user: str) -> None:
-	"""An Address the DO form names: one linked to a Company or a Customer the user reads (same answer for missing)."""
-	links = frappe.get_all("Dynamic Link", filters={"parenttype": "Address", "parent": nama if isinstance(nama, str) else "",
+def _cek_alamat(nama, user: str, dt: str = "Address") -> None:
+	"""An Address (or Contact) the DO form names: one linked to a Company or a Customer the user reads (same answer for missing)."""
+	links = frappe.get_all("Dynamic Link", filters={"parenttype": dt, "parent": nama if isinstance(nama, str) else "",
 		"link_doctype": ("in", ("Company", "Customer"))}, fields=["link_doctype", "link_name"])  # fmt: skip
 	if not any(boleh(r.link_doctype, "read", doc=r.link_name, user=user) for r in links):
 		frappe.throw(TOLAK, frappe.PermissionError)
@@ -696,6 +701,7 @@ METODE_FITUR = {
 	"bpt.dokumen_spbe.impor": "dokumen_spbe_ubah",
 	"bpt.dokumen_spbe.ubah": "dokumen_spbe_edit",
 	"bpt.master_spbe.": "dokumen_spbe",  # Master SPBE's page; its writes also need Pertamina MOR or System Manager
+	"bpt.pelanggan.": "kirim",  # Tambah Pelanggan (its guard also needs Paket Max and a BPT's owner or operator)
 	"bpt.cctv.": "cctv",  # the gate camera live view (daftar, tiket; jwks is Guest's, which the switches never judge)
 	"bpt.replikasi.akun_pemilik.": "pengguna_bengkel",
 	**{f"bpt.replikasi.akun.{m}": "pengguna_pertamina" for m in ("daftar", "simpan_user", "sandi_sementara", "reset_2fa")},
@@ -950,6 +956,13 @@ def kondisi_pelanggan(user=None) -> str:
 		return ""
 	milik = f"`tabCustomer`.bpt_perusahaan in ({', '.join(frappe.db.escape(p) for p in sorted(pt))})" if pt else "1=0"
 	return f"({milik} or `tabCustomer`.bpt_data_contoh = 1)"
+
+
+def boleh_alamat(doc, ptype=None, user=None) -> bool:
+	"""has_permission for Address and Contact: only our team writes them in Desk. Frappe lets every account make one and
+	change its own (role All, if_owner), so an address could be hung on another company's customer (leak hunt
+	2026-12-27). bpt.pelanggan and Frappe's own User contact save without a permission check."""
+	return ptype in BACA_PTYPE or _bebas(user or frappe.session.user)
 
 
 def boleh_pelanggan(doc, ptype=None, user=None) -> bool:
@@ -2505,6 +2518,12 @@ def _cek_tulis_max(situs: dict, minta):
 	alamat_sendiri = alamat("Customer", pel_smd)
 	alamat_mbd = alamat("Customer", pel_mbd)
 	alamat_lain = alamat("Company", mbd["company"])
+
+	def kontak(nama):  # a customer added with a phone (bpt/pelanggan.py) has one, and the DO form checks its link
+		return frappe.get_doc({"doctype": "Contact", "first_name": f"Uji {nama}",
+			"links": [{"link_doctype": "Customer", "link_name": nama}]}).insert(ignore_permissions=True).name  # fmt: skip
+
+	kontak_sendiri, kontak_mbd = kontak(pel_smd), kontak(pel_mbd)
 	try:
 		for i, user in enumerate((smd["operator"], smd["pemilik"])):
 			frappe.set_user(user)
@@ -2543,6 +2562,14 @@ def _cek_tulis_max(situs: dict, minta):
 			assert minta(m + "frappe.client.rename_doc", "POST", doctype="Workstation", old_name=ws, new_name="x"), user
 			assert minta(m + "frappe.model.rename_doc.update_document_title", "POST", doctype="Workstation", docname=ws, name="x"), user
 			assert minta(f"/api/resource/Workstation Working Hour/{jam}", "PUT"), user
+			# a customer's name by its ID (show_title_field_in_link): own only, and never through Frappe's mapper
+			judul = "frappe.desk.search.get_link_title"
+			assert not minta(m + judul, "GET", doctype="Customer", docname=pel_smd), f"{user}: own customer's name refused"
+			assert minta(m + judul, "GET", doctype="Customer", docname=pel_mbd), f"{user} reads another company's customer's name"
+			for peta in ("map_docs", "make_mapped_doc"):
+				for dalam_ in (judul, "frappe.contacts.doctype.address.address.get_default_address", "frappe.desk.search.search_link"):
+					assert minta(m + f"frappe.model.mapper.{peta}", "POST", method=dalam_, source_names='["Customer"]',
+						source_name="Customer", target_doc=pel_mbd), f"{user}: {dalam_} through {peta}"  # fmt: skip
 			assert minta(m + "frappe.client.save", "POST", doc=json.dumps({"doctype": "Workstation Working Hour", "name": jam})), user
 			baris_jam = json.dumps({"doctype": "Workstation Working Hour", "name": jam, "parent": ws})
 			assert minta(m + "frappe.desk.form.save.savedocs", "POST", doc=baris_jam, action="Save"), f"{user} savedocs a row"
@@ -2604,6 +2631,9 @@ def _cek_tulis_max(situs: dict, minta):
 			assert not minta(vl, doctype="Address", docname=alamat_sendiri, query="x", filters="{}") and (
 				pengiriman.cek_tautan("Address", alamat_sendiri) == {"name": alamat_sendiri}), user
 			assert minta(vl, doctype="Address", docname=alamat_lain), f"{user}: MBD's address link"
+			assert not minta(vl, doctype="Contact", docname=kontak_sendiri) and (
+				pengiriman.cek_tautan("Contact", kontak_sendiri) == {"name": kontak_sendiri}), user
+			assert minta(vl, doctype="Contact", docname=kontak_mbd), f"{user}: MBD's contact link"
 			assert minta(vl, doctype="Address", docname="tidak-ada"), f"{user}: a missing address link"
 			frappe.local.request = Request(EnvironBuilder(path="/", method="POST").get_environ())  # Frappe's reads it
 			try:

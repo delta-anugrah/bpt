@@ -443,6 +443,9 @@ def rapikan_form():
 	# the timeline's "New Event" (Event is blocked)
 	if frappe.get_meta("Customer").allow_events_in_timeline:
 		make_property_setter("Customer", None, "allow_events_in_timeline", 0, "Check", for_doctype=True)
+	# a customer made by bpt.pelanggan has a random ID: every link to one shows its name
+	if not frappe.get_meta("Customer").show_title_field_in_link:
+		make_property_setter("Customer", None, "show_title_field_in_link", 1, "Check", for_doctype=True)
 	# hidden on Customer, so they get field defaults (Selling Settings only fills them in the form)
 	for field, value in {"customer_group": "Commercial", "territory": "Indonesia"}.items():
 		if frappe.get_meta("Customer").get_field(field).default != value:

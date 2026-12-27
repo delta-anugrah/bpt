@@ -82,7 +82,7 @@ bench start                                               # long-running; keep i
                                                           # (peran.kondisi_spbe/kondisi_data_spbe/kondisi_langkah, boleh_spbe; Tag RFID SPBE and Mutasi Stok SPBE too), the Setelan Akses list hooks
                                                           # (akses.kondisi/boleh_doc, `hooks._AKSES`), Workstation's and Delivery Note's
                                                           # stored-record write check (peran.tersimpan), pengiriman.sebelum, the DO form's address overrides (get_party_details
-                                                          # -> pengiriman.detail_pihak, validate_link_and_fetch -> pengiriman.cek_tautan), the Customer scope hooks (peran.kondisi_pelanggan/boleh_pelanggan). The Redis-cache patch (before_request/before_job tembolok.pasang) too,
+                                                          # -> pengiriman.detail_pihak, validate_link_and_fetch -> pengiriman.cek_tautan), the Customer scope hooks (peran.kondisi_pelanggan/boleh_pelanggan), the Address and Contact write hook (peran.boleh_alamat). The Redis-cache patch (before_request/before_job tembolok.pasang) too,
                                                           # and layers 0 of the replication gate (before_request replikasi.sumber.saring_gerbang)
                                                           # and of the device host (before_request perangkat_gerbang.saring). Then clear-cache.
                                                           # `make dev` from the repo restarts it (it stops the old one first)
@@ -101,6 +101,7 @@ bench --site bpt.localhost execute bpt.asisten._uji_bantuan  # opt-in, REAL Clau
 bench --site bpt.localhost execute bpt.halo._check        # "Halo Perta" voices (Suara Halo): the owner lists, saves, renames and deletes its own, another account sees, renames and deletes none, an empty name saved as "Suara 1", bad shapes (take count, width, NaN, bool, a 400-digit integer, loose threshold, HTML or 61-character name) refused, 5 per account, `hapus` with `suara` off and no features left in Deleted Document (API or Desk delete), a save past bpt.halo refused, Setelan Akses `suara` off refused, Guest refused; rolled back, needs seed_demo
 bench --site bpt.localhost execute bpt.suara._check       # Asisten's voice (Gemini Live): the single-use token's locked setup (persona + context, every tool BLOCKING with its JSON Schema, model and voice from config or the user's own pick), refusals (Guest, Setelan Akses `suara` off, the copy, the 30/hour cap, no key), `pilihan`/`pilih` (seven allowed voices, the site's ticked when none is picked, a stored value outside them ignored, the 30/hour pick cap, sample mp3s present), an SPBE-only operator's SPBE persona and its BPT tool refused, `alat` read-only with its side data, the key never in the log; requests.post faked, no call; rolled back
 bench --site bpt.localhost execute bpt.pengiriman._check  # DO per tabung, downtime log, stock closing; rolled back
+bench --site bpt.localhost execute bpt.pelanggan._check   # Tambah/Ubah Pelanggan: who may save (Max owner and operator of a BPT, own PT only; Pro, SPBE roles, the copy refused), duplicates, a shared Contact/Address left alone, no Desk write on either, bad values, the hourly cap; rolled back, needs migrate and seed_demo
 bench --site bpt.localhost execute bpt.blokir._check      # unused modules unreachable, ERPNext's unused roles hidden from Permission Manager, no BPT report queued as a prepared report; bpt_buka_semua refused outside mode tunggal; Frappe's web `reset_otp_secret` refused in sumber and salinan, open in tunggal (`TUNGGAL_METODE`); no writes
 bench --site bpt.localhost execute bpt.cetak._check       # PDFs: the fetcher's limits, form, bulk and report PDFs
 bench --site bpt.localhost execute bpt.setup._check_seed  # SITUS (34 hand-written BPTs, 4 per MOR, MOR 3 six; every registered BPT with a location; 2 SPBEs, an SPBE's code 2-5 characters), sample trails on each BPT's
@@ -212,10 +213,10 @@ so use `python3.14`).
   - cron `*/5 * * * *` → `perangkat.alarm`: the site PC alarm (mode sumber only, a no-op elsewhere; `.claude/rules/replikasi.md`, Site PCs).
   - `daily_long` `replikasi.cocok.malam`, `weekly_long` `replikasi.cocok.penuh`: the copy's reconciliation with the cloud (mode salinan only; needs a worker on the long queue).
   - Workstation and Delivery Note `has_permission` → `peran.tersimpan` first (a write judged on the stored record, a DO only beside a BPT role; leak hunt 2026-12-09); Delivery Note `before_validate` → `pengiriman.sebelum` (no return or amendment of another company's DO).
-  - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button (with no TBG-3KG row it asks how many); `override_whitelisted_methods` `get_party_details` → `pengiriman.detail_pihak` and `validate_link_and_fetch` → `pengiriman.cek_tautan`: no BPT role reads Address, so each skips that check only behind `peran.saring`'s mark (`.claude/rules/peran.md`, ERPNEXT_DO); daily `stok.tutup_kemarin` (a no-op in mode salinan; only sample BPTs, never an SPBE, `stok.bpt_tutup()`: `bpt_data_contoh` 1).
+  - Delivery Note `doc_events` → `pengiriman`; `doctype_js` adds the DO button (with no TBG-3KG row it asks how many); `override_whitelisted_methods` `get_party_details` → `pengiriman.detail_pihak` and `validate_link_and_fetch` → `pengiriman.cek_tautan`: no BPT role reads Address or Contact, so each skips that check only behind `peran.saring`'s mark (`.claude/rules/peran.md`, ERPNEXT_DO); daily `stok.tutup_kemarin` (a no-op in mode salinan; only sample BPTs, never an SPBE, `stok.bpt_tutup()`: `bpt_data_contoh` 1).
   - Downtime Entry `permission_query_conditions`/`has_permission` → `peran.kondisi_downtime`/`boleh_downtime` (by its
     site, `bpt_plant_floor`; `.claude/rules/peran.md`); Customer → `peran.kondisi_pelanggan`/`boleh_pelanggan` (by
-    `bpt_perusahaan`, samples shared; validate `pengiriman.cek_pelanggan`, Abel 2026-12-09).
+    `bpt_perusahaan`, samples shared; validate `pengiriman.cek_pelanggan`, Abel 2026-12-09); Address and Contact `has_permission` → `peran.boleh_alamat` (only our team writes them in Desk).
   - Retest Tabung and Tabung LPG `permission_query_conditions` → `peran.kondisi_situs`: AND the user's own Plant Floor
     permissions on `plant_floor`/`bpt_terakhir`, so MariaDB uses the BPT index (load test 2026-11-19; `.claude/rules/peran.md`).
   - Alokasi Tabung `permission_query_conditions`/`has_permission` → `alokasi.kondisi`/`alokasi.boleh`, `validate`/`on_update` → `alokasi.cek_tulis` (cloud read-only, below), `on_update` also `spk.ikut_alokasi`; Company
@@ -292,11 +293,11 @@ so use `python3.14`).
     Max also writes (Abel 2026-12-09, `setup.TULIS`): its own stations' `status` (every other Workstation field is
     permlevel 1, read only for Max, `setup._kunci_stasiun`) and its own company's DOs (create, submit, cancel; no
     delete; no amend right, though Frappe doesn't check it on the server and `pengiriman.sebelum` only keeps an
-    amendment inside the user's own company; a DO only beside a BPT role). Before that only Administrator and System
+    amendment inside the user's own company; a DO only beside a BPT role), and its own PT's customers through `bpt.pelanggan` (not Desk's form). Before that only Administrator and System
     Managers could record a breakdown or a shipment.
     Every write is judged on the stored record (`peran.tersimpan`), and renames, discard (a DO's only), document
     methods and child rows on their own are refused (`peran.saring`). The DO form's ERPNext calls pass only with Desk's
-    own arguments, scoped to the user's company, warehouse, customer and address (`peran.ERPNEXT_DO`, `_cek_do`); Max selects Customer Group and
+    own arguments, scoped to the user's company, warehouse, customer, and that customer's address and contact (`peran.ERPNEXT_DO`, `_cek_do`); Max selects Customer Group and
     Territory (`setup.PILIH`); an SPBE-only Max gets no DO. Detail: `.claude/rules/peran.md`. `peran._cek_tulis_max`.
     `api.twin_snapshot` sends a station's record name (the twin's "Buka workstation" link) only to who reads it.
   - **Pertamina** has one plan of its own (Jesse 2026-10-22, "Digital Twin" in the pricing doc): BPT Live, Laporan,
@@ -515,6 +516,7 @@ so use `python3.14`).
     each key to the BPT's own station number through Workstation `bpt_kunci`). The scheduler closes every open day
     before today, oldest first (sample BPTs only, `stok.bpt_tutup()`); today stays open.
   - A spare-part Material Issue names its machine in `Stock Entry.bpt_workstation`.
+- `bpt/pelanggan.py` + `public/js/customer.js` (Abel 2026-12-27): Tambah/Ubah Pelanggan for a BPT's owner and operator on Paket Max, their only way to write a Customer (POST `data`, `simpan`; Setelan Akses `kirim`; own PT, decided by the server; name, phone, address, active; no delete; a random `PLG-` ID, the name shown in links; one name per PT; 30 saves an hour). Detail: `.claude/rules/peran.md`; test `node tools/pelanggan_desk.mjs`.
 - `bpt/pengiriman.py`: DO per tabung. `sebelum` (before_validate, ahead of ERPNext's validate) refuses a return or
   amendment of another company's DO.
   - Delivery Note `bpt_tabung` (child **Tabung Dikirim**) must match the TBG-3KG qty, ship from the gudang, and every

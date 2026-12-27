@@ -551,6 +551,7 @@ def ensure_setup():
 			"Customer": [
 				dict(fieldname="bpt_perusahaan", fieldtype="Link", options="Company", label="Perusahaan (BPT)",
 					insert_after="customer_name", in_standard_filter=1, in_list_view=1, ignore_user_permissions=1,
+					search_index=1,  # peran.kondisi_pelanggan, and pelanggan._tolak_dobel's lock stays on one company's rows
 					depends_on="eval:!doc.bpt_data_contoh"),
 				dict(fieldname="bpt_data_contoh", fieldtype="Check", label="Data Contoh", insert_after="bpt_perusahaan",
 					read_only=1, permlevel=1, hidden=1),

@@ -114,6 +114,7 @@ has_permission = {
 	"Tag RFID SPBE": "bpt.peran.boleh_spbe",
 	# a gate CCTV photo: the CCTV Gate rule, not the visit's read (an SPBE's owner reads its visits, never their photos)
 	"File": "bpt.cctv.boleh_foto",
+	**{dt: "bpt.peran.boleh_alamat" for dt in ("Address", "Contact")},
 	# the menus: Frappe's DocPerm lets any Desk user rewrite them for everyone (leak hunt 2026-12-25)
 	**{dt: "bpt.blokir.boleh_menu" for dt in ("Workspace", "Workspace Sidebar", "Desktop Icon")},
 }
@@ -259,6 +260,7 @@ doc_events = {
 }
 doctype_js = {
 	"Delivery Note": "public/js/delivery_note.js",
+	"Customer": "public/js/customer.js",
 	"Plant Floor": "public/js/plant_floor.js",
 	"Alokasi Tabung": "public/js/alokasi_tabung.js",
 	"Stock Entry": "public/js/stock_entry.js",
@@ -269,6 +271,7 @@ doctype_js = {
 }
 doctype_list_js = {
 	"Warehouse": "public/js/warehouse_list.js",
+	"Customer": "public/js/customer.js",
 	"Surat Perintah Kerja": "public/js/surat_perintah_kerja_list.js",
 	"User": "public/js/user_list.js",
 	"Retest Tabung": "public/js/retest_tabung_list.js",
