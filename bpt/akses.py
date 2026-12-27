@@ -141,7 +141,7 @@ _HANYA_MOR = {f: "hanya MOR dan Admin SPBE yang membuat SPA/LO" for f in _SPA_TU
 # Stock and DOs are a BPT's: an SPBE has no gudang, and one PT may own a BPT and an SPBE, whose Company-wide stock, DO and
 # customer rows an SPBE role would otherwise read (the owner of both keeps them through Pemilik BPT)
 _SPBE_TANPA = {"stok": "SPBE tidak pakai gudang", "kirim": "SPBE tidak pakai DO"}
-_CCTV = {"cctv": "hanya Pertamina dan MOR"}
+_CCTV = {"cctv": "hanya Pertamina Pusat dan MOR"}
 TANPA_CAKUPAN = {
 	peran.PERTAMINA_MOR: {"stok": "MOR tidak punya cakupan perusahaan", "kirim": "MOR tidak punya cakupan perusahaan"},
 	peran.PERTAMINA: dict(_HANYA_MOR),

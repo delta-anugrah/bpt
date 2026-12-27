@@ -358,7 +358,7 @@ Replace `ABEL_ADMIN` below with a test email, e.g. `abel.admin@contoh.test`.
 - If wrong: screenshot.
 
 **D7. Add Pertamina and Pertamina MOR accounts**
-- Steps: **Tambah Pengguna**. First: email `tes.pertamina@contoh.test`, any name, Role **Pertamina**, Save. Second: `tes.mor3@contoh.test`, Role **Pertamina MOR**, MOR **MOR 3**, Save.
+- Steps: **Tambah Pengguna**. First: email `tes.pertamina@contoh.test`, any name, Role **Pertamina Pusat**, Save. Second: `tes.mor3@contoh.test`, Role **Pertamina MOR**, MOR **MOR 3**, Save.
 - Correct result: the account enters the list and the **Sandi Sementara** dialog appears right away (active account), so there is no need to click Sandi sementara again. An inactive account: only the alert "Akun dibuat (nonaktif)". For Pertamina MOR, MOR is required (empty is refused).
 - If wrong: note the message.
 
