@@ -599,7 +599,12 @@ SQL_PEMILIK_AKTIF = (
 	" join `tabUser` u on u.name = up.user and u.enabled = 1"
 	" where up.allow = 'Company' and up.for_value = %s for update"
 )
-SQL_NONAKTIF = "select name from `tabPlant Floor` where name = %s and bpt_nonaktif = 1 for update"  # the one site
+
+
+def _status_situs(plant_floor: str) -> int | None:
+	"""1 deactivated, 0 active, None deleted meanwhile (`hapus.lokasi`), by a locking read after the Company lock."""
+	r = frappe.db.sql("select ifnull(bpt_nonaktif, 0) from `tabPlant Floor` where name = %s for update", plant_floor)
+	return int(r[0][0]) if r else None
 
 
 def _pemilik_aktif(company: str, role: str = peran.PEMILIK, semua: bool = False) -> list[str]:
@@ -661,7 +666,7 @@ def buat_pemilik(plant_floor, email, nama="", pwd_sementara=None, akun_lama=0) -
 		nama = _di("nama", akun._nama, nama)
 		pwd = _sandi(email, pwd_sementara)
 	frappe.db.get_value("Company", pf.company, "name", for_update=True)
-	if frappe.db.sql(SQL_NONAKTIF, pf.name):  # this site deactivated while this tab waited
+	if _status_situs(pf.name) != 0:  # this site deactivated or deleted while this tab waited
 		akun._tidak(aksi, pf.name, "nonaktif")
 	# one owner account per PT (a PT may run a BPT and an SPBE, 2026-12-17): another e-mail is refused while the company
 	# has an owner of either kind that is enabled, or disabled by `aktifkan` (marked: `aktifkan(1)` brings it back, so a

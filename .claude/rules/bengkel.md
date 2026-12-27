@@ -132,7 +132,9 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   deactivated bengkel like every other method here. `perangkat.cabut(nama)` (the "Cabut" button beside the PC's status chip, below)
   marks the row Dicabut and kills the account's key and sessions at once (`replikasi.md`, Site PCs); it works on a
   deactivated bengkel's PC too, and a Dicabut PC is never brought back by `aktifkan(1)`. The row itself is deleted from
-  the Perangkat Lokasi list (`replikasi.md`, Site PCs), a test SPBE with its data on the SPBE form (`bpt/hapus.py`, `peran.md`).
+  the Perangkat Lokasi list (`replikasi.md`, Site PCs), a test SPBE with its data on the SPBE form or from the Gate SPBE and
+  Daftar SPBE lists, the last with its stations and PT (`bpt/hapus.py`, `peran.md`). On the cloud, "Tambah SPBE"
+  (Daftar SPBE) and "Tambah BPT" (Daftar BPT) open this page; in other modes they open a new Plant Floor.
 - **Secrets.** A temporary password or a PC's activation code (and its QR) is in that one response only: those
   methods run under `akun._tertutup`, typed passwords travel as `pwd_sementara`, no audit line holds one. The bundle shows each once in a
   dialog that only its own button closes (header `pasang.KOP_RAHASIA`, "SIMPAN SEKARANG, tidak ditampilkan lagi"; Salin) and drops it on close (variable, DOM, `frappe.last_response`, `frappe.last_request`);
@@ -160,7 +162,7 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   its mark); a marked operator (BPT or SPBE) or Admin SPBE stays off (the owner or our team brings it back); every mark is cleared. So an owner or PC disabled
   on purpose before (a departed owner, a leaked key, a Cabut PC: `perangkat.cabut` clears its mark) stays off (leak hunt RISK 3). Atomic (RISK 1, 2): the Company row
   is locked first (`buat_pemilik` and `akun_pemilik.simpan_user` take it too, then read the site's `bpt_nonaktif` with a locking
-  read, `SQL_NONAKTIF`), the targets and their roles are locking reads (`SQL_AKUN_IZIN`, `SQL_PC_BPT`, `SQL_PERAN_KUNCI`; an
+  read, `_status_situs`), the targets and their roles are locking reads (`SQL_AKUN_IZIN`, `SQL_PC_BPT`, `SQL_PERAN_KUNCI`; an
   account another tab committed while this one waited is outside its snapshot), the documents are loaded
   `for_update`, and the saves run with `frappe.local.login_manager` set aside (`_TanpaLogout`: Frappe's
   `User.check_enable_disable` would call `logout`, whose `delete_session` commits mid-request), so a failing save leaves

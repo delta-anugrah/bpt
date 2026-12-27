@@ -2307,7 +2307,7 @@ def _bisa_ubah() -> list[str]:
 				out.append(
 					'buat SPA/LO (halaman Dokumen SPA/LO, tombol "Buat SPA/LO": pilih SPBE dulu, jenis dan nomor, perusahaan, truk (wajib untuk SPA), masa '
 					'berlaku, "Buat dokumen"; atau "Import Excel" untuk banyak sekaligus dari berkas mySAP: pilih SPBE dan berkas, periksa daftarnya, "Import", lalu "Lengkapi" yang Belum lengkap) '
-					'dan batalkan buatan BPT Auto yang belum dipakai (tombol "Batalkan" di barisnya; yang diketik di gate tidak bisa dibatalkan dari sini)'
+					'dan batalkan buatan BPT Auto yang belum dipakai (tombol "Batalkan" di barisnya, di layar biasa hanya tanda silang merah; yang diketik di gate tidak bisa dibatalkan dari sini)'
 				)
 			if dokumen_spbe._simulasi_spbe():
 				out.append('buat SPA/LO contoh (halaman Dokumen SPA/LO, tombol "Simulasi mySAP": pilih SPBE, isi Jumlah SPA dan Jumlah LO, "Kirim dari mySAP"; di gate berlaku seperti dokumen asli selama 3 hari)')

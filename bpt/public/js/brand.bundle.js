@@ -1,3 +1,10 @@
+import * as hapus_spbe from "./hapus_spbe";
+
+frappe.provide("bpt");
+bpt.hapus_spbe = hapus_spbe; // spbe.js, a form script, cannot import
+// the list Filter popover is our team's tool (bpt_theme.bundle.css hides its button from everyone else)
+$(() => document.body.classList.toggle("bpt-tim", !!frappe.user?.has_role?.("System Manager")));
+
 // PERTA PAS whitelabel. The Desktop page hard-codes Frappe's "About" and "Frappe Support" in its avatar menu,
 // where Navbar Settings can't reach, so they are dropped from every menu here. The route help links that Frappe
 // and ERPNext ship point at frappe/erpnext docs (AutoERP emptied ERPNext's base URL, so those point nowhere).
@@ -208,12 +215,24 @@ frappe.ui.Sidebar.prototype.is_route_in_sidebar = function () {
 frappe.listview_settings["Plant Floor"] = {
 	formatters: { bpt_jenis: (value) => bpt.warna.pil(value, "bpt_jenis") },
 	onload(lv) {
+		hapus_spbe.pasang(lv, hapus_spbe.lokasi, (d) => d.bpt_jenis === "SPBE");
+		// "Tambah SPBE" under SPBE's sidebar; on the cloud a site is registered on the Lokasi page, whose steps also make
+		// its PT, stations and gate row (a bare Plant Floor has none)
+		const tombol = lv.set_primary_action;
+		const nama = (jenis) => jenis && lv.can_create && lv.page.set_primary_action(`Tambah ${jenis}`, () =>
+			frappe.boot.bpt_mode === "sumber" ? frappe.set_route("bengkel") : lv.make_new_doc(), "add");
+		lv.set_primary_action = function () {
+			tombol.call(this);
+			nama(this.bpt_sisi);
+		};
 		const before_refresh = lv.before_refresh;
 		lv.before_refresh = function (...a) {
 			return Promise.resolve(before_refresh.apply(this, a)).then(() => {
 				const jenis = frappe.app.sidebar?.sidebar_title, f = this.page.fields_dict.bpt_jenis;
 				if (!["BPT", "SPBE"].includes(jenis)) return;
 				this.page.set_title(`Daftar ${jenis}`); // the DocType itself reads "BPT"
+				this.bpt_sisi = jenis;
+				nama(jenis);
 				if (f && f.get_value() !== jenis) return f.set_value(jenis);
 			});
 		};
@@ -222,7 +241,10 @@ frappe.listview_settings["Plant Floor"] = {
 // the gate row's name is its Kode: no second ID column; the title as its sidebar link says
 frappe.listview_settings["SPBE"] = {
 	hide_name_column: true,
-	onload: (lv) => lv.page.set_title("Gate SPBE"),
+	onload(lv) {
+		lv.page.set_title("Gate SPBE");
+		hapus_spbe.pasang(lv, hapus_spbe.gerbang);
+	},
 };
 // A list's late refresh sets route_options to null after the next route is parsed, and the Sidebar's own "change"
 // handler reads route_options.sidebar unguarded. Registered before the Sidebar exists, so this one runs first.
