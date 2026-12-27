@@ -70,12 +70,12 @@ def detail_pihak(**kwargs):
 
 @frappe.whitelist(methods=["GET", "POST"])
 def cek_tautan(doctype, docname, fields_to_fetch=None, query=None, filters=None, **kwargs):
-	"""Override of Frappe's validate_link_and_fetch (hooks.py): the DO form checks the address `detail_pihak` set, and
-	no BPT role reads Address. `peran.saring` marks the request once `_cek_alamat` passed that address (linked to a
+	"""Override of Frappe's validate_link_and_fetch (hooks.py): the DO form checks the address and contact `detail_pihak`
+	set, and no BPT role reads either. `peran.saring` marks the request once `_cek_alamat` passed that record (linked to a
 	Customer or Company the user reads); then the answer is its name, nothing fetched. Anything else is Frappe's."""
 	from frappe.client import validate_link_and_fetch
 
-	if doctype == "Address" and docname and frappe.flags.pop("bpt_alamat_dicek", None) == docname:
+	if docname and frappe.flags.pop("bpt_alamat_dicek", None) == (doctype, docname):
 		return {"name": docname}
 	return validate_link_and_fetch(doctype, docname, fields_to_fetch, query, filters, **kwargs)
 

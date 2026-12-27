@@ -250,6 +250,9 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   redis-cli -p 13001 shutdown nosave; redis-cli -p 11001 shutdown nosave
   ```
   then Ctrl-C the ssh tunnel and the `bench serve`. Not covered by any automatic check: the bench prep, the real camera, the tunnel.
+- `node pelanggan_desk.mjs` (2026-12-27): Tambah Pelanggan in real Desk as SMD's operator: add, the same name refused, Ubah, deactivate, the name on a new
+  Surat Jalan; MBD and Pertamina shut out, Desk's own save and title lookup refused, a phone. Needs migrate, seed_demo and a bench on this branch;
+  env `BPT_BENCH`, `CRAWL_SITE`, `BPT_PORT`. Commits and removes "ZZ Uji …" customers.
 - `node master_desk.mjs`: the page `master-spbe` in real Desk (2026-12-17; needs `bench start` and seed_demo's users). As mor3:
   each list opened by its sidebar item (one active `.active-sidebar` item); Tambah a company, a vehicle and two active crews of that company through the dialogs (no truck field), the truck's
   empty Riwayat tag; Tambah Data's wizard (an empty name refused inline, a new company, one truck, one AMT, the summary, one save, all three listed) and the search box (a plate typed without spaces finds only it, a made-up text the "Tidak ada ... yang cocok" line); as pertamina: MOR 3 listed with no Tambah, Tambah Data or Ubah. No raw code on the page; deletes its rows at

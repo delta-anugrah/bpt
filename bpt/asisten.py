@@ -2285,6 +2285,10 @@ def _bisa_ubah() -> list[str]:
 				"buat, kirim dan batalkan surat jalan (daftar Surat Jalan): \"Tambah Surat Jalan\", pilih pelanggan, tombol \"Isi tabung siap kirim\", "
 				"\"Simpan\", lalu \"Kirim\"; salah kirim: buka suratnya lalu \"Batalkan\", tabungnya kembali Siap Kirim"
 			))
+			out.append((
+				"pelanggan PT-nya sendiri (daftar Pelanggan): \"Tambah Pelanggan\", isi nama, kalau ada No. HP dan alamatnya, \"Simpan\"; "
+				"salah ketik atau tidak dipakai lagi: buka pelanggannya, \"Ubah\" (hapus centang \"Aktif\" untuk menonaktifkan; tidak bisa dihapus)"
+			))
 	if akses._lolos("stasiun") and peran.boleh("Workstation", "write"):
 		out.append((
 			"status stasiun, misalnya rusak atau perawatan (daftar Stasiun: buka stasiunnya, bagian \"Status Stasiun\", pilih Bermasalah atau "
@@ -2358,7 +2362,7 @@ def _cara_pakai() -> list[str]:
 		if on("stok"):
 			out.append("Persediaan: Stok Gudang untuk sisa barang sekarang, Buku Stok untuk keluar masuknya, Stok Masuk & Keluar untuk catatannya, Barang dan Gudang untuk daftarnya")
 		if on("kirim"):
-			out.append("Surat Jalan (DO): cari pengiriman lewat pelanggan atau status; Pelanggan: daftar penerimanya (pelanggan baru didaftarkan administrator PERTA PAS)")
+			out.append("Surat Jalan (DO): cari pengiriman lewat pelanggan atau status; Pelanggan: daftar penerimanya (menambah atau membetulkan pelanggan: pemilik atau operator BPT dengan paket Max)")
 	if on("stasiun"):
 		out.append("Daftar Stasiun: semua stasiun dan statusnya; Stasiun Berhenti: catatan lama berhentinya, terisi sendiri")
 	halaman = {

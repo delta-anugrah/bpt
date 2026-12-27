@@ -472,7 +472,7 @@ const delivery = {
 			target: `${DO} .frappe-control[data-fieldname="customer"]`,
 			optional: true,
 			title: "Kirim ke siapa",
-			body: "Nanti, mulai dengan memilih pelanggannya di sini.",
+			body: "Nanti, mulai dengan memilih pelanggannya di sini. Belum ada di pilihan? Daftarkan dulu di menu <b>Pelanggan</b>, tombol <b>Tambah Pelanggan</b>.",
 		},
 		!c.phone && {
 			id: "isi",

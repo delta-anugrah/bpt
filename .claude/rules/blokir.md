@@ -125,7 +125,7 @@ List) but out of reach, for everyone including Administrator. To make something 
     unpublished, and the "BPT Nonaktif" domain is never left ticked in Domain Settings.
   - Console/API reads (`frappe.client.get_list`, `get_value`, link search) stay open on purpose: ERPNext's own
     forms use them.
-  - `rapikan_form` hides the parts of kept forms that belong to blocked modules (`SEMBUNYI`, Property Setters; the DO's `scan_barcode` too: a BPT has no item barcodes and it called a refused method, 2026-12-09).
+  - `rapikan_form` hides the parts of kept forms that belong to blocked modules (`SEMBUNYI`, Property Setters; the DO's `scan_barcode` too: a BPT has no item barcodes and it called a refused method, 2026-12-09). It also sets Customer `show_title_field_in_link`: `bpt.pelanggan`'s IDs are random.
     Company keeps its name, abbreviation, currency, country, contact and package, with placeholders
     (`setup.CONTOH_PERUSAHAAN`); `SEMBUNYI["Company"]` hides the rest (is_group, holiday list, letter head, tax id,
     domain, parent company, reporting currency, the establishment/incorporation/commencement dates, fax, description,

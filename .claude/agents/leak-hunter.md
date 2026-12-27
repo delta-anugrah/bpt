@@ -1,6 +1,6 @@
 ---
 name: leak-hunter
-description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make the Asisten (Asisten PERTA PAS) write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 and 2026-10-31 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, suara.py, laporan.py, laporan_layar.py, unduh.py, alokasi.py, spk.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, retest.py, akun_pc.py, perangkat.py, hapus.py, perangkat_gerbang.py, bengkel.py, kunci_api.py, beranda.py, akses.py, uji_model.py, pengguna.py, retest_demo.py, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
+description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make the Asisten (Asisten PERTA PAS) write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 and 2026-10-31 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, suara.py, laporan.py, laporan_layar.py, unduh.py, alokasi.py, spk.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, pelanggan.py, stok.py, utils.py, replikasi/, retest.py, akun_pc.py, perangkat.py, hapus.py, perangkat_gerbang.py, bengkel.py, kunci_api.py, beranda.py, akses.py, uji_model.py, pengguna.py, retest_demo.py, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
@@ -63,6 +63,8 @@ Check every change against the bypass classes found so far:
 5. Reports: the company/warehouse hold (`peran.saring`, `peran.laporan`), a `user` argument, exports
    (`form_params`), charts built from every row; a report name in another case or a Custom Report (MariaDB runs the
    same report: `peran._nama_laporan`); a background report (`make_prepared_report`, refused by `peran.DILARANG`).
+   Customers: `bpt.pelanggan` judges the stored row (foreign, missing, sample: one answer); Address and Contact writes in Desk
+   stay shut (`boleh_alamat`); `get_link_title` and `frappe.model.mapper.` stay held.
 6. Prints and PDFs (`cetak.py`): permission on the printed `doc`; the fetcher reads only data: URIs, /assets and
    public /files.
 7. Realtime: `frappe.publish_realtime` to a doctype-wide room, or a payload carrying another BPT's data
