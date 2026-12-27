@@ -88,15 +88,19 @@ def catat_doc(doc, method=None, *args) -> None:
 def tolak_gabung(doc, method=None, lama=None, baru=None, gabung=False, *args, **kwargs) -> None:
 	"""doc_events "*" before_rename: no merge of a replicated record outside mode tunggal. The copy never merges
 	(`periksa` refuses a `gabung` row), so a merge on the cloud would stop it for good; Desk's rename dialog offers
-	"merge with existing" for Workstation, Workstation Type and Plant Floor. An unknown mode refuses too (fail
+	"merge with existing" for Workstation, Workstation Type and Plant Floor. Company too, though it is not replicated: the
+	Developer menu opens it on the cloud (Abel 2026-12-27) and a merge would hand one PT's customers and sites to the other
+	PT's owner. An unknown mode refuses too (fail
 	closed, like the copy's fences); a standalone site is unaffected."""
-	if mode() == "tunggal" or doc.doctype not in skema.REPLIKA:
+	if mode() == "tunggal" or doc.doctype not in (*skema.REPLIKA, "Company"):
 		return
 	if isinstance(gabung, str):
 		gabung = gabung.strip().lower() not in ("", "0", "false")
 	if gabung:
 		frappe.throw(
-			"Menggabungkan data tidak diizinkan: salinan on-prem tidak bisa mengikutinya. Ganti nama saja.",
+			"Menggabungkan PT tidak diizinkan: hak akses kedua pemiliknya akan tercampur."
+			if doc.doctype == "Company"
+			else "Menggabungkan data tidak diizinkan: salinan on-prem tidak bisa mengikutinya. Ganti nama saja.",
 			frappe.ValidationError,
 		)
 
@@ -726,6 +730,11 @@ def _check_bagian_1():
 		tolak_gabung(
 			frappe._dict(doctype="ToDo"), "before_rename", "a", "b", True
 		)  # not replicated: may merge
+		try:
+			tolak_gabung(frappe._dict(doctype="Company"), "before_rename", "a", "b", True)
+			raise AssertionError("two companies could be merged on the cloud")
+		except frappe.ValidationError:
+			frappe.clear_messages()
 		tolak_gabung(frappe._dict(doctype="Workstation Type"), "before_rename", "a", "b", "0")
 	for m in ("sumbr", "salinan"):  # fail closed on an unknown mode
 		with konfig_uji(bpt_mode=m):

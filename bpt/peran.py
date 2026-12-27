@@ -262,8 +262,11 @@ def ubah(doc, method=None):
 		return
 	if doc.doctype == "Company":
 		if doc.has_value_changed("bpt_paket"):
+			from bpt.replikasi import akun
+
 			for user in frappe.get_all("User Permission", filters={"allow": "Company", "for_value": doc.name}, pluck="user", distinct=True):
 				sinkron(user)
+				akun._bersih_boot(user)  # an Admin SPBE's Asisten follows the package with no role to save (akses.paket_admin)
 	elif doc.doctype == "User Permission":
 		# on insert, every edit that changes the row (K2) and after_delete. An edit may move the row to another company,
 		# user or doctype: the old user is re-scoped too (review 2026-10-30). A Plant Floor added in Desk after the Company
@@ -2836,6 +2839,63 @@ def _cek_spbe_contoh(minta):
 	frappe.set_user("Administrator")
 
 
+def _cek_asisten_admin(user: str, pt: str, gerbang: str) -> None:
+	"""The Asisten of an Admin SPBE (Abel 2026-12-27) follows its PT's package and its own switches: SPBE topic, its own
+	gate row alone, no station or BPT record, no Paket Max; nothing on Pro or with the switch off. Inside `_check`'s rollback."""
+	from bpt import akses, asisten
+
+	nyala = {**akses.BAWAAN, ADMIN_SPBE: akses.BAWAAN[ADMIN_SPBE] | {"asisten", "suara", "data_kendaraan"}}
+	paket = frappe.db.get_value("Company", pt, "bpt_paket")
+	situs = frappe.db.get_value("SPBE", gerbang, "plant_floor")
+
+	def segar(isi_paket, tabel):
+		frappe.db.set_value("Company", pt, "bpt_paket", isi_paket, update_modified=False)
+		akses.lupa()
+		setattr(frappe.local, akses._CACHE, tabel)
+		frappe.local.cache.pop("bpt_asisten_topik", None)
+		frappe.local.cache.pop("bpt_asisten_allowed", None)
+
+	asli = akses.baris()
+	try:
+		# the switches as `simpan` applies them, DocPerms included (the visits need theirs); put back in `finally`
+		akses._tulis(nyala)
+		akses.terapkan()
+		segar("Max", nyala)
+		assert asisten.topik(user) == {"spbe"} and asisten.sisi_fitur("suara") == {"spbe"}, "Admin SPBE on Max has no Asisten"
+		asisten._penanya()
+		assert MAX not in frappe.get_roles(user), "the Asisten gave an Admin SPBE Paket Max"
+		assert not any(akses.boleh(f, user) for f in ("stasiun", "bpt_live", "beranda", "stok", "kirim")), "Admin SPBE got a Max screen"
+		# the tool itself, not run_tool: its READ ONLY transaction would end the check's own one
+		assert "cari_data" in asisten.alat_boleh(), "Admin SPBE's Asisten has no cari_data"
+		cari = asisten.TOOL_FNS["cari_data"]
+		baca = json.dumps(cari(doctype="SPBE", fields=["name"]), default=str)
+		assert gerbang in baca, baca
+		frappe.local.cache.pop("bpt_layar_spbe", None)
+		assert [s["spbe"] for s in asisten.ringkasan_spbe()["spbe"]] == [situs], "Admin SPBE's Asisten has not its one SPBE"
+		assert situs in asisten._konteks_spbe(), "the Asisten's context misses the Admin's SPBE"
+		milik = frappe.get_list("Dokumen SPBE", pluck="spbe", distinct=True) + frappe.get_list("Kunjungan SPBE", pluck="spbe", distinct=True)
+		assert set(milik) <= {gerbang}, f"Admin SPBE reads another SPBE's rows: {milik}"
+		for dt in ("Retest Tabung", "Tabung LPG", "Workstation", "Delivery Note"):
+			try:
+				cari(doctype=dt, fields=["name"])
+			except ValueError as e:
+				assert "di luar jangkauan" in str(e), e
+			else:
+				raise AssertionError(f"Admin SPBE's Asisten reads {dt}")
+		bi = _boot()
+		assert bi.bpt_asisten_topik == ["spbe"] and bi.bpt_asisten_suara, bi.bpt_asisten_topik
+		for isi_paket, tabel in (("Pro", nyala), ("Max", {**nyala, ADMIN_SPBE: nyala[ADMIN_SPBE] - {"asisten"}})):
+			segar(isi_paket, tabel)
+			assert not asisten.topik(user), f"Admin SPBE has the Asisten on {isi_paket}"
+			ditolak(asisten._penanya, f"Admin SPBE's Asisten on {isi_paket}")
+		segar("Max", {**nyala, ADMIN_SPBE: nyala[ADMIN_SPBE] - {"suara"}})
+		assert asisten.topik(user) and not asisten.sisi_fitur("suara"), "Admin SPBE's voice with `suara` off"
+	finally:
+		akses._tulis(asli)
+		akses.terapkan()
+		segar(paket, None)
+
+
 def _cek_admin_spbe(spbe: dict) -> None:
 	"""Admin SPBE (Abel 2026-12-22) on the sample SPBE, inside `_check`'s rollback: scoped to its site and gate row, no
 	Paket Max, no BPT screen or CCTV; its one tile is SPBE, whose sidebar holds Dokumen SPA/LO and Master SPBE alone."""
@@ -2868,6 +2928,7 @@ def _cek_admin_spbe(spbe: dict) -> None:
 	assert items == ["dokumen-spa-lo"] + ["master-spbe"] * 3, f"Admin SPBE's SPBE sidebar: {items}"
 	assert "bpt" not in bi.workspace_sidebar_item, "Admin SPBE got the BPT sidebar"
 	assert "cctv-gate" not in bi.page_info and "spbe-live" not in bi.page_info, "Admin SPBE is offered CCTV Gate or SPBE Live"
+	_cek_asisten_admin(user, spbe["company"], gerbang)
 	# with `spbe` alone on it has no SPBE screen: no sidebar, and no tile that opens nothing (leak hunt 2026-12-25)
 	boleh_asli, akses.boleh = akses.boleh, lambda f, *a: f == "spbe"
 	try:

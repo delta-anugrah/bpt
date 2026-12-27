@@ -88,7 +88,7 @@ async function profil(user, siapa) {
   check(!(await page.isVisible('.form-footer .timeline')), `${siapa}: the timeline shows`);
   check(!(await page.isVisible('.layout-side-section .form-sidebar')), `${siapa}: the side panel shows`);
   const tombol = await page.evaluate(() => [...document.querySelectorAll('.inner-group-button .dropdown-item')].map(e => e.textContent.trim()));
-  check(!tombol.some(t => /Reset/.test(t)), `${siapa}: a reset item in the Password menu: ${tombol}`);
+  check(!tombol.some(t => /Reset|Atur Ulang/.test(t)), `${siapa}: a reset item in the Password menu: ${tombol}`);
   // the search bar's own option builders, as awesome_bar.build_options calls them
   for (const kata of KATA) {
     const rute = await page.evaluate(k => {

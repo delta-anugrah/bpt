@@ -15,7 +15,7 @@ A leak is any request through which a role gets data outside its scope (`.claude
   downtime, stock or DOs (CLAUDE.md, Packages).
 - SPBE User and Pemilik SPBE: the same for an SPBE (Jesse 2026-10-30), and no BPT screen at all: no Retest Tabung,
   Tabung LPG, Laporan, Alokasi, Dasbor or BPT Live, Paket Max or not (`peran.PERAN_BPT`); the Asisten only on the SPBE
-  topic (2026-12-09, `asisten.topik`, Paket Max needed).
+  topic (2026-12-09, `asisten.topik`, Paket Max needed; an Admin SPBE never holds it, so its PT's package counts, for `asisten` and `suara` only: `akses.paket_admin`, Abel 2026-12-27).
 - Pertamina MOR: the sites of one MOR. Pertamina: every site; its Plant Floor read covers SPBE sites too
   (`peran._check` replays it), while BPT screens (`peran.BPT`) show BPTs only. Both read retests, cylinders, BPT Live,
   Laporan and the Asisten, write Alokasi (Pertamina every row, a MOR user its MOR's), and read no stock, DOs,

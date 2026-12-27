@@ -60,7 +60,7 @@ DEVELOPER_MODE = {
 	"Retest Demo": ("tunggal",),
 	"SPBE Demo": ("tunggal",),
 	"bengkel": ("sumber",),
-	"Company": ("tunggal",),  # the package; on the cloud the Bengkel page sets it, the copy has none
+	"Company": ("tunggal", "sumber"),  # the package, also on the cloud's Lokasi page (Abel 2026-12-27); the copy has none
 	"Perangkat Lokasi": ("sumber",),  # a PC registers on the cloud only (Abel 2026-11-19)
 	"Status Replikasi": ("salinan",),
 	"Arsip Replikasi": ("salinan",),
@@ -1120,7 +1120,7 @@ def _check(kosong=False):
 		for mode_uji, siapa, harap in (
 			("tunggal", "Administrator", [*akun_dev, "Lokasi & PC", "Company", "Kamera", "Setelan Kamera", "Baca Kamera",
 				"uji-model", "Demo", "Retest Demo", "SPBE Demo", "Sistem", "kunci-api", *sistem_dev]),
-			("sumber", "Administrator", [*akun_dev, "Lokasi & PC", "bengkel", "Perangkat Lokasi", "Kamera", "Setelan Kamera",
+			("sumber", "Administrator", [*akun_dev, "Lokasi & PC", "bengkel", "Perangkat Lokasi", "Company", "Kamera", "Setelan Kamera",
 				"Baca Kamera", "uji-model", "Sistem", "kunci-api", *sistem_dev]),
 			("salinan", "Administrator", ["Akun", "User", "Activity Log", "Replikasi", "Status Replikasi",
 				"Arsip Replikasi", "Sistem", *sistem_dev]),

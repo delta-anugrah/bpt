@@ -3,8 +3,8 @@
 // Pertamina every SPBE, a MOR user its MOR's, an SPBE's owner and operator their own). Only the name, code, city and map
 // position reach the page; everything moving in the twin is a simulation of PERTA PAS's proposal (twin_spbe.js), except
 // the trucks of an SPBE with real gate data (`umpan`, bpt.spbe_live.DATA_ASLI).
-// Like BPT Live it opens on the map of Indonesia (BPT Live's peta.js, its figures off), always, even with one SPBE (Abel
-// 2026-11-30); a pin dives into that SPBE's twin, Kembali goes back up. Calls are silent: an error is one line on the page,
+// Like BPT Live it opens on the map of Indonesia (BPT Live's peta.js, its figures off), or straight in the twin for a user
+// with one SPBE (Abel 2026-12-27; the map always, until then); a pin dives into that SPBE's twin, Kembali goes back up. Calls are silent: an error is one line on the page,
 // never a dialog (a kept screen).
 import { mount } from "./spbe_live/twin_spbe.js";
 import { mountPeta } from "./bpt_live/peta.js";
@@ -340,7 +340,7 @@ bpt.spbe_live.halaman = (host) => {
 	let naik = 0;
 	const satuNaik = async () => {
 		while (sibuk) await wait(80);
-		if (twin) return lewatAwan(keMap);
+		if (twin && daftar.length > 1) return lewatAwan(keMap); // one SPBE has no map: out, as from the home level
 		const terbang = peta?.beranda();
 		if (terbang) return terbang;
 		naik = 0;
@@ -376,6 +376,7 @@ bpt.spbe_live.halaman = (host) => {
 		if (!daftar.length) return pesan("Belum ada SPBE yang bisa Anda lihat.");
 		if (ro.plant_floor && daftar.some((x) => x.name === ro.plant_floor)) return keTwin(ro.plant_floor);
 		if (twin) return keTwin(aktif);
+		if (daftar.length === 1) return keTwin(daftar[0].name);
 		keMap();
 	};
 	return {

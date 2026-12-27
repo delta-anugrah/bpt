@@ -54,7 +54,8 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   Desk's home wears mySAP's "My Home" look (Abel 2026-12-20; `brand.bundle.js` puts `.bpt-beranda` on Frappe's
   `.desktop-container`, off in Edit Layout; theme CSS): a greeting ("Selamat pagi/siang/sore/malam, <full name>") with
   the date, Horizon's grey page, the 72 font, and every tile a white rounded card (title and a line from `KETERANGAN`
-  on top, icon bottom left, figure bottom right; two a row on a phone, overriding Frappe's fixed 117 px tiles). The
+  on top, icon bottom left, figure bottom right; two a row on a phone, overriding Frappe's fixed 117 px tiles). The SPBE card's line names only
+  what the user's Setelan Akses opens (`ISI_SPBE`, Abel 2026-12-27: it promised CCTV to an owner without it). The
   figures come from `bpt.beranda.angka` (POST, silent: a failing figure is just not shown): BPT's visible BPTs; on the SPBE card
   SPBE Live's sites (`spbe_laporan._spbe`), then a line each for the trucks inside (Kunjungan IN_SITE) and the open SPA/LO (OPEN), each behind its
   own Setelan Akses feature (the first one the user has is the big number) and read through `frappe.get_list` (scope and list hooks); no read right means no figure and no Error Log row; `beranda._check`.
@@ -145,14 +146,15 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
 - A Float box leaves out empty decimals (`brand.bundle.js`, `ControlFloat.format_for_input`, Abel 2026-12-27): 560 showed as
   "560,000", which reads as 560 thousand. Real decimals stay. Test `node tools/dokumen_desk.mjs` (the quantity box).
 - A list Desk shows under two sidebars is titled by the sidebar's own item (`brand.bundle.js`, Plant Floor: Daftar SPBE or
-  Daftar BPT; Abel 2026-12-27). The gate DocType SPBE's list is titled "Gate SPBE" and hides the name column (its Kode).
+  Daftar BPT; Abel 2026-12-27). The gate DocType SPBE's list is titled "Gate SPBE" and hides the name column (its Kode). Under
+  either sidebar the Jenis filter is hidden and an empty list reads "Belum ada SPBE yang bisa Anda lihat." (or BPT; Abel 2026-12-27).
 - Badge colours (Abel 2026-12-14): `public/js/warna.bundle.js` (app_include_js, loaded first) holds `bpt.warna.WARNA`, one
   colour per value for every Desk screen, since Frappe colours a Select pill only for English words and every Indonesian
   value was gray. Status: green normal, orange waiting, red a problem to act on, gray done or no longer used (Dicabut,
   Nonaktif, Batal), blue information. Sides and roles: Pertamina blue, BPT purple, SPBE cyan, System Manager pink, PC
   accounts gray. `pil` (HTML, escaped, optional list filter), `pil_banyak` (one pill per ", " part), `elemen` (a DOM
   node, for pages that build no HTML from data; unused since the Fiori SPBE pages), `kosong` ("-" for an empty cell). Used by the list
-  scripts of Perangkat Lokasi, Baca Kamera and User (Peran BPT), Plant Floor's Jenis column (`bpt_jenis` `in_list_view`;
+  scripts of Perangkat Lokasi, Baca Kamera and User (Peran), Plant Floor's Jenis column (`bpt_jenis` `in_list_view`;
   its formatter sits in `brand.bundle.js`'s Plant Floor settings, which a list script of its own would replace), and by the Pengguna page (on the Fiori SPBE pages the colour from `bpt.warna.warna` feeds a `.fio-status`, not a pill); the Bengkel page's own chips follow the same rule. A new status
   value gets its row in `WARNA`, else it shows gray.
 - Asisten's panel CSS follows shadcn's chat components (Message, Bubble, Marker, InputGroup) on `:host`

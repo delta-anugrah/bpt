@@ -71,9 +71,16 @@ const BERSAMA = ["Manufacturing", "Stock"];
 // line on what it holds and, where bpt.beranda.angka gives one, its figure (scoped like the tile's own screen).
 const KETERANGAN = {
 	BPT: "Digital twin bengkel", Laporan: "Dasbor dan rekap retest", Alokasi: "Alokasi tabung dan SPK",
-	SPBE: "Twin, SPA/LO, kunjungan truk, CCTV", Manufacturing: "Stasiun dan catatan berhenti", Stock: "Stok dan pengiriman",
+	Manufacturing: "Stasiun dan catatan berhenti", Stock: "Stok dan pengiriman",
 	Pengguna: "Akun dan akses", Developer: "Akun, lokasi, kamera, sistem",
 };
+// SPBE's line names only what this user has: an owner read "CCTV" and found none (Abel 2026-12-27)
+const ISI_SPBE = [["spbe_live", "twin"], ["dokumen_spbe", "SPA/LO"], ["data_kendaraan", "kunjungan truk"], ["cctv", "CCTV"]];
+function keterangan(label) {
+	if (label !== "SPBE") return KETERANGAN[label];
+	const isi = ISI_SPBE.filter(([f]) => frappe.boot.bpt_fitur?.includes(f)).map(([, t]) => t).join(", ");
+	return isi && isi[0].toUpperCase() + isi.slice(1);
+}
 function sapa(desktop) {
 	const jam = new Date().getHours();
 	const waktu = jam < 11 ? "pagi" : jam < 15 ? "siang" : jam < 18 ? "sore" : "malam";
@@ -88,7 +95,7 @@ function sapa(desktop) {
 function isiUbin(desktop) {
 	desktop.wrapper.find(".desktop-icon").each((_, t) => {
 		const sub = $(t).find(".icon-subtitle");
-		if (!sub.text().trim() && KETERANGAN[t.dataset.id]) sub.text(KETERANGAN[t.dataset.id]);
+		if (!sub.text().trim()) sub.text(keterangan(t.dataset.id) || "");
 	});
 	// silent: a figure that fails just isn't shown (the home is a kept screen)
 	frappe.call({
@@ -225,11 +232,18 @@ frappe.listview_settings["Plant Floor"] = {
 			tombol.call(this);
 			nama(this.bpt_sisi);
 		};
+		// the DocType reads "BPT" in Frappe's empty-list text, under SPBE too (Abel 2026-12-27)
+		const kosong = lv.get_no_result_message;
+		lv.get_no_result_message = function () {
+			return this.bpt_sisi ? `<div class="msg-box no-border"><p>Belum ada ${this.bpt_sisi} yang bisa Anda lihat.</p></div>` : kosong.call(this);
+		};
 		const before_refresh = lv.before_refresh;
 		lv.before_refresh = function (...a) {
 			return Promise.resolve(before_refresh.apply(this, a)).then(() => {
 				const jenis = frappe.app.sidebar?.sidebar_title, f = this.page.fields_dict.bpt_jenis;
-				if (!["BPT", "SPBE"].includes(jenis)) return;
+				const sisi = ["BPT", "SPBE"].includes(jenis);
+				f?.$wrapper.toggle(!sisi); // the sidebar decides: "BPT" picked under SPBE listed nothing
+				if (!sisi) return void (this.bpt_sisi = null);
 				this.page.set_title(`Daftar ${jenis}`); // the DocType itself reads "BPT"
 				this.bpt_sisi = jenis;
 				nama(jenis);
