@@ -73,6 +73,7 @@ async function mor3() {
   await page.waitForSelector('.bpt-master .bungkus table, .bpt-master .bungkus .kosong', {timeout: 30000});
   check(await page.$eval('.bpt-master .f-mor', s => s.value) === 'MOR 3', 'mor3: the MOR select is not MOR 3');
   check(JSON.stringify(await page.$$eval('.bpt-master .f-mor option', o => o.map(x => x.value))) === '["MOR 3"]', 'mor3 is offered another MOR');
+  check(!(await page.isVisible('.bpt-master .f-mor')), 'mor3: a MOR filter with one MOR to pick');
   // a company
   await page.click(TAMBAH);
   await page.waitForSelector('.modal.show input[data-fieldname=nama]');
@@ -116,6 +117,15 @@ async function mor3() {
   };
   await awak(AWAK);
   await awak(AWAK + ' Dua');
+  // every list says when a row was made (Abel 2026-12-28)
+  for (const [t, nama] of [['perusahaan', PT], ['kendaraan', PLAT], ['awak', AWAK]]) {
+    await tab(page, t);
+    const isi = await page.$eval(`.bpt-master tr:has(.nomor:text-is("${nama}"))`, tr => {
+      const i = [...tr.closest('table').tHead.rows[0].cells].findIndex(th => th.textContent === 'Dibuat');
+      return i < 0 ? 'no column' : tr.cells[i].textContent;
+    }).catch(e => String(e));
+    check(/^\d\d-\d\d-\d{4} \d\d:\d\d$/.test(isi), `mor3: Dibuat on ${t}: ${isi}`);
+  }
   await page.screenshot({path: OUT + 'master_mor3_awak.jpg', type: 'jpeg', quality: 85});
   await wizard(page);
   check(!RAW.test(await teks(page)), `mor3: a raw code on the page: ${RAW.exec(await teks(page))}`);
@@ -167,6 +177,7 @@ async function wizard(page) {
 async function pertamina() {
   const page = await open(SITE, 'pertamina@contoh.test', '/desk/master-spbe');
   await page.waitForSelector('.bpt-master .f-mor option[value="MOR 3"]', {state: 'attached', timeout: 30000});
+  check(await page.isVisible('.bpt-master .f-mor'), 'pertamina: no MOR filter');
   await page.selectOption('.bpt-master .f-mor', 'MOR 3');
   await page.waitForSelector(`.bpt-master tr:has(.nomor:text-is("${PT}"))`, {timeout: 15000}).catch(() => fails.push('pertamina: MOR 3 does not list the new company'));
   for (const t of ['perusahaan', 'kendaraan', 'awak']) {
@@ -187,8 +198,8 @@ try {
   await pertamina();
 } catch (e) { fails.push('crash: ' + (e.stack || e)); }
 finally {
-  // the rows this test made (mode tunggal: no change log to follow)
-  py(SITE, `pt = frappe.get_all("Perusahaan SPBE", {"code": ("in", ${JSON.stringify([KODE, KODE2])})}, pluck="name")
+  // the rows this test made, by name: the suggested code can replace the typed one (mode tunggal: no change log to follow)
+  py(SITE, `pt = frappe.get_all("Perusahaan SPBE", {"nama": ("in", ${JSON.stringify([PT, PT2])})}, pluck="name")
 if pt:
     frappe.db.delete("Awak SPBE", {"company_id": ("in", pt)})
     frappe.db.delete("Kendaraan SPBE", {"company_id": ("in", pt)})
