@@ -40,6 +40,12 @@ body.bpt-fiori .bpt-cctv .fio-kartu { margin-bottom: 0; }
 	padding: 0.5rem 1rem;
 }
 .bpt-cctv .c-status { font-size: 0.9375rem; }
+/* no SPBE picked yet: a light card with one line, the stage and its toolbar come with the pick */
+.bpt-cctv .c-ikon { display: none; }
+.bpt-cctv .c-awal .c-ikon { display: block; margin-bottom: 0.5rem; }
+.bpt-cctv .c-awal .fio-toolbar { display: none; }
+.bpt-cctv .c-awal .c-panggung { background: none; aspect-ratio: auto; min-height: 16rem; }
+.bpt-cctv .c-awal .c-pesan { color: var(--fio-label, var(--text-muted)); }
 .bpt-cctv .c-ulang { margin-top: 0.75rem; }
 /* the P mark, breathing (bpt_theme's bpt-denyut), white on the dark stage */
 .bpt-cctv .c-muat::before {

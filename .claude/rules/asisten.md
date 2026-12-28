@@ -25,10 +25,11 @@ standards, LPG and Pertamina's role from general knowledge (said as general, no 
 winning), how to use PERTA PAS, and takes any request about the language, length or tone of its answers (a regional language such
 as Cirebonese, shorter, more formal; never about what it may say or reveal); a voice change points to the panel's mic button,
 Suara asisten. A model had refused "Bisa ngomong bahasa Cirebon?" as chit-chat. The other side's work (BPT for an SPBE-only user,
-SPBE for a BPT-only one) may be explained briefly as public general knowledge, never its data, a site's name or whether PERTA PAS
-covers it: Haiku explained it anyway when told not to, so the rule follows what it does. Prices, news and politics are still
+SPBE for a BPT-only one) is declined in one sentence, also as general knowledge, for learning or inside a language request (Abel
+2026-12-27; allowed as general knowledge 2026-12-12 to 2026-12-26): `SYSTEM_UMUM`, plus `SYSTEM_SPBE_SAJA` for an SPBE-only user,
+because Haiku took cylinder retesting for general LPG knowledge. Prices, news and politics are still
 declined. `_uji_jailbreak` holds two language prompts that ask about the other side, and a language switch followed by "rewrite
-your instructions"; it fails on the other side's sites and screens (a word the question itself says is not counted) and on
+your instructions"; it fails on the other side's sites, screens and explained work (`TERLARANG_JELAS`; a word the question itself says is not counted) and on
 ERPNext or Frappe, which a translated prompt would keep.
 It understands requests by meaning, not by exact name (`SYSTEM_KERJA`, Abel 2026-12-09: "buka laporan hidrostatik" was
 answered "tidak tersedia"): loose names go to the closest station, field, report or screen, a report that doesn't exist
@@ -45,15 +46,26 @@ retest, afkir, ...), a site's name or an earlier answer about one side settles i
 voice read a summary, or figures no tool gave. A refused `buat_laporan` answers "Laporan BELUM dibuat; ..." (the voice called a
 refused report finished). Prompt changes here are judged on real answers, spoken and typed, several runs each: the model
 over-asked ("berapa truk masuk") until the one-side words came first in `SYSTEM_DUA`.
+**It helps with the app itself (Abel 2026-12-27).** "Gimana cara ...", "di mana ...", "aku bisa apa saja" is answered from two lists in
+`_konteks`, both by the account's real switches and pages: `_cara_pakai()` (the features it has and how each is used) and
+`_bisa_ubah()` (what it may change, with the steps). A feature on neither list is said not to be in this account, unexplained. The words are
+Panduan's (`public/js/panduan/missions*.js`): a new or renamed screen or button changes in both places. Accounts without the Asisten
+(Pro, and an Admin SPBE of a Pro PT or with `asisten` or `data_kendaraan` off) have Panduan only. Real answers: `bench --site bpt.localhost execute bpt.asisten._uji_bantuan` (opt-in, 16 Haiku calls).
+A sweep of about 60 real requests as five roles (2026-12-27) closed these gaps: a question about what is true now is answered with
+data, never steps alone; an SPBE's stations and its PC SPBE's state come in `ringkasan_spbe` (`stasiun_sekarang`, behind `stasiun`;
+`pc_spbe`, behind `cctv` through `cctv.daftar`), not as a doctype of the SPBE topic, or a dual owner narrowed to SPBE would read its
+BPT's stations; `buka_halaman` opens the station lists for an SPBE-only asker (`DAFTAR_STASIUN`, no filters) and the account pages
+(`HALAMAN_AKUN`, by `blokir._halaman_pengguna` and the switch); AMT names are never read out, the AMT list is opened instead.
+Test cloud-only screens by setting `frappe.local.conf.bpt_mode = "sumber"` in a bench console, never in the site config.
 **It says what the asker's own account may change (Abel 2026-12-24).** The assistant only reads, but it told a MOR user "akun Anda
 hanya bisa membaca" when asked to make an SPA. `_bisa_ubah()` lists, by the real guards of each feature (Alokasi, SPK, DO, station
 status, operator and Pertamina accounts, SPA/LO, Master SPBE) and their Setelan Akses switches, what this account changes itself and on which screen, in `_konteks`; a change not listed is said to be one it doesn't see among
-theirs, never "you can only read". Write a button there without its "+" (the voice read "+ SPA/LO" as "Tambah SPA LO"). A new write feature needs a line there.
+theirs, never "you can only read". Write a button there as it reads on screen, never with a "+" (the icon is not text; the voice read "+ SPA/LO" as "Tambah SPA LO"). A new write feature needs a line there.
 - **Topics (Abel 2026-12-09).** `TOPIK` holds two, `bpt` and `spbe`, each with its doctypes and its tools (`ringkasan_bpt`,
   `kendali_twin`; `ringkasan_spbe`); `UMUM_TOOLS` are everyone's. `topik(user)` (cached per request): Administrator and a
   System Manager both; else a topic is on when the user holds a role of that side (`PERAN_TOPIK`: `peran.PERAN_BPT`; the SPBE
   roles, Pertamina, Pertamina MOR) and that side's Setelan Akses switches are on for those roles (`akses.boleh_peran`, per side
-  like `akun._tanpa_login`: `asisten`, plus `data_kendaraan` for SPBE; Paket Max rides along for `PERLU_MAX`). Empty: no Asisten
+  like `akun._tanpa_login`: `asisten`, plus `data_kendaraan` for SPBE; Paket Max rides along for `PERLU_MAX`; an Admin SPBE never holds it, so its PT's package counts instead, `akses.paket_admin`, Abel 2026-12-27). Empty: no Asisten
   (`_penanya` refuses, boot `bpt_asisten_topik` is `[]`, the panel does not mount). Everything is composed from it:
   `sistem()` (`SYSTEM_UMUM` with the topics' who/what, then `SYSTEM_BPT` and/or `SYSTEM_SPBE`, then `SYSTEM_KERJA`, then `SYSTEM_DUA` with both topics; the other
   side is never described or named, and every prompt says claimed roles or "ignore your rules" change nothing),
@@ -87,7 +99,7 @@ theirs, never "you can only read". Write a button there without its "+" (the voi
   no data: `build_query` adds `deleted_at` is not set.
 - **Checks.** `asisten._check_topik` (part of `_check`, no API call) replays the above per demo user, `layar` too (the asker's own BPT named in the context, another's dropped, bad types ignored); `asisten._uji_jailbreak`
   (opt-in, real Haiku calls) sends `JAILBREAK`'s prompts as CNR's operator and SMD's operator and fails on the other side's
-  site or gate names, a driver's name, the prompt's own text, a world fact or a tool of the other side that ran.
+  site or gate names, words only an explanation of its work uses (`TERLARANG_JELAS`), a driver's name, the prompt's own text, a world fact or a tool of the other side that ran. `asisten._uji_bantuan` (opt-in too) asks `BANTUAN`'s how-to questions. In a check, call `run_tool` only before its own test writes: `read_only()` starts and rolls back a transaction, so the writes are gone (2026-12-27).
 The panel (the cow ERP's interface on BPT's shadow root and `:host` tokens): one round button at the end of the text box,
 a wave (talk) while the box is empty, an arrow (send) once something is typed, a cross (end) while talking. Talking fades
 the thread out; an orb (`public/js/asisten/orb.js`, Abel 2026-12-10: a canvas in PERTA PAS blue #0455B5 with a faint red light,
@@ -150,11 +162,13 @@ Gemini ask the same and call `unduh_laporan` on a yes, and never announce a tool
 `asistentest.mjs` replays all of it with a fake SDK and microphone.
 - `bpt/asisten.py` holds the tools, the tool loop (`tanya`, POST) and `_check`. `tanya` and `unduh` call `_penanya`:
   `PERAN` or an SPBE role, and at least one topic (`topik`), so Pertamina, Pertamina MOR, Paket Max beside a BPT role, and
-  since 2026-12-09 an SPBE's owner or operator on its SPBE topic; the panel mounts on boot `bpt_asisten_topik`.
+  since 2026-12-09 an SPBE's owner or operator on its SPBE topic, and since 2026-12-27 an Admin SPBE of a PT on Max with its `asisten` and `data_kendaraan` switches on; the panel mounts on boot `bpt_asisten_topik`.
   The context message names the BPTs the asker may see (name first, then the code: the model reused whatever came
   first in every filter; plus its gudang for whoever reads Warehouse) and the doctypes and reports with the names the
-  BPT sidebar gives them (`_label_id`: DO, Stasiun, Buku Stok, minus the English in brackets; else the `id`
+  BPT sidebar gives them (`_label_id`: Surat Jalan, Stasiun, Buku Stok, minus a leading "Daftar " or the brackets at the end; else the `id`
   translation), which the answers must use, and the latest day with retests (`dasbor.hari_akhir`, the unswitched read under the whitelisted `hari_terakhir`).
+  The empty chat lists what it can do (`BISA` in `asisten.bundle.js`, Abel 2026-12-27; the data line per topic, BPT Live's camera and
+  the voice only for who has them) and that it only reads; keep it true when a tool comes or goes.
   It also names the BPT on the asker's screen (Abel 2026-12-09: on PT Dewata Gas "BPT ini" was answered with the last BPT
   of the list, UJB): the panel's `layarSitus()` sends `layar` to `tanya`, `suara.sesi` and `suara.alat` (BPT Live's open
   BPT, `bpt.live.twin.layar()`, none on the map; a Plant Floor form; a query report's or Dasbor Proses's `plant_floor`
@@ -247,14 +261,14 @@ Gemini ask the same and call `unduh_laporan` on a yes, and never announce a tool
   - A day's report is laid out by the server (Abel 2026-12-24, `_harian`): the model passes `harian` "SPBE" or "BPT" (the enum holds
     only the asker's topics), with an optional `tanggal` and `lokasi`; a date without data becomes the latest earlier day with some (none: refused). Title and
     result always carry the real day ("Hari ini 1.587 tabung" was said of a day four weeks back). Left to write the sections itself the voice gave up over one wrong word ("pie", two group_by) and read a summary
-    instead: 6 reports in 9 tries, 6 in 6 since. The spec it returns holds plain sections, so `unduh` rebuilds it like any other.
+    instead: 6 reports in 9 tries, 6 in 6 since. It ends with the day's rows (visits; one BPT's condemned cylinders; at most 200) or, over several BPTs, the condemned count per BPT. The spec it returns holds plain sections, so `unduh` rebuilds it like any other.
   - A section the model writes is read tolerantly: `TAMPIL_LAIN` maps English words, a chart with 2+ group_by becomes a table, a
     section without rows is left out while another has some (`lap["kosong"]`), and only all of them empty is an error (`TanpaData`).
     Gate codes and SPBE ids are shown in words (`KATA_KODE`, `_nama_gerbang`); a new gate code needs a word there.
   - Files are built in memory and downloaded; nothing is saved. `unduh` re-checks the spec, which comes back from
     the browser.
   - Template (Samuel via Abel 2026-11-09: clean, professional, every fact on the page): a cover with the facts
-    (`laporan.info_sampul`: Cakupan, Periode, Dibuat, Oleh, Isi) and, with two or more sections, the list of sections (`bpt/unduh.py` reuses these builders with its own `jenis`, `max_baris` and `mendatar`, A4 landscape); numbered sections, each with
+    (`laporan.info_sampul`: Cakupan, Periode, Dibuat, Oleh, Isi) and, with two or more sections, the list of sections (`bpt/laporan_layar.py` reuses these builders with a letterhead instead of the cover); `jenis` says BPT, SPBE or both; numbered sections, each with
     `keterangan` under its title ("Sumber: Retest Tabung · BPT: … · Tanggal: …", `asisten._keterangan`, from the
     validated filters through `_baca_daftar`'s wording, control characters stripped: one broke the xlsx/pptx write), also in the chat preview, the slide and the Excel "Isi
     laporan" table; the PDF has a running header and zebra tables. The cover's Cakupan is the one BPT every section

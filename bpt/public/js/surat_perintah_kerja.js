@@ -13,8 +13,8 @@ frappe.ui.form.on("Surat Perintah Kerja", {
 			make_attachments_public: 0,
 			allow_toggle_private: false,
 		});
-		// on the cloud the copy owns SPKs (bpt.spk.cek_tulis): read only, no dialog from a refused save
-		if (frappe.boot.bpt_mode === "sumber") frm.disable_form();
+		// read only on the cloud for who bpt.spk.cek_tulis refuses there: no `spk_ubah`, or a copy connected (it owns SPKs)
+		if (frappe.boot.bpt_mode === "sumber" && !frappe.boot.bpt_fitur?.includes("spk_ubah")) frm.disable_form();
 	},
 	berlaku_sampai(frm) {
 		const { berlaku_dari: dari, berlaku_sampai: sampai } = frm.doc;

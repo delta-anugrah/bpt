@@ -33,7 +33,7 @@ bpt.warna.WARNA = {
 	Diblokir: "red",
 	Diizinkan: "green",
 	Ditolak: "red",
-	Terbuka: "blue",
+	"Belum dipakai": "blue",
 	Dipakai: "orange",
 	// sides, then roles by side
 	BPT: "purple",
@@ -57,8 +57,9 @@ bpt.warna.warna = (teks) => (Object.hasOwn(bpt.warna.WARNA, teks) ? bpt.warna.WA
 bpt.warna.pil = (teks, filter) => {
 	if (!teks) return bpt.warna.kosong();
 	const t = frappe.utils.escape_html(teks);
+	const tampil = frappe.utils.escape_html(__(teks)); // the role Pertamina reads "Pertamina Pusat" (setup.TERJEMAHAN)
 	const saring = filter ? ` filterable" data-filter="${filter},=,${t}` : "";
-	return `<span class="indicator-pill no-indicator-dot bpt-pil ${bpt.warna.warna(teks)} ellipsis${saring}"><span class="ellipsis">${t}</span></span>`;
+	return `<span class="indicator-pill no-indicator-dot bpt-pil ${bpt.warna.warna(teks)} ellipsis${saring}"><span class="ellipsis">${tampil}</span></span>`;
 };
 
 // several values in one text ("Pemilik BPT, Pemilik SPBE"): one pill each

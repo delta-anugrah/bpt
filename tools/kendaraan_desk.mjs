@@ -1,4 +1,4 @@
-// Data Kendaraan in real Desk on bpt.localhost:8001 (Phase 4 Task 3; env CRAWL_SITE names another tunggal site). Needs
+// Data Kendaraan in real Desk on bpt.localhost:8001 (Phase 4 Task 3; env CRAWL_SITE names another tunggal site, BPT_PORT another port). Needs
 // `bench start` (web and socketio) and seed_demo's demo users. bpt.localhost is mode tunggal, where `bpt.spbe.kirim` is refused, so the SPBE data comes from
 // `bench --site bpt.localhost execute bpt.spbe.isi_uji` (run by this script from the bench folder: SPBE-UJI1 in MOR 1,
 // SPBE-UJI3 in MOR 3; their rows stay, rerunning adds visits). Each user signs in like `bench browse` (a session deleted
@@ -12,7 +12,7 @@
 //   Gate photo (2026-12-21): the newest visit of CNR's gate row gets a sample photo and `simulasi` 1 (committed); mor3
 //     sees the Foto masuk thumbnail (loaded, a /private/files URL) and the "Simulasi" pill, CNR's owner the pill only.
 //   Pemilik MBD (a BPT-only owner): no Data Kendaraan icon, /desk/data-kendaraan goes back to the Desk home.
-//   cloud.localhost as Administrator (extra 9 of Task 3): /desk/bengkel, "Tambah PC SPBE" opens the dialog with the SPBE
+//   cloud.localhost (env CLOUD_SITE: another sumber site) as Administrator (extra 9 of Task 3): /desk/bengkel, "Tambah PC SPBE" opens the dialog with the SPBE
 //     field; a bengkel row's "Tambah PC" with jenis SPBE shows it too. Nothing is created (the dialog is closed).
 // Fails on any dialog, JS error or HTTP 4xx/5xx (but the owner's). Stills to out/kendaraan_*.jpg. Last line
 // `kendaraan_desk: lulus`.
@@ -52,7 +52,7 @@ async function open(site, user, path, {izin4xx = false} = {}) {
   page.on('pageerror', e => page.errs.push('js: ' + e.message));
   page.on('console', m => m.type() === 'error' && !/socket\.io|Failed to load resource|Unauthorized|403|404/.test(m.text()) && page.errs.push('console: ' + m.text()));
   page.on('response', r => r.status() >= 400 && !(izin4xx && r.status() < 500) && !/socket\.io/.test(r.url()) && page.errs.push(`http ${r.status()} ${r.url()}`));
-  const base = `http://${site}:8001`;
+  const base = `http://${site}:${process.env.BPT_PORT || 8001}`;
   await page.goto(`${base}/app?sid=${sid}`);
   await page.goto(base + path);
   await page.waitForFunction(() => window.frappe?.csrf_token && window.frappe?.boot, null, {timeout: 30000});
@@ -77,8 +77,8 @@ try {
   await page.waitForSelector('.bpt-kendaraan .pilih-spbe option', {state: 'attached', timeout: 30000});
   const semua = await opsi(page);
   check(semua.includes('SPBE-UJI1') && semua.includes('SPBE-UJI3'), 'Pertamina lists both test SPBEs: ' + semua);
-  // Frappe shows an icon only when a sidebar carries the icon's own label (DesktopIcon.is_permitted): "Vehicle Data" never showed
-  check(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Data Kendaraan')), 'Pertamina has no Data Kendaraan icon');
+  // in SPBE's menu since 2026-12-25 (its own tile before)
+  check(await page.evaluate(() => (frappe.boot.workspace_sidebar_item?.spbe?.items || []).some(i => i.link_to === 'data-kendaraan')), 'Pertamina has no Kunjungan Truk in the SPBE menu');
   await page.selectOption('.bpt-kendaraan .pilih-spbe', 'SPBE-UJI3');
   await page.waitForFunction(() => document.querySelectorAll('.bpt-kendaraan .kunjungan tr').length > 1, null, {timeout: 10000})
     .catch(() => fails.push('SPBE-UJI3 shows no visit'));
@@ -125,7 +125,7 @@ print(k)`);
   page = await open(SITE, 'operator@chunur.test', '/desk/data-kendaraan');
   await page.waitForSelector('.bpt-kendaraan .pilih-spbe option', {state: 'attached', timeout: 30000});
   check(JSON.stringify(await opsi(page)) === JSON.stringify([milik]), `operator CNR lists only ${milik}: ` + await opsi(page));
-  check(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Data Kendaraan')), 'operator CNR has no Data Kendaraan icon');
+  check(await page.evaluate(() => (frappe.boot.workspace_sidebar_item?.spbe?.items || []).some(i => i.link_to === 'data-kendaraan')), 'operator CNR has no Kunjungan Truk in the SPBE menu');
   if (milik === 'SPBE-UJI-CNR')
     await page.waitForFunction(() => document.querySelectorAll('.bpt-kendaraan .kunjungan tr').length > 1, null, {timeout: 10000})
       .catch(() => fails.push('operator CNR sees no visit of its SPBE'));
@@ -140,7 +140,7 @@ print(k)`);
 from bpt.spbe_live import _foto
 v = frappe.get_all("Kunjungan SPBE", filters={"spbe": ${JSON.stringify(milik)}}, fields=["name", "plate"], order_by="creation desc", limit=1)[0]
 url = _foto(v.name, "foto_masuk")
-frappe.db.set_value("Kunjungan SPBE", v.name, {"foto_masuk": url, "simulasi": 1}, update_modified=False)
+frappe.db.set_value("Kunjungan SPBE", v.name, {"foto_masuk": url, "foto_keluar": None, "simulasi": 1}, update_modified=False)
 frappe.db.commit(); print(v.plate)`);
   const barisFoto = (page) => page.waitForFunction((p) => {
     const r = [...document.querySelectorAll('.bpt-kendaraan .kunjungan tr')].find(x => x.cells[0]?.textContent === p);
@@ -170,8 +170,8 @@ frappe.db.commit(); print(v.plate)`);
 
   // a BPT-only owner: no icon, the page sends it back to the Desk home (Abel 2026-12-01: no "not found" page)
   page = await open(SITE, 'pemilik@mebidangro.test', '/desk', {izin4xx: true});
-  check(!(await page.evaluate(() => (frappe.boot.desktop_icons || []).some(i => i.label === 'Data Kendaraan'))), 'the owner has the Data Kendaraan icon');
-  await page.goto(`http://${SITE}:8001/desk/data-kendaraan`);
+  check(!(await page.evaluate(() => (frappe.boot.workspace_sidebar_item?.spbe?.items || []).some(i => i.link_to === 'data-kendaraan'))), 'the owner has Kunjungan Truk in a menu');
+  await page.goto(`http://${SITE}:${process.env.BPT_PORT || 8001}/desk/data-kendaraan`);
   await page.waitForTimeout(3000);
   const teks = await page.evaluate(() => document.querySelector('.page-container:not([style*="display: none"]) .page-content, .page-container:not([style*="display: none"])')?.innerText || '');
   check(new URL(page.url()).pathname === '/desk' && !(await page.$('.bpt-kendaraan')), 'the owner opened Data Kendaraan: ' + page.url() + ' ' + teks.slice(0, 120));
@@ -180,10 +180,10 @@ frappe.db.commit(); print(v.plate)`);
   await page.context().close();
 
   // cloud: the Bengkel page's PC SPBE section and dialog (extra 9)
-  page = await open('cloud.localhost', 'Administrator', '/desk/bengkel');
+  page = await open(process.env.CLOUD_SITE || 'cloud.localhost', 'Administrator', '/desk/bengkel');
   // the PT list's toolbar holds both buttons since the page's PT list and PT view (2026-12-18)
-  await page.waitForSelector('.alat [data-a="pcspbe"]', {timeout: 30000});
-  await page.click('.alat [data-a="pcspbe"]');
+  await page.waitForSelector('.bpt-bengkel .kartu-pt [data-a="pcspbe"]', {timeout: 30000});
+  await page.click('.bpt-bengkel .kartu-pt [data-a="pcspbe"]');
   const dlg = '.modal.show [data-fieldname="lokasi"]';
   await page.waitForSelector(dlg, {timeout: 10000}).catch(() => fails.push('Tambah PC SPBE: no SPBE field'));
   check(await page.isVisible(dlg), 'Tambah PC SPBE: the SPBE field is hidden');
@@ -195,7 +195,7 @@ frappe.db.commit(); print(v.plate)`);
   };
   await tutupDialog();
   // Daftar SPBE (Task 7): its SPBE (lokasi) pick; closed, nothing registered
-  await page.click('.alat [data-a="spbebaru"]');
+  await page.click('.bpt-bengkel .kartu-pt [data-a="spbebaru"]');
   await page.waitForSelector('.modal.show [data-fieldname="plant_floor"] select', {timeout: 10000})
     .catch(() => fails.push('Daftar SPBE: no SPBE (lokasi) field'));
   await page.screenshot({path: OUT + 'kendaraan_daftar_spbe.jpg', type: 'jpeg', quality: 85});

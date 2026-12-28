@@ -17,7 +17,7 @@ from frappe.core.doctype.file.file import File
 
 from bpt.replikasi import salinan_atau_asing, skema
 
-TOLAK = "Data ini salinan dari cloud dan tidak bisa diubah di sini."
+TOLAK = "Data ini salinan dari BPT Auto dan tidak bisa diubah di sini."
 # `on_update` beside the four of the spec: `doc.flags.ignore_validate` skips `validate`, and `on_update` still runs
 # (the exception rolls the request back). `before_validate` runs before File's controller `validate`, whose
 # `handle_is_private_changed` does `db.set_value` on the attached-to row

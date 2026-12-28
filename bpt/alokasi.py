@@ -31,7 +31,7 @@ ALOKASI_MAKS = 100_000  # tabung a day; the cloud refuses a push above it, so th
 # how automated a BPT is, shown as its pin colour on BPT Live's map (red, blue, green; Jesse and Samuel 2026-11-13).
 # Our team sets it (permlevel 1, System Manager); not a figure, so neither pushed nor guarded on the cloud
 OTOMASI = ("Manual", "Semi Otomatis", "Otomatis Penuh")
-TOLAK_CLOUD = "Alokasi diisi Pertamina di salinan on-prem; di cloud hanya bisa dibaca."
+TOLAK_CLOUD = "Alokasi diisi di server Pertamina; di BPT Auto hanya bisa dilihat."
 
 
 def terdaftar() -> list[dict]:

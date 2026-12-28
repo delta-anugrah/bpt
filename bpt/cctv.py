@@ -499,7 +499,7 @@ def _uji() -> None:
 					akses.simpan(json.dumps({r: sorted(akses.BAWAAN[r] | {"cctv"})}))
 					raise AssertionError(f"akses.simpan switched cctv on for {r}")
 				except frappe.ValidationError as e:
-					assert "hanya Pertamina dan MOR" in str(e), e
+					assert "hanya Pertamina Pusat dan MOR" in str(e), e
 			frappe.local.message_log = []
 			akses._tulis(akses.BAWAAN)
 			akses.terapkan()
@@ -715,7 +715,7 @@ def _uji_halaman() -> None:
 			akses.lupa()
 
 	links, pages = boot_dari(pert)
-	harap = ["spbe-live", "dokumen-spa-lo", "cctv-gate"] + ["master-spbe"] * 3
+	harap = ["spbe-live", "cctv-gate", "data-kendaraan", "laporan-spbe", "dokumen-spa-lo"] + ["master-spbe"] * 3 + ["SPBE"]
 	assert links == harap, f"Pertamina's SPBE sidebar: {links}"
 	assert "cctv-gate" in pages, "Pertamina's boot lacks the page"
 	assert not metode_ditolak(pert), "Pertamina refused bpt.cctv.tiket with cctv on"

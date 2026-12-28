@@ -3,12 +3,12 @@
 // site (a *.localhost one), BPT_PORT (default 8001) its web port, BPT_BENCH the bench. Administrator signs in like
 // `bench browse` (the bench's session flag, no OTP), as developer_desk.mjs does.
 // It makes a throwaway PT (PT Uji Dua Lokasi, abbreviation UJ2, BPT UJ2B, its owner) through the bench, then on
-// /desk/bengkel: no cards, tabs or "juga punya" chips anywhere; the PT list's row shows one site chip "BPT UJ2B";
-// the row opens the PT view (`?pt=`), whose one BPT section offers "+ Tambah SPBE"; the one-site Nonaktifkan text
+// /desk/bengkel: no old cards, BPT/SPBE tabs or "juga punya" chips anywhere; the PT list's row shows one site chip "BPT UJ2B";
+// the row opens the PT view (`?pt=`), whose one BPT section offers "Tambah SPBE"; the one-site Nonaktifkan text
 // stops the owner (answered No); the Tambah SPBE dialog is prefilled (kode UJ2BS prefilled, UJ2S typed; the BPT's
 // coordinates, MOR read-only) and refuses a bad kode; "Buat" makes the SPBE; the owner dialog opens with "akun yang
 // sudah ada" ticked and the PT's owner e-mail; the first PC step is skipped; a reload of `?pt=` reopens the PT view
-// with a BPT and an SPBE section, the owner in the header, no "+ Tambah SPBE/BPT"; the Paket change asks first;
+// with a BPT and an SPBE section, the owner in the header, no "Tambah SPBE/BPT"; the Paket change asks first;
 // Nonaktifkan on the SPBE section names that site and says the owner stays, only that section turns Nonaktif (the
 // BPT's does not, the owner stays enabled); "Semua PT" goes back to the list, whose row has both site chips, the
 // SPBE's greyed (`.mati`); Aktifkan lagi puts it back. Then PT Sumedang Indah's BPT section lists its seeded operator.
@@ -161,14 +161,14 @@ try {
   check(chips.length === 1 && chips[0].trim() === 'BPT ' + BPT_KODE, 'the one-site row chips: ' + JSON.stringify(chips));
   await page.screenshot({path: OUT + 'bengkel_dua_1_daftar.jpg', quality: 70});
 
-  // 2. the PT view: one BPT section, "+ Tambah SPBE" below it
+  // 2. the PT view: one BPT section, "Tambah SPBE" below it
   await bukaPt();
   await tanpaLama('the PT view');
   let k = bagian(PT);
   check(await detail().locator('.situs-bagian').count() === 1 && await k.getAttribute('data-jenis') === 'BPT',
     'the one-site PT view does not show exactly its BPT section');
-  check(await tombol(detail(), '+ Tambah SPBE').count() === 1, 'the one-site PT view has no "+ Tambah SPBE"');
-  check(await tombol(detail(), '+ Tambah BPT').count() === 0, 'a BPT-only PT view offers "+ Tambah BPT"');
+  check(await tombol(detail(), 'Tambah SPBE').count() === 1, 'the one-site PT view has no "Tambah SPBE"');
+  check(await tombol(detail(), 'Tambah BPT').count() === 0, 'a BPT-only PT view offers "Tambah BPT"');
   check((await detail().locator('.pemilik').textContent()).includes(EMAIL), 'the header does not show the owner');
   check(/Belum ada/.test(await k.locator('.operator').textContent()), 'a PT with no operator does not say "Belum ada"');
   // a one-site PT: its Nonaktifkan stops the owner too (read, then "No")
@@ -183,7 +183,7 @@ try {
   await page.screenshot({path: OUT + 'bengkel_dua_2_pt.jpg', quality: 70});
 
   // 3. the Tambah SPBE dialog, prefilled
-  await tombol(detail(), '+ Tambah SPBE').click();
+  await tombol(detail(), 'Tambah SPBE').click();
   const d = modal('Tambah SPBE');
   await d.waitFor();
   check(await d.locator('input[data-fieldname="kode"]').inputValue() === SARAN, 'the kode is not prefilled with ' + SARAN);
@@ -223,8 +223,8 @@ try {
   k = bagian(LANTAI_SPBE);
   check(await k.getAttribute('data-jenis') === 'SPBE' && (await k.textContent()).includes(SPBE_KODE), 'the SPBE section lacks its kode');
   check((await detail().locator('.pemilik').textContent()).includes(EMAIL), 'the two-site header does not show the owner');
-  check(await tombol(detail(), '+ Tambah SPBE').count() === 0 && await tombol(detail(), '+ Tambah BPT').count() === 0,
-    'a two-site PT view still offers "+ Tambah SPBE/BPT"');
+  check(await tombol(detail(), 'Tambah SPBE').count() === 0 && await tombol(detail(), 'Tambah BPT').count() === 0,
+    'a two-site PT view still offers "Tambah SPBE/BPT"');
   await page.screenshot({path: OUT + 'bengkel_dua_5_dua.jpg', quality: 70});
 
   // 6. the package belongs to the PT: the change asks first, a "No" leaves Max
@@ -248,8 +248,8 @@ try {
   await page.screenshot({path: OUT + 'bengkel_dua_7_nonaktif.jpg', quality: 70});
   await dn.locator('.btn-primary').click();
   await tutup();
-  await bagian(LANTAI_SPBE).locator('.chip.mati').waitFor({timeout: 20000}).catch(() => fails.push('the SPBE section did not turn Nonaktif'));
-  check(await bagian(PT).locator('.chip.mati').count() === 0, 'the BPT section turned Nonaktif too');
+  await bagian(LANTAI_SPBE).locator('.judul .chip.mati').waitFor({timeout: 20000}).catch(() => fails.push('the SPBE section did not turn Nonaktif'));
+  check(await bagian(PT).locator('.judul .chip.mati').count() === 0, 'the BPT section turned Nonaktif too');
   const owner = py(`print(frappe.db.get_value("User", ${JSON.stringify(EMAIL)}, "enabled"))`);
   check(owner === '1', 'the PT owner was disabled by the SPBE\'s Nonaktifkan: ' + owner);
   const bpt = py(`print(frappe.db.get_value("Plant Floor", ${JSON.stringify(PT)}, "bpt_nonaktif"))`);
@@ -273,7 +273,7 @@ try {
   check(/Pemilik PT tetap aktif\./.test(kataA) && !/ikut aktif kembali/.test(kataA), 'the Aktifkan lagi text: ' + kataA.slice(0, 300));
   await da.locator('.btn-primary').click();
   await tutup();
-  await bagian(LANTAI_SPBE).locator('.chip.mati').waitFor({state: 'detached', timeout: 20000})
+  await bagian(LANTAI_SPBE).locator('.judul .chip.mati').waitFor({state: 'detached', timeout: 20000})
     .catch(() => fails.push('the SPBE section stayed Nonaktif after Aktifkan lagi'));
   await dialogs('Aktifkan lagi');
 

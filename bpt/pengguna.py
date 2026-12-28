@@ -269,6 +269,9 @@ def _check():
 	frappe.db.commit = lambda *a, **k: None
 	try:
 		frappe.set_user("Administrator")
+		# the role's shown name (setup.TERJEMAHAN, Abel 2026-12-27): that one role only, its record name unchanged
+		tampil = [frappe._(r, lang="id") for r in (peran.PERTAMINA, peran.PERTAMINA_MOR, "Admin Pertamina")]
+		assert tampil == ["Pertamina Pusat", "Pertamina MOR", "Admin Pertamina"], f"run bench migrate first: {tampil}"
 		with konfig_uji(bpt_mode="tunggal"):
 			u = frappe.get_doc({"doctype": "User", "email": email, "first_name": "Uji", "send_welcome_email": 0,
 				"bpt_peran": peran.OPERATOR, "bpt_perusahaan": pf[0].company, "bpt_bpt": pf[0].name,

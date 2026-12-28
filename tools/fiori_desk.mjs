@@ -1,10 +1,10 @@
-// The SPBE screens in their Fiori look (Abel 2026-12-19), at four widths, in real Desk on bpt.localhost:8001 (env
-// CRAWL_SITE names another tunggal site). Needs `bench start` and seed_demo's users. For every screen and width it saves
+// The SPBE, BPT and Developer screens in their Fiori look (Abel 2026-12-19), at four widths, in real Desk on
+// bpt.localhost:8001 (env CRAWL_SITE names another tunggal site, BPT_PORT another port). Needs `bench start` and seed_demo's users. For every screen and width it saves
 // a still to tools/out/fiori/<screen>-<width>.png and fails on: no `body.bpt-fiori`, a page wider than the window (a
 // sideways scroll outside a `.fio-gulir` table box), two visible text boxes that overlap, a text cut off by its own
 // box, a control spilling out of its card, a Frappe dialog, a JS error or an HTTP 5xx. Also checks Desk home keeps
-// the old look. Env LAYAR=<name,...> runs only those screens, LEBAR=<w,...> only those widths. Last line
-// `fiori_desk: lulus`.
+// the old look. Env LAYAR=<name,...> runs only those screens, LEBAR=<w,...> only those widths; the cloud-only
+// screens run only when named: `LAYAR=bengkel,bengkel-rilis,pengguna-bengkel CRAWL_SITE=<sumber site>`. Last line `fiori_desk: lulus`.
 import {chromium} from 'playwright-core';
 import {execFileSync} from 'child_process';
 import {mkdirSync} from 'fs';
@@ -45,9 +45,20 @@ const SEMUA = [
   ['stock-entry', 'Administrator', 'stock-entry?sidebar=BPT', true],
   ['do', 'Administrator', 'delivery-note?sidebar=BPT', true],
   ['home', 'pertamina@contoh.test', '', false],
+  // the Developer menu since 2026-12-25
+  ['dev-setelan-kamera', 'Administrator', 'setelan-kamera', true],
+  ['dev-baca-kamera', 'Administrator', 'baca-kamera', true],
+  ['dev-uji-model', 'Administrator', 'uji-model', true],
+  ['dev-retest-demo', 'Administrator', 'retest-demo', true],
+  ['dev-setelan-akses', 'Administrator', 'setelan-akses', true],
+  ['dev-kunci-api', 'Administrator', 'kunci-api', true],
+  // cloud only: Lokasi and an owner's operators
+  ['bengkel', 'Administrator', 'bengkel', true],
+  ['bengkel-rilis', 'Administrator', 'bengkel?tab=rilis', true],
+  ['pengguna-bengkel', 'pemilik@sumedang.test', 'pengguna-bengkel', true],
 ];
 const pilih = (process.env.LAYAR || '').split(',').filter(Boolean);
-const LAYAR = pilih.length ? SEMUA.filter(([n]) => pilih.includes(n)) : SEMUA;
+const LAYAR = pilih.length ? SEMUA.filter(([n]) => pilih.includes(n)) : SEMUA.filter(([n]) => !/bengkel/.test(n));
 const LEBAR = (process.env.LEBAR || '1440,1024,768,390').split(',').map(Number);
 
 // Runs in the page: every layout fault it can see in the main section (the sidebar is Frappe's own).
@@ -100,6 +111,9 @@ const PERIKSA = () => {
       // the same in Frappe's list: cells scrolled sideways pass under its opaque sticky right column (time, comments)
       const kanan = (e) => e.closest('.result-container .level-right');
       if (a.closest('.result-container') && a.closest('.result-container') === b.closest('.result-container') && (kanan(a) && !kanan(a).contains(b) || kanan(b) && !kanan(b).contains(a))) continue;
+      // Setelan Akses' save bar is opaque and stays at the bottom while the switches scroll under it
+      const bilah = (e) => e.closest('.bpt-akses .tombol');
+      if (bilah(a) !== bilah(b)) continue;
       salah.push(`tumpang tindih: ${nama(a)} x ${nama(b)}`);
     }
   }
@@ -108,7 +122,7 @@ const PERIKSA = () => {
     if (!tampak(kartu)) continue;
     const rk = r(kartu);
     for (const e of kartu.querySelectorAll('button, input, select, .fio-tombol, .fio-status, label')) {
-      if (!tampak(e) || e.closest('.fio-gulir')) continue;
+      if (!tampak(e) || e.closest('.fio-gulir, .bpt-akses .daftar-peran')) continue; // the role strip scrolls sideways on a phone
       const re = r(e);
       if (re.right > rk.right + 1 || re.left < rk.left - 1) salah.push('keluar kartu: ' + nama(e));
     }
@@ -134,7 +148,7 @@ for (const [nama, user, path, fiori] of LAYAR) {
       const t = setInterval(() => { if (!window.frappe?.msgprint) return; clearInterval(t);
         for (const n of ['msgprint', 'throw']) { const o = frappe[n]; frappe[n] = function (...a) { window.__dialog.push(String(a[0]?.message || a[0] || '')); return o.apply(this, a); }; } }, 50); }); });
     try {
-      await page.goto(`http://${SITE}:8001/desk/${path}`, {waitUntil: 'domcontentloaded'});
+      await page.goto(`http://${SITE}:${process.env.BPT_PORT || 8001}/desk/${path}`, {waitUntil: 'domcontentloaded'});
       await page.waitForTimeout(Number(process.env.TUNGGU_MS) || 3500);
       const hasil = await page.evaluate(PERIKSA);
       const dialog = await page.evaluate(() => window.__dialog || []);
@@ -145,7 +159,7 @@ for (const [nama, user, path, fiori] of LAYAR) {
       for (const d of dialog) gagal.push(`${tanda}: dialog "${d.slice(0, 80)}"`);
       // at 1440: Master SPBE's sidebar marks its own tab only (Frappe alone marked the last link, Awak), and a dialog
       // field without its own placeholder gets one (fiori_spbe.bundle.js)
-      const TAB = {'master-perusahaan': 'Transportir & Agen', 'master-kendaraan': 'Kendaraan', 'master-awak': 'Awak'};
+      const TAB = {'master-perusahaan': 'Transportir & Agen', 'master-kendaraan': 'Kendaraan', 'master-awak': 'AMT'};
       if (w === 1440 && TAB[nama]) {
         const aktif = await page.$$eval('.body-sidebar .active-sidebar .sidebar-item-label', (l) => l.map((e) => e.textContent.trim()));
         if (aktif.join('|') !== TAB[nama]) gagal.push(`${tanda}: sidebar aktif ${JSON.stringify(aktif)}, harus "${TAB[nama]}"`);
@@ -163,9 +177,9 @@ for (const [nama, user, path, fiori] of LAYAR) {
         const polos = await warna();
         await page.click('.f-status');
         await page.waitForSelector('.fio-pilihan .fio-pilihan-cari:focus', {state: 'attached'});
-        // Status has 5 options: no search box shown, but typing still narrows the list
-        if (!(await page.$('.fio-pilihan.sedikit'))) gagal.push(`${tanda}: kotak cari tampil di daftar pendek`);
-        await page.keyboard.type('terbuka');
+        // a short list has its search box too (Status has 5 options)
+        if (!(await page.isVisible('.fio-pilihan .fio-pilihan-cari'))) gagal.push(`${tanda}: kotak cari tidak tampil di daftar pendek`);
+        await page.keyboard.type('belum dipakai');
         await page.keyboard.press('Enter');
         const st = await page.$eval('.f-status', (s) => [s.value, !!document.querySelector('.fio-pilihan')]);
         if (st[0] !== 'OPEN' || st[1]) gagal.push(`${tanda}: dropdown filter ${JSON.stringify(st)}`);

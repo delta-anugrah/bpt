@@ -6,7 +6,7 @@
 // session (no OTP, `frappe.flags.bpt_sesi_bench`). As the System Manager: the page lists UJBS, picking it shows
 // "Menghubungkan..." then "Kamera tidak terjangkau" with "Coba lagi" (no relay); a failing list (a faked 500) shows the
 // error line with "Coba lagi", which loads it again. The PC SPBE (`_uji_pc_desk`, a test Perangkat Lokasi row; online
-// for the cases above): offline shows "PC SPBE sedang offline. Terakhir terhubung ..." with no connecting and no "Coba
+// for the cases above): offline shows "PC SPBE sedang tidak terhubung. Terakhir terhubung ..." with no connecting and no "Coba
 // lagi", and back online the page's 30 s re-check connects by itself; no PC shows "PC SPBE belum terpasang di SPBE ini.".
 // As the SPBE User: /desk/cctv-gate is not
 // found (sent back to /desk). Fails on any dialog, JS error or HTTP 4xx/5xx. Last line `cctv_desk: lulus`.
@@ -49,6 +49,12 @@ async function open(user, path, sebelum) {
   const sid = login(SITE, user);
   sids.push(sid);
   const ctx = await browser.newContext({viewport: {width: 1440, height: 900}});
+  // a second SPBE on the list: one alone is picked by itself (Abel 2026-12-28, satu_desk.mjs), and these cases pick by hand
+  await ctx.route(/bpt\.cctv\.daftar/, async r => {
+    const res = await r.fetch(), b = await res.json().catch(() => null);
+    if (!Array.isArray(b?.message)) return r.fulfill({response: res});
+    return r.fulfill({response: res, json: {...b, message: [...b.message, {kode: 'UJX', nama: 'SPBE Kedua', kamera: ['gate'], pc: {status: 'tidak-ada'}}]}});
+  });
   const page = await ctx.newPage();
   if (sebelum) await sebelum(page);
   page.errs = [];
@@ -236,13 +242,18 @@ try {
   // a viewer: the list, then the states without a relay (with --lokal: the camera is down by now)
   let page = await open(SM, '/desk/cctv-gate');
   await page.waitForSelector('.bpt-cctv .c-spbe option[value="UJBS"]', {state: 'attached', timeout: 30000});
-  check((await page.textContent('.bpt-cctv .c-status')) === 'Pilih SPBE', 'viewer: no "Pilih SPBE" before a pick');
+  check((await page.textContent('.bpt-cctv .c-status')) === 'Pilih SPBE dulu untuk melihat kameranya.', 'viewer: no "Pilih SPBE dulu" before a pick');
+  // no black stage and no toolbar until an SPBE is picked (Abel 2026-12-25), both once it is
+  const panggung = () => page.evaluate(() => [getComputedStyle(document.querySelector('.bpt-cctv .c-panggung')).backgroundColor !== 'rgba(0, 0, 0, 0)',
+    document.querySelector('.bpt-cctv .fio-toolbar').checkVisibility()].join());
+  check((await panggung()) === 'false,false', 'viewer: the stage or its toolbar shows before a pick');
   await page.evaluate(() => {
     const el = document.querySelector('.bpt-cctv .c-status');
     window.__status = [];
     new MutationObserver(() => window.__status.push(el.textContent)).observe(el, {childList: true, characterData: true, subtree: true});
   });
   await page.selectOption('.bpt-cctv .c-spbe', 'UJBS');
+  check((await panggung()) === 'true,true', 'viewer: no stage or toolbar after a pick');
   await page.waitForFunction(() => document.querySelector('.bpt-cctv .c-status')?.textContent === 'Kamera tidak terjangkau', null, {timeout: 40000})
     .catch(() => fails.push('viewer: never "Kamera tidak terjangkau"'));
   const urutan = await page.evaluate(() => window.__status);
@@ -265,7 +276,7 @@ try {
     new MutationObserver(() => window.__status.push(el.textContent)).observe(el, {childList: true, characterData: true, subtree: true});
   });
   await page.selectOption('.bpt-cctv .c-spbe', 'UJBS');
-  const mati = await page.waitForFunction(() => /^PC SPBE sedang offline\. Terakhir terhubung \S.+\.$/.test(document.querySelector('.bpt-cctv .c-status')?.textContent || ''), null, {timeout: 15000})
+  const mati = await page.waitForFunction(() => /^PC SPBE sedang tidak terhubung\. Terakhir terhubung \S.+\.$/.test(document.querySelector('.bpt-cctv .c-status')?.textContent || ''), null, {timeout: 15000})
     .then(() => page.textContent('.bpt-cctv .c-status')).catch(() => null);
   check(!!mati, 'pc offline: no offline notice: ' + JSON.stringify(await page.textContent('.bpt-cctv .c-status')));
   check(!(await page.evaluate(() => window.__status)).includes('Menghubungkan...'), 'pc offline: still tried to connect');

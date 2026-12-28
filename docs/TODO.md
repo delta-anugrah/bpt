@@ -2,13 +2,9 @@
 
 Open work that is agreed but not scheduled. Newest first. Remove an item when its PR is merged.
 
-## Bengkel page: tidy the "Daftar dari tablet" switch (Abel 2026-12-22, later)
+## Panduan in BPT Auto (Abel 2026-12-26): merged in #260 and #261
 
-The switch works on the cloud (v0.0.131, turned on for UJBS), but its row looks rough: the chip and the button sit
-loose beside the label and the explanation runs as a long grey line under them. Make it look like the rest of the
-PT view (the package selector or the PC facts): one tidy row, a proper toggle or a labelled button, and a short
-explanation. Only `bpt/public/js/bengkel.bundle.js` (the `tablet` block in the site section) and its CSS; check it
-by hand on a dev site in mode sumber.
+- Later: progress in the database once people switch computers often (now per browser); a mission for an SPBE's stations.
 
 ## GATE_KEEPER may edit SPA/LO on the tablet: temporary, review later (Abel 2026-12-22)
 
@@ -114,7 +110,7 @@ card sized for the agreed retention (it overwrites the oldest). SPBE Live driven
    from a visit's time.
 7. Field test of 3 and 4 (Abel 2026-12-21): pc-spbe-01 runs spbe-gate v0.1.16 (agen-lokasi 1.3.0, database 0026)
    since 2026-12-21 17:02 WIB, its photo outbox polled without error, no truck through yet. Drive one truck in and out
-   at UJBS: each gate pass shows its photo in Data Kendaraan on the cloud (as Pertamina MOR 3), and the truck drives
+   at UJBS: each gate pass shows its photo in Kunjungan Truk on the cloud (as Pertamina MOR 3), and the truck drives
    in and out in SPBE Live. A camera that is off must still let the truck through, with no photo.
 8. Daily backup of the CCTV recording (Abel 2026-12-21, not started). Today the only copy is the camera's SD card,
    which overwrites the oldest and is lost with the camera. Proposal: pc-spbe-01 records the RTSP stream itself
@@ -163,8 +159,6 @@ Its own site shipped in v0.0.113 (code `UJBS`, confirmed), its sample SPBE in v0
 - The driver's side on the way out (the gate keeper hands the papers on the cab's near, south side, as Abel asked);
   the office (Kantor) yard south of it is still wide (it follows the building's fence).
 - Not built: pipes and a pump house at the tanks; the trucks' companies are sample names (SIMULASI).
-- `tools/spbe_live_desk.mjs` covers CNR's standard site only, and expects one `master-spbe` sidebar link where main has
-  three (fails on main since the Master SPBE menu).
 
 ## PT Nexio Testing on the cloud (Abel 2026-12-20)
 
@@ -184,9 +178,7 @@ Live on the cloud (v0.0.116) and the demo (v0.0.115), checked on /login 2026-12-
 - Master SPBE and the SOP gate flow (v0.0.102-v0.0.105): end-to-end GR from a BAST and GI from an agent truck leaving
   on a real PC SPBE; open: the bon printer model, the opening stock balance per SPBE, the PDF's contradiction on who
   decides the exit; not built: face templates and the photo upload.
-- Asisten (v0.0.93): confirm with Abel that an SPBE-only user may hear what a BPT retest is (general knowledge only,
-  never data); blocking it needs a code-side filter, not a prompt line. In a regional language Haiku still mixes in
-  Indonesian.
+- Asisten: in a regional language Haiku still mixes in Indonesian.
 - Asisten for SPBE roles: patch `akses_asisten_spbe` turned `asisten` and `suara` on; switch them off in Setelan Akses
   before a real SPBE owner should not have it (its gate data then goes to Anthropic and Google). Check
   `gemini_api_key` on the cloud (Developer > Kunci API, Tes). Without Gemini the voice errors, typed chat still works;
@@ -199,7 +191,6 @@ Live on the cloud (v0.0.116) and the demo (v0.0.115), checked on /login 2026-12-
   Paket Max's DO form (v0.0.71) is untested with a customer that has an address.
 - "Functional Test" (v0.0.88): old retests' trails keep the old station name; the default `twin.js` fallback name stays
   old until someone with `MotionClone/bpt-live/index.html` re-ports it.
-- The Plant Floor breadcrumb reads "Laporan SPBE / BPT" for Pertamina (cosmetic).
 - Camera samples: run `kamera.isi_contoh` after every demo refresh. PROD reads on about 1 in 10 PC AI panoramas
   because the camera cuts the handguard's top row; the PC AI team should frame it in. NRP format: `docs/questions.md`
   K5.
@@ -223,13 +214,13 @@ map, and note it in `twin.md` (SPBE Live).
 
 ## One PT, a BPT and an SPBE: v0.0.106, Abel 2026-12-17
 
-One Company may run one BPT and one SPBE (`bengkel.tambah_lokasi`, "+ Tambah SPBE" / "+ Tambah BPT" on the Bengkel
+One Company may run one BPT and one SPBE (`bengkel.tambah_lokasi`, "Tambah SPBE" / "Tambah BPT" on the Bengkel
 page; PR #203, live on the cloud and the demo). Left:
 
 - Bengkel page UI, seen on the cloud after UJB's SPBE was added (Abel 2026-12-18):
-  - A card's footer buttons (+ Tambah PC, Reset OTP Pemilik, + Tambah SPBE/BPT, Nonaktifkan) overflow the card;
+  - A card's footer buttons (Tambah PC, Reset OTP Pemilik, Tambah SPBE/BPT, Nonaktifkan) overflow the card;
     Nonaktifkan is cut off at the right edge. They should wrap.
-  - The "+ Tambah SPBE" dialog prefilled Kode with the existing site's code (UJB, "Kode ini sudah dipakai.") instead
+  - The "Tambah SPBE" dialog prefilled Kode with the existing site's code (UJB, "Kode ini sudah dipakai.") instead
     of `saran_kode` (UJBS).
   - An SPBE card's sub line is cluttered ("<PT> - SPBE · UJB · kode UJBS · Kota Bandung · MOR 3").
   - The page name "Bengkel" reads as BPT only while it onboards SPBEs too (its tabs: Bengkel = BPT, SPBE).

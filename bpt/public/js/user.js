@@ -24,7 +24,8 @@ const RINGKAS_FIELD = [
 	"api_access",
 ];
 const RINGKAS_TAB = ["short_bio", "connections_tab"];
-// the Password menu's mail and OTP resets: mail is off, and outside tunggal both are refused (akun.lupa_sandi, blokir)
+// the Password menu's mail and OTP resets: mail is off, and outside tunggal both are refused (akun.lupa_sandi, blokir),
+// so there nobody sees them, our team included (Abel 2026-12-27: "ga works"); a new password goes in Kata Sandi
 const RINGKAS_TOMBOL = ["Reset Password", "Reset OTP Secret"];
 
 // Indonesia's three zones only (pengguna.ZONA, which refuses any other new or changed zone; Abel 2026-12-22)
@@ -48,7 +49,10 @@ function zona(frm) {
 }
 
 function ringkas(frm) {
-	if (frappe.user.has_role("System Manager")) return;
+	const tim = frappe.user.has_role("System Manager");
+	if (!tim || frappe.boot.bpt_mode !== "tunggal")
+		for (const label of RINGKAS_TOMBOL) frm.remove_custom_button(label, "Password");
+	if (tim) return;
 	frm.toggle_display(RINGKAS_FIELD, false);
 	for (const tab of frm.layout.tabs || []) {
 		if (!RINGKAS_TAB.includes(tab.df.fieldname)) continue;
@@ -56,7 +60,6 @@ function ringkas(frm) {
 		tab.refresh();
 	}
 	frm.fields_dict.change_password?.collapse(false);
-	for (const label of RINGKAS_TOMBOL) frm.remove_custom_button(label, "Password");
 	// comments, the activity timeline and the side panel (assign, attach, tag, share, like)
 	frm.footer?.wrapper.addClass("hide");
 	frm.page.sidebar.addClass("hide");

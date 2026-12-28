@@ -11,9 +11,9 @@ required_apps = ["erpnext"]
 # brand: the PERTA PAS whitelabel (bpt/brand.py, setup._ensure_brand) and the shadcn/ui theme on Desk and /login.
 # blokir: what BPT doesn't use is unreachable (bpt/blokir.py)
 # fiori_spbe: the SPBE screens in the look of SAP Fiori Horizon, as in Pertamina's mySAP (body.bpt-fiori only)
-app_include_js = ["warna.bundle.js", "asisten.bundle.js", "brand.bundle.js", "blokir.bundle.js", "fiori_spbe.bundle.js", "unduh.bundle.js"]
-app_include_css = ["bpt_theme.bundle.css"] + [
-	f"fiori_{b}.bundle.css" for b in ("dasar", "shell", "dokumen", "master", "kendaraan", "laporan", "cctv")
+app_include_js = ["warna.bundle.js", "asisten.bundle.js", "brand.bundle.js", "blokir.bundle.js", "fiori_spbe.bundle.js", "unduh.bundle.js", "ikon_tombol.bundle.js", "panduan.bundle.js", "tanggal.bundle.js"]
+app_include_css = ["bpt_theme.bundle.css", "panduan.bundle.css", "tanggal.bundle.css"] + [
+	f"fiori_{b}.bundle.css" for b in ("dasar", "shell", "dokumen", "master", "kendaraan", "laporan", "cctv", "developer")
 ]
 web_include_css = "bpt_theme.bundle.css"
 # /login: the OTP step in Indonesian and the first sign-in's QR on the copy (replikasi.akun._qr_login)
@@ -114,6 +114,9 @@ has_permission = {
 	"Tag RFID SPBE": "bpt.peran.boleh_spbe",
 	# a gate CCTV photo: the CCTV Gate rule, not the visit's read (an SPBE's owner reads its visits, never their photos)
 	"File": "bpt.cctv.boleh_foto",
+	**{dt: "bpt.peran.boleh_alamat" for dt in ("Address", "Contact")},
+	# the menus: Frappe's DocPerm lets any Desk user rewrite them for everyone (leak hunt 2026-12-25)
+	**{dt: "bpt.blokir.boleh_menu" for dt in ("Workspace", "Workspace Sidebar", "Desktop Icon")},
 }
 override_whitelisted_methods = {
 	# "Show Links" without the records of blocked modules (bpt/blokir.py)
@@ -257,21 +260,25 @@ doc_events = {
 }
 doctype_js = {
 	"Delivery Note": "public/js/delivery_note.js",
+	"Customer": "public/js/customer.js",
 	"Plant Floor": "public/js/plant_floor.js",
 	"Alokasi Tabung": "public/js/alokasi_tabung.js",
 	"Stock Entry": "public/js/stock_entry.js",
 	"User": "public/js/user.js",
 	"Surat Perintah Kerja": "public/js/surat_perintah_kerja.js",
 	"SPBE": "public/js/spbe.js",
+	"Event Palang SPBE": "public/js/event_palang.js",
 }
 doctype_list_js = {
 	"Warehouse": "public/js/warehouse_list.js",
+	"Customer": "public/js/customer.js",
 	"Surat Perintah Kerja": "public/js/surat_perintah_kerja_list.js",
 	"User": "public/js/user_list.js",
 	"Retest Tabung": "public/js/retest_tabung_list.js",
 	"Tabung LPG": "public/js/tabung_lpg_list.js",
 	"Perangkat Lokasi": "public/js/perangkat_lokasi_list.js",
 	"Baca Kamera": "public/js/baca_kamera_list.js",
+	"Event Palang SPBE": "public/js/event_palang.js",
 }
 
 # Close yesterday's stock: cylinders in, lulus/afkir, consumables used (bpt/stok.py). Every minute the on-prem

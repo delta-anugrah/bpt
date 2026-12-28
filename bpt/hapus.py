@@ -1,7 +1,7 @@
 """Deleting SPBE data from Desk (Abel 2026-12-24: test data had to be cleaned from a terminal).
 
 System Manager and Administrator only, by their own Has Role rows; modes tunggal and sumber, never the read-only copy.
-Three ways, by what the site PC still holds:
+Four ways, by what the site PC still holds:
 
 - a master (company, vehicle, crew) or an SPA/LO is marked `deleted_at`: every page and the Asisten leave it out, and
   the PCs that pulled it take it off the tablet at their next pull. A hard delete would leave it valid at the gate.
@@ -10,6 +10,8 @@ Three ways, by what the site PC still holds:
   `spbe._tulis` answers a PC's later copy `sudah`, so it never comes back.
 - a whole SPBE (`spbe`): its PCs, gate data and row, after typing its code; refused while one of its PCs is alive. The
   masters its gate made go for good, except what other gates of the MOR hold or use: those become the MOR's.
+- an SPBE's site (`lokasi`, Abel 2026-12-27): its Plant Floor and stations, with the whole SPBE above. Its accounts are
+  switched off, never deleted. A PT with no other site goes too, so its name can be registered again.
 
 A PC on its own is deleted from the Perangkat Lokasi list (PerangkatLokasi.on_trash, `perangkat.hapus_ikutan`)."""
 
@@ -18,7 +20,7 @@ import json
 import frappe
 from frappe.utils import now_datetime
 
-from bpt import bersihkan_spbe, master_spbe, perangkat, replikasi, utils
+from bpt import bengkel, bersihkan_spbe, master_spbe, peran, perangkat, replikasi, utils
 from bpt import spbe as spbe_mod
 from bpt.replikasi import akun
 
@@ -187,6 +189,142 @@ def _spbe(kode: str, isi: dict) -> dict:
 	return hasil
 
 
+def _isi_lokasi(plant_floor) -> dict:
+	"""An SPBE site (never a BPT): its row, gate rows, stations, downtime and whether its PT has another site."""
+	pf = isinstance(plant_floor, str) and plant_floor and frappe.db.get_value(
+		"Plant Floor", plant_floor, ["name", "company", "bpt_kode", "bpt_jenis"], as_dict=True
+	)
+	if not pf or pf.bpt_jenis != "SPBE" or not pf.bpt_kode:
+		frappe.throw("Lokasi SPBE tidak ditemukan.")
+	pf.gerbang = frappe.get_all("SPBE", {"plant_floor": pf.name}, pluck="name")
+	pf.stasiun = frappe.get_all("Workstation", {"plant_floor": pf.name}, pluck="name")
+	pf.downtime = frappe.get_all("Downtime Entry", {"workstation": ("in", pf.stasiun)}, pluck="name") if pf.stasiun else []
+	pf.sendiri = (
+		bool(pf.company)
+		and not frappe.db.exists("Plant Floor", {"company": pf.company, "name": ("!=", pf.name)})
+		and frappe.db.get_single_value("Global Defaults", "default_company") != pf.company
+		# ERPNext's Company.on_trash deletes some rows by SQL without looking
+		and not any(frappe.db.exists(dt, {"company": pf.company}) for dt in ("GL Entry", "Stock Ledger Entry", "Employee"))
+	)
+	return pf
+
+
+def _dibatasi_tangan(pf) -> list[str]:
+	"""Accounts limited by hand to this site, a station of it or its PT (when that goes too), with no role
+	`peran.sinkron` scopes (a Pertamina user): without the row they would read every site."""
+	aman = {*peran.TERCAKUP, peran.MAX, peran.PERTAMINA_MOR, *akun.PERAN_PC, akun.SYSMAN}
+	izin = set()
+	for allow, nilai in (("Plant Floor", [pf.name]), ("Workstation", pf.stasiun), ("Company", [pf.company] if pf.sendiri else [])):
+		if nilai:
+			izin |= set(frappe.get_all("User Permission", {"allow": allow, "for_value": ("in", nilai)}, pluck="user"))
+	return sorted(u for u in izin if u not in akun.BEBAS and not aman & akun.peran_user(u))
+
+
+def _matikan(pengguna: list) -> None:
+	"""Switch accounts off and end their sessions; call inside `bengkel._TanpaLogout`."""
+	if pengguna:
+		akun._akhiri_sesi(pengguna)
+	for u in pengguna:
+		d = frappe.get_doc("User", u, for_update=True)
+		if d.enabled:
+			d.enabled = 0
+			d.set(bengkel.FIELD_NONAKTIF, 1)  # an owner comes back when another site of its PT is switched on
+			d.flags.ignore_permissions = True
+			d.save()
+
+
+@frappe.whitelist(methods=["POST"])
+def rencana_lokasi(plant_floor) -> dict:
+	"""What `lokasi` would delete, as counts; writes nothing."""
+	_jaga()
+	pf = _isi_lokasi(plant_floor)
+	hasil = {"kode": pf.bpt_kode, "pt": pf.company if pf.sendiri else None, "stasiun": len(pf.stasiun), "tetap": 0}
+	for k in pf.gerbang:
+		_tambah(hasil, rencana_spbe(k))
+	pc = set(frappe.get_all(perangkat.DOCTYPE, {"spbe": ("in", pf.gerbang)}, pluck="user")) if pf.gerbang else set()
+	hasil["akun"] = len(set(bengkel._akun_bengkel(pf.company, pf.name)) - pc)
+	return hasil
+
+
+@frappe.whitelist(methods=["POST"])
+def lokasi(plant_floor, yakin=None) -> dict:
+	"""Delete one SPBE site after its code is typed: its gate rows (`_spbe`), stations and Plant Floor, and its PT when
+	nothing else uses it. All or nothing; a record that still points at it makes Frappe refuse."""
+	_jaga()
+	pf = _isi_lokasi(plant_floor)
+	if yakin != pf.bpt_kode:
+		frappe.throw("Ketik ulang kode SPBE untuk memastikan.")
+	# a new transaction that starts with the lock `bengkel` and the owner's screen take: a site or account another tab
+	# committed while this one waited is seen by every read below (leak hunt 2026-12-27; `_check_paralel`)
+	frappe.db.rollback()
+	frappe.db.sql("select name from tabCompany where name = %s for update", pf.company)
+	pf = _isi_lokasi(plant_floor)
+	if tangan := _dibatasi_tangan(pf):
+		frappe.throw(f"Akun ini dibatasi ke lokasi ini lewat Izin Pengguna: {', '.join(tangan)}. Hapus batasannya dulu.")
+	hasil = {"tetap": 0}
+	sasaran = bengkel._akun_bengkel(pf.company, pf.name)
+	for k in pf.gerbang:
+		_tambah(hasil, _spbe(k, _isi_spbe(k)))
+	with bengkel._TanpaLogout():  # Frappe's own logout of a disabled user commits mid-request
+		sasaran = [u for u in sasaran if frappe.db.exists("User", u)]  # the PCs' accounts went with their PCs
+		_matikan(sasaran)
+		frappe.db.set_value("User", {"bpt_bpt": pf.name}, "bpt_bpt", None)
+		terkait = _cabut_izin([("Plant Floor", [pf.name]), ("Workstation", pf.stasiun)])
+		for dt, nama in (("Downtime Entry", pf.downtime), ("Workstation", pf.stasiun), ("Plant Floor", [pf.name])):
+			for n in nama:
+				frappe.delete_doc(dt, n, ignore_permissions=True)
+		if pf.sendiri:
+			terkait |= _pt(pf.company)
+			hasil["pt"] = int(not frappe.db.exists("Company", pf.company))
+		for u in sorted(terkait):
+			if frappe.db.exists("User Permission", {"user": u, "allow": "Company"}) or frappe.db.get_value("User", u, "bpt_mor"):
+				peran.sinkron(u)
+			elif set(frappe.get_roles(u)) & {*peran.TERCAKUP, peran.MAX}:  # its last PT went: no scope left, fail closed
+				peran._tulis(u, [])
+				peran._paket(u, False)
+	hasil.update(stasiun=len(pf.stasiun), akun=len(sasaran))
+	frappe.db.commit()
+	spbe_mod.audit(hasil="ok", aksi="hapus-lokasi", user=frappe.session.user, spbe=pf.bpt_kode, lokasi=pf.name, isi=hasil)
+	return hasil
+
+
+def _cabut_izin(daftar: list) -> set[str]:
+	"""Delete every User Permission on these records; the users that held one, for a new sync afterwards."""
+	kena = set()
+	frappe.flags.bpt_peran = True  # `peran.ubah` would give an owner the row back while the site still exists
+	try:
+		for allow, nilai in daftar:
+			for up in frappe.get_all("User Permission", {"allow": allow, "for_value": ("in", nilai)}, ["name", "user"]) if nilai else []:
+				frappe.delete_doc("User Permission", up.name, ignore_permissions=True)
+				kena.add(up.user)
+	finally:
+		frappe.flags.bpt_peran = False
+	return kena
+
+
+def _pt(company: str) -> set[str]:
+	"""Delete a PT that has no site left (`_isi_lokasi`'s `sendiri`); it stays when a record still links to it."""
+	frappe.db.savepoint("hapus_pt")
+	try:
+		kena = _cabut_izin([("Company", [company])])
+		# an account this PT's owner made, even one with no scope left, never stays on without that mark
+		_matikan(frappe.get_all("User", {"bpt_dibuat_pemilik": company, "enabled": 1}, pluck="name"))
+		# the mark kept them operators for good (leak hunt H1); without it the owner's password and phone must not
+		# open the account should our team ever give it another role, so every marked account loses both
+		for u in frappe.get_all("User", {"bpt_dibuat_pemilik": company}, pluck="name"):
+			akun.lupakan_otp(u)
+			frappe.db.delete("__Auth", {"doctype": "User", "name": u, "fieldname": "password"})
+			frappe.db.set_value("User", u, {"reset_password_key": None, "api_key": None}, update_modified=False)
+		for field in ("bpt_perusahaan", "bpt_dibuat_pemilik"):
+			frappe.db.set_value("User", {field: company}, field, None)
+		frappe.delete_doc("Company", company, ignore_permissions=True)
+		return kena
+	except frappe.LinkExistsError:
+		frappe.db.rollback(save_point="hapus_pt")
+		frappe.clear_messages()
+		return set()
+
+
 def _check() -> str:
 	"""Rolled back: `bench --site <site> execute bpt.hapus._check` (tunggal or sumber; needs migrate). Two throwaway
 	SPBEs with PCs, masters, documents and visits: who may delete, what goes, what stays, and that a PC's later copy
@@ -194,8 +332,6 @@ def _check() -> str:
 	import os
 	import uuid
 	from unittest.mock import patch
-
-	from bpt import peran
 
 	kode, lain = "ZZHPA", "ZZHPB"
 	kini = now_datetime()
@@ -216,7 +352,10 @@ def _check() -> str:
 
 	asal = frappe.session.user
 	try:
-		with patch.object(frappe.db, "commit", lambda *a, **k: None), patch.object(utils, "publish_spbe", lambda *a: None):
+		# `lokasi` starts a new transaction: only a rollback to a savepoint is real here
+		batal = frappe.db.rollback
+		sebagian = lambda *a, save_point=None, **k: batal(save_point=save_point) if save_point else None  # noqa: E731
+		with patch.object(frappe.db, "commit", lambda *a, **k: None), patch.object(frappe.db, "rollback", sebagian), patch.object(utils, "publish_spbe", lambda *a: None):
 			for k in (kode, lain):
 				baru("SPBE", name=k, kode=k, nama_spbe=k, mor="MOR 3")
 
@@ -357,8 +496,154 @@ def _check() -> str:
 			assert frappe.db.get_value("Kendaraan SPBE", truk_lain, ["spbe", "deleted_at"]) == (lain, None), "another gate's truck went"
 			assert frappe.db.get_value("Tag RFID SPBE", tag_lain, "status") == "ACTIVE"
 			assert frappe.db.exists("SPBE", lain) and frappe.db.exists("Dokumen SPBE", dok[1]), "another SPBE lost data"
+			_check_lokasi(baru, ditolak)
 		assert frappe.db.has_index("tabDeleted Document", "deleted_name_index"), "run bench migrate (hapus.pastikan)"
 	finally:
 		frappe.set_user(asal)
 		frappe.db.rollback()
+	return "ok"
+
+
+def _check_lokasi(baru, ditolak) -> None:
+	"""`lokasi`, inside `_check`'s transaction: an SPBE-only PT goes whole and its name is free again; a PT that also runs
+	a BPT keeps it, with its owner."""
+	from unittest.mock import patch
+
+	from frappe.model.base_document import get_controller
+	from frappe.twofactor import get_default, set_default
+	from frappe.utils.password import update_password
+
+	pt, dua = "PT ZZHL Satu", "PT ZZHL Dua"
+
+	def situs(nama, singkatan, kode, jenis, lantai=None):
+		# every new station re-scopes every account, a PT gets accounts and departments: minutes, and none is tested here
+		with (
+			patch.object(peran, "sinkron"), patch.dict(frappe.local.flags, {"ignore_chart_of_accounts": True}),
+			patch.object(get_controller("Company"), "create_default_departments", lambda self: None),
+		):
+			return bengkel._pasang("uji", {
+				"nama_pt": nama, "singkatan": singkatan, "kode": kode, "mor": 3, "lintang": -6.9, "bujur": 107.6,
+				"kota": "", "wilayah": "", "paket": None if lantai else "Max",
+			}, jenis, lantai)
+
+	def orang(nama, *roles):
+		u = frappe.get_doc({"doctype": "User", "email": f"{nama}@contoh.test", "first_name": nama, "send_welcome_email": 0,
+			"roles": [{"role": r} for r in roles]})
+		u.flags.no_welcome_mail = True
+		return u.insert(ignore_permissions=True).name
+
+	def izin(u):
+		return set(frappe.get_all("User Permission", {"user": u}, pluck="for_value"))
+
+	satu = situs(pt, "ZZHL1", "ZZHL1", "SPBE")
+	bpt = situs(dua, "ZZHL2", "ZZHL2", "BPT")
+	spbe2 = situs(dua, "ZZHL2", "ZZHL3", "SPBE", f"{dua} - SPBE")
+	pemilik, op = orang("zzhl-pemilik", peran.PEMILIK_SPBE), orang("zzhl-op", peran.OPERATOR_SPBE)
+	keduanya = orang("zzhl-dua", peran.PEMILIK, peran.PEMILIK_SPBE)
+	peran.atur(pemilik, pt)
+	peran.atur(op, pt, satu)
+	peran.atur(keduanya, dua)
+	frappe.db.set_value("User", op, {"bpt_bpt": satu, "bpt_perusahaan": pt, "bpt_dibuat_pemilik": pt})
+	ws = frappe.get_all("Workstation", {"plant_floor": satu}, pluck="name")
+	baru("Downtime Entry", name="ZZHL-DT", workstation=ws[0], bpt_plant_floor=satu)
+	assert izin(op) >= {pt, satu, *ws} and spbe2 in izin(keduanya) and bpt in izin(keduanya)
+
+	frappe.set_user("Guest")
+	for fn in (lambda: rencana_lokasi(satu), lambda: lokasi(satu, "ZZHL1")):
+		ditolak(fn, frappe.PermissionError)
+	frappe.set_user("Administrator")
+	for salah in (bpt, "tidak ada", None, ["like", "%"], {"name": satu}):  # a BPT is never deleted here
+		ditolak(lambda x=salah: rencana_lokasi(x))
+		ditolak(lambda x=salah: lokasi(x, "ZZHL2"))
+	ditolak(lambda: lokasi(satu, "zzhl1"))
+	r = rencana_lokasi(satu)
+	assert (r["kode"], r["pt"], r["stasiun"], r["akun"], r["pc"]) == ("ZZHL1", pt, len(ws), 2, 0), r
+	assert rencana_lokasi(spbe2)["pt"] is None and rencana_lokasi(spbe2)["akun"] == 0
+
+	# an account the owner made that lost its scope, and a Pertamina account limited by hand to the site, a station or the PT
+	lepas, tangan = orang("zzhl-lepas", peran.OPERATOR_SPBE), orang("zzhl-tangan", peran.PERTAMINA)
+	frappe.db.set_value("User", lepas, "bpt_dibuat_pemilik", pt)
+	for u in (lepas, op):
+		update_password(u, frappe.generate_hash(length=20))
+		set_default(f"{u}_otplogin", 1)
+	for allow, nilai in (("Plant Floor", satu), ("Workstation", ws[-1]), ("Company", pt)):
+		up = frappe.get_doc({"doctype": "User Permission", "user": tangan, "allow": allow, "for_value": nilai, "apply_to_all_doctypes": 1})
+		up.insert(ignore_permissions=True)
+		ditolak(lambda: lokasi(satu, "ZZHL1"))
+		assert frappe.db.exists("SPBE", "ZZHL1") and _dibatasi_tangan(_isi_lokasi(satu)) == [tangan], allow
+		up.delete(ignore_permissions=True)
+
+	# a living PC refuses before anything is touched
+	pc = baru(perangkat.DOCTYPE, name="PL-ZZHL1", jenis="SPBE", spbe="ZZHL1", status="Aktif", terakhir_lapor=now_datetime())
+	ditolak(lambda: lokasi(satu, "ZZHL1"))
+	assert frappe.db.exists("Plant Floor", satu) and frappe.db.get_value("User", op, "enabled")
+	frappe.db.set_value(perangkat.DOCTYPE, pc, "status", "Dicabut")
+
+	h = lokasi(satu, "ZZHL1")
+	assert (h["pt"], h["stasiun"], h["akun"], h["pc"]) == (1, len(ws), 2, 1), h
+	sisa = [x for x in (("Plant Floor", satu), ("SPBE", "ZZHL1"), ("Company", pt), ("Downtime Entry", "ZZHL-DT"), *(("Workstation", w) for w in ws)) if frappe.db.exists(*x)]
+	assert not sisa, sisa
+	assert not frappe.db.get_value("User", lepas, "enabled") and not frappe.db.get_value("User", lepas, "bpt_dibuat_pemilik")
+	# the owner's password and phone no longer open an account that lost its owner-made mark (`op` was off already by then)
+	for u in (lepas, op):
+		assert not frappe.db.get_value("User", u, "bpt_dibuat_pemilik") and not frappe.db.exists("__Auth", {"doctype": "User", "name": u, "fieldname": "password"}), u
+		assert not get_default(f"{u}_otplogin"), u
+	assert bengkel._status_situs(satu) is None and bengkel._status_situs(bpt) == 0  # no account is made on a deleted site
+	for u in (pemilik, op):
+		assert not frappe.db.get_value("User", u, "enabled") and not izin(u) and peran.MAX not in frappe.get_roles(u), (u, izin(u))
+		frappe.get_doc("User", u).save()  # no dead link left on the account
+	assert bengkel._cek_nama_pt(pt, {"dari_daftar": False}) == pt and bengkel._cek_kode("ZZHL1", {}) == "ZZHL1"
+	assert situs(pt, "ZZHL1", "ZZHL1", "SPBE") == pt, "the PT cannot be registered again"
+
+	h = lokasi(spbe2, "ZZHL3")
+	assert h["akun"] == 0 and "pt" not in h and not frappe.db.exists("Plant Floor", spbe2), h
+	assert frappe.db.exists("Plant Floor", bpt) and frappe.db.get_value("User", keduanya, "enabled")
+	assert spbe2 not in izin(keduanya) and {dua, bpt} <= izin(keduanya), izin(keduanya)
+
+
+def _check_paralel() -> str:
+	"""`bench --site bpt.localhost execute bpt.hapus._check_paralel` (tunggal dev site, empty Log Replikasi, seed_demo): a
+	second connection commits a BPT into the SPBE's PT after this one's snapshot opened; `lokasi` must see it and keep the
+	PT. Stops before its first delete; the throwaway row is deleted again."""
+	from unittest.mock import patch
+
+	from bpt.replikasi import log
+
+	assert replikasi.mode() == "tunggal" and not frappe.db.count("Log Replikasi"), "tunggal site with an empty Log Replikasi only"
+	pf, nama = frappe.db.get_value("Plant Floor", {"bpt_kode": "CNR"}, ["name", "company", "bpt_kode"], as_dict=True), "ZZHP Tab Lain"
+	utils.relax_snapshot_isolation()
+	lihat = []
+
+	class Cukup(Exception):
+		pass
+
+	def henti(*a):
+		raise Cukup
+
+	def catat(x, asli=_isi_lokasi):
+		lihat.append(asli(x).sendiri)
+		return asli(x)
+
+	asal, db2 = frappe.session.user, log._koneksi_kedua()
+	try:
+		frappe.set_user("Administrator")
+		assert not frappe.db.exists("Plant Floor", nama)
+		db2.sql(
+			"insert into `tabPlant Floor` (name, company, bpt_jenis, bpt_kode, creation, modified, owner, modified_by)"
+			" values (%s, %s, 'BPT', 'ZZHP', now(), now(), 'Administrator', 'Administrator')",
+			(nama, pf.company),
+		)
+		db2.commit()
+		with patch(f"{__name__}._isi_lokasi", catat), patch.object(bengkel, "_akun_bengkel", henti):
+			try:
+				lokasi(pf.name, pf.bpt_kode)
+			except Cukup:
+				pass
+		assert lihat == [True, False], f"the other tab's site was not seen: {lihat}"
+	finally:
+		frappe.set_user(asal)
+		frappe.db.rollback()
+		db2.sql("delete from `tabPlant Floor` where name = %s", nama)
+		db2.commit()
+		db2.close()
 	return "ok"

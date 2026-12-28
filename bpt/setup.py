@@ -430,7 +430,7 @@ def ensure_setup():
 				# the section stays in every mode: bpt_mor and bpt_mesin_bpt sit in it. It follows a custom field:
 				# Frappe moves a custom Section Break inserted after a standard field down to the next Section Break,
 				# which for user_image is past the Roles tab (meta.sort_fields)
-				dict(fieldname="bpt_peran_sec", fieldtype="Section Break", label="Peran BPT",
+				dict(fieldname="bpt_peran_sec", fieldtype="Section Break", label="Peran & Akses",
 					insert_after="bpt_sandi_sementara"),
 				dict(fieldname="bpt_peran", fieldtype="Select", label="Peran", options="\n" + "\n".join(pengguna.PERAN),
 					insert_after="bpt_peran_sec", permlevel=1, no_copy=1, depends_on='eval:["tunggal","sumber"].includes(frappe.boot.bpt_mode)'),
@@ -455,7 +455,7 @@ def ensure_setup():
 				# the User list's columns (pengguna.daftar fills them live in public/js/user_list.js; always empty here)
 				*(dict(fieldname=f, fieldtype="Data", label=l, insert_after=a, read_only=1, hidden=1, in_list_view=1,
 					permlevel=1, no_copy=1, print_hide=1, report_hide=1)
-					for f, l, a in (("bpt_kolom_peran", "Peran BPT", "bpt_sandi_ulang"),
+					for f, l, a in (("bpt_kolom_peran", "Peran", "bpt_sandi_ulang"),
 						("bpt_kolom_pt", "Perusahaan / MOR", "bpt_kolom_peran"), ("bpt_kolom_paket", "Paket", "bpt_kolom_pt"))),
 				# when an Admin Pertamina issued the account's temporary password (replikasi/akun.py). Permlevel 1 and
 				# read only: the user can't clear it by saving its own record; only `akun.ganti_sandi` does
@@ -509,7 +509,7 @@ def ensure_setup():
 					fieldname="bpt_mati_sejak",
 					fieldtype="Datetime",
 					label="Berhenti Sejak",
-					description="Diisi otomatis saat stasiun berhenti; tercatat sebagai downtime saat jalan lagi",
+					description="Diisi otomatis saat stasiun berhenti; tercatat di Stasiun Berhenti saat jalan lagi",
 					insert_after="bpt_jumlah_operator",
 					read_only=1,
 					permlevel=1,
@@ -551,6 +551,7 @@ def ensure_setup():
 			"Customer": [
 				dict(fieldname="bpt_perusahaan", fieldtype="Link", options="Company", label="Perusahaan (BPT)",
 					insert_after="customer_name", in_standard_filter=1, in_list_view=1, ignore_user_permissions=1,
+					search_index=1,  # peran.kondisi_pelanggan, and pelanggan._tolak_dobel's lock stays on one company's rows
 					depends_on="eval:!doc.bpt_data_contoh"),
 				dict(fieldname="bpt_data_contoh", fieldtype="Check", label="Data Contoh", insert_after="bpt_perusahaan",
 					read_only=1, permlevel=1, hidden=1),
@@ -644,7 +645,9 @@ def ensure_setup():
 	blokir.terapkan()
 	# Frappe turns a script report into a queued "prepared report" after one run over 15 s (Report.execute_script_report,
 	# disable_prepared_report doesn't stop it); our screens, peran._check and the Asisten read `result` at once
-	frappe.db.set_value("Report", {"module": "BPT", "prepared_report": 1}, "prepared_report", 0, update_modified=False)
+	# ERPNext's own that BPT shows (`LAPORAN`) too: Stok Gudang was switched by one slow run (2026-12-25)
+	for saring in ({"module": "BPT"}, {"name": ("in", list(LAPORAN))}):
+		frappe.db.set_value("Report", {**saring, "prepared_report": 1}, "prepared_report", 0, update_modified=False)
 	_ensure_brand()
 	_login_demo()
 	peran.sinkron()
@@ -824,16 +827,17 @@ def _kunci_stasiun() -> None:
 # Manufacturing and Stock: owners and operators on Max only (Jesse 2026-10-22), not Pertamina.
 ADMIN, MAKS = ("System Manager",), ("System Manager", peran.MAX)
 IKON = {
-	"Users": (0, ADMIN),
-	"System": (0, ADMIN),
+	# their screens worth a link are in the Developer menu (Abel 2026-12-26: three admin tiles were two too many)
+	"Users": (1, ADMIN),
+	"System": (1, ADMIN),
 	"Manufacturing": (0, MAKS),
 	"Stock": (0, MAKS),
 	"AutoERP": (1, MAKS),  # the folder of Manufacturing and Stock: a child whose parent isn't permitted is dropped
 	"ERPNext": (1, MAKS),  # the same folder on upstream ERPNext, which AutoERP renamed
 }
 # desktop order after BPT (idx 0), SPBE (1), Laporan (2), Alokasi (3) and Pengguna (4) (their desktop_icon/*.json): the
-# work first, the admin icons on the right (Jesse 2026-10-18); Data Kendaraan (9, desktop_icon/data_kendaraan.json) last
-URUTAN = {"Manufacturing": 5, "Stock": 6, "System": 7, "Users": 8}
+# work first (Jesse 2026-10-18), Developer (10) last
+URUTAN = {"Manufacturing": 5, "Stock": 6}
 # ERPNext sidebars that stay, cut down to what BPT uses, in this order (the icon opens the first item)
 SIDEBAR = {
 	"Manufacturing": ("Workstation", "Plant Floor", "Downtime Entry", "Downtime Analysis", "Workstation Type"),
@@ -843,10 +847,10 @@ SIDEBAR = {
 TAMBAH_SIDEBAR = {"Customer"}  # links SIDEBAR adds where ERPNext's own sidebar has none
 # the names the BPT sidebar uses (bpt/workspace_sidebar/bpt.json), so every sidebar calls a thing the same
 LABEL = {
-	"Workstation": "Stasiun (Workstation)", "Plant Floor": "BPT (Plant Floor)", "Workstation Type": "Tipe Stasiun",
-	"Downtime Entry": "Downtime", "Downtime Analysis": "Analisis Downtime", "Stock Projected Qty": "Stok Gudang",
-	"Stock Ledger": "Buku Stok", "Delivery Note": "DO (Delivery Note)", "Item": "Barang", "Warehouse": "Gudang",
-	"Customer": "Pelanggan",
+	"Workstation": "Daftar Stasiun", "Plant Floor": "Daftar BPT", "Workstation Type": "Tipe Stasiun",
+	"Downtime Entry": "Stasiun Berhenti", "Downtime Analysis": "Analisis Stasiun Berhenti", "Stock Projected Qty": "Stok Gudang",
+	"Stock Ledger": "Buku Stok", "Delivery Note": "Surat Jalan (DO)", "Item": "Barang", "Warehouse": "Gudang",
+	"Customer": "Pelanggan", "Stock Entry": "Stok Masuk & Keluar",
 }
 # sidebar icons (Lucide, frappe/public/icons/lucide/icons.svg); bpt.json uses the same ones
 IKON_MENU = {
@@ -930,7 +934,59 @@ def _sidebar_sistem():
 
 # Labels Frappe/ERPNext pass through __() that still name them; the site language is Indonesian.
 TERJEMAHAN = {
+	# the list Filter popover (Abel 2026-12-27): Frappe's id file reads "Aku S" for Is, "Suka" for Like
+	"Equals": "Sama dengan",
+	"Not Equals": "Tidak sama dengan",
+	"Like": "Mengandung",
+	"Not Like": "Tidak mengandung",
+	"In": "Salah satu dari",
+	"Not In": "Bukan salah satu dari",
+	"Is": "Terisi atau kosong",
+	"Greater Than": "Lebih dari",
+	"Less Than": "Kurang dari",
+	"Greater Than Or Equal To": "Minimal",
+	"Less Than Or Equal To": "Maksimal",
+	"Between": "Antara",
+	"Timespan": "Rentang waktu",
+	"Before": "Sebelum",
+	"After": "Setelah",
+	"On or Before": "Sampai dengan",
+	"On or After": "Mulai dari",
+	"Add a Filter": "Tambah filter",
+	"Clear Filters": "Hapus filter",
+	"Apply Filters": "Terapkan",
+	"No filters selected": "Belum ada filter",
+	"values separated by commas": "pisahkan dengan koma",
+	"use % as wildcard": "boleh sebagian kata",
+	"Edit Filter": "Ubah filter",
+	"Remove Filter": "Hapus filter ini",
+	"Clear all filters": "Hapus semua filter",
+	"Filters {0}": "Filter {0}",
+	"Set:Field value is set": "Terisi",
+	"Not Set:Field value is not set": "Kosong",
+	"Descendants Of": "Di bawah",
+	"Descendants Of (inclusive)": "Di bawah, termasuk dirinya",
+	"Not Descendants Of": "Bukan di bawah",
+	"Ancestors Of": "Di atas",
+	"Not Ancestors Of": "Bukan di atas",
+	"Last 7 Days": "7 hari terakhir",
+	"Last 14 Days": "14 hari terakhir",
+	"Last 30 Days": "30 hari terakhir",
+	"Last 90 Days": "90 hari terakhir",
+	"Last Week": "Minggu lalu",
+	"Last Month": "Bulan lalu",
+	"Last Quarter": "Kuartal lalu",
+	"Last Year": "Tahun lalu",
+	"Next 7 Days": "7 hari ke depan",
+	"Next 14 Days": "14 hari ke depan",
+	"Next 30 Days": "30 hari ke depan",
+	"Next Week": "Minggu depan",
+	"Next Month": "Bulan depan",
+	"Next Year": "Tahun depan",
 	"DRIVER": "AMT (truk agen)",  # Awak SPBE's stored role code (Abel 2026-12-23)
+	# the role as Desk shows it (Abel 2026-12-27): whole strings only, so "Pertamina MOR", "Admin Pertamina" and the
+	# company's name in a sentence stay; the role's record name is never renamed
+	"Pertamina": "Pertamina Pusat",
 	"Frappe Light": "Terang",
 	"Timeless Night": "Gelap",
 	"Frappe Framework": BRAND,
@@ -942,8 +998,16 @@ TERJEMAHAN = {
 	"Collapse": "Tutup sidebar",  # the sidebar toggle (Abel 2026-10-28); Frappe's id file says "Jatuh" (fall)
 	"Stock": "Persediaan",  # ERPNext's id file has it lowercase: the Stock sidebar header and desktop tile
 	"Manufacturing": "Stasiun",  # its tile and sidebar hold the stations; a BPT makes nothing (Jesse 2026-10-29)
-	"Dokumen SPA LO": "Master SPBE",  # its desktop tile and sidebar (Abel 2026-12-17: SPA/LO, companies, vehicles, crews);
-	# the record keeps its name: a renamed Desktop Icon or sidebar is a new record and migrate deletes the old one
+	# the lists' own titles, in the menu's words (Abel 2026-12-25; ERPNext's id file: Entri Persediaan, Nota Pengiriman;
+	# Workstation and Downtime Entry: translations/id.csv)
+	"Stock Entry": "Stok Masuk & Keluar",
+	"Delivery Note": "Surat Jalan",
+	"Perangkat Lokasi": "PC Lokasi",
+	"Baca Kamera": "Log Baca Kamera",
+	"Setelan Rilis": "Jadwal Update PC",
+	"Awak SPBE": "AMT SPBE",
+	"Override SPBE": "Truk Ditahan SPBE",
+	"Event Palang SPBE": "Catatan Palang SPBE",
 	"Warehouse": "Gudang",  # the id file leaves it in English: Gudang's list title and "Tambah Gudang"
 	"[Important] [AutoERP] Auto Reorder Errors": f"[Penting] [{BRAND}] Galat Pemesanan Ulang Otomatis",
 	"[Important] [ERPNext] Auto Reorder Errors": f"[Penting] [{BRAND}] Galat Pemesanan Ulang Otomatis",
@@ -973,10 +1037,13 @@ TERJEMAHAN = {
 	"Customer Primary Address": "Alamat Utama Pelanggan",
 	"Customer Primary Contact": "Kontak Utama Pelanggan",
 	# Dokumen SPBE's Select values, stored as the gate's English codes (Abel 2026-12-15; labels as Data Kendaraan's)
-	"OPEN": "Terbuka",
+	"OPEN": "Belum dipakai",  # Event Palang SPBE's OPEN is "Dibuka" (public/js/event_palang.js)
 	"IN_USE": "Sedang dipakai",
 	"CONSUMED": "Selesai",
 	"CANCELLED": "Batal",
+	"Cloud": "BPT Auto",  # sumber: stored values, sent on the wire, never renamed
+	"Manual gate": "Dibuat di gate",
+	"Belum dicek cloud": "Belum dicek",
 	"LPG_BULK": "LPG curah",
 	"LPG_3KG": "LPG 3 kg",
 	"LPG_5_5KG": "LPG 5,5 kg",
@@ -986,6 +1053,28 @@ TERJEMAHAN = {
 	"CYL": "tabung",
 	"IN_SITE": "Di dalam",  # Kunjungan SPBE's state: CANCELLED is now "Batal", so the other two follow
 	"COMPLETED": "Selesai",
+	# the other SPBE DocTypes' Select codes, in Kunjungan Truk's words (Abel 2026-12-25)
+	"Data sebelum SPA/LO cloud": "Dokumen lama, dibuat sebelum ada BPT Auto",  # spbe.ALASAN_LAMA
+	"RECEIVING": "Bongkar",
+	"DISPATCH": "Muat",
+	"SKID_TANK": "Skid tank",
+	"AGENT_TRUCK": "Truk agen",
+	"OWNER": "Milik sendiri",
+	"TRANSPORTER": "Transportir",
+	"AGENT": "Agen",
+	"ACTIVE": "Aktif",
+	"INACTIVE": "Nonaktif",
+	"BLOCKED": "Diblokir",
+	"LOST": "Hilang",
+	"REPLACED": "Diganti",
+	"ALLOW": "Diizinkan",
+	"REJECT": "Ditolak",
+	"IN": "Masuk",
+	"OUT": "Keluar",
+	"AUTO": "Otomatis",
+	"OVERRIDE": "Izin petugas",
+	"MANUAL": "Manual",
+	"POWER": "Listrik padam",
 }
 # Help menu items hidden on every site: Frappe's own, and the four upstream ERPNext adds (AutoERP ships none)
 BANTUAN_SEMBUNYI = ("About", "Frappe Support", "Documentation", "User Forum", "Frappe School", "Report an Issue")

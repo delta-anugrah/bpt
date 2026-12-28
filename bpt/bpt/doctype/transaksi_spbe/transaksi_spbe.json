@@ -120,7 +120,7 @@
   {
    "fieldname": "plate",
    "fieldtype": "Data",
-   "label": "Pelat",
+   "label": "Plat",
    "read_only": 1
   },
   {
@@ -132,7 +132,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-12-09 12:00:00.000000",
+ "modified": "2026-12-25 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Transaksi SPBE",

@@ -1,4 +1,4 @@
-# Manual test guide: site integration (site PCs, SPBE data, Data Kendaraan)
+# Manual test guide: site integration (site PCs, SPBE data, Kunjungan Truk)
 
 For Abel. Scope: bpt #41 (v0.0.29), #42 (v0.0.30), #44 (v0.0.31), #43 (hotfix), lokasi-lanjutan (v0.0.32, section 9); agen-lokasi #1, #2, #3, #4; spbe-gate #8.
 Time: about 120 to 150 minutes. Sections 1B, 2A and 9A each take 3 to 10 minutes on their own.
@@ -39,7 +39,7 @@ Short glossary:
 | Sections 2 (2A and 2B), 3, 4B, 5A, 6, 7B (browser), 8B, 9 | **MUST be off** |
 | Section 5B (the real spbe-gate) | running, but on port 8011 (`make up EDGE_PROCESS_PORT=8011`) |
 
-The reason: the bench socketio checks login against `127.0.0.1:8001`. If spbe-gate answers, live updates (Data Kendaraan, BPT Live) die. Two special cases:
+The reason: the bench socketio checks login against `127.0.0.1:8001`. If spbe-gate answers, live updates (Kunjungan Truk, BPT Live) die. Two special cases:
 
 | Test | Why spbe-gate must be off |
 | --- | --- |
@@ -604,7 +604,7 @@ cd $GATE && make down
 
 ---
 
-## 6. The Data Kendaraan page per role (bpt #44)
+## 6. The Kunjungan Truk page per role (bpt #44)
 
 A new page in Desk: pick one SPBE, see the latest 200 visits and its vehicles, live. It can be opened by System Manager, Pertamina, Pertamina MOR. BPT owners and operators do not have it.
 
@@ -642,7 +642,7 @@ cd $BENCH && bench --site bpt.localhost execute bpt.spbe.isi_uji --kwargs "{'kod
 $REPO/tools/masuk.sh pertamina@contoh.test
 ```
 
-2. In Desk, click the **Data Kendaraan** icon, or open `http://bpt.localhost:8001/desk/data-kendaraan`.
+2. In Desk, click the **Kunjungan Truk** icon, or open `http://bpt.localhost:8001/desk/data-kendaraan`.
 3. Pick `SPBE-UJI3`. Look at the visit table and the vehicle list.
 4. Leave the page open, and in another terminal add a new visit:
 
@@ -663,27 +663,27 @@ cd $BENCH && bench --site bpt.localhost execute bpt.spbe.isi_uji --kwargs "{'kod
 $REPO/tools/masuk.sh mor3@contoh.test
 ```
 
-8. Open Data Kendaraan, look at the contents of the SPBE choice.
+8. Open Kunjungan Truk, look at the contents of the SPBE choice.
 9. Account `pemilik@sumedang.test`:
 
 ```bash
 $REPO/tools/masuk.sh pemilik@sumedang.test
 ```
 
-10. Look for the Data Kendaraan icon, then open `http://bpt.localhost:8001/desk/data-kendaraan`.
+10. Look for the Kunjungan Truk icon, then open `http://bpt.localhost:8001/desk/data-kendaraan`.
 11. Repeat 9 and 10 for `operator@sumedang.test`.
-12. Account `Administrator` (`masuk.sh Administrator`), open Data Kendaraan.
+12. Account `Administrator` (`masuk.sh Administrator`), open Kunjungan Truk.
 
 **What you should see:**
 
 | Account | Result |
 | --- | --- |
-| `pertamina` | All SPBEs are in the choice. Columns: Plat, Perusahaan, Jenis, Status (Di dalam / Selesai / Batal), Masuk, Keluar, Dokumen, Hold/Override |
+| `pertamina` | All SPBEs are in the choice. Columns: Plat, Perusahaan, Jenis, Status (Di dalam / Selesai / Batal), Masuk, Keluar, Dokumen, Ditahan / Diizinkan |
 | `pertamina`, step 5 | The new visit appears within 5 seconds without a reload |
 | `pertamina`, step 6 | The status of the newest visit changes to **Selesai** within 5 seconds |
 | `pertamina`, company name | A name with `&` and quotes shows as plain text |
 | `mor3` | The choice has only MOR 3's SPBE (`SPBE-UJI3`), no `SPBE-UJI1` |
-| `pemilik@sumedang.test` | No Data Kendaraan icon. The direct URL goes back to the Desk home |
+| `pemilik@sumedang.test` | No Kunjungan Truk icon. The direct URL goes back to the Desk home |
 | `operator@sumedang.test` | Same: no icon, the URL goes back to the Desk home |
 | `Administrator` | All SPBEs are there |
 
@@ -1041,7 +1041,7 @@ Fill in the Hasil column: lulus / gagal (note the message) / dilewati (reason).
 | 23 | Pertamina: all SPBEs, live in 5 seconds, "Selesai" | 6B | yes | |
 | 24 | mor3: only MOR 3's SPBE | 6B | yes | |
 | 25 | Owner and operator: no icon, the URL goes back to the Desk home | 6B | yes | |
-| 26 | On-prem copy: Data Kendaraan filled (optional) | 6C | yes | |
+| 26 | On-prem copy: Kunjungan Truk filled (optional) | 6C | yes | |
 | 27 | The seven hotfix `_check`s pass | 7A | no | |
 | 28 | An operator of another BPT cannot read SMD's Jejak | 7B | no | |
 | 29 | The SMD retest form and Surat Jalan PDF stay normal | 7B | no | |

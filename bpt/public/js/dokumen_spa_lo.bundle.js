@@ -10,7 +10,8 @@ frappe.provide("bpt.dokumen");
 
 const LABEL = {
 	SPA: "SPA", LO: "LO",
-	OPEN: "Terbuka", IN_USE: "Sedang dipakai", CONSUMED: "Selesai", CANCELLED: "Batal",
+	OPEN: "Belum dipakai", IN_USE: "Sedang dipakai", CONSUMED: "Selesai", CANCELLED: "Batal",
+	Cloud: "BPT Auto", "Manual gate": "Dibuat di gate",
 	LPG_BULK: "LPG curah", LPG_3KG: "LPG 3 kg", LPG_5_5KG: "LPG 5,5 kg", LPG_12KG: "LPG 12 kg", LPG_50KG: "LPG 50 kg",
 	KG: "kg", CYL: "tabung",
 };
@@ -106,9 +107,8 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			<label>Jenis:<select class="form-control input-sm f-type"></select></label>
 			<label>Status:<select class="form-control input-sm f-status"></select></label>
 			<label>Sumber:<select class="form-control input-sm f-sumber"></select></label>
+			<label>Perlu dicek:<select class="form-control input-sm f-cek"></select></label>
 			${pilihUrut()}
-			<div class="fio-filter-ujung"><label class="centang"><input type="checkbox" class="f-belum"> Hanya belum lengkap</label>
-			<label class="centang"><input type="checkbox" class="f-bentrok"> Hanya bentrok</label></div>
 		</div>
 		<div class="galat fio-galat"></div>
 		<div class="fio-kartu">
@@ -125,7 +125,8 @@ bpt.dokumen.pasang = function (page, wrapper) {
 	};
 	isiPilih(".f-type", [["SPA", LABEL.SPA], ["LO", LABEL.LO]]);
 	isiPilih(".f-status", ["OPEN", "IN_USE", "CONSUMED", "CANCELLED"].map((k) => [k, LABEL[k]]));
-	isiPilih(".f-sumber", [["Cloud", "Cloud"], ["Manual gate", "Manual gate"], ["Simulasi mySAP", "Simulasi mySAP"], ["Import Excel", "Import Excel"]]);
+	isiPilih(".f-sumber", [["Cloud", lbl("Cloud")], ["Manual gate", lbl("Manual gate")], ["Simulasi mySAP", "Simulasi mySAP"], ["Import Excel", "Import Excel"]]);
+	isiPilih(".f-cek", [["belum", "Belum lengkap"], ["bentrok", "Nomor ganda"]]);
 	let namaSpbe = {};
 	frappe.call({
 		method: "frappe.client.get_list", silent: true,
@@ -134,6 +135,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			const l = r.message || [];
 			namaSpbe = Object.fromEntries(l.map((s) => [s.name, s.nama_spbe]));
 			isiPilih(".f-spbe", l.map((s) => [s.name, s.nama_spbe]));
+			isi.find(".f-spbe").closest("label").toggle(l.length > 1); // one SPBE: nothing to choose
 		},
 		error: () => tampil("Daftar SPBE belum bisa dimuat."),
 	});
@@ -153,7 +155,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 
 	let mulai = 0;
 	let giliran = 0;
-	const kolom = ["Dokumen", "SPBE / Perusahaan", "Plat", "Muatan", "Berlaku", "Status", "Sumber", ""];
+	const kolom = ["Dokumen", "SPBE / Perusahaan", "Truk / Muatan", "Berlaku", "Status", ""];
 
 	function sel(tr, v, kelas) {
 		const td = tr.insertCell();
@@ -186,7 +188,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		for (const b of baris) {
 			const tr = badan.insertRow();
 			hapus.sel(tr, b.name);
-			// the document cell: number, its type under it, then its notes (clash, gate edit, reason)
+			// the document cell: number, its type and source under it, then its notes (clash, gate edit, reason)
 			const dok = el("div");
 			// the number may break after a "/" only (<wbr>: nothing extra when it is copied), never inside its digits
 			const nomor = el("div", "nomor fio-utama");
@@ -198,6 +200,10 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			dok.appendChild(nomor);
 			const jenis = el("div", "jenis");
 			jenis.appendChild(status(lbl(b.type) || "Jenis belum dipilih", b.type === "SPA" ? "info" : "netral", true));
+			// where it came from, and who made it (a simulation's or import's maker is only in the tooltip: the line stays one)
+			const sumber = el("span", "fio-kecil sumber", [lbl(b.sumber), b.sumber === "Cloud" && b.dibuat_oleh].filter(Boolean).join(", "));
+			if (b.dibuat_oleh) sumber.title = `Dibuat oleh ${b.dibuat_oleh}`;
+			jenis.appendChild(sumber);
 			dok.appendChild(jenis);
 			const ket = el("div", "ket");
 			// an Excel draft: the gate does not get it until Lengkapi fills what it lacks
@@ -206,26 +212,26 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				ket.appendChild(el("span", "alasan kurang", pesanKurang(b.kurang)));
 			}
 			if (b.bentrok_dengan) {
-				ket.appendChild(status("Bentrok", "negatif", true));
+				ket.appendChild(status("Nomor ganda", "negatif", true));
 				const a = el("a", "", "Lihat dokumen lain");
 				a.href = `/desk/dokumen-spbe/${encodeURIComponent(b.bentrok_dengan)}`;
 				ket.appendChild(a);
 			}
 			if (b.diubah_di_gate) ket.appendChild(status("Diubah di gate", "kritis", true));
 			const teks = b.alasan_batal || b.alasan;
-			if (teks) ket.appendChild(el("span", "alasan", teks));
+			if (teks) ket.appendChild(el("span", "alasan", `Alasan: ${teks}`));
 			if (ket.childNodes.length) dok.appendChild(ket);
 			sel(tr, dok, "kol-dok");
 			sel(tr, dua(b.spbe_nama, b.company_name), "kol-spbe");
-			sel(tr, b.plate, "tanggal");
-			// product, then its quantity under it ("–" when none)
-			sel(tr, dua(lbl(b.product), b.qty ? `${frappe.format(b.qty, { fieldtype: "Float" }, { only_value: true })} ${lbl(b.uom)}` : "–"), "tanggal");
+			// the plate, then the load under it
+			const jumlah = b.qty ? `${frappe.format(b.qty, { fieldtype: "Float" }, { only_value: true })} ${lbl(b.uom)}` : "";
+			sel(tr, dua(b.plate, [lbl(b.product), jumlah].filter(Boolean).join(", ")), "tanggal");
 			sel(tr, dua(waktu(b.valid_from), b.valid_to ? `s.d. ${waktu(b.valid_to)}` : ""), "tanggal");
 			sel(tr, status(lbl(b.status), NADA_STATUS[b.status] || "netral"));
-			sel(tr, dua(b.sumber, b.dibuat_oleh));
 			const aksi = el("span", "aksi");
 			for (const a of AKSI.filter((x) => x.tampak(b))) {
 				const tombol = el("button", `fio-tombol kecil ${a.kelas}`, a.nama);
+				tombol.title = a.nama; // Riwayat and Batalkan show their icon only (fiori_dokumen.bundle.css)
 				tombol.onclick = () => a.jalan(b);
 				aksi.appendChild(tombol);
 			}
@@ -236,20 +242,25 @@ bpt.dokumen.pasang = function (page, wrapper) {
 	const hapus = alatHapus({
 		judul: isi.find(".jumlah"),
 		pesan: (_, nama) =>
-			`${nama.length} dokumen akan dihapus, dan yang masih Terbuka juga hilang dari tablet gate sesudah sinkron berikutnya. Dokumen yang sedang dipakai atau sudah selesai tetap tercatat di tablet.`,
+			`${nama.length} dokumen akan dihapus, dan yang belum dipakai juga hilang dari tablet gate setelah datanya diperbarui. Dokumen yang sedang dipakai atau sudah selesai tetap tercatat di tablet.`,
 		sesudah: () => muat(false),
 	});
+
+	// the list's filters, for the list and its download
+	function saringan() {
+		const q = (s) => isi.find(s).val() || null;
+		return {
+			spbe: q(".f-spbe"), jenis: q(".f-type"), status: q(".f-status"), sumber: q(".f-sumber"),
+			bentrok: q(".f-cek") === "bentrok" ? 1 : 0, belum: q(".f-cek") === "belum" ? 1 : 0,
+			cari: (isi.find(".f-cari").val() || "").trim() || null, urut: q(".f-urut") || "baru",
+		};
+	}
 
 	function muat(tambah) {
 		if (!tambah) mulai = 0;
 		const nomor = ++giliran;
-		const q = (s) => isi.find(s).val() || null;
 		if (!tambah) isi.find(".bungkus").html('<div class="fio-kosong">Memuat…</div>');
-		return panggil("bpt.dokumen_spbe.daftar", {
-			spbe: q(".f-spbe"), jenis: q(".f-type"), status: q(".f-status"), sumber: q(".f-sumber"),
-			bentrok: isi.find(".f-bentrok").prop("checked") ? 1 : 0, belum: isi.find(".f-belum").prop("checked") ? 1 : 0,
-			cari: (isi.find(".f-cari").val() || "").trim() || null, mulai, urut: q(".f-urut") || "baru",
-		}).then(
+		return panggil("bpt.dokumen_spbe.daftar", { ...saringan(), mulai }).then(
 			(r) => {
 				if (nomor !== giliran) return;
 				tampil("");
@@ -262,7 +273,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 					const alat = isi.find(".dok-alat").empty();
 					if (sim.length) $('<button class="fio-tombol simulasi"></button>').text("Simulasi mySAP").on("click", simulasi).appendTo(alat);
 					if (bisaBuat) $('<button class="fio-tombol impor"></button>').text("Import Excel").on("click", impor).appendTo(alat);
-					if (bisaBuat) $('<button class="fio-tombol utama buat"></button>').text("+ Buat SPA/LO").on("click", buat).appendTo(alat);
+					if (bisaBuat) $('<button class="fio-tombol utama buat"></button>').text("Buat SPA/LO").on("click", buat).appendTo(alat);
 				}
 				if (!tambah) hapus.mulai(r.bisa_hapus, "dokumen");
 				gambar(r.baris, tambah);
@@ -275,23 +286,10 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			(m) => nomor === giliran && (isi.find(".bungkus").empty(), isi.find(".jumlah").text("Dokumen"), tampil(m))
 		);
 	}
-	isi.find("select, .f-bentrok, .f-belum").on("change", () => muat(false));
-	const pilihanTeks = (s) => isi.find(`${s} option:selected`).text();
+	isi.find("select").on("change", () => muat(false));
 	bpt.unduh.pasang(isi.find(".dok-unduh"), {
-		judul: () => "Dokumen SPA LO",
-		tabel: () => isi.find(".bungkus table")[0],
-		// every page of the list first, not only the ones shown (5000 at most, bpt.unduh.MAKS_BARIS)
-		siapkan: async () => {
-			while (isi.find(".lagi button").length && mulai < 5000) {
-				const n = mulai;
-				await muat(true);
-				if (mulai <= n) throw new Error("muat"); // a failed read moves nothing: stop, never a request loop
-			}
-		},
-		keterangan: () => [
-			["SPBE", pilihanTeks(".f-spbe")], ["Jenis", pilihanTeks(".f-type")], ["Status", pilihanTeks(".f-status")],
-			["Sumber", pilihanTeks(".f-sumber")], ["Cari", isi.find(".f-cari").val()],
-		].filter(([, v]) => v && v !== "Semua").map(([k, v]) => `${k}: ${v}`).join(" · ") || "Semua dokumen",
+		laporan: () => "dokumen",
+		saringan,
 	});
 	// search as the admin types, once it pauses
 	let tundaCari;
@@ -425,7 +423,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 					const kotak = el("div", "entri");
 					const kepala = el("div", "kepala");
 					kepala.appendChild(el("span", "kapan", waktu(x.waktu)));
-					kepala.appendChild(x.asal === "Gate" ? status("Diubah di gate", "kritis", true) : status("di cloud", "info", true));
+					kepala.appendChild(x.asal === "Gate" ? status("Diubah di gate", "kritis", true) : status("di BPT Auto", "info", true));
 					kotak.appendChild(kepala);
 					for (const [l, v] of [["Oleh", x.oleh || "-"], ["Alasan", x.alasan || "-"]]) {
 						const p = el("div", "pasang");
@@ -450,12 +448,13 @@ bpt.dokumen.pasang = function (page, wrapper) {
 	}
 
 	function buat() {
+		const spbe = Object.entries(namaSpbe), satu = spbe.length === 1 ? spbe[0] : null; // one SPBE: picked, not asked
 		let master = { perusahaan: [], kendaraan: [] };
 		const f = (fieldname, fieldtype, label, extra = {}) => ({ fieldname, fieldtype, label, ...extra });
 		const d = new frappe.ui.Dialog({
-			title: "Buat dokumen SPA/LO",
+			title: frappe.utils.escape_html(satu ? `Buat dokumen SPA/LO: ${satu[1]}` : "Buat dokumen SPA/LO"),
 			fields: [
-				f("spbe", "Select", "SPBE", { reqd: 1, options: opsi(Object.entries(namaSpbe)), onchange: () => pilihSpbe() }),
+				f("spbe", "Select", "SPBE", { reqd: 1, options: opsi(spbe), default: satu?.[0], hidden: satu ? 1 : 0, onchange: () => pilihSpbe() }),
 				f("type", "Select", "Jenis", { reqd: 1, options: opsi([["LO", "LO"], ["SPA", "SPA"]]), default: "LO", onchange: () => atur() }),
 				f("number", "Data", "Nomor dokumen", { reqd: 1 }),
 				// both wait for the SPBE: their options are that SPBE's companies and vehicles
@@ -464,7 +463,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				f("product", "Select", "Produk", { reqd: 1, options: opsi(PRODUK.filter(([k]) => k !== "LPG_BULK")) }),
 				f("qty", "Float", "Jumlah (boleh kosong)"),
 				f("valid_from", "Datetime", "Berlaku mulai", { reqd: 1, default: frappe.datetime.now_datetime() }),
-				f("valid_to", "Datetime", "Berlaku sampai", { reqd: 1, default: frappe.datetime.add_days(frappe.datetime.now_datetime(), 3) }),
+				f("valid_to", "Datetime", "Berlaku sampai", { reqd: 1, default: `${frappe.datetime.add_days(frappe.datetime.get_today(), 3)} 23:59:00` }),
 				f("galat", "HTML"),
 			],
 			primary_action_label: "Buat dokumen",
@@ -517,6 +516,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		}
 		d.show();
 		atur();
+		if (satu) pilihSpbe();
 	}
 
 	// Import Excel (Abel 2026-12-22): an xlsx or csv from mySAP. Every row is taken; one the gate cannot use yet comes in
@@ -528,12 +528,12 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		let peta = null; // the admin's mapping, null = the server's proposal
 		let giliranPratinjau = 0;
 		const d = new frappe.ui.Dialog({
-			title: "Import Excel SPA/LO",
+			title: frappe.utils.escape_html(spbe.length === 1 ? `Import Excel SPA/LO: ${spbe[0][1]}` : "Import Excel SPA/LO"),
 			size: "extra-large",
 			fields: [
 				{
 					fieldname: "spbe", fieldtype: "Select", label: "SPBE", reqd: 1, options: opsi(spbe),
-					default: spbe.length === 1 ? spbe[0][0] : undefined, read_only: spbe.length === 1 ? 1 : 0,
+					default: spbe.length === 1 ? spbe[0][0] : undefined, hidden: spbe.length === 1 ? 1 : 0,
 					onchange: () => berkas && pratinjau(),
 				},
 				{
@@ -608,7 +608,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		function gambarPeta(r) {
 			const tempat = d.get_field("peta").$wrapper.empty();
 			const g = el("div", "bpt-dok-peta");
-			g.appendChild(el("div", "label", "Kolom berkas untuk tiap data:"));
+			g.appendChild(el("div", "label", "Pilih kolom Excel untuk tiap data:"));
 			for (const { field, label } of r.field) {
 				const l = el("label", "", `${label}${field === "number" ? " (wajib)" : ""}`);
 				const s = document.createElement("select");
@@ -684,14 +684,14 @@ bpt.dokumen.pasang = function (page, wrapper) {
 	// number from Master SPBE and only for the SPBEs it offers (`bisa_simulasi`)
 	function simulasi() {
 		const d = new frappe.ui.Dialog({
-			title: "Simulasi mySAP",
+			title: frappe.utils.escape_html(simulasiSpbe.length === 1 ? `Simulasi mySAP: ${simulasiSpbe[0].nama}` : "Simulasi mySAP"),
 			fields: [
-				{ fieldname: "spbe", fieldtype: "Select", label: "SPBE", reqd: 1, options: opsi(simulasiSpbe.map((s) => [s.name, s.nama])), default: simulasiSpbe[0]?.name },
+				{ fieldname: "spbe", fieldtype: "Select", label: "SPBE", reqd: 1, options: opsi(simulasiSpbe.map((s) => [s.name, s.nama])), default: simulasiSpbe[0]?.name, hidden: simulasiSpbe.length === 1 ? 1 : 0 },
 				{ fieldname: "spa", fieldtype: "Int", label: "Jumlah SPA (LPG curah, 0-10)", default: 0 },
 				{ fieldname: "lo", fieldtype: "Int", label: "Jumlah LO (tabung, 0-10)", default: 1 },
 				{
 					fieldname: "catatan", fieldtype: "HTML",
-					options: '<div class="text-muted small">Perusahaan, kendaraan dan nomor diambil acak dari Master SPBE. Dokumen ini berlaku di gate seperti dokumen asli, selama 3 hari.</div>',
+					options: '<div class="text-muted small">Perusahaan, kendaraan dan nomor diambil acak dari Data SPBE. Dokumen ini berlaku di gate seperti dokumen asli, selama 3 hari.</div>',
 				},
 				{ fieldname: "galat", fieldtype: "HTML" },
 			],

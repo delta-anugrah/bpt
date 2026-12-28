@@ -99,7 +99,7 @@ date and UTC badge for one of WIB, WITA and WIT, plus all three. It shows WIB by
 region (the province's zone, `zonaProv`) or a MOR card shows that zone. Tapping a MOR
 (card or region, or zooming in) flies the camera into it: only its BPTs show (`bpt_lintang`/`bpt_bujur`), each a dot in a white
 ring, PERTA blue unless it has an automation level (Automation level, below) (the code sits in a hidden `<b>` the tests read). Hovering a dot shows its card above it
-(name, area, date, tabung, lolos, afkir; no button, `pointer-events:none`); a click on the dot enters (Jesse 2026-10-22: no
+(name, area, date, tabung, lolos, afkir (BPT Live and its map keep the word "Lolos" while reports say "Lulus" since 2026-12-25: `twin.js` is generated and its source is not on Abel's Mac; change them all together); no button, `pointer-events:none`); a click on the dot enters (Jesse 2026-10-22: no
 permanent card, "make it all the same"). Kembali or scrolling out flies back. The map header has a name search
 (`.cari`, hidden at ≤760 px): up to 8 matching pins (a MOR user: its own MOR), ↑/↓/Enter/Esc, and picking one dives into its
 twin; the header is a static shell so the search keeps its text (`isi()` writes only `.t` and `.ks`).
@@ -224,7 +224,8 @@ only, no identification ("timbangan doang, gaada id; cuman before and after kg";
 ("org ketok-ketok") and a water basin on the conveyor for the leak test, like the BPT's. Page `spbe-live`
 (`bpt/bpt/page/spbe_live/`), `public/js/spbe_live.bundle.js`, twin `public/js/spbe_live/twin_spbe.js`: hand-written, edited
 directly (no standalone, no port, not under the generated-file hook). It opens on BPT Live's map of Indonesia (`peta.js` with `jenis: 'SPBE'`, `angka: false`: the pins and cards
-carry names and counts only), always, even with one SPBE (Abel 2026-11-30); the first view loads under BPT Live's PERTA
+carry names and counts only); a user who sees one SPBE (its owner, operator or Admin) skips the map and lands in that SPBE's
+twin, and its Kembali leaves SPBE Live (Abel 2026-12-27; the map always, until then); the first view loads under BPT Live's PERTA
 PAS mark (`bpt_live/awan.js`, shared) until the list is in and the map has drawn (`peta.siap`, 15 s cap), and the list is
 read through the request's own promise, so a 401/403 or a handled exception shows "SPBE Live belum bisa dimuat." instead of
 a blank page that needed a refresh, and the next show tries again (Abel 2026-12-01). `tampil` takes a null
@@ -233,7 +234,7 @@ came in, the real cause of that blank page, v0.0.56). A pin dives into that SPBE
 Live, and a twin back to the map or the header's picker go under it too (`lewatAwan`, Abel 2026-12-01); a Kembali
 card goes back up (twin to map, MOR to Indonesia, then the previous Desk page, or the Desk home when opened directly;
 presses queued one level each as on BPT Live), `?plant_floor=` opens a twin directly, and
-a Pertamina MOR user starts in its MOR. In the twin, with 2+ SPBEs a picker in the header. It mounts like the BPT twins (`mount(host, opt)` → `pause`, `resume`, `dispose`; shadow root; sized by its host).
+a Pertamina MOR user starts in its MOR. In the twin, with 2+ SPBEs a picker in the header (at 760 px and below it replaces the site card, 2026-12-26: both did not fit). It mounts like the BPT twins (`mount(host, opt)` → `pause`, `resume`, `dispose`; shadow root; sized by its host).
 The camera starts from the south-west front, wide enough for the building, the storage tank and the gate (Pengisian's station view frames the whole row from inside the loop, `lihat`), so the name board reads; a "Stasiun" list on the left (each station with a
 live figure and the pin's number) flies to a station like its pin; the stations are numbered pins as on the BPT twins, 1-7 in
 `STASIUN_STD` order (`no`; the standard site's pins are G1, G2, 1-7, T; Ujung Berung's `STASIUN_UJB` are P, K, TP, G1, 1-7, T, B, AC, with no G2: its bullet below; the gate's G1 Gate SPBE (one gate for in and out since 2026-12-08) and G2 Pos Gate Keeper (standard site only) in blue, T Tangki Timbun green), green auto and yellow manual, the name only on hover or while the station is chosen (Abel 2026-12-01); it and the scale panel fold to their heading (the viewer's choice kept in
@@ -296,8 +297,8 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   truck moves in the yard at a time (`halamanSibuk`), so a truck checked in waits at the closed barrier and a done
   truck waits at its dock. Meanwhile nothing is
   unloaded or loaded (the load lines wait at their end). The Gate panel (top right, above the scales, folds like them):
-  Masuk's steps (or "Truk menunggu giliran lajur"), Keluar, the logbook's last 5 visits (plate, in → out or "di dalam"); plates and drivers'
-  names are made up (SIMULASI). KPIs add Truk di dalam, HOLD di gate, Tangki timbun; the station list moves below the KPI
+  Masuk's steps (or "Truk menunggu giliran lajur"), Keluar, the "Riwayat Kendaraan" logbook's last 5 visits (plate, in → out or "di dalam"); plates and drivers'
+  names are made up (SIMULASI). KPIs add Truk di dalam, Ditahan di gate, Tangki timbun; the station list moves below the KPI
   cards however many rows they wrap to.
 - **Flow rules** (each one fixed a stall or a wrong number the soak found; a fill takes 6-8 s). The chain runs at 0,5 m/s.
   Each fill operator carries every cylinder by hand (Abel 2026-11-30: nothing flies) and stays in front of its own two fillers
@@ -340,17 +341,18 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
 - **Test hooks.** `bpt.spbe_live.twin` is the open twin; `_langkah(seconds)` runs the sim at once and `_uji()` says where the
   cylinders are (each fill operator's task and step, `tanpaSegel`: cylinders on the load lines not yet tapped, `stat.kosongLewat`,
   `stat.putarIsi`: the fill operators' total turning, `stat.tungguMaks`/`tungguLama`: their longest wait and waits over 8 s, `stat.masukGate`/`keluarGate`/`hold`: the gate's passes and holds) and each truck's state (the trips above) (`tools/spbe_live_desk.mjs`'s 30-minute soak). `_keadaan()` gives the counters, each truck's state, the gate keeper's step (`penjaga`, Ujung Berung only) and the exit's `langkah`.
-- **Laporan SPBE** (Abel 2026-11-30): page `laporan-spbe` (`bpt/bpt/page/laporan_spbe/`), its own desktop icon and sidebar
-  (`laporan_spbe.json`; SPBE Live hides every sidebar),
+- **Laporan SPBE** (Abel 2026-11-30): page `laporan-spbe` (`bpt/bpt/page/laporan_spbe/`), in SPBE's sidebar (its own
+  icon and sidebar until 2026-12-25, when SPBE Live began to show the sidebar: `wrapper.fit` follows it by a `ResizeObserver`, and
+  below 768 px a Menu button, `.buka-menu`, opens it),
   `bpt/spbe_laporan.py` (`hari`, `data`, `situs`, `_check`). A daily recap of the PERTA PAS scales per SPBE from sample figures (DATA
-  CONTOH, nothing stored; its table has Unduh Excel/PDF, marked DATA CONTOH, `bpt/unduh.py`), fixed per SPBE and day (crc32 seed), in line with the twin's rates (empties under 4,95 kg 2-4 %,
+  CONTOH, nothing stored; Unduh gives a full Excel/PDF report, marked DATA CONTOH, `bpt/laporan_layar.py`), fixed per SPBE and day (crc32 seed), in line with the twin's rates (empties under 4,95 kg 2-4 %,
   short fills 3-6 %, leaks a few in a thousand, Sundays about 60 %); no ID, so totals and averages only. `data` and `situs` (SPBE Live's list of SPBEs, with `nonaktif`)
   are behind Setelan Akses `spbe_live` like the twin (`peran.METODE_FITUR`, `akses.HALAMAN_FITUR`). A range the page can send is fixed, never refused (no
   error dialog on a kept screen): reversed dates swapped, cut to 92 days and 5,000 rows (`BARIS_MAKS`, 600 SPBEs planned);
   the SPBEs are the user's own readable SPBE Plant Floors, none without a Plant Floor read (Setelan Akses `spbe` off). Check: `bench --site bpt.localhost execute bpt.spbe_laporan._check`; browser:
   `tools/spbe_live_desk.mjs`. Layout (Abel 2026-12-19, Fiori): Dari, Sampai and SPBE are plain inputs in the page body
   (`.fio-filter`), not `page.add_field`, whose placeholder covered the select; six KPI tiles from `data`'s rows, then the
-  chart in its own card, then the table.
+  chart in its own card, then the table. A user with one SPBE has it picked, with no "Semua SPBE" (Abel 2026-12-27) and no SPBE select (2026-12-28).
 
 ## Jesse's layout rules (the sites, stations and what is real are in CLAUDE.md)
 

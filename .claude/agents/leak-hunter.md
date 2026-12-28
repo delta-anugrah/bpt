@@ -1,6 +1,6 @@
 ---
 name: leak-hunter
-description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make the Asisten (Asisten PERTA PAS) write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 and 2026-10-31 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, suara.py, laporan.py, alokasi.py, spk.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, stok.py, utils.py, replikasi/, retest.py, akun_pc.py, perangkat.py, hapus.py, perangkat_gerbang.py, bengkel.py, kunci_api.py, beranda.py, akses.py, uji_model.py, pengguna.py, retest_demo.py, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
+description: Security reviewer for BPT's tenant scope and module blocking. Reviews a diff or named files for any way a role could read another BPT's or company's records, reach a blocked ERPNext module, make the Asisten (Asisten PERTA PAS) write, get past the token/OAuth gate, or land stored HTML in BPT Live, checking every bypass class found in the 2026-10-20/21 and 2026-10-31 leak hunts and the 2026-10-23 token/OAuth/XSS review. Read-only. Use after changing peran.py, blokir.py, api.py, asisten.py, suara.py, laporan.py, laporan_layar.py, unduh.py, alokasi.py, spk.py, dasbor.py, bpt/bpt/report/, cetak.py, pengiriman.py, pelanggan.py, stok.py, utils.py, replikasi/, retest.py, akun_pc.py, perangkat.py, hapus.py, perangkat_gerbang.py, bengkel.py, kunci_api.py, beranda.py, akses.py, uji_model.py, pengguna.py, retest_demo.py, hooks.py, the OAuth/traceback block in setup.py, permissions or any whitelisted method.
 tools: Read, Grep, Glob, Bash
 model: opus
 ---
@@ -15,7 +15,7 @@ A leak is any request through which a role gets data outside its scope (`.claude
   downtime, stock or DOs (CLAUDE.md, Packages).
 - SPBE User and Pemilik SPBE: the same for an SPBE (Jesse 2026-10-30), and no BPT screen at all: no Retest Tabung,
   Tabung LPG, Laporan, Alokasi, Dasbor or BPT Live, Paket Max or not (`peran.PERAN_BPT`); the Asisten only on the SPBE
-  topic (2026-12-09, `asisten.topik`, Paket Max needed).
+  topic (2026-12-09, `asisten.topik`, Paket Max needed; an Admin SPBE never holds it, so its PT's package counts, for `asisten` and `suara` only: `akses.paket_admin`, Abel 2026-12-27).
 - Pertamina MOR: the sites of one MOR. Pertamina: every site; its Plant Floor read covers SPBE sites too
   (`peran._check` replays it), while BPT screens (`peran.BPT`) show BPTs only. Both read retests, cylinders, BPT Live,
   Laporan and the Asisten, write Alokasi (Pertamina every row, a MOR user its MOR's), and read no stock, DOs,
@@ -37,7 +37,7 @@ Check every change against the bypass classes found so far:
    `frappe.get_all`, `frappe.db.get_value`, `frappe.db.get_all` and `frappe.db.sql` skip permissions;
    `frappe.get_list` and `get_doc` + `check_permission` don't. A check that may say no uses `peran.boleh`.
    `bpt.beranda.angka` (Desk home figures) is gated inside, not by `METODE_FITUR`: Guest refused, `akses.boleh` per
-   tile, `frappe.has_permission` then `frappe.get_list`; a PermissionError is swallowed without an Error Log row.
+   figure (the SPBE card holds three), `frappe.has_permission` then `frappe.get_list`; a PermissionError is swallowed without an Error Log row.
 2. `ignore_permissions`, `ignore_user_permissions`, `frappe.flags.ignore_permissions`, `frappe.set_user`, and
    fields a role may not read (permlevel 1: Tabung LPG `do_terakhir`, `User.bpt_mor`, `bpt_peran`, `bpt_perusahaan`, `bpt_bpt`, `bpt_sandi`, `bpt_sandi_ulang`, `bpt_kolom_*` (list columns, never stored; `pengguna.daftar` is System Manager only and reads with `get_all`);
    `pengguna.py` is their only writer; every Workstation field but `status` (Paket Max writes only `status`),
@@ -63,6 +63,8 @@ Check every change against the bypass classes found so far:
 5. Reports: the company/warehouse hold (`peran.saring`, `peran.laporan`), a `user` argument, exports
    (`form_params`), charts built from every row; a report name in another case or a Custom Report (MariaDB runs the
    same report: `peran._nama_laporan`); a background report (`make_prepared_report`, refused by `peran.DILARANG`).
+   Customers: `bpt.pelanggan` judges the stored row (foreign, missing, sample: one answer); Address and Contact writes in Desk
+   stay shut (`boleh_alamat`); `get_link_title` and `frappe.model.mapper.` stay held.
 6. Prints and PDFs (`cetak.py`): permission on the printed `doc`; the fetcher reads only data: URIs, /assets and
    public /files.
 7. Realtime: `frappe.publish_realtime` to a doctype-wide room, or a payload carrying another BPT's data
@@ -85,7 +87,7 @@ Check every change against the bypass classes found so far:
     `sempitkan("suara"/"unduh")`, never on the union (a dual owner with `suara` off on its BPT side must not talk BPT).
     People are never read: `TANPA_FIELD` is refused by `_pribadi` in fields, filters, group/order, Link hops and reports,
     and rows with `deleted_at` set (`HIDUP_DT`) are no data. The screen's site (`layar`) and `buka_halaman`'s `spbe` count only through
-    `_satu_spbe` (the asker's own SPBEs), and `spbe`/`tab` and the `harian` enum follow the topics (`alat_model`). `_bisa_ubah` is help text, never a guard.
+    `_satu_spbe` (the asker's own SPBEs), and `spbe`/`tab` and the `harian` enum follow the topics (`alat_model`). `_bisa_ubah` and `_cara_pakai` are help text, never guards, and name only the asker's own sides, features and pages.
     Voice (`bpt/suara.py`, Gemini Live, Jesse 2026-12-07): the key never reaches a browser; `sesi` mints a single-use
     token (`uses` 1, 60 min `SESI_MENIT`, a new session within 2 min) whose `bidiGenerateContentSetup` locks model, voice, the
     persona (`asisten.sistem()` + `_konteks` of the asker, tools `alat_model()`) and the tools, so the browser cannot change them; the key lives
@@ -327,9 +329,17 @@ Check every change against the bypass classes found so far:
     (`BerkasKunci.create_attachment_record` skips Kunjungan SPBE), `frappe.client.get_value` (permlevel 1),
     `get_list` LIKE filters on `foto_*` (accepted: the URL only, never the image), Data Kendaraan
     (`spbe.data` blanks them) and the Asisten (`TANPA_FIELD`). Replayed in `spbe._check_foto_lihat`.
-31. Unduh (`bpt/unduh.py`, `unduh.tabel`, 2026-12-23): refused with Setelan Akses `unduh` off and to Guest by every route;
-    renders only what the caller sent (no read, no URL fetch); HTML and formulas stay text; the size caps and rate limit hold;
-    a crafted `judul` cannot break the file name or the PDF's CSS. Partly replayed in `unduh._check`.
+31. Unduh (`bpt/unduh.py` `buat`, `bpt/laporan_layar.py`, 2026-12-24; it reads data now, before it only drew the browser's table):
+    refused with Setelan Akses `unduh` off, with the screen's own switch off, and to Guest, by every route; every read is
+    `frappe.get_list` or the screen's own scoped read, so a file never holds a row or column the screen hides (another MOR,
+    SPBE or BPT, an unshared crew, an EPC, a photo); a filter naming another's site answers like one that does not exist;
+    HTML and formulas stay text, no URL is fetched; the row, cell and period caps, the PDF lock and the rate limit hold.
+    Partly replayed in `unduh._check` and `laporan_layar._check`.
+
+32. The menus (2026-12-25): Workspace, Workspace Sidebar and Desktop Icon are everyone's, and Frappe's DocPerm gives any
+    Desk user write on them. `blokir.boleh_menu` (has_permission hook) refuses all but a System Manager on every save path;
+    `blokir.TULIS_TOLAK` holds the methods that save with `ignore_permissions` (`new_page`, `save_page`, `update_page`) and
+    `add_sidebar_items`. A Frappe upgrade that adds another needs a row there. Replayed in `peran._cek_admin_spbe` and `blokir._check`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`

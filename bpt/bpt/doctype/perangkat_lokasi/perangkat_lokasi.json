@@ -2,7 +2,7 @@
  "actions": [],
  "autoname": "PL-.#####",
  "creation": "2026-11-14 12:00:00.000000",
- "description": "PC di lokasi (PC BPT atau PC SPBE): identitasnya dibuat di cloud lewat kode aktivasi. Baris hanya diubah oleh sistem.",
+ "description": "PC di lokasi (PC BPT atau PC SPBE): identitasnya dibuat di BPT Auto lewat kode aktivasi. Baris hanya diubah oleh sistem.",
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
@@ -252,7 +252,7 @@
  "in_create": 1,
  "issingle": 0,
  "links": [],
- "modified": "2026-12-24 12:00:00.000000",
+ "modified": "2026-12-25 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Perangkat Lokasi",

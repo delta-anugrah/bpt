@@ -286,6 +286,7 @@ bpt.live.halaman = (host) => {
 				<div class="isi"><div class="gulir" title="Klik untuk memperbesar"><img class="foto" alt="Foto panorama tabung"></div><div class="ket"><div><div class="lbl">No. Seri (Kamera)</div><div class="seri"></div></div>
 				<span class="chip"></span><div class="lbl prod"></div></div><div class="bawah"><span class="thumbs"></span>
 				<button type="button" class="buka">Buka retest</button></div></div>`;
+			bpt.ikon.pasang(k, ".buka");
 			k.querySelector(".kep").onclick = () => k.classList.toggle("lipat", (kameraLipat = !kameraLipat));
 			r.append(k);
 		}

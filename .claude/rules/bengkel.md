@@ -17,10 +17,14 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
 ## Where
 
 - Page `bengkel` (`/desk/bengkel`, roles System Manager; `bpt/bpt/page/bengkel/`), drawn by
-  `public/js/bengkel.bundle.js`. Shown as "Lokasi" (title, Developer sidebar section and link; Abel 2026-12-18: "Bengkel" read as BPT only), the route stays `bengkel`. It sits in the Developer sidebar (section Lokasi, since 2026-11-19;
+  `public/js/bengkel.bundle.js`. Shown as "Lokasi" (title, Developer sidebar section and link; Abel 2026-12-18: "Bengkel" read as BPT only), the route stays `bengkel`. It sits in the Developer sidebar (group Lokasi & PC, since 2026-11-19;
   `blokir.DEVELOPER_MODE`: sumber only) and opens in mode sumber only (`blokir.HALAMAN_MODE`; `HALAMAN_PERAN` keeps
   it in the boot of Administrator and of a System Manager by its own Has Role rows, `blokir.md`). It no longer keeps
   the Pengguna icon (`blokir.HALAMAN_PENGGUNA`).
+- Layout since 2026-12-26: the header's "PT Baru" button, two tabs, "Daftar PT" (count tiles, a filter bar: search,
+  Lokasi, MOR, Paket, PC; a sortable paged table, newest PT first, `daftar.js`) and "Rilis PC SPBE" (`?tab=rilis`: the
+  releases, Ambil rilis, Jeda semua, and "Ubah jendela" for the nightly update window, `rilis.setelan`), and the PT view
+  (`?pt=`). The Rilis tab is missing when `rilis.daftar` refuses.
 - Whitelisted: `daftar` (GET), `buat_bengkel`, `buat_spbe`, `tambah_lokasi`, `buat_pemilik`, `reset_pemilik`, `ubah_paket`,
   `aktifkan`, `daftar_spbe`, `atur_daftar_tablet` (POST).
   Nothing else in the module is whitelisted (`_check` asserts the exact set). A PC is added through
@@ -128,7 +132,9 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   deactivated bengkel like every other method here. `perangkat.cabut(nama)` (the "Cabut" button beside the PC's status chip, below)
   marks the row Dicabut and kills the account's key and sessions at once (`replikasi.md`, Site PCs); it works on a
   deactivated bengkel's PC too, and a Dicabut PC is never brought back by `aktifkan(1)`. The row itself is deleted from
-  the Perangkat Lokasi list (`replikasi.md`, Site PCs), a test SPBE with its data on the SPBE form (`bpt/hapus.py`, `peran.md`).
+  the Perangkat Lokasi list (`replikasi.md`, Site PCs), a test SPBE with its data on the SPBE form or from the Gate SPBE and
+  Daftar SPBE lists, the last with its stations and PT (`bpt/hapus.py`, `peran.md`). On the cloud, "Tambah SPBE"
+  (Daftar SPBE) and "Tambah BPT" (Daftar BPT) open this page; in other modes they open a new Plant Floor.
 - **Secrets.** A temporary password or a PC's activation code (and its QR) is in that one response only: those
   methods run under `akun._tertutup`, typed passwords travel as `pwd_sementara`, no audit line holds one. The bundle shows each once in a
   dialog that only its own button closes (header `pasang.KOP_RAHASIA`, "SIMPAN SEKARANG, tidak ditampilkan lagi"; Salin) and drops it on close (variable, DOM, `frappe.last_response`, `frappe.last_request`);
@@ -156,7 +162,7 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   its mark); a marked operator (BPT or SPBE) or Admin SPBE stays off (the owner or our team brings it back); every mark is cleared. So an owner or PC disabled
   on purpose before (a departed owner, a leaked key, a Cabut PC: `perangkat.cabut` clears its mark) stays off (leak hunt RISK 3). Atomic (RISK 1, 2): the Company row
   is locked first (`buat_pemilik` and `akun_pemilik.simpan_user` take it too, then read the site's `bpt_nonaktif` with a locking
-  read, `SQL_NONAKTIF`), the targets and their roles are locking reads (`SQL_AKUN_IZIN`, `SQL_PC_BPT`, `SQL_PERAN_KUNCI`; an
+  read, `_status_situs`), the targets and their roles are locking reads (`SQL_AKUN_IZIN`, `SQL_PC_BPT`, `SQL_PERAN_KUNCI`; an
   account another tab committed while this one waited is outside its snapshot), the documents are loaded
   `for_update`, and the saves run with `frappe.local.login_manager` set aside (`_TanpaLogout`: Frappe's
   `User.check_enable_disable` would call `logout`, whose `delete_session` commits mid-request), so a failing save leaves
@@ -187,20 +193,20 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   `perangkat.ca_siap()`, the device CA usable; never the values). The page warns
   "Aktivasi PC belum aktif di server ini." when it is false.
 - **Layout** (Abel 2026-12-18, spec `docs/superpowers/specs/2026-12-18-lokasi-per-pt-design.md`: PT matters and site
-  matters no longer mixed; no tabs, no "juga punya" chip). One page, two views, grouped by `company` in the browser
+  matters no longer mixed; no BPT/SPBE tabs, no "juga punya" chip; since 2026-12-26 the list has the tabs Daftar PT and Rilis PC SPBE). One page, two views, grouped by `company` in the browser
   from `daftar`'s `bengkel` and `situs_spbe` rows; live refresh (`perangkat.kabar`) redraws whichever is open.
-  - **PT list** (`/desk/bengkel`): the count tiles (BPT aktif x/y, SPBE, PC aktif, Menunggu aktivasi, Tidak lapor:
-    red above 0), a search box (PT name, code, town), an Urutkan select (Terbaru by default, Terlama, A - Z, Z - A; a PT is as new as its oldest site, `_kartu`'s `dibuat`; Abel 2026-12-22), and one row per PT: name, its sites as chips (`BPT UJB`,
+  - **PT list** (`/desk/bengkel`): a title card "Lokasi" (2026-12-25; it holds the "Diperbarui otomatis" note and is hidden in the PT view), the count tiles (BPT aktif x/y, SPBE, PC aktif, Menunggu aktivasi, Tidak lapor:
+    red above 0), a filter bar (search over PT, code, town and MOR; Lokasi, MOR, Paket and PC dropdowns, which also hide the "Gate SPBE tanpa lokasi" blocks; Hapus saringan) and a sortable, paged table (`public/js/daftar.js`, 25 rows, newest first; a PT is as new as its oldest site, `_kartu`'s `dibuat`), one row per PT: name, Kota, MOR, Paket, PC aktif, Dibuat, and its sites as chips (`BPT UJB`,
     `SPBE UJBS`; a deactivated site greyed), package, PCs active/total. One primary button "PT Baru": its dialog asks
     the first site's kind (BPT or SPBE) first, then runs the BPT Baru flow (`buat_bengkel`, Pertamina's list) or the
-    SPBE Baru flow (`buat_spbe`), then the owner, then Tambah PC. The toolbar keeps "+ Daftar SPBE" (a gate row for an
+    SPBE Baru flow (`buat_spbe`), then the owner, then Tambah PC. The toolbar keeps "Daftar SPBE" (a gate row for an
     SPBE site that has none) and "Tambah PC SPBE"; a gate row with no site and the "Tanpa SPBE" PCs (whose SPBE was
     deleted; they can still be cut) stay reachable from the list.
-  - **PT view** (`/desk/bengkel?pt=<Company>`: a refresh or a shared link reopens it; "← Semua PT" goes back): a header
-    with the PT name, the Paket select (`ubah_paket`) and the owner e-mail(s) with "Reset OTP" or "+ Tambah Pemilik";
+  - **PT view** (`/desk/bengkel?pt=<Company>`: a refresh or a shared link reopens it; "Semua PT" goes back): a header
+    with the PT name, the Paket select (`ubah_paket`) and the owner e-mail(s) with "Reset OTP" or "Tambah Pemilik";
     then one section per site, BPT first: `BPT UJB · kota · MOR n`, a gray "Nonaktif" chip when deactivated,
     "Nonaktifkan" (red-outlined) or "Aktifkan lagi", Operator: their e-mails (`operator_email`) or "Belum ada", its
-    PCs and "+ Tambah PC" (an SPBE site with no gate row: "gerbang belum terdaftar" and "+ Daftarkan Gerbang").
+    PCs and "Tambah PC" (an SPBE site with no gate row: "gate belum terdaftar" and "Daftarkan Gate").
     An SPBE section with a gate row also shows "Daftar dari tablet" (Nyala/Mati chip, a Nyalakan/Matikan button and
     the warning that, while on, what that gate's tablet makes is used by every SPBE of its MOR): `atur_daftar_tablet(spbe,
     aktif)` (2026-12-22, design `2026-12-22-daftar-tablet-design.md`) asks a confirm with the risk, refuses an unknown
@@ -221,11 +227,11 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   `perangkat.alarm` (`replikasi.md`, Site PCs); the page's "Tidak lapor" is narrower: a never-reported Aktif PC
   alarms after 5 minutes but is yellow here (`daftar` sends no `modified`).
 - **Two sites in one PT on the page** (2026-12-17; PT view since Abel 2026-12-18): both sites are sections of one PT
-  view, so no chip links them. A PT with one site (no `saudara`) gets, while that site is active, "+ Tambah SPBE"
-  (its site a BPT) or "+ Tambah BPT" (an SPBE) below its section: a dialog with Kode (`saran_kode`: the site's own code plus S or B, e.g. UJB -> UJBS, the PT abbreviation only for a site with no code;
+  view, so no chip links them. A PT with one site (no `saudara`) gets, while that site is active, "Tambah SPBE"
+  (its site a BPT) or "Tambah BPT" (an SPBE) below its section: a dialog with Kode (`saran_kode`: the site's own code plus S or B, e.g. UJB -> UJBS, the PT abbreviation only for a site with no code;
   `POLA_KODE` checked in the browser), Koordinat, Kota and Wilayah prefilled from the site, MOR and Paket read-only,
   "Buat" calls `tambah_lokasi`, then the owner dialog opens with `akun_lama` ticked and the PT's owner e-mail (its
-  first active owner; "+ Tambah Pemilik" offers the other site's owner the same way; skipped when the answer's
+  first active owner; "Tambah Pemilik" offers the other site's owner the same way; skipped when the answer's
   `pemilik_ada` is 1: the owner holds this kind's role already), then Tambah PC (SPBE:
   its new gate row picked); the PT view then shows the new site's section. A failure after the dialog closed goes to the
   screen's error line. Nonaktifkan / Aktifkan lagi send the section's `lokasi` (`aktifkan(plant_floor, aktif)`) and the
@@ -246,7 +252,7 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   `SPBE.validate` refuses a `mor` other than its Plant Floor's, a Plant Floor `bpt_mor` change carries the gate row's `mor`
   (`peran.ubah`, through the document so the change log sends it), and a gate row that already has data (any `peran.SPBE_DATA`
   DocType) cannot be moved to another `plant_floor` or unlinked from it, in every mode (setting it from empty stays allowed: gate rows from before Task 7 get linked once; unlinking closed the step around, clear then set another, 2026-12-01; `flags.bpt_lepas_lokasi` is the checks' rollback only). An SPBE site with a linked gate row keeps its MOR and stays an SPBE: Plant Floor `validate` → `peran.jaga_mor_spbe` ("MOR wajib diisi: …" instead of the gate row's missing-field error, "Jenis lokasi tidak bisa diubah: …"), and is never merged: `before_rename` → `peran.jaga_gabung_spbe` (a merge rewrites `SPBE.plant_floor` by SQL, past `SPBE.validate`; `log.tolak_gabung` covers modes other than tunggal). The link gives that SPBE's owner and operator its gate data
-  (`peran.md`, SPBE gate data). Then it opens Tambah PC for that SPBE. A card's "+ Daftarkan Gerbang" opens it with its
+  (`peran.md`, SPBE gate data). Then it opens Tambah PC for that SPBE. A card's "Daftarkan Gate" opens it with its
   site fixed. SPBE Baru makes the gate row itself; this dialog is for SPBE sites made before. On the cloud `SPBE.validate` refuses a new gate
   row without a Plant Floor (Desk's New SPBE too).
 - **Live refresh** (snag 15, 2026-11-23): `perangkat.kabar(nama)` publishes Frappe's `list_update` (`{doctype,
@@ -256,8 +262,8 @@ agen-lokasi; it reports only, BPT takes no retests from machines) is added with 
   `bengkel.js`'s `on_page_show` calls `wrapper.bengkel.tampil()` to hook it again. A one-minute timer redraws the
   relative times and stale marks without a call. Check: `perangkat._check_umur` asserts lapor's event.
 - **Site PC updates** (2026-12-20, `bpt/rilis.py`, `replikasi.md` Site PC updates): `muat` also calls
-  `bpt.rilis.daftar`; a refusal there only hides the update parts. The PT list starts with a "Rilis PC SPBE" panel
-  (Ambil rilis, a dropdown of the signed GitHub releases from `bpt.rilis.daftar_tag` that `tarik` still has work for:
+  `bpt.rilis.daftar`; a refusal there only hides the update parts. The tab "Rilis PC SPBE" (`?tab=rilis`) holds the releases
+  (Ubah jendela, the nightly window; Ambil rilis, a dropdown of the signed GitHub releases from `bpt.rilis.daftar_tag` that `tarik` still has work for:
   newer than every stored one, or stored without its bundle; typed by hand when that list fails or nothing is left;
   Jeda semua / Lanjutkan, per release Jadikan Siap, Jadikan bawaan, Terapkan ke semua, Tarik). With 40+ releases
   (Abel 2026-12-23) it shows the newest `RILIS_BARU` (5), the default ("bawaan" chip) and every version a PC runs

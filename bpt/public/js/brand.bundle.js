@@ -1,3 +1,10 @@
+import * as hapus_spbe from "./hapus_spbe";
+
+frappe.provide("bpt");
+bpt.hapus_spbe = hapus_spbe; // spbe.js, a form script, cannot import
+// the list Filter popover is our team's tool (bpt_theme.bundle.css hides its button from everyone else)
+$(() => document.body.classList.toggle("bpt-tim", !!frappe.user?.has_role?.("System Manager")));
+
 // PERTA PAS whitelabel. The Desktop page hard-codes Frappe's "About" and "Frappe Support" in its avatar menu,
 // where Navbar Settings can't reach, so they are dropped from every menu here. The route help links that Frappe
 // and ERPNext ship point at frappe/erpnext docs (AutoERP emptied ERPNext's base URL, so those point nowhere).
@@ -55,7 +62,7 @@ frappe.utils.get_desktop_icon = function (label, variant) {
 // Edit Layout, which works on that one grid.
 const SEKSI_BERANDA = [
 	["BPT", ["BPT", "Laporan", "Alokasi", "Manufacturing", "Stock"]],
-	["SPBE", ["SPBE", "Laporan SPBE", "Dokumen SPA LO", "Data Kendaraan", "CCTV Gate"]],
+	["SPBE", ["SPBE"]],
 ];
 // Stasiun and Persediaan come with Paket Max on either side, so they don't make a user a BPT one: an SPBE-only Max owner
 // saw them under a "BPT" heading (Abel 2026-12-09)
@@ -64,10 +71,16 @@ const BERSAMA = ["Manufacturing", "Stock"];
 // line on what it holds and, where bpt.beranda.angka gives one, its figure (scoped like the tile's own screen).
 const KETERANGAN = {
 	BPT: "Digital twin bengkel", Laporan: "Dasbor dan rekap retest", Alokasi: "Alokasi tabung dan SPK",
-	SPBE: "Digital twin SPBE", "Laporan SPBE": "Rekap timbangan harian", "Data Kendaraan": "Kunjungan di gate",
-	"Dokumen SPA LO": "SPA/LO dan master data", "CCTV Gate": "Kamera gate langsung", Manufacturing: "Stasiun dan downtime", Stock: "Stok dan pengiriman",
-	Pengguna: "Akun dan akses", Developer: "Setelan sistem",
+	Manufacturing: "Stasiun dan catatan berhenti", Stock: "Stok dan pengiriman",
+	Pengguna: "Akun dan akses", Developer: "Akun, lokasi, kamera, sistem",
 };
+// SPBE's line names only what this user has: an owner read "CCTV" and found none (Abel 2026-12-27)
+const ISI_SPBE = [["spbe_live", "twin"], ["dokumen_spbe", "SPA/LO"], ["data_kendaraan", "kunjungan truk"], ["cctv", "CCTV"]];
+function keterangan(label) {
+	if (label !== "SPBE") return KETERANGAN[label];
+	const isi = ISI_SPBE.filter(([f]) => frappe.boot.bpt_fitur?.includes(f)).map(([, t]) => t).join(", ");
+	return isi && isi[0].toUpperCase() + isi.slice(1);
+}
 function sapa(desktop) {
 	const jam = new Date().getHours();
 	const waktu = jam < 11 ? "pagi" : jam < 15 ? "siang" : jam < 18 ? "sore" : "malam";
@@ -82,7 +95,7 @@ function sapa(desktop) {
 function isiUbin(desktop) {
 	desktop.wrapper.find(".desktop-icon").each((_, t) => {
 		const sub = $(t).find(".icon-subtitle");
-		if (!sub.text().trim() && KETERANGAN[t.dataset.id]) sub.text(KETERANGAN[t.dataset.id]);
+		if (!sub.text().trim()) sub.text(keterangan(t.dataset.id) || "");
 	});
 	// silent: a figure that fails just isn't shown (the home is a kept screen)
 	frappe.call({
@@ -117,6 +130,22 @@ $(document).on("desktop_screen", (e, { desktop }) => {
 	grid.remove();
 });
 
+// The Developer menu's settings are one record each that nobody comments on, shares or tags: no side panel, comment box
+// or activity on them (Abel 2026-12-26: simpler), only the fields. CSS: fiori_developer.bundle.css
+const SETELAN = ["Setelan Kamera", "Setelan Rilis", "Retest Demo", "SPBE Demo", "Status Replikasi"];
+$(document).on("form-refresh", (e, frm) => $(frm.wrapper).toggleClass("bpt-setelan", SETELAN.includes(frm.doctype)));
+
+// A Float box showed 560 as "560,000", which reads as 560 thousand (Abel 2026-12-27): empty decimals are left out.
+const format_float = frappe.ui.form.ControlFloat.prototype.format_for_input;
+frappe.ui.form.ControlFloat.prototype.format_for_input = function (value) {
+	const text = format_float.call(this, value);
+	const koma = get_number_format_info(this.get_number_format()).decimal_str;
+	if (this.df.fieldtype !== "Float" || !koma || !text.includes(koma)) return text;
+	const [bulat, pecahan] = text.split(koma);
+	const sisa = pecahan.replace(/0+$/, "");
+	return sisa ? bulat + koma + sisa : bulat;
+};
+
 // A Tree view (Gudang) or a page picks the first sidebar that lists it, so Stock → Gudang jumped to the BPT sidebar.
 // Keep the current sidebar when it lists the route too, as Frappe already does for lists and forms.
 const set_sidebar_for_page = frappe.ui.Sidebar.prototype.set_sidebar_for_page;
@@ -125,8 +154,8 @@ frappe.ui.Sidebar.prototype.set_sidebar_for_page = function () {
 	if (this.get_workspace_sidebars(route.length == 2 ? route[1] : route[0]).includes(this.sidebar_title)) return;
 	return set_sidebar_for_page.call(this);
 };
-// A screen in no sidebar the user has (Pelanggan or Company on a full page load, the own User form; System and Users
-// are only for System Managers) got an empty sidebar: fall back to BPT's, Laporan's on the Pro package (no BPT), or
+// A screen in no sidebar the user has (Pelanggan or Company on a full page load, the own User form, Frappe's Role
+// or Permission Manager) got an empty sidebar: fall back to BPT's, Laporan's on the Pro package (no BPT), or
 // SPBE's for an SPBE-only owner or operator.
 const set_workspace_sidebar = frappe.ui.Sidebar.prototype.set_workspace_sidebar;
 frappe.ui.Sidebar.prototype.set_workspace_sidebar = function (...a) {
@@ -150,8 +179,22 @@ frappe.ui.Sidebar.prototype.set_workspace_sidebar = function (...a) {
 // the same path, prefer the one whose query matches the URL plus the route_options a sidebar click hands over.
 const is_route_in_sidebar = frappe.ui.Sidebar.prototype.is_route_in_sidebar;
 frappe.ui.Sidebar.prototype.is_route_in_sidebar = function () {
-	const ada = is_route_in_sidebar.call(this);
+	let ada = is_route_in_sidebar.call(this);
 	try {
+		// a Single's link ends in its name (/desk/setelan-kamera/Setelan Kamera) while the open form's path does not, so
+		// Frappe marked nothing for the Developer menu's settings (Abel 2026-12-25)
+		if (!ada) {
+			const kini = location.pathname.replace(/\/$/, "");
+			const a = $(".item-anchor").filter((_, a) => {
+				const [slug, nama] = String($(a).attr("href") || "").split("/").slice(-2);
+				return nama && kini.endsWith("/" + slug) && frappe.router.slug(decodeURIComponent(nama)) === slug;
+			});
+			if (a.length) {
+				$(this.active_item).removeClass("active-sidebar");
+				this.active_item = a.first().parent();
+				ada = true;
+			}
+		}
 		// a highlight must never break the page: a sidebar error here left the whole page blank
 		const href = ada ? $(this.active_item).find(".item-anchor").addBack(".item-anchor").attr("href") : null;
 		if (typeof href !== "string" || !href.includes("?")) return ada;
@@ -179,13 +222,42 @@ frappe.ui.Sidebar.prototype.is_route_in_sidebar = function () {
 frappe.listview_settings["Plant Floor"] = {
 	formatters: { bpt_jenis: (value) => bpt.warna.pil(value, "bpt_jenis") },
 	onload(lv) {
+		hapus_spbe.pasang(lv, hapus_spbe.lokasi, (d) => d.bpt_jenis === "SPBE");
+		// "Tambah SPBE" under SPBE's sidebar; on the cloud a site is registered on the Lokasi page, whose steps also make
+		// its PT, stations and gate row (a bare Plant Floor has none)
+		const tombol = lv.set_primary_action;
+		const nama = (jenis) => jenis && lv.can_create && lv.page.set_primary_action(`Tambah ${jenis}`, () =>
+			frappe.boot.bpt_mode === "sumber" ? frappe.set_route("bengkel") : lv.make_new_doc(), "add");
+		lv.set_primary_action = function () {
+			tombol.call(this);
+			nama(this.bpt_sisi);
+		};
+		// the DocType reads "BPT" in Frappe's empty-list text, under SPBE too (Abel 2026-12-27)
+		const kosong = lv.get_no_result_message;
+		lv.get_no_result_message = function () {
+			return this.bpt_sisi ? `<div class="msg-box no-border"><p>Belum ada ${this.bpt_sisi} yang bisa Anda lihat.</p></div>` : kosong.call(this);
+		};
 		const before_refresh = lv.before_refresh;
 		lv.before_refresh = function (...a) {
 			return Promise.resolve(before_refresh.apply(this, a)).then(() => {
 				const jenis = frappe.app.sidebar?.sidebar_title, f = this.page.fields_dict.bpt_jenis;
-				if (["BPT", "SPBE"].includes(jenis) && f && f.get_value() !== jenis) return f.set_value(jenis);
+				const sisi = ["BPT", "SPBE"].includes(jenis);
+				f?.$wrapper.toggle(!sisi); // the sidebar decides: "BPT" picked under SPBE listed nothing
+				if (!sisi) return void (this.bpt_sisi = null);
+				this.page.set_title(`Daftar ${jenis}`); // the DocType itself reads "BPT"
+				this.bpt_sisi = jenis;
+				nama(jenis);
+				if (f && f.get_value() !== jenis) return f.set_value(jenis);
 			});
 		};
+	},
+};
+// the gate row's name is its Kode: no second ID column; the title as its sidebar link says
+frappe.listview_settings["SPBE"] = {
+	hide_name_column: true,
+	onload(lv) {
+		lv.page.set_title("Gate SPBE");
+		hapus_spbe.pasang(lv, hapus_spbe.gerbang);
 	},
 };
 // A list's late refresh sets route_options to null after the next route is parsed, and the Sidebar's own "change"

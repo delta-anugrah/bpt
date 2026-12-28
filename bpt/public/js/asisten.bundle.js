@@ -175,6 +175,8 @@ header .t small{display:block;margin-top:2px;font-weight:400;color:var(--muted-f
 .acts button:first-child{border-color:transparent;background:transparent;box-shadow:none;color:var(--muted-fg);margin-left:-8px}
 .acts button:first-child:hover{background:var(--muted);color:var(--fg)}
 .hint{color:var(--muted-fg);font-size:14px}
+.bisa{margin:8px 0 12px;padding-left:20px;font-size:14px;line-height:1.5}
+.bisa li{list-style:disc;margin:4px 0}
 .chips{display:flex;flex-direction:column;gap:8px;align-items:flex-start;margin-top:12px}
 .chips button{border:1px solid var(--border);background:var(--bg);border-radius:var(--r);padding:8px 12px;
   text-align:left;font-size:13px;font-weight:500;line-height:1.4;box-shadow:0 1px 2px 0 rgb(0 0 0/.05);transition:background-color .15s}
@@ -267,14 +269,24 @@ const CONTOH = {
 	spbe: [
 		"Berapa truk masuk SPBE hari ini?",
 		"Truk mana yang masih di dalam SPBE?",
-		"Ada override petugas gerbang minggu ini?",
+		"Truk apa saja yang ditahan di gate minggu ini?",
 	],
 };
-const LINGKUP = { bpt: "BPT, produksi dan stok", spbe: "SPBE dan gerbangnya" };
+const LINGKUP = { bpt: "BPT, produksi dan stok", spbe: "SPBE dan gate-nya" };
+// what it can do, in the empty chat (Abel 2026-12-27: users did not know); the first line is per topic, "Peta BPT Live"
+// only where the user has it
+const BISA = [
+	(l) => `Menjawab soal data ${l}, dan membandingkannya`,
+	() => "Membuat grafik dan laporan, lalu mengunduhnya sebagai Excel, PDF, atau PowerPoint",
+	() => (topikSaya().includes("bpt") ? "Membuka halaman untuk Anda dan menggerakkan tampilan BPT Live" : "Membuka halaman untuk Anda"),
+	() => "Menjelaskan cara memakai aplikasi ini",
+	() => (frappe.boot.bpt_asisten_suara ? "Ngobrol langsung lewat suara: tekan tombol gelombang" : ""),
+];
+const BANTU = "Fitur apa saja yang bisa saya pakai?"; // help with the app itself, for everyone
 const topikSaya = () => ["bpt", "spbe"].filter((t) => (frappe.boot.bpt_asisten_topik || []).includes(t));
 function contoh() {
 	const t = topikSaya();
-	return t.length > 1 ? [...CONTOH.bpt.slice(0, 2), CONTOH.spbe[0]] : CONTOH[t[0]] || [];
+	return [...(t.length > 1 ? [...CONTOH.bpt.slice(0, 2), CONTOH.spbe[0]] : CONTOH[t[0]] || []), BANTU];
 }
 
 const FORMAT_UNDUH = [["xlsx", "Excel"], ["pdf", "PDF"], ["pptx", "PowerPoint"]];
@@ -319,9 +331,9 @@ const KEY = window.frappe?.utils?.is_mac?.() ? "ketuk ⌥ kanan" : "ketuk Alt ka
 const LANGKAH = {
 	ringkasan_bpt: () => "Membaca ringkasan BPT…",
 	ringkasan_spbe: () => "Membaca ringkasan SPBE…",
-	struktur_data: (a) => `Melihat struktur ${a.doctype || "data"}…`,
-	cari_data: (a) => `Mencari di ${a.doctype || "data"}…`,
-	buka_dokumen: (a) => `Membuka ${a.doctype || "dokumen"}…`,
+	struktur_data: (a) => `Memeriksa data ${__(a.doctype || "")}…`,
+	cari_data: (a) => `Mencari di ${__(a.doctype || "data")}…`,
+	buka_dokumen: (a) => `Membuka ${__(a.doctype || "dokumen")}…`,
 	buat_laporan: () => "Menyusun laporan…",
 	kendali_twin: () => "Menyiapkan BPT Live…",
 	buka_halaman: () => "Menyiapkan halaman…",
@@ -535,7 +547,17 @@ function mount() {
 		const d = bubble("b", "");
 		const p = document.createElement("p");
 		p.className = "hint";
-		p.textContent = `Saya hanya membaca data ${topikSaya().map((t) => LINGKUP[t]).join(" serta ")}, sesuai izin Anda. Ketik, atau tekan tombol gelombang untuk bicara. Coba tanya:`;
+		p.textContent = "Halo, saya Asisten PERTA PAS. Saya bisa membantu:";
+		const bisa = document.createElement("ul");
+		bisa.className = "bisa";
+		for (const kata of BISA.map((f) => f(topikSaya().map((t) => LINGKUP[t]).join(" serta "))).filter(Boolean)) {
+			const li = document.createElement("li");
+			li.textContent = kata;
+			bisa.appendChild(li);
+		}
+		const batas = document.createElement("p");
+		batas.className = "hint";
+		batas.textContent = "Saya hanya membaca data sesuai izin Anda, tidak mengubah apa pun. Coba tanya:";
 		const chips = document.createElement("div");
 		chips.className = "chips";
 		for (const c of contoh()) {
@@ -545,7 +567,7 @@ function mount() {
 			b.onclick = () => kirimTanya(c);
 			chips.appendChild(b);
 		}
-		d.append(p, chips);
+		d.append(p, bisa, batas, chips);
 	}
 
 	// An answer: Claude's (r.markdown, r.html sanitized on the server by nh3) or a report the voice model made (r.html is

@@ -1,4 +1,4 @@
-// The Lokasi page's Rilis PC SPBE panel with many releases, in real Desk (2026-12-23). Needs `bench start` and a mode
+// The Lokasi page's Rilis PC SPBE tab (`?tab=rilis`) with many releases, in real Desk (2026-12-23). Needs `bench start` and a mode
 // sumber dev site, like bengkel_dua_desk.mjs (env CRAWL_SITE, BPT_PORT, BPT_BENCH, BPT_CHROME). It stores nothing but
 // Administrator's session (deleted at the end): `bpt.rilis.daftar`, `daftar_tag` and `bpt.bengkel.daftar` are answered
 // here with 42 made-up releases and one PT with three PCs, and any POST but `daftar_tag` is refused and recorded.
@@ -61,8 +61,8 @@ try {
   await page.goto(`${base}/app?sid=${sid}`);
   const akar = '.page-container[data-page-route="bengkel"] .bpt-bengkel', panel = akar + ' .rilis';
   const buka = async (q = '') => {
-    await page.goto(base + '/desk/bengkel' + q);
-    await page.waitForSelector(akar + (q ? ' .pt-detail' : ' .pt-baris'));
+    await page.goto(base + '/desk/bengkel' + (q || '?tab=rilis'));
+    await page.waitForSelector(q ? akar + ' .pt-detail' : panel + ' tr[data-versi]');
   };
   const versi = () => page.locator(panel + ' tr[data-versi]').evaluateAll(b => b.map(e => Number(e.dataset.versi.split('.')[2])));
   const tombol = n => page.locator(`${panel} tr[data-versi="0.1.${n}"] .aksi button`).allTextContents();
@@ -95,12 +95,16 @@ try {
   await muat('1440_semua');
   await lipat.click();
 
-  // 3. filter and search; a redraw (the PT search draws the whole page) keeps them
+  // 3. filter and search; going to the PT list and back keeps them
   await page.selectOption(panel + ' .status-rilis', 'Ditarik');
   sama(await versi(), [40, 36, 32, 28, 24], 'the Ditarik filter');
   await page.selectOption(panel + ' .status-rilis', 'Semua');
   await page.fill(panel + ' .cari-rilis', 'v0.1.1');
+  await page.click(akar + ' [data-tab=""]');
+  await page.waitForSelector(akar + ' .pt-baris');
+  check(!await page.locator(panel).isVisible(), 'the panel shows on the PT list');
   await page.fill(akar + ' input.cari', 'uji');
+  await page.click(akar + ' [data-tab="rilis"]');
   sama(await versi(), [19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 1], 'the search');
   sama(await lipat.count(), 0, 'the search has a toggle');
   await page.fill(panel + ' .cari-rilis', '9.9');
@@ -115,6 +119,17 @@ try {
   await tanya.locator('button:has-text("No")').click();
   await tanya.waitFor({state: 'detached'}).catch(() => {});
   sama(tulis, [], 'calls sent');
+
+  // the update window is set here since 2026-12-26: the dialog holds the stored one, closing it sends nothing
+  await page.click(panel + ' [data-a="rilis-jendela"]');
+  await page.locator('.modal.show input[data-fieldname="mulai"]').waitFor();
+  sama(await page.locator('.modal.show input[type="text"]').evaluateAll(i => i.map(e => e.value)), ['02:00', '04:45'], 'the window dialog');
+  await page.screenshot({path: `${OUT}rilis_jendela.jpg`, quality: 80});
+  // Bootstrap ignores Esc while the dialog still fades in
+  await page.waitForFunction(() => { const m = document.querySelector('.modal.show'); return m && getComputedStyle(m).opacity === '1' && window.jQuery(m).data('bs.modal')?._isTransitioning === false; });
+  await page.keyboard.press('Escape');
+  await page.locator('.modal.show').waitFor({state: 'detached'}).catch(() => {});
+  sama(tulis, [], 'calls sent by the window dialog');
 
   // 5. Ambil rilis: only a newer one, and the stored one that lacks its bundle
   const pilihan = async () => page.locator('.modal.show select option').evaluateAll(o => o.map(e => e.textContent.trim()));

@@ -2,13 +2,13 @@
 // sets `body.bpt-fiori` while an SPBE screen is open; the look itself is fiori_*.bundle.css. An SPBE screen is one of
 // the SPBE pages, or any route opened under one of the SPBE sidebars (Plant Floor, Workstation and Downtime lists under
 // SPBE's sidebar). Since 2026-12-20 the BPT screens too (Abel: "supaya sama seperti di SPBE"): Dasbor Proses
-// and every route under the BPT, Laporan, Alokasi, Stasiun (Manufacturing) and Persediaan (Stock) sidebars. Desk home,
-// BPT Live, Pengguna and Developer keep their own look.
+// and every route under the BPT, Laporan, Alokasi, Stasiun (Manufacturing) and Persediaan (Stock) sidebars; since 2026-12-25 the
+// Developer sidebar and its pages (Abel), since 2026-12-26 the two Pengguna screens. Desk home and BPT Live keep their own.
 frappe.provide("bpt.fiori");
 
-const HALAMAN = ["spbe-live", "dokumen-spa-lo", "master-spbe", "data-kendaraan", "laporan-spbe", "dasbor-proses", "cctv-gate"];
-const SIDEBAR = ["SPBE", "Master SPBE", "Laporan SPBE", "Data Kendaraan", "Dokumen SPA LO", "Dokumen SPA/LO", "CCTV Gate",
-	"BPT", "Laporan", "Alokasi", "Manufacturing", "Stock"];
+const HALAMAN = ["spbe-live", "dokumen-spa-lo", "master-spbe", "data-kendaraan", "laporan-spbe", "dasbor-proses", "cctv-gate",
+	"bengkel", "uji-model", "setelan-akses", "kunci-api", "pengguna-pertamina", "pengguna-bengkel"];
+const SIDEBAR = ["SPBE", "BPT", "Laporan", "Alokasi", "Manufacturing", "Stock", "Developer"];
 
 bpt.fiori.aktif = function () {
 	const r = frappe.get_route?.() || [];
@@ -28,6 +28,14 @@ frappe.router.on("change", () => {
 });
 $(document).on("page-change app_ready", terapkan);
 $(terapkan);
+
+/** The page header card (title, one muted line under it) for a page built from DOM nodes: the Developer pages. */
+bpt.fiori.kepala = function (judul, teks) {
+	const k = $('<div class="fio-kepala"><div><h2 class="fio-judul"></h2><div class="fio-subjudul"></div></div></div>');
+	k.find(".fio-judul").text(judul);
+	k.find(".fio-subjudul").text(teks);
+	return k[0];
+};
 
 // Every field in a dialog on an SPBE screen gets a placeholder when its code gave none (Abel 2026-12-20): "Pilih …"
 // for a choice, "Ketik …" for typing, from its label without the "(boleh kosong)" note. A Select shows it while empty.
@@ -91,8 +99,6 @@ function buka(sel) {
 	el.innerHTML = '<input class="fio-pilihan-cari" type="text" placeholder="Cari..." aria-label="Cari pilihan"><ul role="listbox"></ul>';
 	const cari = el.firstChild;
 	const ul = el.lastChild;
-	// a short list shows no search box (Abel 2026-12-20); the box stays, unseen, to take the keys
-	el.classList.toggle("sedikit", sel.options.length <= 7);
 	let baris = [];
 	let aktif = -1;
 
@@ -200,3 +206,51 @@ addEventListener("scroll", (e) => terbuka && !terbuka.el.contains(e.target) && t
 addEventListener("resize", () => tutup());
 frappe.router.on("change", () => tutup());
 $(document).on("hide.bs.modal", () => tutup());
+
+// A script report's table fills its card (Abel 2026-12-26): Frappe keeps each column's fixed width and leaves the rest
+// blank. The spare width goes to the columns in proportion. Not the table's own "fluid" layout: that one also squeezes
+// the columns on a phone and turns the sideways scroll off.
+function penuhi(dt) {
+	const kolom = dt.getColumns().filter((k) => k.resizable && k.width);
+	const badan = dt.bodyScrollable;
+	const ruang = dt.datatableWrapper.clientWidth - (badan.offsetWidth - badan.clientWidth); // minus its scrollbar
+	if (ruang <= 0 || !kolom.length) return; // hidden: the observer calls again once it shows
+	for (const k of kolom) k.width = k.bpt_asal = k.bpt_asal || k.width;
+	dt.style.refreshColumnWidth();
+	const sel = dt.header.querySelector(".dt-row-header")?.children;
+	if (!sel?.length) return;
+	const sisa = Math.floor(ruang - (sel[sel.length - 1].getBoundingClientRect().right - sel[0].getBoundingClientRect().left));
+	if (sisa > 0) {
+		const jumlah = kolom.reduce((a, k) => a + k.bpt_asal, 0);
+		let bagi = 0;
+		for (const k of kolom) {
+			const tambah = Math.floor((sisa * k.bpt_asal) / jumlah);
+			k.width += tambah;
+			bagi += tambah;
+		}
+		kolom[kolom.length - 1].width += sisa - bagi; // the rounding
+		dt.style.refreshColumnWidth();
+	}
+	dt.style.setBodyStyle();
+	// it leaves 10 px for a scrollbar; a Windows one is wider and the table would slide a few px sideways
+	if (sisa > 0) badan.style.width = `${dt.datatableWrapper.clientWidth}px`;
+}
+const gambarTabel = frappe.views.QueryReport.prototype.render_datatable;
+frappe.views.QueryReport.prototype.render_datatable = function (...a) {
+	const hasil = gambarTabel.apply(this, a);
+	const dt = this.datatable;
+	if (!dt?.datatableWrapper) return hasil;
+	penuhi(dt);
+	if (!dt.bpt_amati) {
+		// the window or the sidebar changed the width (only the width: penuhi itself changes the height)
+		let lebar = dt.datatableWrapper.clientWidth;
+		dt.bpt_amati = new ResizeObserver(() => {
+			const kini = dt.datatableWrapper.clientWidth;
+			if (kini === lebar) return;
+			lebar = kini;
+			penuhi(dt);
+		});
+		dt.bpt_amati.observe(dt.datatableWrapper);
+	}
+	return hasil;
+};

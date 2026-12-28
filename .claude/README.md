@@ -27,6 +27,7 @@ the same checks and know the same traps. Personal settings stay out of git.
 | `peran.md` | Tenant scope (User Permissions) and every hardening from the leak hunts |
 | `brand.md` | The PERTA PAS whitelabel: settings, translations, icons, logos, theme |
 | `asisten.md` | Asisten PERTA PAS: tools, the four read-only locks, reports, the screens it opens, camera |
+| `panduan.md` | Panduan, the tutorial on the real screens: missions, loading rules, practice never writes |
 | `twin.md` | BPT Live: the generated twin, the map, the Desk layout, caching, layout rules |
 | `tools.md` | What each script in `tools/` checks and needs, including first-time server setup (`pasang_server.sh`) and the two-site replication test (`e2e_salinan.sh`; test sites: `/setup-bench` section 6) |
 | `frappe-json.md` | Editing DocType, page, report, workspace, sidebar, icon and number card JSON by hand |

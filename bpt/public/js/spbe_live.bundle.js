@@ -3,8 +3,8 @@
 // Pertamina every SPBE, a MOR user its MOR's, an SPBE's owner and operator their own). Only the name, code, city and map
 // position reach the page; everything moving in the twin is a simulation of PERTA PAS's proposal (twin_spbe.js), except
 // the trucks of an SPBE with real gate data (`umpan`, bpt.spbe_live.DATA_ASLI).
-// Like BPT Live it opens on the map of Indonesia (BPT Live's peta.js, its figures off), always, even with one SPBE (Abel
-// 2026-11-30); a pin dives into that SPBE's twin, Kembali goes back up. Calls are silent: an error is one line on the page,
+// Like BPT Live it opens on the map of Indonesia (BPT Live's peta.js, its figures off), or straight in the twin for a user
+// with one SPBE (Abel 2026-12-27; the map always, until then); a pin dives into that SPBE's twin, Kembali goes back up. Calls are silent: an error is one line on the page,
 // never a dialog (a kept screen).
 import { mount } from "./spbe_live/twin_spbe.js";
 import { mountPeta } from "./bpt_live/peta.js";
@@ -20,6 +20,7 @@ const tataDari = (s) =>
 // the sim's seed from the SPBE's name, so each SPBE runs its own (and the same one every time)
 const acak = (nama) => [...nama].reduce((h, ch) => (h * 31 + ch.charCodeAt(0)) | 0, 20261130) >>> 0;
 const KEMBALI_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></svg>';
+const MENU_SVG = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M4 6h16M4 12h16M4 18h16"/></svg>';
 // BPT Live's Kembali card (bpt_live.bundle.js): white over a twin, frosted glass over the map
 const CSS = `.kembali{position:absolute;top:12px;left:16px;width:54px;height:54px;display:grid;place-items:center;pointer-events:auto;cursor:pointer;
   border:1px solid rgb(15 23 42/.08);border-radius:14px;background:#fff;color:#0f1b33;box-shadow:0 4px 16px rgb(15 23 42/.12);transition:background .15s}
@@ -28,6 +29,8 @@ const CSS = `.kembali{position:absolute;top:12px;left:16px;width:54px;height:54p
   border-color:transparent;box-shadow:0 10px 30px rgb(2 10 13/.32)}
 .kembali svg{width:22px;height:22px}
 .kembali[hidden]{display:none}
+.buka-menu{top:auto;bottom:72px}
+@media (min-width:768px){.buka-menu{display:none}}
 .sim{position:absolute;bottom:16px;left:50%;transform:translateX(-50%);display:flex;gap:8px;align-items:center;pointer-events:auto;
   font:13px var(--font-stack, Inter, system-ui, sans-serif);color:#0f1b33}
 .sim[hidden],.sim .menu[hidden],.sim .ket:empty{display:none}
@@ -36,6 +39,7 @@ const CSS = `.kembali{position:absolute;top:12px;left:16px;width:54px;height:54p
 .sim button:hover{background:#eef3fc}
 .sim button:disabled{opacity:.55;cursor:default}
 .sim .hapus{color:#b42318}
+.sim .bpt-ikon{vertical-align:-3px;margin-right:6px}
 .sim .grup{position:relative}
 .sim .menu{position:absolute;bottom:calc(100% + 6px);left:0;display:flex;flex-direction:column;gap:4px;min-width:150px}
 .sim .ket{background:rgb(255 255 255/.92);border-radius:8px;padding:6px 10px;box-shadow:0 4px 16px rgb(15 23 42/.12);max-width:320px}`;
@@ -200,6 +204,7 @@ bpt.spbe_live.halaman = (host) => {
 	const r = ui.attachShadow({ mode: "open" });
 	// the first view loads under BPT Live's PERTA PAS mark: the map is lifted only once its photos are drawn (peta.siap)
 	r.innerHTML = `<style>${AWAN_CSS}${CSS}</style>${AWAN_HTML}${SIM_HTML}`;
+	bpt.ikon.pasang(r, ".sim button");
 	const simEl = r.querySelector(".sim");
 	const awan = r.querySelector(".awan");
 	const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
@@ -230,6 +235,16 @@ bpt.spbe_live.halaman = (host) => {
 	kembali.setAttribute("aria-label", "Kembali");
 	kembali.hidden = true;
 	r.append(kembali);
+	// a phone: Desk folds its sidebar away and this page has no page head to open it from
+	const menuDesk = document.createElement("button");
+	Object.assign(menuDesk, { type: "button", className: "kembali buka-menu", title: "Menu", innerHTML: MENU_SVG });
+	menuDesk.setAttribute("aria-label", "Menu");
+	menuDesk.onclick = () => {
+		frappe.app.sidebar.set_height();
+		frappe.app.sidebar.toggle_width();
+		frappe.app.sidebar.prevent_scroll();
+	};
+	r.append(menuDesk);
 
 	let twin = null, peta = null, daftar = null, aktif = null, sibuk = false, siap = null, feed = null;
 	const lepasFeed = () => {
@@ -325,7 +340,7 @@ bpt.spbe_live.halaman = (host) => {
 	let naik = 0;
 	const satuNaik = async () => {
 		while (sibuk) await wait(80);
-		if (twin) return lewatAwan(keMap);
+		if (twin && daftar.length > 1) return lewatAwan(keMap); // one SPBE has no map: out, as from the home level
 		const terbang = peta?.beranda();
 		if (terbang) return terbang;
 		naik = 0;
@@ -361,6 +376,7 @@ bpt.spbe_live.halaman = (host) => {
 		if (!daftar.length) return pesan("Belum ada SPBE yang bisa Anda lihat.");
 		if (ro.plant_floor && daftar.some((x) => x.name === ro.plant_floor)) return keTwin(ro.plant_floor);
 		if (twin) return keTwin(aktif);
+		if (daftar.length === 1) return keTwin(daftar[0].name);
 		keMap();
 	};
 	return {

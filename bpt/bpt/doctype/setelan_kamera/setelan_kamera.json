@@ -5,19 +5,37 @@
  "doctype": "DocType",
  "engine": "InnoDB",
  "field_order": [
+  "status_section",
+  "status_html",
+  "umum_section",
   "aktif",
   "grup",
-  "model",
   "col_1",
+  "model",
+  "lanjutan_section",
   "batas_menit",
   "yakin_min",
-  "batas_harian",
-  "acak_harian",
   "awasi_sampai",
-  "status_section",
-  "status_html"
+  "col_2",
+  "batas_harian",
+  "acak_harian"
  ],
  "fields": [
+  {
+   "fieldname": "status_section",
+   "fieldtype": "Section Break",
+   "label": "Status"
+  },
+  {
+   "fieldname": "status_html",
+   "fieldtype": "HTML",
+   "label": "Status"
+  },
+  {
+   "fieldname": "umum_section",
+   "fieldtype": "Section Break",
+   "label": "Pembaca kedua"
+  },
   {
    "default": "1",
    "description": "Matikan untuk menghentikan pembacaan Claude dan kiriman ke grup. Bacaan yang sudah dikirim tetap bisa dijawab.",
@@ -26,14 +44,18 @@
    "label": "Aktif"
   },
   {
-   "description": "ID grup \"BPT - PERTA PAS Kamera\": buka grup itu (bukan chat bot-nya) di web.telegram.org, ID-nya angka di ujung URL termasuk tanda minus, mis. #-1001234567890 atau #-5535276163. Kosong = setelan server.",
+   "description": "Buka grup \"BPT - PERTA PAS Kamera\" di web.telegram.org; ID-nya angka di ujung URL, dengan tanda minus. Kosong = setelan server.",
    "fieldname": "grup",
    "fieldtype": "Data",
    "label": "ID Grup Telegram",
    "placeholder": "-1001234567890"
   },
   {
-   "description": "Kosong = claude-sonnet-5-5. Model Claude lewat kunci Claude; model berawalan vendor/ lewat OpenRouter (kunci bpt_openrouter_kunci). Kedua kunci diisi di Developer > Kunci API.",
+   "fieldname": "col_1",
+   "fieldtype": "Column Break"
+  },
+  {
+   "description": "Kosong = claude-sonnet-5-5. Model berawalan vendor/ lewat OpenRouter. Kuncinya diisi di Developer > Kunci API.",
    "fieldname": "model",
    "fieldtype": "Select",
    "label": "Model pembaca",
@@ -41,8 +63,10 @@
    "options": "\nclaude-sonnet-5-5\nclaude-opus-5-5\nclaude-haiku-5-5\nopenai/gpt-5.5\ngoogle/gemini-3.1-pro-preview\nqwen/qwen4-max"
   },
   {
-   "fieldname": "col_1",
-   "fieldtype": "Column Break"
+   "collapsible": 1,
+   "fieldname": "lanjutan_section",
+   "fieldtype": "Section Break",
+   "label": "Setelan lanjutan"
   },
   {
    "description": "Waktu tim menjawab sejak foto masuk grup. Bawaan 1.",
@@ -59,6 +83,16 @@
    "placeholder": "90"
   },
   {
+   "description": "Sampai tanggal ini, tiap bacaan Claude juga dikirim ke grup untuk dicek.",
+   "fieldname": "awasi_sampai",
+   "fieldtype": "Date",
+   "label": "Awasi Claude sampai"
+  },
+  {
+   "fieldname": "col_2",
+   "fieldtype": "Column Break"
+  },
+  {
    "description": "0 = Claude mati, semua ke grup. Bawaan 2000.",
    "fieldname": "batas_harian",
    "fieldtype": "Data",
@@ -71,27 +105,11 @@
    "fieldtype": "Data",
    "label": "Cek acak per hari",
    "placeholder": "20"
-  },
-  {
-   "description": "Sampai tanggal ini, tiap bacaan Claude juga dikirim ke grup untuk dicek.",
-   "fieldname": "awasi_sampai",
-   "fieldtype": "Date",
-   "label": "Awasi Claude sampai"
-  },
-  {
-   "fieldname": "status_section",
-   "fieldtype": "Section Break",
-   "label": "Status"
-  },
-  {
-   "fieldname": "status_html",
-   "fieldtype": "HTML",
-   "label": "Status"
   }
  ],
  "issingle": 1,
  "links": [],
- "modified": "2026-11-19 15:30:00.000000",
+ "modified": "2026-12-26 01:40:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Setelan Kamera",

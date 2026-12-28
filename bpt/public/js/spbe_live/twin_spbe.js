@@ -97,7 +97,9 @@ select{font:inherit;border:1px solid var(--line);border-radius:8px;padding:4px 8
 .kosong{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:var(--muted);font-size:14px}
 @media (max-height:640px){.daftar{display:none}}
 @media (max-width:760px){.kanan,.hint,.daftar{display:none}.kpis{max-width:calc(100% - 32px)}.kpi{min-width:0;padding:8px 10px}.kpi b{font-size:17px}
-  .top h1,.top img{display:none}.info{left:16px;right:16px;width:auto}}`;
+  .top h1,.top img{display:none}.info{left:16px;right:16px;width:auto;bottom:132px;z-index:6;background:#fff}
+  /* the picker already names the site; both do not fit */
+  .top:has(select) :is(.site,.sp){display:none}.top select{flex:1;min-width:0;max-width:none}}`;
 
 // thresholds from the proposal's narration
 const MIN_KOSONG = 4.95, MIN_ISI = 7.98;
@@ -253,7 +255,7 @@ export function mount(host, opt = {}) {
   <div class="kanan">
   <div class="panel card gerbang" data-k="gerbang"><h3 class="lipat-h" title="Lipat / buka">Gate SPBE</h3>
     <div class="blok gm"></div><div class="blok gk"></div>
-    <div class="blok"><div class="kepala">Logbook</div><table class="lb"></table></div>
+    <div class="blok"><div class="kepala">Riwayat Kendaraan</div><table class="lb"></table></div>
     <div class="muted">Satu gate, satu lajur bergantian. Masuk: RFID + plat, Face ID, APD; keluar: ${ujb ? 'RFID, truk berhenti di gate, cek muatan dari tangga + CCTV, dokumen' : 'RFID + plat'}. Plat dan nama simulasi.</div></div>
   <div class="panel card" data-k="panel"><h3 class="lipat-h" title="Lipat / buka">Timbangan PERTA PAS</h3><table class="tb"></table><div class="muted rr"></div>
     <div class="muted">Timbangan tidak mengenali tabung (tanpa ID): yang tercatat hanya berat sebelum dan sesudah diisi.</div></div>
@@ -1489,7 +1491,7 @@ export function mount(host, opt = {}) {
   const kpis = $('.kpis');
   const KPI = [
     ['masuk', 'Ditimbang kosong'], ['tolakKosong', 'Kosong < 4,95 kg (ke truk)', 'ng'], ['kurang', 'Isi < 7,98 kg (diisi ulang)', 'ng'], ['dimuat', 'Dimuat ke truk'],
-    [() => TRUK.filter((t) => DI_DALAM.includes(t.keadaan)).length, 'Truk di dalam'], ['hold', 'HOLD di gate'], [() => `${angka(isiTangki)} kg`, 'Tangki timbun'],
+    [() => TRUK.filter((t) => DI_DALAM.includes(t.keadaan)).length, 'Truk di dalam'], ['hold', 'Ditahan di gate'], [() => `${angka(isiTangki)} kg`, 'Tangki timbun'],
   ];
   const kpiEl = KPI.map(([k, n, c]) => { const d = document.createElement('div'); d.className = 'kpi card' + (c ? ' ' + c : ''); const s = document.createElement('small'); s.textContent = n; const b = document.createElement('b'); d.append(s, b); kpis.append(d); return [k, b]; });
   // the Gate panel: the in lane's steps, the out lane, the logbook (spbe-gate's "fokus gate" flow)

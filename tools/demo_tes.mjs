@@ -44,8 +44,8 @@ try {
   await live.screenshot({path: OUT + 'demo_bpt_live.jpg', type: 'jpeg', quality: 80});
   await Promise.all([1, 2, 3].map(i => buka(admin, '/desk/bpt-live', twin, `BPT Live tab paralel ${i}`)));
   for (const [path, label] of [['/desk/bpt', 'Workspace BPT'], ['/desk/retest-tabung', 'Daftar Retest Tabung'],
-    ['/desk/tabung-lpg', 'Daftar Tabung LPG'], ['/desk/delivery-note', 'Daftar DO'], ['/desk/stock-entry', 'Daftar Stock Entry'],
-    ['/desk/downtime-entry', 'Daftar Downtime'], ['/desk/workstation', 'Daftar Workstation']])
+    ['/desk/tabung-lpg', 'Daftar Tabung LPG'], ['/desk/delivery-note', 'Surat Jalan'], ['/desk/stock-entry', 'Stok Masuk & Keluar'],
+    ['/desk/downtime-entry', 'Stasiun Berhenti'], ['/desk/workstation', 'Daftar Stasiun']])
     await (await buka(admin, path, desk, label)).close();
   const rtb = (await (await admin.request.get(`${SITE}/api/resource/Retest Tabung?limit_page_length=1&order_by=creation desc`)).json()).data[0].name;
   await (await buka(admin, `/desk/retest-tabung/${rtb}`, p => p.waitForSelector('.form-layout', {timeout: 45000}), `Form ${rtb} + Jejak Proses`)).close();

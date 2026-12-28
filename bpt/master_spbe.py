@@ -59,7 +59,7 @@ SETTLE = spbe_mod.SETTLE
 
 def _jaga_mode() -> None:
 	if replikasi.mode() not in ("tunggal", "sumber"):
-		frappe.throw("Data master SPBE hanya bisa diubah di server pusat.", frappe.PermissionError)
+		frappe.throw("Data master SPBE hanya bisa diubah di BPT Auto.", frappe.PermissionError)
 
 
 def mor_baca(user: str | None = None) -> list[str]:
@@ -229,15 +229,17 @@ def daftar(mor=None) -> dict:
 		# newest first; the page sorts them again by its Urutkan choice (`dibuat`, Abel 2026-12-22)
 		hasil[jenis] = frappe.get_all(
 			DT[jenis], filters={"mor": mor, "deleted_at": ("is", "not set")},
-			fields=[*KOLOM[jenis][:-1], "spbe", "dibagi_mor", "creation as dibuat"], order_by="creation desc, name desc",
+			fields=[*KOLOM[jenis][:-1], "spbe", "seq", "dibagi_mor", "creation as dibuat"], order_by="creation desc, name desc",
 			limit_page_length=0,
 		)
 		if jenis == "awak" and isinstance(lingkup, list):  # an SPBE role: another gate's unshared crew stays its own
 			hasil[jenis] = [x for x in hasil[jenis] if peran.awak_boleh(x.spbe, x.dibagi_mor, lingkup)]
 		for x in hasil[jenis]:
 			x.pop("dibagi_mor")
-			milik = x.pop("spbe")
-			x["dari_tablet"] = bool(milik)  # gate-made ("Dari tablet" pill); the maker's code stays off the page
+			milik, seq = x.pop("spbe"), x.pop("seq")
+			# gate-made ("Dari tablet" pill); the maker's code stays off the page. An Admin SPBE's row carries its gate too,
+			# but a PC's seq starts at 1; the copy receives no seq and cannot tell them apart
+			x["dari_tablet"] = bool(milik and (seq or replikasi.mode() == "salinan"))
 			x["bisa_ubah"] = bool(penuh or (gerbang and milik == gerbang))  # an Admin SPBE edits its own gate's rows only
 	aktif = {}
 	tag = frappe.get_all(
@@ -297,10 +299,10 @@ def _tulis_perusahaan(name, isi: dict) -> str:
 
 def _isi_kendaraan(mor: str, pt, plate, type, status, capacity_kg, capacity_cylinders) -> dict:
 	"""A vehicle's checked fields for company `pt` (a stored row's name, code and nama; no database read)."""
-	plat = " ".join(_teks("Pelat", plate, 1, spbe_mod.PLAT[2]).upper().split())
+	plat = " ".join(_teks("Plat", plate, 1, spbe_mod.PLAT[2]).upper().split())
 	kunci = kunci_plat(plat)
 	if not 1 <= len(kunci) <= 15:
-		frappe.throw("Pelat harus berisi huruf atau angka (paling banyak 15).")
+		frappe.throw("Plat harus berisi huruf atau angka (paling banyak 15).")
 	return {
 		"mor": mor, "plate_display": plat, "plate_key": kunci, "type": _pilih("Jenis kendaraan", type, JENIS_KENDARAAN),
 		"company_id": pt.name, "company_code": pt.code, "company_name": pt.nama, "status": _pilih("Status", status, STATUS_KENDARAAN),
@@ -322,7 +324,7 @@ def _tulis_kendaraan(name, isi: dict) -> str:
 		(isi["mor"], isi["plate_key"], name or ""),
 	)
 	if ada:
-		frappe.throw(f"Pelat {isi['plate_display']} sudah terdaftar di {isi['mor']}.")
+		frappe.throw(f"Plat {isi['plate_display']} sudah terdaftar di {isi['mor']}.")
 	hasil = _simpan("kendaraan", name, isi)
 	if name:
 		for n in frappe.get_all("Tag RFID SPBE", {"vehicle_id": name}, pluck="name"):
@@ -441,7 +443,7 @@ def simpan_paket(mor, perusahaan, kendaraan=None, awak=None) -> dict:
 	plat = [x["plate_key"] for x in isi_k]
 	for i, k in enumerate(plat, 1):
 		if k in plat[: i - 1]:
-			frappe.throw(f"Kendaraan baris {i}: pelat {isi_k[i - 1]['plate_display']} sudah ada di baris {plat.index(k) + 1}.")
+			frappe.throw(f"Kendaraan baris {i}: plat {isi_k[i - 1]['plate_display']} sudah ada di baris {plat.index(k) + 1}.")
 	kunci = sorted({*([_kunci_pt(isi_pt)] if isi_pt else []), *map(_kunci_plat, isi_k)})  # one order: no lock cycles
 	sp = "bpt_master_paket"
 	with ExitStack() as tumpuk:
@@ -564,6 +566,39 @@ def segarkan(spbe: str) -> None:
 		"update `tabTag RFID SPBE` t join `tabKendaraan SPBE` k on k.name = t.vehicle_id set t.modified = %s where k.spbe = %s",
 		(kini, spbe),
 	)
+
+
+def serahkan(kode: str, yakin: str = "") -> dict:
+	"""Hand the MOR-made masters of `kode`'s MOR to that SPBE, so its Admin SPBE may edit them (Abel 2026-12-28: UJBS's
+	list, typed in by Administrator). Bench only, never whitelisted. Without `yakin` it writes nothing and lists the names;
+	`yakin` must repeat `kode`. Every row is shared for good (`dibagi_mor`): the MOR's other SPBEs hold it already and must
+	keep hearing of it. Tags follow their truck.
+
+	    bench --site <site> execute bpt.master_spbe.serahkan --kwargs "{'kode': 'UJBS'}"
+	    bench --site <site> execute bpt.master_spbe.serahkan --kwargs "{'kode': 'UJBS', 'yakin': 'UJBS'}"
+	"""
+	_jaga_mode()
+	mor = frappe.db.get_value("SPBE", kode, "mor") if isinstance(kode, str) and kode else None
+	if mor not in MORS:
+		frappe.throw(f"SPBE {kode!r} tidak ditemukan atau belum punya MOR.")
+	if yakin not in ("", kode):
+		frappe.throw("Ketik ulang kode SPBE di 'yakin' untuk memastikan.")
+	hasil = {"spbe": kode, "mor": mor, "ditulis": bool(yakin)}
+	for jenis, label in (("perusahaan", "nama"), ("kendaraan", "plate_display"), ("awak", "nama")):
+		baris = frappe.get_all(
+			DT[jenis], {"mor": mor, "spbe": ("is", "not set"), "deleted_at": ("is", "not set")}, ["name", label], order_by=label
+		)
+		hasil[jenis] = [b[label] for b in baris]
+		for b in baris if yakin else ():
+			doc = frappe.get_doc(DT[jenis], b.name, for_update=True)
+			doc.update({"spbe": kode, "dibagi_mor": 1, "updated_at": now_datetime()})
+			doc.flags.bpt_master = True
+			doc.save(ignore_permissions=True)
+	if yakin:
+		frappe.db.commit()
+		jumlah = {j: len(hasil[j]) for j in ("perusahaan", "kendaraan", "awak")}
+		spbe_mod.audit(hasil="ok", aksi="master-serahkan", user=frappe.session.user, spbe=kode, mor=mor, **jumlah)
+	return hasil
 
 
 def _iso(x):
@@ -1152,6 +1187,23 @@ def _uji_admin(a: str, cnr: dict, pt_mor: str, k_mor: str, tag: str, sebagai, di
 	ubah = {x.name: x["bisa_ubah"] for j in ("perusahaan", "kendaraan", "awak") for x in d[j]}
 	assert ubah.get(pt) and ubah.get(kd) and ubah.get(w) and not ubah.get(pt_mor) and not ubah.get(k_mor), ubah
 	assert asing.name not in ubah or not ubah[asing.name], "another gate's row editable for an Admin SPBE"
+	tablet = {x.name: x["dari_tablet"] for j in ("perusahaan", "kendaraan", "awak") for x in d[j]}
+	assert not (tablet[pt] or tablet[kd] or tablet[w]), "an Admin SPBE's own row says Dari tablet"
+	# `serahkan`: a wrong `yakin` refused, a dry run writes nothing, then the MOR's rows are this gate's to edit and stay
+	# shared; another gate's keep theirs
+	frappe.set_user("Administrator")
+	milik = lambda dt, n: frappe.db.get_value(DT[dt], n, ["spbe", "dibagi_mor"])  # noqa: E731
+	for salah in (dict(kode=a, yakin="X"), dict(kode="TIDAK-ADA"), dict(kode=["in", [a]])):
+		ditolak("Administrator", serahkan, **salah)
+	rencana = serahkan(a)
+	assert "PT Admin Uji" not in rencana["perusahaan"] and rencana["perusahaan"] and not rencana["ditulis"], rencana
+	assert not milik("perusahaan", pt_mor)[0], "a dry run wrote"
+	assert serahkan(a, a)["perusahaan"] == rencana["perusahaan"]
+	assert milik("perusahaan", pt_mor) == milik("kendaraan", k_mor) == (a, 1), (milik("perusahaan", pt_mor), milik("kendaraan", k_mor))
+	assert milik("perusahaan", asing.name) == ("CEK-M3C", 0), "another gate's row was handed over"
+	assert not serahkan(a)["perusahaan"], "a rerun still finds rows"
+	d = sebagai(adm, daftar, m3)
+	assert next(x for x in d["perusahaan"] if x.name == pt_mor)["bisa_ubah"], "the Admin SPBE cannot edit a handed-over row"
 
 
 def _uji_paket(m3, m1, mor, pert, pt, pt_m1, sebagai, ditolak):
@@ -1183,9 +1235,9 @@ def _uji_paket(m3, m1, mor, pert, pt, pt_m1, sebagai, ditolak):
 	# all or nothing: a bad row after good ones leaves no row, the new company included, and names the row
 	n = jumlah()
 	salah = (
-		(dict(kendaraan=[ks[0] | {"plate": "ZZ 9301 UP"}, {"plate": "ZZ 9201 UP", "type": "SKID_TANK"}]), "Kendaraan baris 2: Pelat ZZ 9201 UP sudah terdaftar"),
+		(dict(kendaraan=[ks[0] | {"plate": "ZZ 9301 UP"}, {"plate": "ZZ 9201 UP", "type": "SKID_TANK"}]), "Kendaraan baris 2: Plat ZZ 9201 UP sudah terdaftar"),
 		(dict(kendaraan=[{"plate": "ZZ 9302 UP", "type": "TRUK"}]), "Kendaraan baris 1: Jenis kendaraan tidak dikenal"),
-		(dict(kendaraan=[{"plate": "ZZ 9303 UP", "type": "OWNER"}, {"plate": "zz-9303-up", "type": "OWNER"}]), "Kendaraan baris 2: pelat ZZ-9303-UP sudah ada di baris 1"),
+		(dict(kendaraan=[{"plate": "ZZ 9303 UP", "type": "OWNER"}, {"plate": "zz-9303-up", "type": "OWNER"}]), "Kendaraan baris 2: plat ZZ-9303-UP sudah ada di baris 1"),
 		(dict(kendaraan=[{"plate": "ZZ 9304 UP", "type": "OWNER", "capacity_kg": "-1"}]), "Kendaraan baris 1: Kapasitas (kg)"),
 		(dict(awak=[ws[0], {"nama": "Fajar", "role": "SOPIR"}]), "AMT baris 2: Peran tidak dikenal"),
 		(dict(awak=[{"nama": "<b>", "role": "AMT"}]), "AMT baris 1:"),

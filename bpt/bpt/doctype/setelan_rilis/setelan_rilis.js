@@ -1,4 +1,4 @@
-// Setelan Rilis (Developer > Lokasi, System Manager; bpt/rilis.py): read only as a form; its buttons call bpt.rilis,
+// Setelan Rilis (System Manager, by the search only since 2026-12-26: the Lokasi page's Rilis PC SPBE tab sets it; bpt/rilis.py): read only as a form; its buttons call bpt.rilis,
 // which checks, rate limits and audits every change. Cloud only (mode sumber): elsewhere the buttons are not drawn.
 // No error dialog: a refusal shows as an alert.
 frappe.ui.form.on("Setelan Rilis", {

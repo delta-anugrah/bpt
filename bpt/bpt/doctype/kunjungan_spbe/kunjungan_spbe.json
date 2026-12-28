@@ -101,7 +101,7 @@
   {
    "fieldname": "crew_id",
    "fieldtype": "Data",
-   "label": "ID awak",
+   "label": "ID AMT",
    "read_only": 1
   },
   {
@@ -125,19 +125,19 @@
   {
    "fieldname": "gate_in_at",
    "fieldtype": "Datetime",
-   "label": "Masuk gerbang",
+   "label": "Masuk gate",
    "read_only": 1
   },
   {
    "fieldname": "gate_out_at",
    "fieldtype": "Datetime",
-   "label": "Keluar gerbang",
+   "label": "Keluar gate",
    "read_only": 1
   },
   {
    "fieldname": "state",
    "fieldtype": "Select",
-   "label": "Keadaan",
+   "label": "Status",
    "options": "\nIN_SITE\nCOMPLETED\nCANCELLED",
    "read_only": 1
   },
@@ -150,7 +150,7 @@
   {
    "fieldname": "plate",
    "fieldtype": "Data",
-   "label": "Pelat",
+   "label": "Plat",
    "read_only": 1
   },
   {
@@ -188,7 +188,7 @@
   {
    "fieldname": "crew_code",
    "fieldtype": "Data",
-   "label": "Kode awak",
+   "label": "Kode AMT",
    "read_only": 1
   },
   {
@@ -286,7 +286,7 @@
   {
    "fieldname": "substitute",
    "fieldtype": "Check",
-   "label": "Awak pengganti",
+   "label": "AMT pengganti",
    "read_only": 1
   },
   {
@@ -332,7 +332,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-12-23 23:00:00.000000",
+ "modified": "2026-12-25 09:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Kunjungan SPBE",
