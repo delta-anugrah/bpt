@@ -42,7 +42,8 @@ on the diff.
   switches are locked (`TANPA_CAKUPAN`): they did nothing for it. `peran.ubah` clears its boot cache when the package
   changes, since no role moves. Check: `peran._cek_asisten_admin`.
   Setelan Akses: the eighth `ATUR` role, defaults `login`, `unduh`, `dokumen_spbe`, `dokumen_spbe_ubah`,
-  `dokumen_spbe_edit` (patch `akses_admin_spbe` adds them once to a stored site), `cctv` locked. Desk: its DocPerms are
+  `dokumen_spbe_edit` (patch `akses_admin_spbe` adds them once to a stored site), `cctv` locked; `data_kendaraan`
+  (off by default) opens Kunjungan Truk and its download for its own SPBE (403 until v0.0.155). Desk: by default its DocPerms are
   `dokumen_spbe`'s four DocTypes, no Plant Floor or Company read; its one tile is SPBE (2026-12-25), its sidebar
   Dokumen SPA/LO and the three Master SPBE items: `boot` prunes SPBE's sidebar for it like Pertamina's (`PERAN_SPBE_SIDEBAR` holds only the
   owner and operator). Writes: its own SPBE's SPA/LO (`dokumen_spbe._boleh_tulis`; not `simulasi`) and Master SPBE rows
@@ -405,7 +406,7 @@ on the diff.
     only. The boundary is never a Setelan Akses switch: `data_kendaraan` (`akses.kondisi`/`boleh_doc`, hooked after
     these) only narrows it. `SPBE.plant_floor` is unique, an SPBE Plant Floor only, never moved or unlinked once the row has data (`SPBE.validate`, `bengkel.md`), and on the
     cloud required for a new row (Daftar SPBE, `bengkel.daftar_spbe`; test SPBEs from `perangkat._spbe_uji` and `utils._check` set
-    `flags.tanpa_lokasi`). Checks: `spbe._check_data` (`_cek_data_spbe`: CNR's operator and owner), `peran._check`. Keep `hooks._SPBE_DATA` in step with `peran.SPBE_DATA` plus `SPBE_LAIN`. Langkah Kunjungan's rows are
+    `flags.tanpa_lokasi`). Checks: `spbe._check_data` (`_cek_data_spbe`: CNR's operator, owner and an Admin SPBE, page and download), `peran._check`. Keep `hooks._SPBE_DATA` in step with `peran.SPBE_DATA` plus `SPBE_LAIN`. Langkah Kunjungan's rows are
     judged by their Kunjungan (next item); its own `has_permission` entry is a second layer Frappe does not call today.
   - A child row is judged by its parent (leak hunt 2026-11-14). Frappe's `has_child_permission` reads `parent_doc`,
     which a row loaded on its own lacked, so `frappe.client.get` of another BPT's Jejak Proses Tabung, another MOR's
