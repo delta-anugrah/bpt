@@ -40,7 +40,7 @@ from decimal import Decimal
 
 import frappe
 
-from bpt import replikasi, retest, utils
+from bpt import peran, replikasi, retest, utils
 
 VERSI = 1
 BATAS_KEJADIAN = 500  # items per batch
@@ -1410,8 +1410,9 @@ def unggah_foto(visit_id=None, jenis=None, sha256=None, **kwargs):
 
 # ---------- Data Kendaraan (the page `data-kendaraan`) ----------
 
-# the page's and the icon's roles; an SPBE's owner and operator read their own SPBE's (Task 7, 2026-11-24)
-PERAN_DATA = ("System Manager", "Pertamina", "Pertamina MOR", "Pemilik SPBE", "SPBE User")
+# the page's roles; every SPBE-site role (owner, operator, Admin SPBE) reads its own SPBE's (Task 7, 2026-11-24). Taken
+# from `peran.PERAN_SPBE`: a list typed here left Admin SPBE out until v0.0.155
+PERAN_DATA = ("System Manager", peran.PERTAMINA, peran.PERTAMINA_MOR, *peran.PERAN_SPBE)
 KUNJUNGAN_MAKS = 200  # newest visits by gate_in_at
 KENDARAAN_MAKS = 500
 HIDUP = {"deleted_at": ("is", "not set")}  # a row the PC deleted (contract 4) is no live data
@@ -1431,7 +1432,7 @@ KOLOM_DOKUMEN = ("name", "type", "number", "status", "valid_from", "valid_to", "
 def data(spbe: str | None = None) -> dict:
 	"""One SPBE's visits (with their overrides) and vehicles for the Data Kendaraan page. Every read is
 	`frappe.get_list`, so `peran.kondisi_spbe`/`kondisi_data_spbe` scope it (Pertamina every SPBE, a MOR user its
-	MOR's, an SPBE's owner and operator the gate rows linked to their own SPBE site). A `spbe` the user cannot read answers the same shape with empty lists, never an error. Values come back
+	MOR's, an SPBE's owner, operator and Admin SPBE the gate rows linked to their own SPBE site). A `spbe` the user cannot read answers the same shape with empty lists, never an error. Values come back
 	as stored (`&`, quotes): the page escapes them."""
 	if not set(frappe.get_roles()) & set(PERAN_DATA):
 		frappe.throw("Tidak diizinkan.", frappe.PermissionError)
@@ -2934,11 +2935,11 @@ def _uji_dokumen_status(ja, contoh):
 def _check_data() -> str:
 	"""`bench --site bpt.localhost execute bpt.spbe._check_data`: `data()` per role over `peran._cek_spbe`'s two test
 	SPBEs (CEK-SPBE-1 in MOR 1, CEK-SPBE-3 in MOR 3): Pertamina lists both, mor3 only its MOR's and an empty answer
-	for the other; CNR's operator and owner only the gate row linked to CNR (`_cek_data_spbe`), a BPT-only owner is
-	refused; a company name with `&` and a quote comes back as stored. Rolled back."""
+	for the other; CNR's operator, owner and a throwaway Admin SPBE only the gate row linked to CNR (`_cek_data_spbe`),
+	a BPT-only owner is refused; a company name with `&` and a quote comes back as stored. Rolled back."""
 	import uuid
 
-	from bpt import peran, setup
+	from bpt import setup
 
 	assert frappe.db.exists("User", setup.MOR_USER), f"no {setup.MOR_USER}: run bpt.setup.seed_demo first"
 	assert frappe.db.exists("DocType", "SPBE"), "no DocType SPBE: run bench --site bpt.localhost migrate"
@@ -3047,12 +3048,12 @@ def _check_data() -> str:
 
 
 def _cek_data_spbe(sebagai, kunci: set, pemilik: str):
-	"""Task 7 (Setelan Akses, 2026-11-24): an SPBE's owner and operator read the gate rows linked to their own SPBE
-	Plant Floor (`SPBE.plant_floor`), nothing else; a gate row without one (CEK-SPBE-1/3) is Pertamina's, MOR's and
+	"""Task 7 (Setelan Akses, 2026-11-24): an SPBE's owner, operator and Admin SPBE read the gate rows linked to
+	their own SPBE Plant Floor (`SPBE.plant_floor`), nothing else; a gate row without one (CEK-SPBE-1/3) is Pertamina's, MOR's and
 	System Manager's only. On the seeded CNR, inside _check_data's rollback."""
 	import uuid
 
-	from bpt import peran, setup
+	from bpt import setup
 
 	tpm = next(s for s in setup.SITUS if s["jenis"] == "SPBE")
 	assert frappe.db.exists("Plant Floor", tpm["pf"]), f"{tpm['pf']} is not seeded: run bpt.setup.seed_demo first"
@@ -3075,7 +3076,8 @@ def _cek_data_spbe(sebagai, kunci: set, pemilik: str):
 		{"doctype": "Kendaraan SPBE", "name": str(uuid.uuid4()), "spbe": kode, "mor": "MOR 3", "plate_display": "D 1 CNR",
 		"company_name": "PT Uji CNR", "type": "SKID_TANK", "status": "ACTIVE"}
 	).insert(ignore_permissions=True)
-	for user in (tpm["operator"], pemilik):
+
+	def baca_sendiri(user):
 		assert peran.lingkup_spbe(user) == [kode], f"{user}'s SPBE scope: {peran.lingkup_spbe(user)}"
 		d = sebagai(user)
 		assert set(d) == kunci and [s.name for s in d["spbe"]] == [kode], f"{user} lists other SPBEs: {d['spbe']}"
@@ -3092,6 +3094,50 @@ def _cek_data_spbe(sebagai, kunci: set, pemilik: str):
 			assert frappe.has_permission(INDUK, doc=frappe.get_doc(INDUK, nama)), f"{user} can't open its visit"
 		finally:
 			frappe.set_user("Administrator")
+
+	for user in (tpm["operator"], pemilik):
+		baca_sendiri(user)
+	# an Admin SPBE too once its switch is on (off by default): the page and its download (403 on both until v0.0.155)
+	from bpt import akses, laporan_layar
+
+	admin = "cek-admin-spbe-data@contoh.invalid"
+	assert not frappe.db.exists("User", admin), f"{admin} exists: delete the leftover test user"
+	frappe.get_doc({
+		"doctype": "User", "email": admin, "first_name": "Cek Admin SPBE", "user_type": "System User",
+		"send_welcome_email": 0, "roles": [{"role": peran.ADMIN_SPBE}],
+	}).insert(ignore_permissions=True)  # fmt: skip
+	peran.atur(admin, tpm["company"], tpm["pf"])
+	semula = akses.baris()
+
+	def saklar(nyala):
+		isi = set(semula[peran.ADMIN_SPBE]) - {"data_kendaraan"} | ({"data_kendaraan"} if nyala else set())
+		akses._tulis({**semula, peran.ADMIN_SPBE: isi})
+		akses.terapkan()
+		akses.lupa()
+
+	def unduh(spbe):
+		frappe.set_user(admin)
+		try:
+			return laporan_layar.susun("kunjungan", {"spbe": spbe})
+		finally:
+			frappe.set_user("Administrator")
+
+	try:
+		saklar(True)
+		baca_sendiri(admin)
+		assert "D 1 CNR" in str(unduh(kode)["bagian"]), "an Admin SPBE's download misses its visit"
+		for nyala, lain in ((True, "CEK-SPBE-3"), (False, kode)):  # another SPBE's, then its own with the switch off
+			saklar(nyala)
+			try:
+				unduh(lain)
+			except (ValueError, frappe.PermissionError):
+				frappe.clear_messages()
+			else:
+				raise AssertionError(f"an Admin SPBE downloads {lain} with data_kendaraan {'on' if nyala else 'off'}")
+	finally:
+		akses._tulis(semula)
+		akses.terapkan()
+		akses.lupa()
 	# the dual owner still reads its BPT's retests, and only SMD's
 	frappe.set_user(pemilik)
 	try:
@@ -3104,10 +3150,7 @@ def _cek_data_spbe(sebagai, kunci: set, pemilik: str):
 	assert kode in {s.name for s in sebagai(setup.MOR_USER)["spbe"]}, "mor3 lost MOR 3's linked SPBE"
 	# the data boundary is no switch (fix round 1): with `data_kendaraan` switched on for Pemilik BPT and BPT User, a
 	# BPT-only owner still reads no gate row (spbe.data refused, the lists empty)
-	from bpt import akses
-
 	mbd = next(s["pemilik"] for s in setup.SITUS if s["kode"] == "MBD")
-	semula = akses.baris()
 	akses._tulis({r: set(f) | ({"data_kendaraan"} if r in (peran.PEMILIK, peran.OPERATOR) else set()) for r, f in semula.items()})
 	akses.terapkan()
 	akses.lupa()
@@ -3147,7 +3190,7 @@ def _check_foto_lihat() -> str:
 
 	from frappe.core.doctype.file.utils import find_file_by_url
 
-	from bpt import akses, cctv, peran, setup
+	from bpt import akses, cctv, setup
 
 	assert frappe.db.exists("User", setup.MOR_USER), f"no {setup.MOR_USER}: run bpt.setup.seed_demo first"
 	ujb = frappe.db.get_value("SPBE", "UJBS", ["plant_floor", "mor"], as_dict=True)
