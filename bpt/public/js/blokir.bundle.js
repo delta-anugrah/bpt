@@ -157,8 +157,26 @@
 	// nobody's can_read, Administrator's included
 	const u = frappe.boot.user || {};
 	const bisa = new Set([...(u.can_read || []), ...(u.can_select || [])]);
+	// a filter with one BPT, SPBE, MOR, company or gudang to choose isn't shown either (Abel 2026-12-28): `bpt_satu`
+	// (peran.satu_pilihan) holds each kind this user has at most one of
+	const satu = frappe.boot.bpt_satu || {};
+	const HANYA_BPT = new Set(["Retest Tabung", "Tabung LPG", "Rekap Harian", "Status Stasiun", "dasbor-proses"]);
+	const jenisSaring = (df) => {
+		if (["mor", "bpt_mor"].includes(df.fieldname)) return "MOR";
+		if (!["Link", "MultiSelectList"].includes(df.fieldtype)) return null;
+		const r = frappe.get_route() || [];
+		return df.options === "Plant Floor" ? (HANYA_BPT.has(r[1] || r[0]) ? "BPT" : "Lokasi") : df.options;
+	};
 	const tambahField = P.add_field;
 	P.add_field = function (df, ...rest) {
+		const jenis = df && jenisSaring(df);
+		if (typeof jenis === "string" && Object.hasOwn(satu, jenis)) {
+			// a list goes without the field: a value from a link or an earlier visit then shows as a filter the user can clear
+			if (df.is_filter) return;
+			// a report or page reads its field's value: kept, hidden, and a required one filled with the only choice
+			df.hidden = 1;
+			if (df.reqd && !df.default) df.default = satu[jenis];
+		}
 		if (df && ["Link", "MultiSelectList"].includes(df.fieldtype) && typeof df.options === "string"
 			&& df.options && !bisa.has(df.options)) {
 			// hidden, and a saved or URL value isn't checked against the server (a 403 dialog on the next visit)

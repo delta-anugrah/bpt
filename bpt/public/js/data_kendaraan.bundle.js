@@ -269,6 +269,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 			pilihan.append($("<option></option>").val(s.name).text(`${s.nama_spbe || s.name} (${s.mor || "-"})`));
 		if (!daftar.length) pilihan.append($("<option></option>").val("").text("Belum ada SPBE"));
 		pilihan.val(d.pilih || "");
+		isi.find(".label-spbe").toggle(daftar.length !== 1); // one SPBE: nothing to choose, its name is the heading
 		hapus.mulai(d.bisa_hapus && tabAktif === "kunjungan", "kunjungan"); // vehicles are deleted on Master SPBE
 		tabel(
 			".kunjungan",

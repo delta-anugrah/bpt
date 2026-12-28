@@ -44,6 +44,7 @@ frappe.pages["laporan-spbe"].on_page_load = function (wrapper) {
 				if (d.spbe.length !== 1) spbe.append('<option value="">Semua SPBE</option>');
 				for (const s of d.spbe) spbe.append($("<option></option>").val(s.name).text(s.name));
 				spbe.val(d.spbe.some((s) => s.name === pilih) ? pilih : d.spbe.length === 1 ? d.spbe[0].name : "");
+				body.find(".ls-label-spbe").toggle(d.spbe.length > 1); // one SPBE: nothing to choose
 				gambar(d);
 			})
 			.catch(() => (sibuk = false));

@@ -79,7 +79,7 @@ const JENIS = {
 			// an owner of a BPT and an SPBE picks either (Abel 2026-12-07): the kind is in the label, the server gives the role
 			const pilihan = (daftar?.bpt || []).map((x) => ({ value: x.nama, label: esc(`${x.jenis || "BPT"} · ${x.kode ? `${x.nama} (${x.kode})` : x.nama}`) }));
 			const satu = pilihan.length === 1 ? pilihan[0].value : undefined;
-			return [{ fieldname: "plant_floor", label: "Lokasi", fieldtype: "Select", options: pilihan, reqd: 1, default: b?.bpt || satu }];
+			return [{ fieldname: "plant_floor", label: "Lokasi", fieldtype: "Select", options: pilihan, reqd: 1, default: b?.bpt || satu, hidden: satu && (!b?.bpt || b.bpt === satu) ? 1 : 0 }];
 		},
 		simpan: (v) => ({ email: v.email, nama: v.nama, plant_floor: v.plant_floor, aktif: v.aktif ? 1 : 0 }),
 		// on the cloud /login shows the QR only with a fresh temporary password, so reset_2fa hands one out
@@ -154,6 +154,7 @@ bpt.pengguna.pasang = function (page, jenis = "pertamina") {
 			return galat(e);
 		}
 		galat();
+		saring.el.find('[data-saring="lokasi"]').closest("label").toggle((daftar?.bpt || []).length > 1); // one site: nothing to choose
 		saring.opsi("lokasi", (daftar?.bpt || []).map((x) => [x.nama, namaBpt()[x.nama]]));
 		gambar();
 	}

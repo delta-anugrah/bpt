@@ -49,6 +49,12 @@ async function open(user, path, sebelum) {
   const sid = login(SITE, user);
   sids.push(sid);
   const ctx = await browser.newContext({viewport: {width: 1440, height: 900}});
+  // a second SPBE on the list: one alone is picked by itself (Abel 2026-12-28, satu_desk.mjs), and these cases pick by hand
+  await ctx.route(/bpt\.cctv\.daftar/, async r => {
+    const res = await r.fetch(), b = await res.json().catch(() => null);
+    if (!Array.isArray(b?.message)) return r.fulfill({response: res});
+    return r.fulfill({response: res, json: {...b, message: [...b.message, {kode: 'UJX', nama: 'SPBE Kedua', kamera: ['gate'], pc: {status: 'tidak-ada'}}]}});
+  });
   const page = await ctx.newPage();
   if (sebelum) await sebelum(page);
   page.errs = [];
