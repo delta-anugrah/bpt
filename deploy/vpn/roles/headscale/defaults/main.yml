@@ -16,6 +16,8 @@ headscale_le_email: ""
 # Headscale users: people (developers) and the site PCs. Policy: a developer reaches every device; a PC reaches no
 # other device (its own traffic to the cloud does not go through the VPN).
 headscale_developer: [abel]
+# People who may only open SSH (tcp 22) on the site PCs: no other port, no laptop, no relay
+headscale_teknisi: []
 headscale_user_pc: pc
 # The Gate CCTV live view relay (a cloud server): it reaches every PC on tcp headscale_port_video only (the PC's RTSP port)
 headscale_user_relay: relay

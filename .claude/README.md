@@ -15,7 +15,7 @@ the same checks and know the same traps. Personal settings stay out of git.
 | `hooks/` | The scripts those hooks run | On every Edit/Write |
 | `../docs/deploy-prep.md` | What a server needs: pinned versions, MariaDB, Pango, site order, production, secrets | Before deploying |
 | `../deploy/ansible/README.md` | The bptauto cloud server playbook (roles `dasar`, `app`), restic backups, restore, the local Multipass test | Before building or updating that server |
-| `../deploy/vpn/README.md` | The Headscale VPN server playbook (roles `dasar` without Docker, `headscale`) for developers' remote access to site PCs, and its Multipass tests | Before building or updating that server |
+| `../deploy/vpn/README.md` | The Headscale VPN server playbook (roles `dasar` without Docker, `headscale`) for developers' remote access to site PCs (technicians: SSH only), and its Multipass tests | Before building or updating that server |
 | `../deploy/droplet/README.md` | The image (`deploy/Containerfile`, `.github/workflows/image.yml`) and the demo stack on demo-bpt.smagri.id | Before tagging a release or touching the droplet |
 
 ### Rules
