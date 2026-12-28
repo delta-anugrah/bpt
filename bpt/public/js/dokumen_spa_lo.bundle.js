@@ -135,6 +135,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 			const l = r.message || [];
 			namaSpbe = Object.fromEntries(l.map((s) => [s.name, s.nama_spbe]));
 			isiPilih(".f-spbe", l.map((s) => [s.name, s.nama_spbe]));
+			isi.find(".f-spbe").closest("label").toggle(l.length > 1); // one SPBE: nothing to choose
 		},
 		error: () => tampil("Daftar SPBE belum bisa dimuat."),
 	});
@@ -447,12 +448,13 @@ bpt.dokumen.pasang = function (page, wrapper) {
 	}
 
 	function buat() {
+		const spbe = Object.entries(namaSpbe), satu = spbe.length === 1 ? spbe[0] : null; // one SPBE: picked, not asked
 		let master = { perusahaan: [], kendaraan: [] };
 		const f = (fieldname, fieldtype, label, extra = {}) => ({ fieldname, fieldtype, label, ...extra });
 		const d = new frappe.ui.Dialog({
-			title: "Buat dokumen SPA/LO",
+			title: frappe.utils.escape_html(satu ? `Buat dokumen SPA/LO: ${satu[1]}` : "Buat dokumen SPA/LO"),
 			fields: [
-				f("spbe", "Select", "SPBE", { reqd: 1, options: opsi(Object.entries(namaSpbe)), onchange: () => pilihSpbe() }),
+				f("spbe", "Select", "SPBE", { reqd: 1, options: opsi(spbe), default: satu?.[0], hidden: satu ? 1 : 0, onchange: () => pilihSpbe() }),
 				f("type", "Select", "Jenis", { reqd: 1, options: opsi([["LO", "LO"], ["SPA", "SPA"]]), default: "LO", onchange: () => atur() }),
 				f("number", "Data", "Nomor dokumen", { reqd: 1 }),
 				// both wait for the SPBE: their options are that SPBE's companies and vehicles
@@ -514,6 +516,7 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		}
 		d.show();
 		atur();
+		if (satu) pilihSpbe();
 	}
 
 	// Import Excel (Abel 2026-12-22): an xlsx or csv from mySAP. Every row is taken; one the gate cannot use yet comes in
@@ -525,12 +528,12 @@ bpt.dokumen.pasang = function (page, wrapper) {
 		let peta = null; // the admin's mapping, null = the server's proposal
 		let giliranPratinjau = 0;
 		const d = new frappe.ui.Dialog({
-			title: "Import Excel SPA/LO",
+			title: frappe.utils.escape_html(spbe.length === 1 ? `Import Excel SPA/LO: ${spbe[0][1]}` : "Import Excel SPA/LO"),
 			size: "extra-large",
 			fields: [
 				{
 					fieldname: "spbe", fieldtype: "Select", label: "SPBE", reqd: 1, options: opsi(spbe),
-					default: spbe.length === 1 ? spbe[0][0] : undefined,
+					default: spbe.length === 1 ? spbe[0][0] : undefined, hidden: spbe.length === 1 ? 1 : 0,
 					onchange: () => berkas && pratinjau(),
 				},
 				{
@@ -681,9 +684,9 @@ bpt.dokumen.pasang = function (page, wrapper) {
 	// number from Master SPBE and only for the SPBEs it offers (`bisa_simulasi`)
 	function simulasi() {
 		const d = new frappe.ui.Dialog({
-			title: "Simulasi mySAP",
+			title: frappe.utils.escape_html(simulasiSpbe.length === 1 ? `Simulasi mySAP: ${simulasiSpbe[0].nama}` : "Simulasi mySAP"),
 			fields: [
-				{ fieldname: "spbe", fieldtype: "Select", label: "SPBE", reqd: 1, options: opsi(simulasiSpbe.map((s) => [s.name, s.nama])), default: simulasiSpbe[0]?.name },
+				{ fieldname: "spbe", fieldtype: "Select", label: "SPBE", reqd: 1, options: opsi(simulasiSpbe.map((s) => [s.name, s.nama])), default: simulasiSpbe[0]?.name, hidden: simulasiSpbe.length === 1 ? 1 : 0 },
 				{ fieldname: "spa", fieldtype: "Int", label: "Jumlah SPA (LPG curah, 0-10)", default: 0 },
 				{ fieldname: "lo", fieldtype: "Int", label: "Jumlah LO (tabung, 0-10)", default: 1 },
 				{

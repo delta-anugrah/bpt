@@ -105,7 +105,7 @@ const reports = {
 					route: ["dasbor-proses"],
 					target: '.page-container[data-page-route="dasbor-proses"] .page-form',
 					title: "Pilih tanggalnya",
-					body: "Atur <b>Dari Tanggal</b>, <b>Sampai Tanggal</b>, dan <b>BPT</b> di sini. Semua angka di bawahnya langsung ikut berubah.",
+					body: `Atur <b>Dari Tanggal</b>${c.one("BPT") ? " dan <b>Sampai Tanggal</b>" : ", <b>Sampai Tanggal</b>, dan <b>BPT</b>"} di sini. Semua angka di bawahnya langsung ikut berubah.`,
 				},
 				{
 					id: "dasbor-kartu",
@@ -174,7 +174,7 @@ const history = {
 			route: ["List", "Retest Tabung", "List"],
 			target: `${list("Retest Tabung")} .page-form`,
 			title: "Cari tabungnya",
-			body: search(c, "Isi <b>Kode Tabung</b>, atau pilih BPT, tanggal, dan statusnya. Daftarnya langsung menyesuaikan."),
+			body: search(c, `Isi <b>Kode Tabung</b>, atau pilih ${c.one("BPT") ? "tanggal dan" : "BPT, tanggal, dan"} statusnya. Daftarnya langsung menyesuaikan.`),
 		},
 		c.menu("Retest Tabung", "Retest Tabung"),
 		{
@@ -276,7 +276,7 @@ const orders = {
 				route: ["List", "Surat Perintah Kerja", "List"],
 				target: `${list("Surat Perintah Kerja")} .page-form`,
 				title: "Cari SPK",
-				body: search(c, "Isi <b>Nomor SPK</b>, atau pilih <b>BPT</b>-nya."),
+				body: search(c, c.one("Alokasi Tabung") ? "Isi <b>Nomor SPK</b>." : "Isi <b>Nomor SPK</b>, atau pilih <b>BPT</b>-nya."),
 			},
 			c.menu("Surat Perintah Kerja", "Surat Perintah Kerja"),
 			{

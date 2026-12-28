@@ -24,7 +24,9 @@ const master = (name) => `${DIALOG}.bpt-master-dlg .frappe-control[data-fieldnam
 // the first truck with an active tag (its cell reads "–" without one): only that one has something to mark
 const tagged = () => {
 	const rows = [...document.querySelectorAll(".bpt-master .bungkus tbody tr")];
-	const i = rows.findIndex((r) => !["–", "0"].includes(r.cells[r.cells.length - 3]?.textContent.trim()));
+	// by its heading: a column added beside it moved the cell (Dibuat, 2026-12-28)
+	const col = [...document.querySelectorAll(".bpt-master .bungkus thead th")].findIndex((h) => h.textContent.trim() === "Tag RFID aktif");
+	const i = rows.findIndex((r) => !["–", "0"].includes(r.cells[col]?.textContent.trim()));
 	return inTable(`.bpt-master .bungkus tbody tr:nth-child(${i < 0 ? 1 : i + 1}) .riwayat`)();
 };
 const WIZARD = `${DIALOG}.bpt-wizard`;
@@ -98,8 +100,8 @@ export default [
 			c.menu("data-kendaraan", "Kunjungan Truk"),
 			{
 				id: "saring", target: ".bpt-kendaraan .fio-filter",
-				title: "Pilih SPBE dan urutan",
-				body: "Pilih SPBE yang mau dilihat. <b>Urutkan</b> dipakai untuk menaruh yang terbaru atau terlama di atas.",
+				title: c.one("SPBE") ? "Atur urutannya" : "Pilih SPBE dan urutan",
+				body: (c.one("SPBE") ? "" : "Pilih SPBE yang mau dilihat. ") + "<b>Urutkan</b> dipakai untuk menaruh yang terbaru atau terlama di atas.",
 			},
 			{
 				id: "ringkas", target: ".bpt-kendaraan .ringkas",
@@ -141,8 +143,8 @@ export default [
 			c.menu("laporan-spbe", "Laporan SPBE"),
 			{
 				id: "saring", target: ".laporan-spbe .fio-filter",
-				title: "Pilih tanggal dan SPBE",
-				body: "Isi <b>Dari</b> dan <b>Sampai</b>, lalu pilih SPBE. Angka di bawahnya langsung ikut berubah.",
+				title: c.one("SPBE") ? "Pilih tanggalnya" : "Pilih tanggal dan SPBE",
+				body: `Isi <b>Dari</b> dan <b>Sampai</b>${c.one("SPBE") ? "" : ", lalu pilih SPBE"}. Angka di bawahnya langsung ikut berubah.`,
 			},
 			{
 				id: "kartu", target: ".laporan-spbe .ls-kartu",
@@ -172,7 +174,7 @@ export default [
 		when: (c) => c.page("cctv-gate"),
 		title: "Lihat CCTV Gate",
 		about: "Lihat kamera gate SPBE langsung dari lokasi.",
-		done: "Pilih SPBE, tunggu sebentar, lalu gambarnya tampil. Kalau <b>tidak terhubung</b>, cek PC SPBE dan internet di lokasi.",
+		done: "Tunggu sebentar sampai gambarnya tampil. Kalau <b>tidak terhubung</b>, cek PC SPBE dan internet di lokasi.",
 		steps: (c) => [
 			{
 				id: "buka", route: ["cctv-gate"], target: ".bpt-cctv .fio-kepala",
@@ -326,19 +328,19 @@ export default [
 		when: (c) => c.page("dokumen-spa-lo") && c.fitur("dokumen_spbe_ubah"),
 		title: "Buat SPA/LO",
 		about: "Kenali isian SPA dan LO sebelum membuat yang asli. Tidak ada yang tersimpan.",
-		done: "Isi <b>SPBE, nomor, perusahaan, truk, dan masa berlaku</b>, lalu simpan. Salah buat? Selama belum dipakai, dokumennya masih bisa dibatalkan.",
-		steps: () => [
+		done: "Isi <b>nomor, perusahaan, truk, dan masa berlaku</b>, lalu simpan. Salah buat? Selama belum dipakai, dokumennya masih bisa dibatalkan.",
+		steps: (c) => [
 			{
 				id: "buka", route: ["dokumen-spa-lo"], target: ".bpt-dokumen .fio-kepala",
 				title: "Sebelum truk berangkat",
 				body: "Buat dokumennya di sini supaya gate mengenali truk saat datang. Kita lihat isiannya dulu, latihan ini tidak menyimpan apa pun.",
 			},
 			{
-				id: "tombol", target: ".bpt-dokumen .dok-alat .buat", act: "tap", done: field("spbe"), optional: true,
+				id: "tombol", target: ".bpt-dokumen .dok-alat .buat", act: "tap", done: field("number"), optional: true,
 				title: "Buka isiannya",
 				body: "Tekan <b>Buat SPA/LO</b>.",
 			},
-			{
+			!c.one("SPBE") && {
 				id: "spbe", target: field("spbe"), optional: true,
 				title: "SPBE tujuan",
 				body: "Pilih ini paling awal. Daftar perusahaan dan truk baru muncul setelah SPBE dipilih.",
@@ -481,14 +483,14 @@ export default [
 		title: "Masukkan SPA/LO dari Excel",
 		about: "Masukkan banyak dokumen sekaligus dari berkas mySAP. Tidak ada yang tersimpan.",
 		done: "Pilih berkas, periksa daftarnya, baru tekan <b>Import</b>. Yang <b>Belum lengkap</b> harus dilengkapi dulu supaya bisa dipakai di gate.",
-		steps: () => [
+		steps: (c) => [
 			{
 				id: "tombol", route: ["dokumen-spa-lo"], target: ".bpt-dokumen .dok-alat .impor", act: "tap",
 				done: field("unggah"), optional: true,
 				title: "Banyak dokumen sekaligus",
 				body: "Tidak perlu mengetik satu per satu. Tekan <b>Import Excel</b> untuk membuka isiannya.",
 			},
-			{
+			!c.one("SPBE") && {
 				id: "spbe", target: field("spbe"), optional: true,
 				title: "Untuk SPBE mana",
 				body: "Semua dokumen di berkas akan masuk ke SPBE ini, jadi pastikan pilihannya benar.",

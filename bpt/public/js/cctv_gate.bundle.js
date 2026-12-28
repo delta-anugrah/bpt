@@ -270,7 +270,8 @@ bpt.cctv.pasang = function (page, wrapper) {
 				if (!daftar.length) return tulis(TEKS.kosong);
 				pilihan.empty().append($("<option>").val("").text(TEKS.pilih));
 				for (const d of daftar) pilihan.append($("<option>").val(d.kode).text(`${d.nama || d.kode} (${d.kode})`));
-				isi.find(".c-filter").show();
+				isi.find(".c-filter").toggle(daftar.length > 1);
+				if (daftar.length === 1) return pilihan.val(daftar[0].kode).trigger("change"); // nothing to choose: straight to its camera
 				tulis(TEKS.awal);
 			})
 			.catch((m) => tulis(m, true));

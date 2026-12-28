@@ -110,7 +110,7 @@ bpt.master.pasang = function (page, wrapper) {
 		<div class="fio-kepala"><div><h2 class="fio-judul"></h2><div class="fio-subjudul"></div></div><div class="fio-aksi"></div></div>
 		<div class="fio-tab" role="tablist"></div>
 		<div class="fio-filter atas">
-			<label>MOR:<select class="form-control input-sm f-mor"></select></label>
+			<label class="pilih-mor" style="display: none">MOR:<select class="form-control input-sm f-mor"></select></label>
 			<label class="cari">Cari:<input type="search" class="form-control input-sm f-cari" autocomplete="off"></label>
 			${pilihUrut()}
 		</div>
@@ -136,8 +136,8 @@ bpt.master.pasang = function (page, wrapper) {
 			cari: (b) => [b.nama, b.code],
 			teks: (b) => b.nama, // what A - Z goes by
 			petunjuk: "Nama atau kode perusahaan",
-			kolom: ["Perusahaan", "Jenis", "Status", ""],
-			sel: (b) => [dariTablet(dua(b.nama, b.code, "nomor fio-utama"), b), lbl(b.kind), pil(b.status)],
+			kolom: ["Perusahaan", "Jenis", "Dibuat", "Status", ""],
+			sel: (b) => [dariTablet(dua(b.nama, b.code, "nomor fio-utama"), b), lbl(b.kind), waktu(b.dibuat), pil(b.status)],
 			aksi: [{ nama: "Ubah", kelas: "ubah", tulis: true, jalan: (b) => formPerusahaan(b) }],
 			tambah: () => formPerusahaan(),
 		},
@@ -148,9 +148,9 @@ bpt.master.pasang = function (page, wrapper) {
 			cari: (b) => [b.plate_display, b.company_name, b.company_code],
 			teks: (b) => b.plate_display,
 			petunjuk: "Plat atau perusahaan",
-			kolom: ["Plat", "Perusahaan", "Kapasitas", "Tag RFID aktif", "Status", ""],
+			kolom: ["Plat", "Perusahaan", "Kapasitas", "Tag RFID aktif", "Dibuat", "Status", ""],
 			angka: [2],
-			sel: (b) => [dariTablet(dua(b.plate_display, lbl(b.type), "nomor fio-utama"), b), b.company_name, kapasitas(b), b.tag_aktif, pil(b.status)],
+			sel: (b) => [dariTablet(dua(b.plate_display, lbl(b.type), "nomor fio-utama"), b), b.company_name, kapasitas(b), b.tag_aktif, waktu(b.dibuat), pil(b.status)],
 			aksi: [
 				{ nama: "Ubah", kelas: "ubah", tulis: true, jalan: (b) => formKendaraan(b) },
 				{ nama: "Riwayat tag", kelas: "riwayat", jalan: (b) => riwayatTag(b) },
@@ -164,8 +164,8 @@ bpt.master.pasang = function (page, wrapper) {
 			cari: (b) => [b.nama, b.company_name, b.company_code],
 			teks: (b) => b.nama,
 			petunjuk: "Nama AMT atau perusahaan",
-			kolom: ["Nama", "Perusahaan", "Persetujuan", "Status", ""],
-			sel: (b) => [dariTablet(dua(b.nama, lbl(b.role), "nomor fio-utama"), b), b.company_name, tanggal(b.consent_at), pil(b.status)],
+			kolom: ["Nama", "Perusahaan", "Persetujuan", "Dibuat", "Status", ""],
+			sel: (b) => [dariTablet(dua(b.nama, lbl(b.role), "nomor fio-utama"), b), b.company_name, tanggal(b.consent_at), waktu(b.dibuat), pil(b.status)],
 			aksi: [{ nama: "Ubah", kelas: "ubah", tulis: true, jalan: (b) => formAwak(b) }],
 			tambah: () => formAwak(),
 		},
@@ -252,6 +252,7 @@ bpt.master.pasang = function (page, wrapper) {
 				const sel = isi.find(".f-mor").empty();
 				for (const m of r.mor_pilihan || []) sel.append($("<option>").val(m).text(m));
 				sel.val(r.mor || "");
+				isi.find(".pilih-mor").toggle((r.mor_pilihan || []).length > 1); // one MOR (a MOR user, an SPBE role): nothing to pick
 				gambar();
 			},
 			(m) => nomor === giliran && (isi.find(".bungkus").empty(), tampil(m))

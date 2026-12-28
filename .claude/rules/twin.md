@@ -352,7 +352,7 @@ browser storage), and the cards are slightly see-through (Abel 2026-11-30).
   the SPBEs are the user's own readable SPBE Plant Floors, none without a Plant Floor read (Setelan Akses `spbe` off). Check: `bench --site bpt.localhost execute bpt.spbe_laporan._check`; browser:
   `tools/spbe_live_desk.mjs`. Layout (Abel 2026-12-19, Fiori): Dari, Sampai and SPBE are plain inputs in the page body
   (`.fio-filter`), not `page.add_field`, whose placeholder covered the select; six KPI tiles from `data`'s rows, then the
-  chart in its own card, then the table. A user with one SPBE has it picked, with no "Semua SPBE" (Abel 2026-12-27).
+  chart in its own card, then the table. A user with one SPBE has it picked, with no "Semua SPBE" (Abel 2026-12-27) and no SPBE select (2026-12-28).
 
 ## Jesse's layout rules (the sites, stations and what is real are in CLAUDE.md)
 

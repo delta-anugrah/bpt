@@ -21,6 +21,8 @@ export function context() {
 		page,
 		anyRole: (...names) => names.some(role),
 		fitur: (key) => (frappe.boot.bpt_fitur || []).includes(key),
+		/** One BPT, SPBE or MOR to choose: the screens show no filter for it (peran.satu_pilihan). */
+		one: (kind) => kind in (frappe.boot.bpt_satu || {}),
 		/** Shows where a page sits in the side menu; on a phone that menu is folded away. */
 		menu: (linkTo, label) =>
 			!phone && {

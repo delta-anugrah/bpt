@@ -100,6 +100,14 @@ List) but out of reach, for everyone including Administrator. To make something 
     - filters (report and list) on a doctype the user can't read aren't shown, and a link search on one answers an
       empty list (`blokir.cari_tautan`, override of `search_link`, with exactly its signature: Frappe passes an
       override every request argument its signature names);
+    - a filter with one choice isn't shown (Abel 2026-12-28): boot `bpt_satu` (`peran.satu_pilihan`: `Lokasi` every site,
+      `BPT` the BPTs alone, `SPBE`, `MOR`, `Company`, `Warehouse`, `Alokasi Tabung`, each with its only value; `MOR` never for
+      Pertamina or System Manager) and `blokir.bundle.js`'s `add_field`: a list leaves the field out, so a value from a link
+      shows as a filter the user can clear; a report or Dasbor keeps it hidden, a required one filled with the only choice.
+      It narrows nothing. A page with its own select (Kunjungan Truk, Dokumen SPA/LO and its dialogs, Laporan SPBE, CCTV
+      Gate, Data SPBE, Akun Operator) hides it by the rows it got, `.toggle(n > 1)`; a dialog's title then names the SPBE,
+      and CCTV Gate opens the only SPBE's camera by itself. A new site filter follows the same rule; the Panduan's text asks
+      `c.one(kind)`. Test: `node tools/satu_desk.mjs`;
     - links to a screen the user can't open (a timeline change's Version, another user's record) are plain text,
       and another user's form typed as a URL (`/desk/user/Administrator`) is a blocked route for a non-System-Manager
       (`diblok`; the server refused it with a permission dialog, Abel 2026-12-20); the own form stays;

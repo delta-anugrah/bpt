@@ -167,7 +167,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   cloud2.localhost, served on `CRAWL_PORT`, default 8037, e.g. `bench serve --port 8037`; `BPT_BENCH` its bench), no seed:
   `bpt.cctv._uji_akun` commits a System Manager, an SPBE User on the site's SPBE Plant Floor and the gate row UJBS, `_uji_hapus`
   removes them at the end; bench sessions, no OTP. Needs site config `bpt_cctv_url` pointing where nothing listens (e.g.
-  `http://127.0.0.1:18888`) and `bpt_cctv_kamera` `{"UJBS": ["gate"]}`. The viewer sees UJBS and "Pilih SPBE dulu untuk melihat
+  `http://127.0.0.1:18888`) and `bpt_cctv_kamera` `{"UJBS": ["gate"]}`. The test adds a second SPBE to the list (one alone opens by itself, `satu_desk.mjs`). The viewer sees UJBS and "Pilih SPBE dulu untuk melihat
   kameranya." with no black stage or toolbar (2026-12-25), both shown on a pick:
   "Menghubungkan..." and "Kamera tidak terjangkau" with "Coba lagi" (UJBS's test PC SPBE online, `cctv._uji_pc_desk`); with
   that PC offline "PC SPBE sedang tidak terhubung. Terakhir terhubung ..." with no connecting and no "Coba lagi", then online again
@@ -257,7 +257,9 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
 - `node master_desk.mjs`: the page `master-spbe` in real Desk (2026-12-17; needs `bench start` and seed_demo's users). As mor3:
   each list opened by its sidebar item (one active `.active-sidebar` item); Tambah a company, a vehicle and two active crews of that company through the dialogs (no truck field), the truck's
   empty Riwayat tag; Tambah Data's wizard (an empty name refused inline, a new company, one truck, one AMT, the summary, one save, all three listed) and the search box (a plate typed without spaces finds only it, a made-up text the "Tidak ada ... yang cocok" line); as pertamina: MOR 3 listed with no Tambah, Tambah Data or Ubah. No raw code on the page; deletes its rows at
-  the end. Fails on a dialog, JS error or 4xx/5xx. Stills `out/master_*.jpg`; last line `master_desk: lulus`.
+  the end. Every list has its Dibuat column; the MOR filter shows for pertamina, not for mor3. Fails on a dialog, JS error or 4xx/5xx. Stills `out/master_*.jpg`; last line `master_desk: lulus`.
+- `node satu_desk.mjs`: no filter with one choice, in real Desk (Abel 2026-12-28; needs `bench start` and seed_demo's users; about a minute). As SMD's and CNR's operator, SMD's owner, mor3 and pertamina: each list, report and page with a BPT, SPBE, MOR, company or
+  gudang filter shows it only when boot `bpt_satu` holds no single choice for it; Stock Ledger still has its company; a link's filter on a field left out is in the filter list; CCTV Gate (its list faked) opens the only SPBE by itself. Read-only. Last line `satu_desk: lulus`.
 - `node unduh_desk.mjs`: the Unduh button and table scroll in real Desk (Abel 2026-12-23; `bench start`, a tunggal site with seed_demo's users and SPBE data). As mor3 and Administrator at 1280, 768 and 390 px: button on screen, page no wider than the window, a wide table scrolls in its own box with a sticky header, Excel and PDF download, no "driver"/"pengemudi" on screen; Data Kendaraan asks a period first; Rekap Harian and Status Stasiun download from their Unduh menu, and at 2400 px their columns fill the table's width. Env `WEB`, `CRAWL_SITE`, `BPT_BENCH`, `BPT_CHROME`, `UNDUH_USER`, `UNDUH_HALAMAN` (comma lists, to run parts side by side). Stills `out/unduh_*.png`; last line `unduh_desk: lulus`.
 - `node ikon_desk.mjs` (needs `bench start`, the assets built and seed_demo's users; env `WEB`, `IKON_USER`, `IKON_HALAMAN` narrows the pages): every labelled Desk button has one icon that adds no text and cuts no label, at 1440 and
   390 px, dialogs of Dokumen SPA/LO and Master SPBE included (`brand.md`, Icons on buttons). Stills `out/ikon_*.png`; last line `ikon_desk: lulus`.

@@ -772,6 +772,32 @@ def _tanpa_cakupan_saya(user: str) -> bool:
 	return not (up.get("Company") and up.get("Plant Floor"))
 
 
+def satu_pilihan() -> dict[str, str]:
+	"""{kind: its only value ("" for none)} for each kind of place the session user has at most one of: Desk leaves a filter
+	with nothing to choose out (blokir.bundle.js's `add_field`; Abel 2026-12-28). Looks only: it opens and closes nothing.
+	"Lokasi" counts every site, "BPT" the BPTs alone (an owner of a BPT and an SPBE has one BPT but two sites)."""
+	jenis = {
+		"Lokasi": ("Plant Floor", LOKASI),
+		"BPT": ("Plant Floor", BPT),
+		"SPBE": ("SPBE", {}),
+		"Company": ("Company", {}),
+		"Warehouse": ("Warehouse", {"is_group": 0}),
+		"Alokasi Tabung": ("Alokasi Tabung", {}),
+	}
+	hasil = {}
+	for nama, (dt, saring) in jenis.items():
+		if frappe.has_permission(dt, "read"):
+			ada = frappe.get_list(dt, filters=saring, pluck="name", limit=2)
+			if len(ada) < 2:
+				hasil[nama] = ada[0] if ada else ""
+	# Pertamina and System Manager read every MOR (Alokasi's registered BPTs too), whatever sites exist
+	if not set(frappe.get_roles()) & {"System Manager", PERTAMINA} and frappe.has_permission("Plant Floor", "read"):
+		mor = {m for m in frappe.get_list("Plant Floor", filters=LOKASI, pluck="bpt_mor") if m}
+		if len(mor) < 2:
+			hasil["MOR"] = mor.pop() if mor else ""
+	return hasil
+
+
 def boot(bootinfo):
 	"""extend_bootinfo: ERPNext's boot lists every company (name, abbreviation, default accounts); keep the ones this
 	user may read. First the copy's flags (every user, Administrator too), which never fail Desk."""
@@ -800,6 +826,7 @@ def boot(bootinfo):
 		# whether the SPK form opens for editing on the cloud; grants nothing, no server gate reads it
 		kunci_cloud = akses.terkunci()
 		bootinfo.bpt_fitur = [f for f in akses.FITUR if f not in kunci_cloud and akses.boleh(f)]
+		bootinfo.bpt_satu = satu_pilihan()
 	except Exception:
 		try:
 			frappe.log_error("BPT: peran.boot kunci")
@@ -814,6 +841,7 @@ def boot(bootinfo):
 		bootinfo.setdefault("bpt_cctv", False)
 		bootinfo.setdefault("bpt_unduh", False)
 		bootinfo.setdefault("bpt_fitur", [])
+		bootinfo.setdefault("bpt_satu", {})  # unknown: every filter shows
 	try:  # boot must never fail: any error (a sidebar or doc of an unexpected shape, a permission check) fails closed
 		if _bebas(frappe.session.user):
 			return
@@ -1521,6 +1549,26 @@ def _cek_tembolok():
 		frappe.set_user("Administrator")
 
 
+def _cek_satu_pilihan():
+	"""`satu_pilihan`: the SMD operator has one of each place, MOR 3 one MOR and several BPTs, Pertamina every MOR; an owner of
+	two PTs one BPT but two sites."""
+	from bpt import setup
+
+	try:
+		for user, ada, tidak in (
+			(setup.OPERATOR, {"Lokasi", "BPT", "Company", "Warehouse", "MOR"}, set()),
+			(setup.MOR_USER, {"MOR"}, {"Lokasi", "BPT"}),
+			(setup.PERTAMINA_USER, set(), {"Lokasi", "BPT", "MOR"}),
+			("pemilik@sumedang.test", {"BPT", "MOR"}, {"Lokasi", "Company"}),
+		):
+			frappe.set_user(user)
+			satu = satu_pilihan()
+			assert ada <= set(satu) and not tidak & set(satu), (user, satu)
+			assert "BPT" not in ada or satu["BPT"] == "PT Sumedang Indah", (user, satu)
+	finally:
+		frappe.set_user("Administrator")
+
+
 def _cek_dasbor(pfs: set, user: str):
 	"""Dasbor Proses as the current user: every figure from its own BPTs only (dasbor.data runs SQL over bpt_terlihat)."""
 	from bpt import dasbor
@@ -1910,6 +1958,7 @@ def _check():
 
 	_cek_situs()
 	_cek_tembolok()
+	_cek_satu_pilihan()
 
 	def minta(path, verb="GET", **form):  # saring on a request as Frappe would route it; True = refused
 		frappe.local.request = Request(EnvironBuilder(path=path, method=verb).get_environ())
