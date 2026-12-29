@@ -303,9 +303,10 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   `bench build --app bpt`; `hooks.py` changed (scope hooks, daily_long `kejadian.bersihkan`, which needs a worker on the
   long queue): restart the backend and workers, then `clear-cache`. Render nginx again (bptauto: role `app`), else
   `/api/v1/spbe/site-events` answers 404. Deploy the cloud before spbe-gate and agen-lokasi send events. Optional site
-  config `bpt_spbe_batas_kejadian` (20), `bpt_spbe_harian_kejadian` (5000), `bpt_spbe_foto_kejadian_harian` (500); a
-  malformed one refuses, and so does a malformed `bpt_spbe_batas_harian`. Events are kept 365 days, photos 90, deleted
-  without a Deleted Document.
+  config `bpt_spbe_batas_kejadian` (20), `bpt_spbe_harian_kejadian` (5000), `bpt_spbe_foto_kejadian_harian` (500),
+  `bpt_spbe_batas_foto_kejadian` (60); a malformed one refuses, and so does a malformed `bpt_spbe_batas_harian`. Events are kept 365 days, photos 90, deleted
+  without a Deleted Document. Rolling the app back: the older `unggah_foto` knows no `event_id` and answers `tolak`
+  (`parameter`), so every event photo a PC sends meanwhile is dropped for good; stop agen-lokasi first or accept the loss.
 - Release note (v0.0.154, Abel 2026-12-27): needs `migrate` (User form section "Peran & Akses", list column "Peran"),
   `build`, a restart of the backend and workers, then `clear-cache`. On the cloud the Developer sidebar gains "Perusahaan
   (Paket)", and merging two companies is refused. An Admin SPBE's Asisten stays off until Setelan Akses switches on

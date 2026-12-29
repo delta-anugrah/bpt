@@ -38,7 +38,9 @@ Test masters (PT NEXIO, TESTING ...) are not deleted: the user deactivates them 
    for the yes.
 5. **Wipe the cloud:**
    `bench --site <site> execute bpt.bersihkan_spbe.jalankan --kwargs "{'kode': '<KODE>', 'yakin': '<KODE>'}"`.
-   One transaction; it answers the counts deleted and writes an audit line to `bpt.spbe.log`.
+   The gate events go first, 200 at a time, each round committed; everything else is one transaction after them. It
+   answers the counts deleted and writes an audit line to `bpt.spbe.log`. If it stops in between, run it again: only
+   events are gone and it takes what is left.
 6. **Wipe the PC database** (one statement, no CASCADE, so Postgres refuses if a kept table still points at a row):
    ```sql
    -- sudo -u postgres psql -d spbe_edge
