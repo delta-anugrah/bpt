@@ -50,10 +50,10 @@ def _data(code: str, data) -> tuple[dict, str]:
 	no HTML in the column and nothing for Frappe's sanitiser to rewrite."""
 	if type(data) is not dict:
 		raise spbe._Tolak("data-tipe")
-	if code == "TAG" and data.get("tag") is not None:
-		if type(data["tag"]) is not str:
-			raise spbe._Tolak("tag-tipe")
-		data = {**data, "tag": data["tag"][-4:]}  # never a full EPC
+	if code == "TAG" and data.get("tag") is not None and type(data["tag"]) is not str:
+		raise spbe._Tolak("tag-tipe")
+	if type(data.get("tag")) is str:
+		data = {**data, "tag": data["tag"][-4:]}  # never a full EPC, whatever the code
 	try:
 		teks = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
 	except ValueError, RecursionError:
@@ -122,7 +122,10 @@ def _truk(mor: str, plat: str | None) -> dict:
 def _simpan(jaga: frappe._dict, d: dict, mor: str, penuh: bool) -> tuple[str, str | None]:
 	d = dict(d)
 	nama = d.pop("id")
-	ada = frappe.db.get_value(DT, nama, ["spbe", "revision"], as_dict=True, for_update=True)
+	# a locking read of a missing id takes a gap lock, which deadlocks two SPBEs' inserts: lock existing rows only
+	ada = frappe.db.exists(DT, nama) and frappe.db.get_value(
+		DT, nama, ["spbe", "revision"], as_dict=True, for_update=True
+	)
 	if ada:
 		if ada.spbe != jaga.spbe:
 			return "tolak", "id-spbe-lain"  # a PC never writes another site's row
@@ -187,6 +190,9 @@ def _potong(jaga: frappe._dict, items: list, mor: str, maks: int) -> list[dict]:
 			for k in items:
 				hasil.append(_satu(jaga, k, mor, depan, harian + baru >= maks))
 				baru += hasil[-1]["hasil"] == "baru"
+			# per chunk, so a later chunk that raises cannot silence rows already committed
+			if any(h["hasil"] in ("baru", "diperbarui") for h in hasil):
+				utils.publish_spbe(jaga.spbe)  # sent at the commit
 			frappe.db.commit()
 		except frappe.QueryDeadlockError:
 			frappe.db.rollback()
@@ -213,8 +219,6 @@ def proses(jaga: frappe._dict, items: list) -> list[dict]:
 	jumlah = {
 		h: sum(x["hasil"] == h for x in hasil) for h in ("baru", "diperbarui", "sudah", "tolak", "tunda")
 	}
-	if jumlah["baru"] or jumlah["diperbarui"]:
-		utils.publish_spbe(jaga.spbe)  # sent at the next commit
 	spbe.audit(
 		aksi="kejadian",
 		id=jaga.id,
@@ -443,6 +447,10 @@ def _uji_terima(akun: list):
 	# a full EPC never lands: only the last 4 characters
 	tag = {**satu, "id": uid(), "code": "TAG", "data": {"tag": "E2000017221101441890ABCD"}}
 	assert hasil([tag]) == ["baru"] and data_isi(tag["id"]) == {"tag": "ABCD"}
+	# the cut holds for every code, an unknown one included
+	for kode in ("KODE_BARU", "PLATE"):
+		lain = {**tag, "id": uid(), "code": kode}
+		assert hasil([lain]) == ["baru"] and data_isi(lain["id"]) == {"tag": "ABCD"}, kode
 
 	contoh = _contoh_kontrak()
 	if contoh is None:
@@ -530,8 +538,73 @@ def _uji_terima(akun: list):
 	indeks = {r.Key_name for r in frappe.db.sql(f"show index from `tab{DT}`", as_dict=True)}
 	assert {"bpt_spbe_at", "bpt_spbe_code_at"} <= indeks, f"run migrate: {indeks}"
 
-	# last, because its rollback undoes the fixtures: deadlocks on every try answer `tunda` under each item's id
 	global _satu
+	asli_satu, asli_simpan = _satu, _simpan
+	# one deadlock, then success: the chunk is tried again, each row stored once, `baru` once, counted once. The
+	# savepoint stands for the chunk's start, which a real deadlock rolls back to
+	items = [{**satu, "id": uid()} for _ in range(3)]
+	dipanggil, asli_rollback = [], frappe.db.rollback
+
+	def sekali(*a):
+		dipanggil.append(1)
+		if len(dipanggil) == 2:
+			raise frappe.QueryDeadlockError
+		return asli_satu(*a)
+
+	sebelum = int(frappe.cache.get(_kunci_harian("CEK-KA")) or 0)
+	frappe.db.savepoint("uji_macet")
+	frappe.db.rollback = lambda save_point=None, **kw: asli_rollback(save_point=save_point or "uji_macet")
+	_satu = sekali
+	try:
+		assert hasil(items) == ["baru"] * 3
+	finally:
+		_satu, frappe.db.rollback = asli_satu, asli_rollback
+	assert len(dipanggil) == 5, dipanggil
+	assert frappe.db.count(DT, {"name": ("in", [i["id"] for i in items])}) == 3
+	assert int(frappe.cache.get(_kunci_harian("CEK-KA")) or 0) == sebelum + 3
+
+	# an item Frappe refuses is answered alone, its neighbours kept
+	items = [{**satu, "id": uid()} for _ in range(3)]
+
+	def ditolak_tengah(jaga, d, *a):
+		if d["id"] == items[1]["id"]:
+			asli_simpan(jaga, d, *a)  # written, so the savepoint has something to undo
+			raise frappe.ValidationError
+		return asli_simpan(jaga, d, *a)
+
+	globals()["_simpan"] = ditolak_tengah
+	try:
+		jawab = proses(ja, items)
+	finally:
+		globals()["_simpan"] = asli_simpan
+	assert jawab == [
+		{"id": items[0]["id"], "hasil": "baru"},
+		{"id": items[1]["id"], "hasil": "tolak", "alasan": "validasi"},
+		{"id": items[2]["id"], "hasil": "baru"},
+	], jawab
+	assert [bool(frappe.db.exists(DT, i["id"])) for i in items] == [True, False, True]
+
+	# a later chunk that raises still publishes what the earlier ones committed
+	banyak = [{**satu, "id": uid()} for _ in range(POTONG + 1)]
+
+	def pecah(jaga, k, *a):
+		if k["id"] == banyak[-1]["id"]:
+			raise RuntimeError("uji")
+		return asli_satu(jaga, k, *a)
+
+	terbit, asli_terbit = [], utils.publish_spbe
+	_satu, utils.publish_spbe = pecah, terbit.append
+	try:
+		proses(ja, banyak)
+	except RuntimeError:
+		pass
+	else:
+		raise AssertionError("the second chunk did not raise")
+	finally:
+		_satu, utils.publish_spbe = asli_satu, asli_terbit
+	assert terbit == ["CEK-KA"], terbit
+
+	# last, because its rollback undoes the fixtures: deadlocks on every try answer `tunda` under each item's id
 	asli = _satu
 
 	def macet(*a):

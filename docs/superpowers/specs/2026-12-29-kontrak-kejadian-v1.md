@@ -17,12 +17,19 @@ carrier: `agen-lokasi` on the PC SPBE; consumer: bpt `bpt/kejadian.py` in mode s
 Its own call limit (20 a minute per account), lock and daily cap (5,000 new rows per SPBE): nothing is shared with
 `spbe.kirim`. Errors of the whole call:
 
-| Status | Meaning |
-|---|---|
-| 403 | refused (account, certificate, mode, configuration) |
-| 417 | `Parameter tidak valid. ID <id>` (envelope), or `Gagal memproses. ID <id>` |
-| 429 | too many calls |
-| 503 | `{"kode": "sibuk"}`: another batch of this SPBE is being applied, send again |
+| Status | Meaning | The sender |
+|---|---|---|
+| 403 | refused (account, certificate, mode, configuration) | resends later |
+| 404 | the door is missing (an older cloud or edge) | waits an hour |
+| 417 | `Gagal memproses. Coba lagi.` (the cloud failed) | resends later |
+| 417 | `Parameter tidak valid. ID <id>` (the envelope is wrong) | never resends it unchanged |
+| 429 | too many calls | resends later |
+| 503 | `{"kode": "sibuk"}`: another batch of this SPBE is being applied | resends later |
+
+The two 417s differ only in the message. The body is
+`{"exc_type": "ValidationError", "_server_messages": "<JSON string>"}`; parse `_server_messages` (a JSON array of JSON
+strings) and read `message` of each. Only a `message` starting `Parameter tidak valid.` means never resend unchanged;
+any other 417, or a body that does not parse, means resend later.
 
 ## 2. Item
 
@@ -58,7 +65,7 @@ Each item is judged alone: one refused item never fails the others.
 
 | Code | `data` |
 |---|---|
-| `TAG` | `tag` (last 4 characters; the cloud keeps no more), `plate`, `strength`, `lanes`, `started_pass` |
+| `TAG` | `tag`, `plate`, `strength`, `lanes`, `started_pass` |
 | `PLATE` | `plate`, `by` (`local`, `claude`, `tag`) |
 | `FACE` | `result` |
 | `LOOP` | `lanes`, `unsure` |
@@ -68,6 +75,8 @@ Each item is judged alone: one refused item never fails the others.
 | `DEVICE` | `device`; `until` null while it is still down |
 | `PASSAGE` | `direction` (`IN`, `OUT`, null), `seen_by` (of `loop`, `camera`, `tag`), `process` (`YES`, `NO`, `UNKNOWN`), `opened_by` (`PASS`, `HAND`, `EMERGENCY`, `NOT_APP`, `UNKNOWN`), `reason` (at most 40 characters, or null), `allowed` (boolean), `plate`, `plate_by` (`camera`, `claude`, `tag`, null), `tag_plate`, `photo_note` (`WAITING`, `OK`, `NO_PLATE`, `NO_RECORDING`) |
 | `SYSTEM` | `what` (`EDGE_GAP` with `at` to `until`, `EVENTS_DROPPED`, `RECORDING_MISSING`), `count` |
+
+A `tag` string is cut to its last 4 characters for every code, unknown codes included; the cloud keeps no more.
 
 The cloud checks `direction`, `process`, `opened_by`, `reason` and `allowed` of a `PASSAGE` only; `process` and
 `opened_by` are required. An unknown `code` is stored with its `data` as sent (size limit only) and shown by its name.
