@@ -556,7 +556,7 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"_check and _check_lokasi (rolled back): Perangkat Lokasi is not replicated (skema)",
 	),
 	("bpt/perangkat.py", "frappe.db.set_value(DOCTYPE,"): (
-		8,
+		9,
 		"perpanjang, cabut; _check, _check_aktivasi and _check_umur (rolled back, the alarm's drain race included): Perangkat"
 		" Lokasi is not replicated (skema)",
 	),
@@ -603,8 +603,9 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"bersihkan: photos past their age cleared; Kejadian Gate SPBE is not replicated (skema); isi_uji (bench only): two test rows",
 	),
 	("bpt/kejadian.py", "frappe.db.delete(DT,"): (
-		2,
-		"bersihkan: events past a year; not replicated, and no Deleted Document wanted; isi_uji (bench only): the test SPBE's old rows",
+		3,
+		"bersihkan: events past a year; not replicated, and no Deleted Document wanted; hapus_spbe: a deleted SPBE's, its"
+		" Deleted Document rows inserted; isi_uji (bench only): the test SPBE's old rows",
 	),
 	("bpt/hapus.py", "frappe.db.set_value(kejadian.DT,"): (
 		1,

@@ -129,6 +129,7 @@ LABEL = {
 		"OK": "",
 		"NO_PLATE": "Plat tidak kelihatan di rekaman.",
 		"NO_RECORDING": "Rekaman kamera saat itu tidak ada.",
+		"EXPIRED": "Foto sudah dihapus (lebih dari 90 hari).",  # `bersihkan` writes it, no PC sends it
 	},
 }
 # why the barrier moved: who opened it, and what a vehicle passing is never opened by
@@ -385,19 +386,47 @@ def _putaran(batas, batas_foto) -> dict | None:
 	semua = tua + berfoto
 	if not semua:
 		return None
-	# a fresh snapshot, then the rows locked (by name: `unggah_foto` takes the same lock), so no photo lands unseen
-	frappe.db.commit()
-	frappe.db.sql(f"select name from `tab{DT}` where name in %s for update", (semua,))
-	berkas = frappe.get_all("File", {"attached_to_doctype": DT, "attached_to_name": ("in", semua)}, ["*"])
-	if berkas:
-		frappe.db.delete("File", {"name": ("in", [f.name for f in berkas])})
-		frappe.db.after_commit.add(partial(_buang_berkas, [frappe.get_doc({**f, "doctype": "File"}) for f in berkas]))
+	foto = _lepas_foto(semua)
 	if berfoto:
-		frappe.db.set_value(DT, {"name": ("in", berfoto)}, {"foto_cctv": None, "foto_plat": None}, update_modified=False)
+		kosong = {"foto_cctv": None, "foto_plat": None, "photo_note": "EXPIRED"}
+		frappe.db.set_value(DT, {"name": ("in", berfoto)}, kosong, update_modified=False)
 	if tua:
 		frappe.db.delete(DT, {"name": ("in", tua)})
 	frappe.db.commit()
-	return {"foto": len(berkas), "baris": len(tua)}
+	return {"foto": foto, "baris": len(tua)}
+
+
+def _lepas_foto(nama: list) -> int:
+	"""Commit, lock these events, and delete their photos' File rows (the files after the next commit); how many."""
+	# a fresh snapshot, then the rows locked (by name: `unggah_foto` takes the same lock), so no photo lands unseen
+	frappe.db.commit()
+	frappe.db.sql(f"select name from `tab{DT}` where name in %s for update", (nama,))
+	berkas = frappe.get_all("File", {"attached_to_doctype": DT, "attached_to_name": ("in", nama)}, ["*"])
+	if berkas:
+		frappe.db.delete("File", {"name": ("in", [f.name for f in berkas])})
+		frappe.db.after_commit.add(partial(_buang_berkas, [frappe.get_doc({**f, "doctype": "File"}) for f in berkas]))
+	return len(berkas)
+
+
+def hapus_spbe(kode: str) -> int:
+	"""Every event of one SPBE with its photos (`bersihkan_spbe`, `hapus`); how many. A round of `BATAS_BERSIH` rows is
+	committed before the next: by document, tens of thousands of them outlast a request. IT COMMITS, so call it before
+	the caller's own transaction; an interrupted run has lost whole rounds only and a rerun takes the rest. Each row
+	leaves a Deleted Document without its content (nothing to restore): a PC's late resend still answers `sudah`."""
+	n = 0
+	while nama := frappe.get_all(DT, {"spbe": kode}, pluck="name", order_by="at", limit=BATAS_BERSIH):
+		_lepas_foto(nama)
+		kini, oleh = frappe.utils.now_datetime(), frappe.session.user
+		frappe.db.bulk_insert(
+			"Deleted Document",
+			["name", "creation", "modified", "owner", "modified_by", "deleted_doctype", "deleted_name"],
+			[(frappe.generate_hash(length=20), kini, kini, oleh, oleh, DT, x) for x in nama],
+		)
+		frappe.db.delete(DT, {"name": ("in", nama)})
+		frappe.db.after_commit.add(lambda: ingatan.naikkan(_versi(kode)))
+		frappe.db.commit()
+		n += len(nama)
+	return n
 
 
 def _buang_berkas(berkas: list) -> None:
@@ -759,6 +788,7 @@ def _lengkapi(d: dict, dari, sampai) -> dict:
 	awal = frappe.utils.get_datetime(f"{dari} 00:00:00")
 	batas = min(awal + timedelta(days=(sampai - dari).days + 1), kini)
 	pc, putus = _pc(d["spbe"]), dict(d["putus"])
+	sejak = d["spbe"] and frappe.db.sql(f"select min(`at`) from `tab{DT}` where spbe = %s", d["spbe"])[0][0]
 	if pc and pc["basi"] and pc["lapor"] and (diam := max(frappe.utils.get_datetime(pc["lapor"]), awal)) < batas:
 		putus["edge"] = _gabung([*putus.get("edge", []), (diam, batas)])
 	putus = {k: [(a, min(b, batas)) for a, b in x if a < batas] for k, x in putus.items()}
@@ -781,6 +811,8 @@ def _lengkapi(d: dict, dari, sampai) -> dict:
 		"buta_menit": sampai_ember[-1],
 		"buta": [x for x in alat if x["menit"]],
 		"pc": pc,
+		"sejak": sejak,
+		"utuh": bool(sejak and sejak <= awal - timedelta(days=(sampai - dari).days + 1)),
 		"label": LABEL,
 	}
 
@@ -788,7 +820,6 @@ def _lengkapi(d: dict, dari, sampai) -> dict:
 def _gabung(rentang) -> list:
 	"""Overlapping (start, end) pairs merged."""
 	hasil = []
-	sejak = d["spbe"] and frappe.db.sql(f"select min(`at`) from `tab{DT}` where spbe = %s", d["spbe"])[0][0]
 	for a, b in sorted(rentang):
 		if hasil and a <= hasil[-1][1]:
 			hasil[-1] = (hasil[-1][0], max(hasil[-1][1], b))
@@ -811,8 +842,6 @@ def isi_uji(kode: str, mor: str = "MOR 3", baru: int = 0) -> dict:
 	from bpt.spbe_live import _foto
 
 	assert str(kode).startswith("SPBE-UJI"), "it deletes the SPBE's events: a test SPBE only"
-		"sejak": sejak,
-		"utuh": bool(sejak and sejak <= awal - timedelta(days=(sampai - dari).days + 1)),
 	jaga = data_spbe._jaga_uji(kode, mor)
 	kini = frappe.utils.now_datetime().replace(microsecond=0)
 	kejadian = []
@@ -1341,7 +1370,8 @@ def _check_umur():
 
 			assert not frappe.db.exists(DT, tahun)
 			assert not frappe.db.exists("Deleted Document", {"deleted_name": tahun})
-			assert frappe.db.get_value(DT, lama, ["foto_cctv", "foto_plat"]) == (None, None)
+			assert frappe.db.get_value(DT, lama, ["foto_cctv", "foto_plat", "photo_note"]) == (None, None, "EXPIRED")
+			assert not frappe.db.get_value(DT, baru, "photo_note") and "90 hari" in LABEL["photo_note"]["EXPIRED"]
 			for f in (*f_tahun, *f_lama, f_bagi):
 				assert not frappe.db.exists("File", f.name), f.name
 			for f in (*f_tahun, *f_lama):
@@ -1404,6 +1434,20 @@ def _check_umur():
 			doc.delete(ignore_permissions=True)
 			assert _simpan(jaga, periksa({**item, "revision": 3}), "MOR 3", False) == ("sudah", None)
 			assert not frappe.db.exists(DT, item["id"])
+
+			# a whole SPBE's events, in rounds: the photos too, another SPBE's stay, a late resend still answers `sudah`
+			setelah_commit()
+			frappe.get_doc({"doctype": "SPBE", "kode": "CEK-KV", "nama": "CEK-KV", "mor": "MOR 3"}).db_insert()
+			assert _simpan(frappe._dict(spbe="CEK-KV"), periksa({**item, "id": str(uuid.uuid4()), "visit_id": None}), "MOR 3", False) == ("baru", None)
+			terakhir, f_akhir = kejadian(1)
+			ada = frappe.db.count(DT, {"spbe": "CEK-KU"})
+			with patch(f"{__name__}.BATAS_BERSIH", 2):
+				assert ada > 4 and hapus_spbe("CEK-KU") == ada and hapus_spbe("CEK-KU") == 0
+			assert all(os.path.exists(f.get_full_path()) for f in f_akhir), "a file left the disk before the commit"
+			setelah_commit()
+			assert not any(os.path.exists(f.get_full_path()) or frappe.db.exists("File", f.name) for f in f_akhir)
+			assert frappe.db.count(DT, {"spbe": "CEK-KU"}) == 0 and frappe.db.count(DT, {"spbe": "CEK-KV"}) == 1
+			assert _simpan(jaga, periksa({**item, "id": terakhir}), "MOR 3", False) == ("sudah", None)
 	finally:
 		frappe.db.rollback()
 		for j in jalur:
@@ -1576,6 +1620,15 @@ def _uji_laporan():
 	assert [x["buta"] for x in b["deret"]] == [1440, 920, 0] and b["buta_menit"] == 2360, b["deret"]
 	assert b["buta"] == [{"alat": "Kamera plat", "menit": 2360}], b["buta"]
 
+	# an outage whose end was lost ends at the same device's next row, even one before the range
+	baris("2026-12-20 01:00:00", "DEVICE", spbe=B, data={"device": "io:RELAY-1"})
+	baris("2026-12-20 01:20:00", "DEVICE", spbe=B, until="2026-12-20 01:30:00", data={"device": "io:RELAY-1"})
+	baris("2026-12-20 02:00:00", "DEVICE", spbe=B, until="2026-12-20 02:10:00", data={"device": "io:RELAY-2"})
+	assert laporan(B, "2026-12-20", "2026-12-20")["buta"] == [{"alat": "Alat palang dan loop", "menit": 40}]
+	assert laporan(B, "2026-12-21", "2026-12-21")["buta_menit"] == 0
+
+	_uji_sejak(A, baris)
+
 	# short outages: the buckets add up to the total, a kind of 0 minutes is left out; an empty company is no company
 	for j in range(3):
 		baris(f"2026-12-05 {j:02d}:30:00", "DEVICE", until=f"2026-12-05 {j:02d}:30:24", data={"device": "io:RELAY-1"})
@@ -1620,15 +1673,6 @@ def _uji_laporan():
 	halaman = [(q, v) for q, v in dijalankan if "limit" in str(q).lower() and f"tab{DT}" in str(q)]
 	assert len(halaman) == 1 and "locate" not in halaman[0][0].lower(), dijalankan
 	for r in frappe.db.sql(f"explain {halaman[0][0]}", halaman[0][1], as_dict=True):
-	# an outage whose end was lost ends at the same device's next row, even one before the range
-	baris("2026-12-20 01:00:00", "DEVICE", spbe=B, data={"device": "io:RELAY-1"})
-	baris("2026-12-20 01:20:00", "DEVICE", spbe=B, until="2026-12-20 01:30:00", data={"device": "io:RELAY-1"})
-	baris("2026-12-20 02:00:00", "DEVICE", spbe=B, until="2026-12-20 02:10:00", data={"device": "io:RELAY-2"})
-	assert laporan(B, "2026-12-20", "2026-12-20")["buta"] == [{"alat": "Alat palang dan loop", "menit": 40}]
-	assert laporan(B, "2026-12-21", "2026-12-21")["buta_menit"] == 0
-
-	_uji_sejak(A, baris)
-
 		assert str(r.key).startswith("bpt_spbe"), r
 	assert (
 		lewat(A, H, H, process="NO")["total"] == 3
@@ -1876,6 +1920,36 @@ def _uji_kata():
 		assert ada[k] <= LABEL.get(k, {}).keys(), (k, ada[k])
 
 
+def _uji_sejak(A: str, baris):
+	"""Since when the gate records: never, in the range or the period before it (no comparison then), long before."""
+	from bpt import laporan_layar
+
+	D = "CEK-LD"
+	frappe.get_doc({"doctype": "SPBE", "kode": D, "nama_spbe": D, "mor": "MOR 3"}).insert(ignore_permissions=True)
+	isi = lambda dari, sampai: laporan_layar.kejadian_gate({"spbe": D, "dari": dari, "sampai": sampai})  # noqa: E731
+
+	def tolak(dari, sampai):
+		try:
+			isi(dari, sampai)
+		except ValueError as e:
+			return str(e)
+		raise AssertionError(f"a report of {dari} to {sampai}")
+
+	d = laporan(D, "2026-12-10", "2026-12-12")
+	assert d["sejak"] is None and not d["utuh"], d["sejak"]
+	assert tolak("2026-12-10", "2026-12-12") == "Gate ini belum mengirim kejadian."
+	baris("2026-12-11 09:00:00", spbe=D, process_state="YES", opened_by="PASS")
+	MULAI = "Kejadian mulai tercatat 11 Desember 2026."
+	# inside the range, inside the three days before it, long before; a range that ended before it
+	for dari, sampai, utuh in (("2026-12-10", "2026-12-12", False), ("2026-12-12", "2026-12-14", False), ("2026-12-15", "2026-12-17", True)):
+		baris(f"{sampai} 10:00:00", spbe=D, process_state="YES", opened_by="PASS")
+		d, x = laporan(D, dari, sampai), isi(dari, sampai)
+		assert str(d["sejak"]).startswith("2026-12-11 09:00") and d["utuh"] is utuh, (dari, d["sejak"], d["utuh"])
+		assert (MULAI in x["ringkas"]) is not utuh and any("periode sebelumnya" in k["ket"] for k in x["kpi"]) is utuh, (dari, x)
+	assert tolak("2026-12-08", "2026-12-08") == f"Tidak ada kendaraan lewat pada 8 Desember 2026. {MULAI}"
+	assert laporan(A, "2026-12-28", "2026-12-28")["utuh"]
+
+
 def _uji_pc_basi(A: str, C: str, H: str, kini):
 	"""A PC SPBE gone quiet: blind since its last report in every range that overlaps it, never read from the cache."""
 	def lap(spbe, dari=H, sampai=H, t=f"{H} 15:20:00"):
@@ -1919,36 +1993,6 @@ def _uji_pc_basi(A: str, C: str, H: str, kini):
 
 def _uji_berkas(lap: dict):
 	import io
-
-def _uji_sejak(A: str, baris):
-	"""Since when the gate records: never, in the range or the period before it (no comparison then), long before."""
-	from bpt import laporan_layar
-
-	D = "CEK-LD"
-	frappe.get_doc({"doctype": "SPBE", "kode": D, "nama_spbe": D, "mor": "MOR 3"}).insert(ignore_permissions=True)
-	isi = lambda dari, sampai: laporan_layar.kejadian_gate({"spbe": D, "dari": dari, "sampai": sampai})  # noqa: E731
-
-	def tolak(dari, sampai):
-		try:
-			isi(dari, sampai)
-		except ValueError as e:
-			return str(e)
-		raise AssertionError(f"a report of {dari} to {sampai}")
-
-	d = laporan(D, "2026-12-10", "2026-12-12")
-	assert d["sejak"] is None and not d["utuh"], d["sejak"]
-	assert tolak("2026-12-10", "2026-12-12") == "Gate ini belum mengirim kejadian."
-	baris("2026-12-11 09:00:00", spbe=D, process_state="YES", opened_by="PASS")
-	MULAI = "Kejadian mulai tercatat 11 Desember 2026."
-	# inside the range, inside the three days before it, long before; a range that ended before it
-	for dari, sampai, utuh in (("2026-12-10", "2026-12-12", False), ("2026-12-12", "2026-12-14", False), ("2026-12-15", "2026-12-17", True)):
-		baris(f"{sampai} 10:00:00", spbe=D, process_state="YES", opened_by="PASS")
-		d, x = laporan(D, dari, sampai), isi(dari, sampai)
-		assert str(d["sejak"]).startswith("2026-12-11 09:00") and d["utuh"] is utuh, (dari, d["sejak"], d["utuh"])
-		assert (MULAI in x["ringkas"]) is not utuh and any("periode sebelumnya" in k["ket"] for k in x["kpi"]) is utuh, (dari, x)
-	assert tolak("2026-12-08", "2026-12-08") == f"Tidak ada kendaraan lewat pada 8 Desember 2026. {MULAI}"
-	assert laporan(A, "2026-12-28", "2026-12-28")["utuh"]
-
 
 	from openpyxl import load_workbook
 

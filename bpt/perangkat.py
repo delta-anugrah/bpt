@@ -924,14 +924,19 @@ def cabut(nama=None) -> None:
 HARI_HIDUP = 1  # a PC that reported this recently is a working gate: Cabut it before deleting
 
 
-def hapus_ikutan(pc) -> None:
-	"""PerangkatLokasi.on_trash (Desk's Hapus, `hapus.spbe`): refuse a working PC, then delete its update history, whose
-	links would block the delete. The account goes in after_delete (`hapus_akun`)."""
+def tolak_hidup(pc) -> None:
+	"""Refuse deleting a PC (its row, name and state) that still works."""
 	# locked: a report or an activation committed since the row was read counts; one that never reported counts from its
 	# activation (`modified`)
 	kini = frappe.db.get_value(DOCTYPE, pc.name, ["status", "terakhir_lapor", "modified"], as_dict=True, for_update=True) or pc
 	if kini.status == "Aktif" and (kini.terakhir_lapor or kini.modified) > add_to_date(now_datetime(), days=-HARI_HIDUP):
 		frappe.throw(f"{pc.name} masih aktif melapor. Cabut dulu di halaman Lokasi, baru hapus.")
+
+
+def hapus_ikutan(pc) -> None:
+	"""PerangkatLokasi.on_trash (Desk's Hapus, `hapus.spbe`): refuse a working PC, then delete its update history, whose
+	links would block the delete. The account goes in after_delete (`hapus_akun`)."""
+	tolak_hidup(pc)
 	for n in frappe.get_all("Riwayat Pembaruan PC", {"perangkat": pc.name}, pluck="name"):
 		frappe.delete_doc("Riwayat Pembaruan PC", n, ignore_permissions=True, flags={"bpt_riwayat": True})
 
