@@ -128,7 +128,7 @@ function ubin(d) {
 function catatan(d) {
 	const baris = [];
 	if (d.sejak && !d.utuh)
-		baris.push(["kj-mulai", "", `Kejadian mulai tercatat ${tanggal(d.sejak, { day: "numeric", month: "long", year: "numeric" })}.`]);
+		baris.push(["kj-mulai", "", `Catatan yang tersimpan mulai ${tanggal(d.sejak, { day: "numeric", month: "long", year: "numeric" })}.`]);
 	if (d.buta_menit)
 		baris.push(["kj-putus", "Data tidak lengkap:",
 			` ${lama(d.buta_menit)} alat putus (${d.buta.map((b) => `${b.alat} ${lama(b.menit)}`).join(", ")}). Truk yang lewat saat itu bisa tidak tercatat.`]);

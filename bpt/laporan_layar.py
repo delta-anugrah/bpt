@@ -393,7 +393,7 @@ def kejadian_gate(s) -> dict:
 	k, periode = d["kartu"], _periode(dari, sampai)
 	if not d["sejak"]:
 		raise ValueError("Gate ini belum mengirim kejadian.")
-	mulai = "" if d["utuh"] else f"Kejadian mulai tercatat {_tgl(d['sejak'])}."
+	mulai = "" if d["utuh"] else f"Catatan yang tersimpan mulai {_tgl(d['sejak'])}."
 	if not k["total"] and not d["buta_menit"]:
 		raise ValueError(f"Tidak ada kendaraan lewat pada {periode}. {mulai}".strip())
 	CARA, ARAH = kejadian.LABEL["opened_by"], kejadian.LABEL["direction"]

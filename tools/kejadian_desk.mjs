@@ -118,7 +118,7 @@ try {
     sama(await p.locator('.kj-deret .kj-kol').count(), n, `a bar a day over ${n} days`);
     // the seed starts 40 days back: inside the 30 days before the 30-day range, so no comparison is shown there
     const mulai = await p.locator('.kj-mulai').innerText({timeout: 500}).catch(() => ''), banding = (await p.innerText('.kj-kartu')).includes('hari sebelumnya');
-    check(n === 7 ? !mulai && banding : /^Kejadian mulai tercatat \d+ \S+ 20\d\d\.$/.test(mulai) && !banding, `since when it records, over ${n} days: "${mulai}", compared: ${banding}`);
+    check(n === 7 ? !mulai && banding : /^Catatan yang tersimpan mulai \d+ \S+ 20\d\d\.$/.test(mulai) && !banding, `since when it records, over ${n} days: "${mulai}", compared: ${banding}`);
   }
   // a date typed by hand presses none; then yesterday alone
   await p.fill('.bpt-kejadian .kj-sampai input', kemarin.split('-').reverse().join('-'));

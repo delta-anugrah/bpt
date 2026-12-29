@@ -1939,7 +1939,7 @@ def _uji_sejak(A: str, baris):
 	assert d["sejak"] is None and not d["utuh"], d["sejak"]
 	assert tolak("2026-12-10", "2026-12-12") == "Gate ini belum mengirim kejadian."
 	baris("2026-12-11 09:00:00", spbe=D, process_state="YES", opened_by="PASS")
-	MULAI = "Kejadian mulai tercatat 11 Desember 2026."
+	MULAI = "Catatan yang tersimpan mulai 11 Desember 2026."
 	# inside the range, inside the three days before it, long before; a range that ended before it
 	for dari, sampai, utuh in (("2026-12-10", "2026-12-12", False), ("2026-12-12", "2026-12-14", False), ("2026-12-15", "2026-12-17", True)):
 		baris(f"{sampai} 10:00:00", spbe=D, process_state="YES", opened_by="PASS")
