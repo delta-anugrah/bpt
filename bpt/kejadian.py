@@ -3,7 +3,9 @@ contract `docs/superpowers/specs/2026-12-29-kontrak-kejadian-v1.md`).
 
 The device checks are `spbe._jaga`'s; the call limit (`spbe.BATAS_PINTU["kejadian"]`), the named lock and the daily cap
 are this door's own: a backlog after an outage must not eat the ones visits use. An item is judged alone; the newest
-`revision` of an event wins. Items are committed `POTONG` at a time."""
+`revision` of an event wins. Items are committed `POTONG` at a time.
+
+Below the door: `bersihkan` (the age limits) and the page's reads `lewat`, `semua`, `rinci` and `laporan`."""
 
 import json
 import re
@@ -13,8 +15,10 @@ from datetime import timedelta
 from functools import partial
 
 import frappe
+from frappe.utils import cint, getdate
 
-from bpt import replikasi, retest, spbe, utils
+from bpt import akses, cctv, ingatan, replikasi, retest, spbe, utils
+from bpt import spbe as data_spbe  # the reads' `spbe` parameter hides the module
 
 DT = "Kejadian Gate SPBE"
 VERSI = 1
@@ -42,6 +46,26 @@ PILIHAN = {
 KOLOM = {"process": "process_state"}
 # columns taken from `data`; None unless the code gives them, so a new revision clears what it no longer says
 DARI_DATA = (*(KOLOM.get(k, k) for k in PILIHAN), "reason", "allowed", "plate", "tag_plate")
+HARI_MAKS = 92  # days of a list or a report
+PER = (10, 25, 50, 100)  # rows a page
+SEKITAR_MAKS = 100  # events around one
+FOTO = ("foto_cctv", "foto_plat")
+KOLOM_BARIS = (
+	*(
+		"name as id",
+		"code",
+		"at",
+		"until",
+		"lane",
+		"visit_id",
+		"direction",
+		"process_state as process",
+		"opened_by",
+	),
+	*("reason", "allowed", "plate", "tag_plate", "vehicle_id", "company_name", "data", *FOTO),
+)
+# what being away leaves a passing unseen: the edge itself (EDGE_GAP), then DEVICE kinds (`data.device` "<kind>:<code>")
+ALAT = {"edge": "Aplikasi gate", "io": "Alat palang dan loop", "anpr": "Kamera plat"}
 
 
 def pastikan() -> None:
@@ -334,6 +358,283 @@ def _terima(versi, kejadian):
 		if dipegang:
 			retest._lepas_kunci(kunci)
 	return {"versi": VERSI, "id": jaga.id, "hasil": hasil}
+
+
+# ---------- the page's reads and the report's figures (design 5.5, 5.7) ----------
+
+
+def _pilih(spbe) -> tuple[list, str | None]:
+	"""(the SPBEs the user reads, the asked one among them; the first without a choice, None for a foreign one)."""
+	akses.wajib("data_kendaraan")
+	if not set(frappe.get_roles()) & set(data_spbe.PERAN_DATA):
+		frappe.throw("Tidak diizinkan.", frappe.PermissionError)
+	daftar = frappe.get_list(
+		"SPBE", fields=["name", "nama_spbe", "mor"], order_by="name asc", limit_page_length=0
+	)
+	if spbe in (None, ""):
+		return daftar, daftar[0].name if daftar else None
+	return daftar, spbe if isinstance(spbe, str) and spbe in {s.name for s in daftar} else None
+
+
+def _rentang(dari, sampai) -> tuple:
+	"""(first, last day): today by default, a reversed range swapped, a long one cut to its last `HARI_MAKS` days."""
+	try:
+		sampai = getdate(sampai or frappe.utils.today())
+		dari = getdate(dari or sampai)
+		sah = all(2000 <= d.year < 2100 for d in (dari, sampai))
+	except Exception:
+		sah = False
+	if not sah:
+		frappe.clear_messages()
+		frappe.throw("Tanggal tidak sah.")
+	dari, sampai = min(dari, sampai), max(dari, sampai)
+	return max(dari, sampai - timedelta(days=HARI_MAKS - 1)), sampai
+
+
+def _daftar(spbe, dari, sampai, saring: dict, cari, urut, turun, mulai, per, kolom: tuple) -> dict:
+	"""One page of the events in the range. `saring` {column: value}, empty values left out; `kolom` the columns only
+	this list has, which are also its extra sort keys."""
+	daftar, pilih = _pilih(spbe)
+	dari, sampai = _rentang(dari, sampai)
+	hasil = {"baris": [], "total": 0, "spbe": daftar, "dari": str(dari), "sampai": str(sampai)}
+	if not pilih:
+		return hasil
+	filters = [
+		["spbe", "=", pilih],
+		["at", ">=", f"{dari} 00:00:00"],
+		["at", "<", f"{sampai + timedelta(days=1)} 00:00:00"],
+		*([k, "=", v] for k, v in saring.items() if v),
+	]
+	atau = None
+	if kunci := _rapat(cari):
+		atau = []
+		for k in ("plate", "tag_plate", "company_name"):
+			ada = frappe.get_list(
+				DT, filters=filters, pluck=k, distinct=True, order_by=k, limit_page_length=0
+			)
+			if cocok := [x for x in ada if kunci in _rapat(x)]:
+				atau.append([k, "in", cocok])
+		if not atau:
+			return hasil
+	urutan = {k: KOLOM.get(k, k) for k in ("at", "plate", "company_name", *kolom)}
+	arah = "desc" if cint(turun) else "asc"
+	per = cint(per)
+	baris = frappe.get_list(
+		DT,
+		filters=filters,
+		or_filters=atau,
+		fields=list(KOLOM_BARIS),
+		order_by=f"{urutan.get(urut, 'at')} {arah}, at {arah}, name {arah}",
+		limit_start=min(max(cint(mulai), 0), 10**9),
+		limit_page_length=per if per in PER else PER[1],
+	)
+	total = frappe.get_list(DT, filters=filters, or_filters=atau, fields=[{"COUNT": "name", "as": "n"}])[0].n
+	lihat = cctv.boleh_lihat(pilih)
+	return {**hasil, "baris": [_baris(r, lihat) for r in baris], "total": total}
+
+
+def _rapat(teks) -> str:
+	"""For the search: a plate matches with or without its spaces."""
+	return re.sub(r"\s+", "", teks).upper() if isinstance(teks, str) else ""
+
+
+def _baris(r: dict, lihat: bool) -> dict:
+	"""A row as the page gets it: `data` parsed, the photos blank without the CCTV right."""
+	return {**r, "data": json.loads(r.data or "{}"), **({} if lihat else dict.fromkeys(FOTO))}
+
+
+# `per`, `turun` and `mulai` untyped: a bad one falls back instead of raising a dialog
+@frappe.whitelist(methods=["GET"])
+def lewat(
+	spbe: str | None = None, dari: str | None = None, sampai: str | None = None, process: str | None = None,
+	opened_by: str | None = None, cari: str | None = None, urut: str = "at", turun=1, mulai=0, per=25,
+) -> dict:  # fmt: skip
+	"""The vehicles that went through (`PASSAGE`) at one SPBE."""
+	saring = {"code": "PASSAGE", "process_state": process, "opened_by": opened_by}
+	return _daftar(spbe, dari, sampai, saring, cari, urut, turun, mulai, per, ("process",))
+
+
+@frappe.whitelist(methods=["GET"])
+def semua(
+	spbe: str | None = None, dari: str | None = None, sampai: str | None = None, code: str | None = None,
+	cari: str | None = None, urut: str = "at", turun=1, mulai=0, per=25,
+) -> dict:  # fmt: skip
+	"""Every event at one SPBE."""
+	return _daftar(spbe, dari, sampai, {"code": code}, cari, urut, turun, mulai, per, ("code",))
+
+
+@frappe.whitelist(methods=["GET"])
+def rinci(id: str) -> dict:
+	"""One event, its photos and its visit's (`foto` empty without the CCTV right), and the SPBE's events around it."""
+	_pilih(None)
+	kolom = [k for k in KOLOM_BARIS if k not in FOTO]
+	ada = isinstance(id, str) and frappe.get_list(
+		DT, filters=[["name", "=", id]], fields=[*kolom, "spbe", *FOTO], limit_page_length=1
+	)
+	if not ada:
+		return {"kejadian": None, "foto": {}, "sekitar": []}
+	r = ada[0]
+	gambar, foto = {k: r.pop(k, None) for k in FOTO}, {}
+	if cctv.boleh_lihat(r.spbe):
+		kunjungan = r.visit_id and frappe.get_list(
+			"Kunjungan SPBE",
+			filters={"name": r.visit_id, "spbe": r.spbe, **data_spbe.HIDUP},
+			fields=list(data_spbe.FOTO),
+			limit_page_length=1,
+		)
+		k = kunjungan[0] if kunjungan else {}
+		foto = {
+			"cctv": gambar["foto_cctv"],
+			"plat": gambar["foto_plat"],
+			"kunjungan_masuk": k.get("foto_masuk"),
+			"kunjungan_keluar": k.get("foto_keluar"),
+		}
+	jeda = timedelta(minutes=2)
+	sekitar = frappe.get_list(
+		DT,
+		filters=[
+			["spbe", "=", r.spbe],
+			["at", ">=", r.at - jeda],
+			["at", "<=", (r.until or r.at) + jeda],
+			["name", "!=", r.id],
+		],
+		fields=kolom,
+		order_by="at asc, name asc",
+		limit_page_length=SEKITAR_MAKS,
+	)
+	urai = lambda x: {**x, "data": json.loads(x.data or "{}")}  # noqa: E731
+	return {"kejadian": urai(r), "foto": foto, "sekitar": [urai(x) for x in sekitar]}
+
+
+@frappe.whitelist(methods=["GET"])
+def laporan(spbe: str | None = None, dari: str | None = None, sampai: str | None = None) -> dict:
+	"""The report's figures for one SPBE, cached per SPBE and dates (bpt/ingatan.py) once the scope is judged: they hold
+	no photo, so every reader of the SPBE shares one answer for a minute."""
+	pilih = _pilih(spbe)[1]
+	dari, sampai = _rentang(dari, sampai)
+	if not pilih:
+		return _hitung(None, dari, sampai)  # `spbe = NULL` matches nothing: the same shape, all zero
+	return ingatan.ingat("kejadian", [pilih, dari, sampai], lambda: _hitung(pilih, dari, sampai))
+
+
+def _hitung(spbe: str | None, dari, sampai) -> dict:
+	"""`laporan`'s answer. The caller has judged the scope: the SQL below holds only `spbe`."""
+	awal = frappe.utils.get_datetime(f"{dari} 00:00:00")
+	lama = timedelta(days=(sampai - dari).days + 1)
+	v = {"spbe": spbe, "awal": awal, "akhir": awal + lama}
+	TANPA = "process_state = 'NO'"
+	PROSES = "sum(process_state = 'YES') proses, sum(process_state = 'NO') tanpa, sum(process_state = 'UNKNOWN') belum"
+
+	def baca(kolom, syarat="1=1", ekor="", v=v):
+		return frappe.db.sql(
+			f"select {kolom} from `tab{DT}` where spbe = %(spbe)s and code = 'PASSAGE' and `at` >= %(awal)s"
+			f" and `at` < %(akhir)s and {syarat} {ekor}",
+			v,
+			as_dict=True,
+		)
+
+	def kartu(v):
+		r = baca(
+			f"count(*) total, {PROSES}, sum({TANPA} and ifnull(vehicle_id, '') != '') tanpa_terdaftar", v=v
+		)[0]
+		return {k: cint(n) for k, n in r.items()}
+
+	tiga = lambda r: {k: cint(r.get(k)) for k in ("proses", "tanpa", "belum")}  # noqa: E731
+	per_jam = dari == sampai
+	lebar, n = (timedelta(hours=1), 24) if per_jam else (timedelta(days=1), lama.days)
+	ember = {
+		cint(r.i): r
+		for r in baca(
+			f"{'hour(`at`)' if per_jam else 'datediff(`at`, %(awal)s)'} i, {PROSES}", ekor="group by i"
+		)
+	}
+	buta, buta_ember, alat = _buta(v, lebar, n)
+	cara = {r.k: r.n for r in baca("opened_by k, count(*) n", TANPA, "group by opened_by")}
+	jam = {r.k: r.n for r in baca("hour(`at`) k, count(*) n", TANPA, "group by k")}
+	arah = {r.k: r for r in baca(f"ifnull(direction, '') k, {PROSES}", ekor="group by k")}
+	hasil_kartu = kartu(v)
+	teratas = baca(
+		# the company of the plate's newest row that has one: a datetime(6) prints as 26 characters
+		"plate, substr(max(concat(`at`, company_name)), 27) company_name, max(ifnull(vehicle_id, '') != '') terdaftar,"
+		" count(*) n, max(`at`) terakhir",
+		f"{TANPA} and plate != ''",
+		"group by plate order by n desc, terakhir desc, plate limit 20",
+	)
+	return {
+		"spbe": spbe,
+		"dari": str(dari),
+		"sampai": str(sampai),
+		"per": "jam" if per_jam else "hari",
+		"kartu": hasil_kartu,
+		"banding": kartu({**v, "awal": awal - lama, "akhir": awal}),
+		"deret": [
+			{
+				"label": f"{i:02d}.00" if per_jam else str(dari + timedelta(days=i)),
+				**tiga(ember.get(i, {})),
+				"buta": buta_ember[i],
+			}
+			for i in range(n)
+		],
+		"cara": {k: cara.get(k, 0) for k in ("HAND", "EMERGENCY", "NOT_APP", "UNKNOWN")},
+		"jam": [jam.get(j, 0) for j in range(24)],
+		"arah": {k: tiga(arah.get(k, {})) for k in ("IN", "OUT", "")},
+		"sebab": baca(
+			"ifnull(reason, '') reason, count(*) n",
+			"process_state = 'UNKNOWN'",
+			"group by 1 order by n desc, 1",
+		),
+		"teratas": [{**t, "terdaftar": bool(t.terdaftar)} for t in teratas],
+		"tanpa_plat": baca("count(*) n", f"{TANPA} and ifnull(plate, '') = ''")[0].n,
+		"buta_menit": buta,
+		"buta": alat,
+	}
+
+
+def _buta(v: dict, lebar: timedelta, n: int) -> tuple[int, list, list]:
+	"""(minutes of the range in which nobody was looking, the same per bucket, per kind in `ALAT`): the union of the
+	outages, clipped to the range and to now. An outage may have begun before the range; one without an end is open.
+	shortcut: reads all of an SPBE's DEVICE and SYSTEM rows up to the range's end (a year kept), an index on `until`
+	when an unsteady device makes that slow."""
+	batas = min(v["akhir"], frappe.utils.now_datetime())
+	per_alat = {}
+	for r in frappe.db.sql(
+		f"""select `at`, `until`, if(code = 'SYSTEM', if(json_value(data, '$.what') = 'EDGE_GAP', 'edge', ''),
+			substring_index(json_value(data, '$.device'), ':', 1)) alat
+		from `tab{DT}` where spbe = %(spbe)s and code in ('DEVICE', 'SYSTEM') and `at` < %(akhir)s
+			and (`until` is null or `until` > %(awal)s) order by `at`""",
+		v,
+		as_dict=True,
+	):
+		a, b = max(r.at, v["awal"]), min(r.until or batas, batas)
+		if r.alat in ALAT and a < b:
+			per_alat.setdefault(r.alat, []).append((a, b))
+	menit = lambda d: round(d.total_seconds() / 60)  # noqa: E731
+	total = lambda rentang: sum((b - a for a, b in rentang), timedelta())  # noqa: E731
+	ember = [timedelta()] * n
+	gabung = _gabung(x for rentang in per_alat.values() for x in rentang)
+	for a, b in gabung:
+		while a < b:
+			i = (a - v["awal"]) // lebar
+			ujung = min(b, v["awal"] + (i + 1) * lebar)
+			ember[i] += ujung - a
+			a = ujung
+	alat = [
+		{"alat": nama, "menit": menit(total(_gabung(per_alat[k])))}
+		for k, nama in ALAT.items()
+		if k in per_alat
+	]
+	return menit(total(gabung)), [menit(d) for d in ember], alat
+
+
+def _gabung(rentang) -> list:
+	"""Overlapping (start, end) pairs merged."""
+	hasil = []
+	for a, b in sorted(rentang):
+		if hasil and a <= hasil[-1][1]:
+			hasil[-1] = (hasil[-1][0], max(hasil[-1][1], b))
+		else:
+			hasil.append((a, b))
+	return hasil
 
 
 # ---------- checks ----------
@@ -837,3 +1138,340 @@ def _check_umur():
 	sesudah = {t: frappe.db.count(t) for t in sebelum}
 	assert sesudah == sebelum, f"row counts changed: {sebelum} -> {sesudah}"
 	return "ok"
+
+
+def _check_laporan():
+	"""`bench --site bpt.localhost execute bpt.kejadian._check_laporan`: the page's reads and the report's figures on
+	seeded events (blind minutes, a range swapped and cut, the period before, the index used), who reads which SPBE and
+	who its photos, and the Excel/PDF report holding the same figures. Rolled back; needs seed_demo."""
+	from bpt import akses, setup
+
+	assert frappe.db.exists("User", setup.MOR_USER), f"no {setup.MOR_USER}: run bpt.setup.seed_demo first"
+	frappe.set_user("Administrator")
+	akses.lupa()
+	try:
+		akses._tulis(akses.BAWAAN)
+		_uji_laporan()
+	finally:
+		frappe.set_user("Administrator")
+		frappe.db.rollback()
+		akses.lupa()
+	return "ok"
+
+
+def _uji_laporan():
+	import uuid
+	from unittest.mock import patch
+
+	from bpt import ingatan, laporan_layar, peran, setup
+
+	A, B, C, U = "CEK-LA", "CEK-LB", "CEK-LC", "UJBS"
+	for s, mor in ((A, "MOR 3"), (B, "MOR 1"), (C, "MOR 1")):
+		assert not frappe.db.exists("SPBE", s), f"SPBE {s} exists: delete the leftover test row"
+		frappe.get_doc({"doctype": "SPBE", "kode": s, "nama_spbe": s, "mor": mor}).insert(
+			ignore_permissions=True
+		)
+
+	def baris(at, code="PASSAGE", spbe=A, data=None, **k):
+		doc = frappe.new_doc(DT)
+		doc.update({"spbe": spbe, "code": code, "at": at, "revision": 1, "data": json.dumps(data or {}), **k})
+		doc.name = str(uuid.uuid4())
+		doc.db_insert()
+		return doc.name
+
+	def lewat_(at, proses, buka, **k):
+		return baris(at, process_state=proses, opened_by=buka, **k)
+
+	kunjungan = str(uuid.uuid4())
+	frappe.get_doc(
+		{
+			"doctype": "Kunjungan SPBE",
+			"name": kunjungan,
+			"spbe": A,
+			"state": "COMPLETED",
+			"foto_masuk": "/private/files/m.webp",
+		}
+	).db_insert()
+	H = "2026-12-28"
+	satu = lewat_(f"{H} 08:00:00", "YES", "PASS", direction="IN", plate="D 8129 ZV", visit_id=kunjungan)
+	lewat_(f"{H} 09:15:00", "YES", "PASS", direction="OUT", plate="B 9 ZZ")
+	tanpa = lewat_(
+		f"{H} 08:01:00", "NO", "HAND", direction="IN", plate="D 8129 ZV", vehicle_id="v1", company_name="=PT Uji",
+		foto_cctv="/private/files/rahasia-c.webp", foto_plat="/private/files/rahasia-p.webp", data={"photo_note": "OK"},
+	)  # fmt: skip
+	lewat_(f"{H} 23:59:59.500000", "NO", "NOT_APP", direction="OUT", plate="D 8129 ZV")
+	lewat_(f"{H} 13:00:00", "NO", "NOT_APP")
+	lewat_(f"{H} 14:00:00", "UNKNOWN", "UNKNOWN", reason="CLOSE_BEHIND")
+	lewat_("2026-12-27 10:00:00", "YES", "PASS", direction="IN", plate="D 1 A")  # the day before
+	lewat_(f"{H} 08:00:00", "NO", "HAND", spbe=B, plate="B 1 MOR", foto_cctv="/private/files/rahasia-b.webp")
+	baris(f"{H} 10:00:00", "DEVICE", until=f"{H} 10:20:00", data={"device": "io:RELAY-1"})
+	baris(f"{H} 10:10:00", "SYSTEM", until=f"{H} 10:30:00", data={"what": "EDGE_GAP", "count": 1})
+	for asing in ("rfid:RFID-1", "cameras:FACE-1", "plate-camera", "xyz"):
+		baris(f"{H} 11:00:00", "DEVICE", data={"device": asing})  # open, but not what notices a truck
+	baris(f"{H} 11:00:00", "SYSTEM", data={"what": "EVENTS_DROPPED", "count": 3})
+	baris(f"{H} 11:00:00", "KODE_BARU", data={"x": "<b>"})
+
+	# a site as it is: two days, passings and outages few among the tags; else the optimizer has nothing to choose by
+	for i in range(400):
+		baris(
+			f"2026-12-{27 + i % 2} {i % 24:02d}:{i % 60:02d}:00",
+			"TAG" if i % 20 else ("PASSAGE", "DEVICE")[i % 40 == 0],
+			spbe=C,
+		)
+	dijalankan, sql = [], frappe.db.sql
+
+	def catat(q, *a, **k):
+		dijalankan.append((q, a[0] if a else k.get("values")))
+		return sql(q, *a, **k)
+
+	with patch.object(frappe.db, "sql", catat):
+		_hitung(C, *_rentang(H, H))
+	pilihan = [(q, v) for q, v in dijalankan if isinstance(q, str) and q.lstrip().startswith("select")]
+	assert len(pilihan) >= 7, dijalankan
+	for q, v in pilihan:
+		for r in frappe.db.sql(f"explain {q}", v, as_dict=True):
+			assert r.key == "bpt_spbe_code_at", (r, q)
+
+	d = laporan(A, H, H)
+	assert (d["spbe"], d["dari"], d["sampai"]) == (A, H, H)
+	assert d["per"] == "jam" and len(d["deret"]) == 24 and d["deret"][8]["label"] == "08.00"
+	assert d["kartu"] == {"total": 6, "proses": 2, "tanpa": 3, "belum": 1, "tanpa_terdaftar": 1}, d["kartu"]
+	assert d["banding"] == {"total": 1, "proses": 1, "tanpa": 0, "belum": 0, "tanpa_terdaftar": 0}, d[
+		"banding"
+	]
+	assert d["cara"] == {"HAND": 1, "EMERGENCY": 0, "NOT_APP": 2, "UNKNOWN": 0}, d["cara"]
+	assert sum(d["jam"]) == 3 and [d["jam"][j] for j in (8, 13, 23)] == [1, 1, 1], d["jam"]
+	assert d["arah"] == {
+		"IN": {"proses": 1, "tanpa": 1, "belum": 0},
+		"OUT": {"proses": 1, "tanpa": 1, "belum": 0},
+		"": {"proses": 0, "tanpa": 1, "belum": 1},
+	}, d["arah"]
+	assert d["sebab"] == [{"reason": "CLOSE_BEHIND", "n": 1}], d["sebab"]
+	assert d["tanpa_plat"] == 1 and sum(t["n"] for t in d["teratas"]) == 2
+	# one plate, its company from the last row that has one, registered on any of them
+	t = d["teratas"][0]
+	assert (t["plate"], t["company_name"], t["terdaftar"], t["n"]) == ("D 8129 ZV", "=PT Uji", True, 2), t
+	assert str(t["terakhir"]).startswith(f"{H} 23:59:59"), t
+	assert all(sum(x[k] for x in d["deret"]) == d["kartu"][k] for k in ("proses", "tanpa", "belum"))
+	assert d["buta_menit"] == 30 and d["deret"][10]["buta"] == 30 == sum(x["buta"] for x in d["deret"]), d[
+		"buta_menit"
+	]
+	assert d["buta"] == [
+		{"alat": "Aplikasi gate", "menit": 20},
+		{"alat": "Alat palang dan loop", "menit": 20},
+	], d["buta"]
+
+	w = laporan(A, H, "2026-12-21")  # reversed
+	assert (w["dari"], w["sampai"], w["per"], len(w["deret"])) == ("2026-12-21", H, "hari", 8)
+	assert [x["label"] for x in w["deret"]][-2:] == ["2026-12-27", H] and w["deret"][-1]["tanpa"] == 3
+	assert w["kartu"]["total"] == 7 and w["buta_menit"] == 30 and w["deret"][-1]["buta"] == 30
+	p = laporan(A, "2025-01-01", H)
+	assert p["dari"] == "2026-09-28" and len(p["deret"]) == HARI_MAKS  # cut
+	kosong = laporan(A, "2026-12-01", "2026-12-01")
+	assert kosong["kartu"]["total"] == 0 and len(kosong["deret"]) == 24 and not kosong["buta"]
+	hari_ini = frappe.utils.today()
+	assert (laporan(A)["dari"], laporan(A)["sampai"]) == (hari_ini, hari_ini)
+	for salah in ("kemarin", "0001-01-01", "9999-12-31"):
+		try:
+			laporan(A, salah, salah)
+		except frappe.ValidationError:
+			frappe.clear_messages()
+		else:
+			raise AssertionError(f"accepted the date {salah}")
+
+	# an open outage that began before the range ends now: nothing after it, nothing in a day still to come
+	baris("2026-12-26 23:00:00", "DEVICE", spbe=B, data={"device": "anpr:IN-1"})
+	baris("2026-12-27 01:00:00", "DEVICE", spbe=B, until="2026-12-27 02:00:00", data={"device": "anpr:OUT-1"})
+	with patch("frappe.utils.now_datetime", lambda: frappe.utils.get_datetime(f"{H} 15:20:00")):
+		b = laporan(B, "2026-12-27", "2026-12-29")
+	assert [x["buta"] for x in b["deret"]] == [1440, 920, 0] and b["buta_menit"] == 2360, b["deret"]
+	assert b["buta"] == [{"alat": "Kamera plat", "menit": 2360}], b["buta"]
+
+	# the lists: every row of the filter counted, one page answered
+	l = lewat(A, H, H, per=10)
+	assert l["total"] == 6 == len(l["baris"]) and {"name": A, "nama_spbe": A, "mor": "MOR 3"} in l["spbe"]
+	assert [str(r["at"])[11:13] for r in l["baris"]] == ["23", "14", "13", "09", "08", "08"], "newest first"
+	assert l["baris"][-2]["process"] == "NO" and l["baris"][-2]["data"] == {"photo_note": "OK"}, l["baris"][
+		-2
+	]
+	assert (
+		l["baris"][-2]["foto_cctv"] == "/private/files/rahasia-c.webp"
+		and "process_state" not in l["baris"][0]
+	)
+	assert [r["id"] for r in lewat(A, H, H, urut="nama; drop", per=7)["baris"]] == [
+		r["id"] for r in l["baris"]
+	]
+	plat = [r["plate"] or "" for r in lewat(A, H, H, urut="plate", turun="0")["baris"]]
+	assert plat == sorted(plat) and plat[-1] == "D 8129 ZV", plat
+	assert (
+		lewat(A, H, H, process="NO")["total"] == 3
+		and lewat(A, H, H, process="NO", opened_by="HAND")["total"] == 1
+	)
+	assert lewat(A, H, H, process="MAYBE")["total"] == 0
+	for cari, n in (("d8129zv", 3), ("D 8129", 3), ("pt uji", 1), ("%", 0), ("xx", 0), ("  ", 6)):
+		assert lewat(A, H, H, cari=cari)["total"] == n, (cari, lewat(A, H, H, cari=cari)["total"])
+	lewat_("2026-12-15 08:00:00", "YES", "PASS")
+	with patch.object(ingatan, "ingat", side_effect=AssertionError("the lists are not cached")):
+		for _ in range(11):
+			lewat_("2026-12-20 08:00:00", "YES", "PASS")  # one instant: the name breaks the tie
+		h1, h2 = (lewat(A, "2026-12-20", "2026-12-20", per="10", mulai=m) for m in (0, "10"))
+	assert h1["total"] == h2["total"] == 11 and len(h1["baris"]) == 10 and len(h2["baris"]) == 1
+	assert len({r["id"] for r in h1["baris"] + h2["baris"]}) == 11, "a row on two pages"
+	s = semua(A, H, H, per=50)
+	assert s["total"] == 14 and {"KODE_BARU", "DEVICE", "PASSAGE"} <= {r["code"] for r in s["baris"]}, s[
+		"total"
+	]
+	assert semua(A, H, H, code="KODE_BARU")["baris"][0]["data"] == {"x": "<b>"}
+	assert semua(A, H, H, code="PASSAGE")["total"] == 6
+
+	r = rinci(tanpa)
+	assert r["kejadian"]["id"] == tanpa and r["kejadian"]["spbe"] == A and "foto_cctv" not in r["kejadian"]
+	assert r["foto"] == {
+		"cctv": "/private/files/rahasia-c.webp", "plat": "/private/files/rahasia-p.webp", "kunjungan_masuk": None, "kunjungan_keluar": None,
+	}, r["foto"]  # fmt: skip
+	assert [x["id"] for x in r["sekitar"]] == [satu], "2 minutes around it, its own SPBE's, not itself"
+	assert rinci(satu)["foto"]["kunjungan_masuk"] == "/private/files/m.webp"
+	# the CCTV rule by itself, for a reader whose permlevel would let the fields through
+	with patch.object(cctv, "boleh_lihat", return_value=False):
+		assert rinci(tanpa)["foto"] == {} and "rahasia" not in frappe.as_json(
+			[rinci(tanpa), lewat(A, H, H), semua(A, H, H)]
+		)
+	kosong_rinci = {"kejadian": None, "foto": {}, "sekitar": []}
+	assert rinci("tidak-ada") == kosong_rinci
+
+	# the cache: keyed by the SPBE and the dates, after the scope check; nothing of a foreign SPBE reaches it
+	kunci = []
+	with patch.object(ingatan, "ingat", lambda nama, bagian, hitung: kunci.append(bagian) or hitung()):
+		laporan(A, H, H)
+		assert len(kunci) == 1 and kunci[0][0] == A and H in map(str, kunci[0]), kunci
+
+		# who reads what
+		ujb = frappe.db.get_value("SPBE", U, ["plant_floor", "mor"], as_dict=True)
+		assert ujb and ujb.plant_floor and ujb.mor == "MOR 3", (
+			"no UJBS gate row linked to its site: run bpt.setup.seed_demo"
+		)
+		perusahaan = frappe.db.get_value("Plant Floor", ujb.plant_floor, "company")
+		milik_u = lewat_(
+			f"{H} 08:00:30", "NO", "HAND", spbe=U, plate="D 7 UJB", foto_cctv="/private/files/rahasia-u.webp"
+		)
+
+		def akun(tag, role, *situs):
+			email = f"cek-kejadian-{tag}@contoh.test"
+			u = frappe.get_doc(
+				{"doctype": "User", "email": email, "first_name": f"Cek {tag}", "send_welcome_email": 0}
+			)
+			u.append("roles", {"role": role})
+			u.insert(ignore_permissions=True)
+			peran.atur(email, perusahaan, *situs)
+			return email
+
+		def semua_jawab(spbe, id_):
+			return laporan(spbe, H, H), lewat(spbe, H, H), semua(spbe, H, H), rinci(id_)
+
+		def asing(user, spbe, id_):
+			"""Nothing of `spbe` for `user`: the same shapes, empty, and no cache key made."""
+			kunci.clear()
+			d, l, s, r = semua_jawab(spbe, id_)
+			assert (
+				d["spbe"] is None
+				and not any(d["kartu"].values())
+				and not d["teratas"]
+				and len(d["deret"]) == 24
+			), (user, d)
+			assert not any(d["banding"].values()) and d["buta_menit"] == 0 and not kunci, (user, kunci)
+			for x in (l, s):
+				assert x["baris"] == [] and x["total"] == 0 and spbe not in {g["name"] for g in x["spbe"]}, (
+					user,
+					x,
+				)
+			assert r == kosong_rinci, (user, r)
+
+		for user in (
+			akun("operator", peran.OPERATOR_SPBE, ujb.plant_floor),
+			akun("pemilik", peran.PEMILIK_SPBE),
+		):
+			frappe.set_user(user)
+			d, l, s, r = semua_jawab(U, milik_u)
+			assert d["kartu"]["tanpa"] >= 1 and [g["name"] for g in l["spbe"]] == [U] == [
+				g["name"] for g in s["spbe"]
+			], user
+			assert milik_u in {x["id"] for x in l["baris"]} and r["kejadian"]["plate"] == "D 7 UJB", user
+			assert r["foto"] == {} and "rahasia" not in frappe.as_json([d, l, s, r]), f"{user} got a photo"
+			assert laporan(None, H, H)["spbe"] == U, "its own SPBE by default"
+			asing(user, A, tanpa)
+		frappe.set_user(setup.MOR_USER)
+		d, l, _, r = semua_jawab(A, tanpa)
+		assert d["kartu"]["total"] == 6 and r["foto"]["cctv"] and l["baris"][-2]["foto_cctv"], (
+			"mor3 reads its MOR, photos too"
+		)
+		asing(setup.MOR_USER, B, frappe.db.get_value(DT, {"spbe": B, "code": "PASSAGE"}))
+		frappe.set_user(setup.PERTAMINA_USER)
+		assert laporan(B, H, H)["kartu"]["total"] == 1
+		frappe.set_user(next(s["pemilik"] for s in setup.SITUS if s["kode"] == "MBD"))  # a BPT-only owner
+		for f in (laporan, lewat, semua, lambda: rinci(tanpa)):
+			peran.ditolak(f, "a BPT-only owner")
+		frappe.set_user("Administrator")
+
+	for f in (lewat, semua, rinci, laporan):
+		assert (
+			frappe.allowed_http_methods_for_whitelisted_func[f] == ["GET"] and f not in frappe.guest_methods
+		)
+		assert peran.METODE_FITUR.get(f"bpt.kejadian.{f.__name__}") == "data_kendaraan", f.__name__
+
+	# the file: laporan()'s figures, every passing without the process, no photo, a formula kept as text
+	lap = laporan_layar.susun("kejadian_gate", {"spbe": A, "dari": H, "sampai": H})
+	kpi = {k["judul"]: k["nilai"] for k in lap["kpi"]}
+	d = laporan(A, H, H)
+	for judul, k in (
+		("Kendaraan lewat", "total"),
+		("Lewat proses", "proses"),
+		("Tanpa proses", "tanpa"),
+		("Belum pasti", "belum"),
+	):
+		assert kpi[judul] == d["kartu"][k], (judul, kpi)
+	bagian = {b["judul"]: b for b in lap["bagian"]}
+	daftar = bagian["Daftar kendaraan tanpa proses"]
+	assert daftar["jumlah"] == 3 and any("=PT Uji" in r for r in daftar["baris"]), daftar["baris"]
+	assert bagian["Kendaraan lewat per jam"]["total"][1:] == [2, 3, 1, 30], bagian["Kendaraan lewat per jam"][
+		"total"
+	]
+	assert "files/" not in frappe.as_json(lap) and "NOT_APP" not in frappe.as_json(lap), (
+		"a photo or a raw code in the file"
+	)
+	_uji_berkas(lap)
+	for saring in (
+		{"spbe": A, "dari": "2026-12-01", "sampai": "2026-12-01"},
+		{"dari": H},
+		{"spbe": A, "dari": "x"},
+	):
+		try:
+			laporan_layar.susun("kejadian_gate", saring)
+		except ValueError:
+			frappe.clear_messages()
+		else:
+			raise AssertionError(f"accepted {saring}")
+	frappe.set_user(setup.MOR_USER)
+	try:
+		laporan_layar.susun("kejadian_gate", {"spbe": B, "dari": H, "sampai": H})
+	except ValueError:
+		frappe.clear_messages()
+	else:
+		raise AssertionError("mor3 downloaded another MOR's report")
+
+
+def _uji_berkas(lap: dict):
+	import io
+
+	from openpyxl import load_workbook
+
+	from bpt import laporan as berkas
+
+	assert berkas.pdf(lap)[:5] == b"%PDF-"
+	sel = [
+		c
+		for ws in load_workbook(io.BytesIO(berkas.xlsx(lap)))
+		for r in ws.iter_rows()
+		for c in r
+		if c.value == "=PT Uji"
+	]
+	assert sel and all(c.data_type == "s" for c in sel), "a formula ran in Excel"

@@ -72,14 +72,15 @@ Each item is judged alone: one refused item never fails the others.
 | `BARRIER` | `action` (`open`, `close`), `which`, `why` (`PASS`, `OVERRIDE`, `HAND`, `EMERGENCY`, `REVERSE`), `result` (`ok`, `unconfirmed`, `refused`), `refusal` |
 | `HOLD` | `hold` |
 | `TAILGATE` | `plate` |
-| `DEVICE` | `device`; `until` null while it is still down |
+| `DEVICE` | `device`, the gate's own id `<kind>:<code>`, kinds `io` (relay and loop board, the ESP32), `anpr` (plate camera), `rfid` (tag reader), `cameras` (face camera); `until` null while it is still down |
 | `PASSAGE` | `direction` (`IN`, `OUT`, null), `seen_by` (of `loop`, `camera`, `tag`), `process` (`YES`, `NO`, `UNKNOWN`), `opened_by` (`PASS`, `HAND`, `EMERGENCY`, `NOT_APP`, `UNKNOWN`), `reason` (at most 40 characters, or null), `allowed` (boolean), `plate`, `plate_by` (`camera`, `claude`, `tag`, null), `tag_plate`, `photo_note` (`WAITING`, `OK`, `NO_PLATE`, `NO_RECORDING`) |
 | `SYSTEM` | `what` (`EDGE_GAP` with `at` to `until`, `EVENTS_DROPPED`, `RECORDING_MISSING`), `count` |
 
 A `tag` string is cut to its last 4 characters for every code, unknown codes included; the cloud keeps no more.
 
 The cloud checks `direction`, `process`, `opened_by`, `reason` and `allowed` of a `PASSAGE` only; `process` and
-`opened_by` are required. An unknown `code` is stored with its `data` as sent (size limit only) and shown by its name.
+`opened_by` are required. The report's "Data tidak lengkap" counts the `DEVICE` rows of kinds `io` and `anpr`
+and the `SYSTEM` rows `EDGE_GAP`; any other kind is stored and listed only. An unknown `code` is stored with its `data` as sent (size limit only) and shown by its name.
 
 ## 5. Examples
 
@@ -94,7 +95,7 @@ One item per code; other repos copy this array as a test fixture. bpt's `kejadia
  {"id": "019b6a10-0000-7000-8000-000000000005", "revision": 1, "code": "BARRIER", "at": "2026-12-29T02:00:00Z", "until": null, "lane": "IN-1", "visit_id": null, "data": {"action": "open", "which": "IN", "why": "HAND", "result": "ok", "refusal": null}},
  {"id": "019b6a10-0000-7000-8000-000000000006", "revision": 1, "code": "HOLD", "at": "2026-12-29T02:00:00Z", "until": null, "lane": "IN-1", "visit_id": "019b6a10-0000-7000-8000-0000000000aa", "data": {"hold": "FACE_MISMATCH"}},
  {"id": "019b6a10-0000-7000-8000-000000000007", "revision": 1, "code": "TAILGATE", "at": "2026-12-29T02:00:00Z", "until": null, "lane": "IN-1", "visit_id": null, "data": {"plate": "D 8130 ZV"}},
- {"id": "019b6a10-0000-7000-8000-000000000008", "revision": 1, "code": "DEVICE", "at": "2026-12-29T02:00:00Z", "until": null, "lane": null, "visit_id": null, "data": {"device": "plate-camera"}},
+ {"id": "019b6a10-0000-7000-8000-000000000008", "revision": 1, "code": "DEVICE", "at": "2026-12-29T02:00:00Z", "until": null, "lane": null, "visit_id": null, "data": {"device": "anpr:IN-1"}},
  {"id": "019b6a10-0000-7000-8000-000000000009", "revision": 2, "code": "PASSAGE", "at": "2026-12-29T02:00:00Z", "until": "2026-12-29T02:00:15Z", "lane": "IN-1", "visit_id": null, "data": {"direction": "IN", "seen_by": ["loop", "camera"], "process": "NO", "opened_by": "NOT_APP", "reason": null, "allowed": false, "plate": "D 8129 ZV", "plate_by": "camera", "tag_plate": null, "photo_note": "OK"}},
  {"id": "019b6a10-0000-7000-8000-000000000010", "revision": 1, "code": "SYSTEM", "at": "2026-12-29T02:00:00Z", "until": "2026-12-29T02:05:00Z", "lane": null, "visit_id": null, "data": {"what": "EDGE_GAP", "count": 1}}
 ]

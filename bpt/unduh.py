@@ -1,5 +1,5 @@
-"""Unduh Excel/PDF of a screen's report (Abel 2026-12-23): Laporan SPBE, Data Kendaraan, Dokumen SPA/LO, Master SPBE,
-Rekap Harian, Status Stasiun.
+"""Unduh Excel/PDF of a screen's report (Abel 2026-12-23): Laporan SPBE, Data Kendaraan, Kejadian Gate, Dokumen SPA/LO,
+Master SPBE, Rekap Harian, Status Stasiun.
 
 The browser sends the report's name and the screen's filters; the server reads the rows itself as the asking user and
 lays the report out (`bpt/laporan_layar.py`), and the Asisten's builders (`bpt/laporan.py`) render it, every value

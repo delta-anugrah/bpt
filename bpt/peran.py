@@ -692,6 +692,7 @@ METODE_FITUR = {
 	"frappe.desk.query_report.export_query": "unduh",
 	"frappe.desk.reportview.export_query": "unduh",
 	"bpt.spbe.data": "data_kendaraan",
+	**{f"bpt.kejadian.{m}": "data_kendaraan" for m in ("lewat", "semua", "laporan", "rinci")},  # not `terima`, the PC's door
 	"bpt.unduh.buat": "unduh",  # a screen's report as Excel/PDF (bpt/unduh.py; each report also asks its screen's switch)
 	"bpt.spbe_laporan.data": "spbe_live",
 	"bpt.spbe_laporan.situs": "spbe_live",

@@ -375,6 +375,75 @@ def kunjungan(s) -> dict:
 	}
 
 
+# ---------- Kejadian Gate: vehicles through the gate, with or without the process ----------
+
+
+def kejadian_gate(s) -> dict:
+	from bpt import kejadian
+
+	g = _spbe_pilih(s)
+	dari, sampai = _hari(s, "dari"), _hari(s, "sampai")
+	try:
+		dari, sampai = kejadian._rentang(dari, sampai)
+	except frappe.ValidationError:
+		frappe.clear_messages()
+		raise ValueError("Tanggal tidak sah.") from None
+	d = kejadian._hitung(g.name, dari, sampai)  # not laporan's cached answer: the figures must match the rows below
+	k, periode = d["kartu"], _periode(dari, sampai)
+	if not k["total"] and not d["buta_menit"]:
+		raise ValueError(f"Tidak ada kendaraan lewat pada {periode}.")
+	CARA = {"HAND": "Tombol di tablet", "EMERGENCY": "Palang Darurat", "NOT_APP": "Bukan dari aplikasi", "UNKNOWN": "Tidak pasti"}
+	ARAH = {"IN": "Masuk", "OUT": "Keluar", "": "Arah tidak diketahui"}
+	tanpa = frappe.get_list(
+		kejadian.DT,
+		filters=[
+			["spbe", "=", g.name], ["code", "=", "PASSAGE"], ["process_state", "=", "NO"],
+			["at", ">=", f"{dari} 00:00:00"], ["at", "<", f"{add_days(sampai, 1)} 00:00:00"],
+		],
+		fields=["at", "plate", "tag_plate", "company_name", "vehicle_id", "direction", "opened_by"],
+		order_by="at asc, name asc", limit_page_length=MAKS_BARIS + 1,
+	)
+	per_jam, tiga = d["per"] == "jam", [("Lewat proses", "n"), ("Tanpa proses", "n"), ("Belum pasti", "n")]
+	nilai = lambda r: [r["proses"], r["tanpa"], r["belum"]]  # noqa: E731
+	ya = lambda x: "Ya" if x else "Tidak"  # noqa: E731
+	banding = lambda n: f"{angka(d['banding'][n])} di periode sebelumnya"  # noqa: E731
+	ringkas = [f"{angka(k['total'])} kendaraan lewat gate: {angka(k['proses'])} lewat proses, {angka(k['tanpa'])} tanpa proses ({_p(k['tanpa'], k['total'])}), {angka(k['belum'])} belum pasti."]
+	if k["tanpa"]:
+		ringkas.append(f"Dari yang tanpa proses, {angka(k['tanpa_terdaftar'])} truk terdaftar dan {angka(k['tanpa'] - k['tanpa_terdaftar'])} kendaraan lain. {angka(d['tanpa_plat'])} tidak terbaca platnya.")
+	if d["buta_menit"]:
+		alat = ", ".join(f"{b['alat'].lower()} {_lama(b['menit'])}" for b in d["buta"])
+		ringkas.append(f"Data tidak lengkap: {_lama(d['buta_menit'])} alat putus ({alat}). Truk yang lewat saat itu bisa tidak tercatat.")
+	return {
+		"judul": f"Laporan Kejadian Gate {g.nama_spbe or g.name}", "cakupan": f"{g.nama_spbe or g.name} ({g.mor or '-'})",
+		"periode": periode, "mendatar": True, "ringkas": ringkas,
+		"kpi": [
+			_kpi("Kendaraan lewat", k["total"], banding("total")), _kpi("Lewat proses", k["proses"], banding("proses"), "baik"),
+			_kpi("Tanpa proses", k["tanpa"], banding("tanpa"), "buruk" if k["tanpa"] else ""),
+			_kpi("Belum pasti", k["belum"], banding("belum"), "awas" if k["belum"] else ""),
+			_kpi("Data tidak lengkap", _lama(d["buta_menit"]), "alat putus", "awas" if d["buta_menit"] else ""),
+		],
+		"bagian": [
+			_bagian(f"Kendaraan lewat per {d['per']}", [("Jam" if per_jam else "Tanggal", ""), *tiga, ("Data tidak lengkap (menit)", "x")],
+				[[r["label"] if per_jam else getdate(r["label"]), *nilai(r), r["buta"]] for r in d["deret"]], "",
+				"garis" if len(d["deret"]) > GRAFIK else "batang", [1, 2, 3], {4: d["buta_menit"]}),
+			_bagian("Cara palang dibuka (tanpa proses)", [("Cara", ""), ("Kendaraan", "n")], [[CARA[c], n] for c, n in d["cara"].items()], "", "batang", [1]) if k["tanpa"] else None,
+			_bagian("Jam rawan (tanpa proses)", [("Jam", ""), ("Kendaraan", "n")], [[f"{j:02d}.00", n] for j, n in enumerate(d["jam"])], "Seluruh periode dijumlahkan.", "batang", [1], grafik_saja=True) if k["tanpa"] else None,
+			_bagian("Masuk dan keluar", [("Arah", ""), *tiga], [[ARAH[a], *nilai(r)] for a, r in d["arah"].items()]),
+			_rinci("Paling sering tanpa proses", [("Plat", ""), ("Perusahaan", ""), ("Truk terdaftar", ""), ("Kali", "n"), ("Terakhir", "")],
+				[[t["plate"], t["company_name"], ya(t["terdaftar"]), t["n"], t["terakhir"]] for t in d["teratas"]], "Paling banyak 20 plat.", total=False),
+			_rinci("Daftar kendaraan tanpa proses", [
+				("Waktu", ""), ("Plat", ""), ("Plat dari tag", ""), ("Perusahaan", ""), ("Truk terdaftar", ""), ("Arah", ""), ("Cara palang dibuka", ""),
+			], [[r.at, r.plate, r.tag_plate, r.company_name, ya(r.vehicle_id), ARAH[r.direction or ""], CARA.get(r.opened_by, "")] for r in tanpa], "Urut waktu."),
+		],
+		"catatan": [
+			"Sumber: catatan gate SPBE yang sudah terkirim ke BPT Auto saat laporan dibuat.",
+			"Tanpa proses: kendaraan lewat tanpa proses di aplikasi gate. Bukan dari aplikasi: palang tidak dibuka oleh aplikasi gate.",
+			f"Periode paling lama {kejadian.HARI_MAKS} hari; yang lebih panjang dipotong ke hari-hari terakhirnya.",
+			"Foto hanya ada di layar Kejadian Gate.",
+		],
+	}
+
+
 # ---------- Dokumen SPA/LO ----------
 
 
@@ -709,7 +778,7 @@ def status_stasiun(s) -> dict:
 	}
 
 
-LAPORAN = {f.__name__: f for f in (timbangan, kunjungan, kendaraan_spbe, dokumen, perusahaan, kendaraan, awak, rekap_harian, status_stasiun)}
+LAPORAN = {f.__name__: f for f in (timbangan, kunjungan, kejadian_gate, kendaraan_spbe, dokumen, perusahaan, kendaraan, awak, rekap_harian, status_stasiun)}
 
 
 def susun(laporan, saringan) -> dict:
