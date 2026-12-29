@@ -2667,6 +2667,8 @@ def _uji_bersihkan(folder: str) -> str:
 			asal = frappe.flags.bpt_perangkat
 			frappe.flags.bpt_perangkat = True
 			try:
+				# a PC that just reported counts as working and is not deleted (`hapus_ikutan`)
+				frappe.db.set_value(DOCTYPE, n, "status", "Dicabut")
 				frappe.delete_doc(DOCTYPE, n, ignore_permissions=True, force=True)
 			finally:
 				frappe.flags.bpt_perangkat = asal
