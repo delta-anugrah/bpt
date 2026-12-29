@@ -1705,7 +1705,8 @@ try {
   const page = await halaman(process.env.E2E_ONPREM);
   await masuk(page, process.env.E2E_ADMIN10, s.admin.pw, s.admin.otp);
   await gantiSandi(page, process.env.E2E_ADMIN10, s.admin.pw);
-  await page.evaluate((pf) => { frappe.route_options = {plant_floor: pf}; frappe.set_route('bpt-live'); }, keadaan.pf);
+  // by URL: a set_route right after the password dialog's reload loses to Desk's own first route (the home)
+  await page.goto(page.base + '/desk/bpt-live?plant_floor=' + encodeURIComponent(keadaan.pf));
   const lencana = page.locator('.nonaktif', {hasText: 'Nonaktif'});
   await lencana.waitFor({state: 'visible', timeout: 90000});
   console.log('BPT Live (copy) on', keadaan.pf + ':', JSON.stringify(await lencana.textContent()));
