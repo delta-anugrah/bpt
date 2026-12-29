@@ -16,7 +16,8 @@ It is a separate app on a clean AutoERP (ERPNext), or on upstream ERPNext at Aut
 - **Navigation:** its own icons on the app rail: BPT (BPT Live; the Max package and Pertamina), SPBE (SPBE Live, a simulated 3D twin of an
   SPBE's filling floor behind a map of Indonesia; an SPBE's owner and operator, and Pertamina; its menu also holds the gate camera, truck visits, SPA/LO, the SPBE master data and a daily scale recap from sample figures), Laporan (Dasbor Proses, Rekap Harian, Status
   Stasiun) and Alokasi (Pertamina's daily allocation per BPT and each BPT's Surat Perintah Kerja, the signed SPK PDF),
-  plus Kunjungan Truk (page `data-kendaraan`: SPBE Gate visits and vehicles per SPBE, live; Pertamina and Pertamina MOR).
+  plus Kunjungan Truk (page `data-kendaraan`: SPBE Gate visits and vehicles per SPBE, live; Pertamina and Pertamina MOR),
+  and Kejadian Gate (vehicles that passed the gate with or without the process).
 - **Replication** (`bpt/replikasi/`, off unless site config `bpt_mode` is set): the cloud side of a cloud/on-prem
   split; design in `docs/superpowers/specs/2026-10-23-bpt-onprem-cloud-design.md`.
 

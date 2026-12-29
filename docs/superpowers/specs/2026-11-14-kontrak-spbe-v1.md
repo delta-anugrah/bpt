@@ -959,7 +959,7 @@ certificate as `kirim`. Form fields:
 
 | Field | Rule |
 |---|---|
-| `visit_id` | the visit's `data.id` (section 2 id rule), sent before through `kirim` |
+| `visit_id` | the visit's `data.id` (section 2 id rule), sent before through `kirim`. A gate event's photo sends `event_id` instead (never both): see `2026-12-29-kontrak-kejadian-v1.md` section 6 |
 | `jenis` | `masuk` (gate in) or `keluar` (gate out) |
 | `sha256` | 64 lowercase hex, the SHA-256 of the file's bytes |
 | `berkas` | exactly one file part: a WebP (VP8, VP8L or VP8X), at most 200 KB, at most 1920 px on either side |

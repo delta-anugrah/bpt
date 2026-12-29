@@ -127,7 +127,7 @@ Check every change against the bypass classes found so far:
     so a Guest `cmd` or a Desk `sid` skips 4b and `_jaga`; layer 0 (`sumber.saring_gerbang`, before_request) must
     stay right after `tembolok.pasang` and judge every request with `X-BPT-Gerbang`, a gate path or a `METODE` call.
     The device host has the same layer 0: `perangkat_gerbang.saring` (third in before_request, keyed on
-    `X-BPT-Gerbang-Perangkat`, `METODE` = `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `spbe.unggah_foto`, `retest.kirim`, `kamera.unggah`,
+    `X-BPT-Gerbang-Perangkat`, `METODE` = `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `spbe.unggah_foto`, `kejadian.terima`, `retest.kirim`, `kamera.unggah`,
     `perangkat.lapor/perpanjang/unduh/aktivasi`). Check that it
     judges a `METODE` call by any spelling (`cmd`, v2, trailing slash), refuses `cmd`, `sid` and a session, and that
     `perangkat_gerbang.sidik()` (of `X-BPT-Sertifikat`) is trusted only on a request layer 0 passed.
@@ -164,7 +164,7 @@ Check every change against the bypass classes found so far:
     (`plant_floor`/`bpt` in the payload ignored), finding a retest by anything but its own `<user>:<id_mesin>` at the
     PC's BPT, updating a stored retest (insert-only: `sudah`), re-encoding a photo, losing the 1 MB/12 MB bounds, the
     per-account limits, the daily retest cap or the daily photo budget, or a non-PC account passing (`retest:bukan-pc`,
-    `kamera:bukan-pc`), and a Gate SPBE token beyond `bpt.spbe.kirim`, `bpt.spbe.tarik_dokumen`, `bpt.spbe.cek_dokumen`, `bpt.spbe.tarik_master`, `bpt.spbe.cari`, `bpt.spbe.daftar_tag`, `bpt.spbe.gi`, `bpt.spbe.unggah_foto`, `lapor`, `perpanjang` and `unduh`
+    `kamera:bukan-pc`), and a Gate SPBE token beyond `bpt.spbe.kirim`, `bpt.spbe.tarik_dokumen`, `bpt.spbe.cek_dokumen`, `bpt.spbe.tarik_master`, `bpt.spbe.cari`, `bpt.spbe.daftar_tag`, `bpt.spbe.gi`, `bpt.spbe.unggah_foto`, `bpt.kejadian.terima`, `lapor`, `perpanjang` and `unduh`
     (`perangkat.METODE_PERAN`); `unduh` serving anything but the PC's own effective target (`rilis.tujuan`: its own or
     the default release, Siap only, its product and `jenis`; else 409), losing its 10/hour limit, a file path built
     from anything but the stored `sha256`, or the GitHub token (`bpt_github_rilis_token`) reaching a log, an answer or
@@ -231,7 +231,7 @@ Check every change against the bypass classes found so far:
 23. SPBE gate data (Phase 4, the DocType "SPBE" and its data DocTypes, not the SPBE Plant Floor: `bpt/spbe.py`, `peran.py` SPBE scope, `utils.muat_induk`, `.claude/rules/peran.md` and
     `replikasi.md` SPBE data): the MOR scope hooks (`kondisi_spbe`, `kondisi_data_spbe`, `kondisi_langkah`, and
     `boleh_spbe` for SPBE, the nine `peran.SPBE_DATA` DocTypes (Ketidaksesuaian and Event Palang SPBE since 2026-12-17),
-    Mutasi Stok SPBE (`SPBE_LAIN`), Tag RFID SPBE and Langkah Kunjungan, kept in step with `hooks._SPBE_DATA`; the masters
+    Mutasi Stok SPBE and Kejadian Gate SPBE (`SPBE_LAIN`), Tag RFID SPBE and Langkah Kunjungan, kept in step with `hooks._SPBE_DATA`; the masters
     and Tag RFID SPBE (`MASTER_MOR`) by their own `mor` through `mor_lingkup`, Tag RFID SPBE with System Manager's DocPerm
     only, its EPC never sent to the Master SPBE page (`bpt/master_spbe.py`: writes only Pertamina MOR in its own MOR and
     System Manager, and an Admin SPBE on its own gate's rows only (`gerbang_admin`, `_tersimpan` on the stored `spbe`;
@@ -320,7 +320,7 @@ Check every change against the bypass classes found so far:
     switch (no oracle of which SPBE or camera exists), the per-user cap (`BATAS` a minute, refused calls counted) before anything else, a token bound to exactly `spbe/<kode>/<kamera>` with `daftar`'s shapes (`POLA_KODE`, `POLA_KAMERA`),
     the audit line written before signing and never the token; `cctv` locked for every owner and operator role
     (`TANPA_CAKUPAN`) and a MOR user limited to its MOR (`lingkup_spbe`). Replayed in `cctv._check`, `cctv._check_halaman`.
-30. Gate CCTV photos (`spbe.unggah_foto`, Kunjungan SPBE `foto_masuk`/`foto_keluar`, 2026-12-21; the driver's face):
+30. Gate CCTV photos (`spbe.unggah_foto`, Kunjungan SPBE `foto_masuk`/`foto_keluar`, 2026-12-21, and Kejadian Gate SPBE `foto_cctv`/`foto_plat`/`photo_note`, by `event_id`; the driver's face):
     they reach only who `cctv.boleh_lihat(spbe)` allows, never every reader of the visit. As an SPBE owner, an SPBE
     operator, a MOR 1 user (another MOR) and a MOR user with Setelan Akses `cctv` off, try: the File list
     (`cctv.kondisi_foto`), the download URL (`BerkasKunci.is_downloadable` -> `cctv.boleh_foto`), `zip_files`
@@ -340,6 +340,10 @@ Check every change against the bypass classes found so far:
     Desk user write on them. `blokir.boleh_menu` (has_permission hook) refuses all but a System Manager on every save path;
     `blokir.TULIS_TOLAK` holds the methods that save with `ignore_permissions` (`new_page`, `save_page`, `update_page`) and
     `add_sidebar_items`. A Frappe upgrade that adds another needs a row there. Replayed in `peran._cek_admin_spbe` and `blokir._check`.
+
+33. Kejadian Gate reads (`kejadian.lewat`/`semua`/`rinci`/`laporan`, their Excel/PDF): another SPBE or MOR answers empty,
+    no photo or `photo_note` without `cctv`, `data_kendaraan` off refuses, the copy refuses, the cached report is keyed only
+    after the scope check. Replayed in `kejadian._check_laporan`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`
