@@ -37,6 +37,11 @@ export const HOLD = {
 	FACILITY_WAIT: "Menunggu fasilitas siap",
 };
 
+/** Any JSON value as text: an empty one is "", an object its JSON (its own `toString` is never called). */
+export const teks = (v) => (v === null || v === undefined || v === "" ? "" : typeof v === "object" ? JSON.stringify(v) : String(v));
+/** The word `peta` has for a value, else the value as it came. */
+export const kata = (peta, v) => (Object.hasOwn(peta, teks(v)) ? peta[teks(v)] : teks(v));
+
 /** "-" for an empty cell, so a blank never reads as missing. */
 export const kosong = () => {
 	const s = document.createElement("span");

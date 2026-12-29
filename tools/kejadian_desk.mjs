@@ -4,8 +4,9 @@
 //   mor3: opens on Laporan with Hari ini pressed; the ranges; the cards are laporan's figures and every bar adds up; the
 //     incomplete-data and silent-PC lines; an empty range; a day's bar opens its hours; a bad date in the URL; refresh and
 //     Back keep the view; a row by mouse and by keyboard opens both photos and the events around, Esc closes and gives the
-//     focus back; sort, page and filter over all rows; stored HTML is text; a new event shows within 5 s; a failed read is
-//     one line with Coba lagi; five visits leave one of each chart.
+//     focus back; sort (empty values last), page and filter over all rows; stored HTML and values of an odd type are text;
+//     a new event shows within 5 s and leaves the rows-per-page dropdown alone; an older answer never covers a newer one; a
+//     pressed range moves on past midnight; a failed read or draw is one line with Coba lagi; five visits leave one of each chart.
 //   operator CNR (SPBE User): no photo asked for, no SPBE choice. Pemilik MBD (BPT only): no menu item, back to Desk home.
 //   Both themes at 1440 and 390 px: no sideways scroll, equal insets, no browser calendar; stills to out/kejadian-*.png
 //     (env KEJADIAN_OUT another folder).
@@ -161,6 +162,8 @@ try {
   await p.goto(`${WEB}/desk/kejadian-gate?tab=x&spbe=${UJI}&dari=2026-13-45&sampai=kemarin`); await siap(p);
   k = await keadaan(p);
   sama([k.tab, k.dari, k.tekan], ['laporan', hariIni, ['1']], 'malformed values in the URL');
+  await p.goto(`${WEB}/desk/kejadian-gate?tab=constructor&spbe=${UJI}&dari=${kemarin}&sampai=${kemarin}`); await siap(p);
+  sama((await keadaan(p)).tab, 'laporan', 'a tab named after an object\'s own method');
   await p.goto(`${WEB}/desk/kejadian-gate?spbe=BUKAN-ADA&dari=${kemarin}&sampai=${kemarin}`); await siap(p);
   check((await keadaan(p)).url.spbe !== 'BUKAN-ADA' && await p.locator('.bpt-kejadian .kj-spbe').inputValue(), 'an unknown SPBE in the URL');
 
@@ -178,10 +181,22 @@ try {
   await p.click('.bpt-kejadian [data-hari="7"]');
   await p.waitForSelector('.kj-galat:not([hidden])');
   check((await p.innerText('.kj-galat')).includes('Data belum bisa dimuat.'), 'the failure line');
+  await p.waitForTimeout(500);
+  sama(await p.locator('.kj-lembar:not([hidden]) .bpt-memuat:visible').count(), 0, 'Memuat stays under the failure line');
   await p.unroute(/bpt\.kejadian\./);
   await p.click('.kj-galat button'); await siap(p);
   check(await p.locator('.kj-galat').isHidden() && await p.locator('.kj-deret').count() === 1, 'Coba lagi');
-  p.boleh = null; p.errs = p.errs.filter(e => !/^console: .*(500|Internal)/i.test(e));
+  // an answer the list cannot draw says so too
+  await p.click('.bpt-kejadian [data-tab="lewat"]'); await siap(p);
+  await p.route(/bpt\.kejadian\.lewat/, async r => { const j = await r.fetch(), b = await j.json(); b.message.baris = [null]; await r.fulfill({response: j, json: b}); });
+  await p.click('.bpt-kejadian [data-hari="30"]');
+  check(await p.waitForSelector('.kj-galat:not([hidden])', {timeout: 8000}).then(() => true, () => false), 'a list that cannot be drawn says nothing');
+  await p.unroute(/bpt\.kejadian\.lewat/);
+  if (await p.locator('.kj-galat').isVisible()) await p.click('.kj-galat button');
+  else await p.click('.bpt-kejadian [data-hari="7"]');
+  await siap(p);
+  check(await tabel(p).locator('.kj-baris').count() > 0, 'Coba lagi after a list that could not be drawn');
+  p.boleh = null; p.errs = p.errs.filter(e => !/(500|Internal|null)/i.test(e));
 
   // a row: by mouse on the report's list, by keyboard on the list tab
   await p.goto(`${WEB}/desk/kejadian-gate?tab=lewat&spbe=${UJI}&dari=${kemarin}&sampai=${kemarin}`); await siap(p);
@@ -194,7 +209,7 @@ try {
   await p.waitForSelector('.modal.show .kj-sekitar li');
   await p.waitForFunction(() => [...document.querySelectorAll('.modal.show .kj-foto img')].filter(i => i.naturalWidth > 0).length === 2).catch(() => check(false, 'the dialog lacks its two photos'));
   const rinci = await p.innerText('.modal.show');
-  for (const x of ['Tag RFID terbaca', 'Palang digerakkan', 'Kendaraan ditahan', 'Tombol di tablet', '9F3A', '<img src=x onerror=window.kena=1>']) check(rinci.includes(x), `the detail never says ${x}`);
+  for (const x of ['Tag RFID terbaca', 'Palang digerakkan', 'Kendaraan ditahan', 'Tombol di tablet', '9F3A', 'KODE_ANEH', 'JALUR-X', '{"toString":1,"valueOf":1}', '{"x":1}, ["IN"], constructor, 5', '<img src=x onerror=window.kena=1>']) check(rinci.includes(x), `the detail never says ${x}`);
   check(!rinci.includes('E280'), 'the detail shows a full tag');
   await p.waitForTimeout(500);  // it slides in, then takes the focus
   check(await p.evaluate(() => document.querySelector('.modal.show').contains(document.activeElement)), 'the focus is outside the dialog');
@@ -216,14 +231,25 @@ try {
     }
   };
   await tabel(p).locator('[data-urut="2"]').click(); await siap(p);
-  const naik = (await semuaPlat()).filter(x => x !== 'Tidak terbaca');
+  const naik = await semuaPlat();
   await tabel(p).locator('[data-urut="2"]').click(); await siap(p);
-  const turun = (await semuaPlat()).filter(x => x !== 'Tidak terbaca');
-  sama(naik, [...naik].sort(), 'plates ascending over the pages');
-  sama(turun, [...turun].sort().reverse(), 'plates descending over the pages');
-  check(naik.length > 50 && naik.length === turun.length, `plates: ${naik.length} and ${turun.length}`);
+  const turun = await semuaPlat();
+  const HAMPA = 'Tidak terbaca', terbaca = naik.filter(x => x !== HAMPA).sort(), hampa = naik.filter(x => x === HAMPA);
+  sama(naik, [...terbaca, ...hampa], 'plates ascending over the pages, unread ones last');
+  sama(turun, [...terbaca].reverse().concat(hampa), 'plates descending over the pages, unread ones last');
+  check(terbaca.length > 50 && hampa.length > 5, `plates: ${terbaca.length} read, ${hampa.length} unread`);
   const kaki = () => tabel(p).locator('.fio-kaki span').innerText();
   check(!(await kaki()).startsWith('1 '), 'the filter must start from another page');
+  // Arah and Cara palang dibuka sort too, and an unknown direction stays last
+  for (const j of ['Arah', 'Cara palang dibuka']) {
+    const b = tabel(p).locator('[data-urut]', {hasText: j});
+    if (!await b.count()) { check(false, `${j} does not sort`); continue; }
+    await b.click(); await siap(p); const a = (await kolom(p, j))[0];
+    await b.click(); await siap(p); const z = (await kolom(p, j))[0];
+    check(a !== z && ![a, z].includes('Arah tidak diketahui'), `${j} sorted: ${a} / ${z}`);
+  }
+  await tabel(p).locator('[data-urut="1"]').click(); await siap(p);
+  await tabel(p).locator('[data-geser="1"]').click(); await siap(p);
   await p.locator('.kj-lembar:not([hidden]) [data-saring="process"]').selectOption('NO');
   await p.waitForTimeout(500); await siap(p);
   check((await kaki()).startsWith('1 sampai 25 '), 'a filter goes back to page 1: ' + await kaki());
@@ -242,7 +268,7 @@ try {
   await p.goto(`${WEB}/desk/kejadian-gate?tab=semua&spbe=${UJI}&dari=${kemarin}&sampai=${kemarin}`); await siap(p);
   await tabel(p).locator('[data-per]').selectOption('100'); await siap(p);
   const isi = await tabel(p).innerText();
-  for (const x of ['KODE_BARU', '{"catatan":"<img src=x onerror=window.kena=1>"}', 'PT <img src=x onerror=window.kena=1> & Rekan', 'Alat palang dan loop RELAY-1', 'Tag RFID terbaca']) check(isi.includes(x), `Semua kejadian never says ${x}`);
+  for (const x of ['KODE_ANEH', 'JALUR-X', '{"toString":1,"valueOf":1}', '{"x":1}, ["IN"], constructor, 5', '{"lanes":"IN-1"}', 'KODE_BARU', '{"catatan":"<img src=x onerror=window.kena=1>"}', 'PT <img src=x onerror=window.kena=1> & Rekan', 'Alat palang dan loop RELAY-1', 'Tag RFID terbaca']) check(isi.includes(x), `Semua kejadian never says ${x}`);
   check(await p.evaluate(() => window.kena === undefined), 'stored HTML ran');
   if (process.env.KEJADIAN_OUT) await p.screenshot({path: `${OUT}/kejadian-semua.png`});
 
@@ -251,13 +277,44 @@ try {
   await p.click('.bpt-kejadian [data-hari="1"]'); await siap(p);
   await p.evaluate(() => (window.__tanda = 1));
   await p.waitForTimeout(2500);  // the doc room is joined
+  isiUji(UJI, 1);
+  await p.waitForSelector('.kj-lembar:not([hidden]) [data-per]');
+  await p.evaluate(() => (document.querySelector('.kj-lembar:not([hidden]) [data-per]').__sama = 1));
   const {plat} = isiUji(UJI, 1);
   check(await p.waitForFunction(x => document.querySelector('.kj-lembar:not([hidden]) .kj-tabel').textContent.includes(x), plat, {timeout: 5000}).then(() => true, () => false), `the new event ${plat} did not show within 5 s (socketio running?)`);
+  check(await p.evaluate(() => document.querySelector('.kj-lembar:not([hidden]) [data-per]').__sama === 1), 'a live redraw replaced the rows-per-page dropdown');
+  check(/dari 2$/.test(await tabel(p).locator('.fio-kaki span').innerText()), 'the foot did not count the new event');
   await p.click('.bpt-kejadian [data-tab="laporan"]'); await siap(p);
-  sama((await kartu(p)).total, 1, 'the report after the new event');
+  sama((await kartu(p)).total, 2, 'the report after the new event');
   isiUji(UJI, 1);
-  check(await p.waitForFunction(() => document.querySelector('.kj-kartu .fio-ubin-angka span')?.textContent === '2', null, {timeout: 5000}).then(() => true, () => false), 'the report did not follow within 5 s');
+  check(await p.waitForFunction(() => document.querySelector('.kj-kartu .fio-ubin-angka span')?.textContent === '3', null, {timeout: 5000}).then(() => true, () => false), 'the report did not follow within 5 s');
   check(await p.evaluate(() => window.__tanda === 1), 'the page reloaded');
+  // two quiet refreshes, the first answer the last to come: it is dropped
+  let ke = 0;
+  await p.route(/bpt\.kejadian\.laporan/, async r => {
+    const n = ++ke, j = await r.fetch(), b = await j.json();
+    b.message.kartu.total = n === 1 ? 111 : 222;
+    if (n === 1) await new Promise(ok => setTimeout(ok, 2500));
+    await r.fulfill({response: j, json: b});
+  });
+  const kabar = () => p.evaluate(s => frappe.realtime.socket.listeners('bpt_spbe').forEach(f => f({spbe: s})), UJI);
+  await kabar(); await p.waitForTimeout(900); await kabar(); await p.waitForTimeout(4000);
+  sama([ke, (await kartu(p)).total], [2, 222], 'an older quiet answer over a newer one');
+  await p.unroute(/bpt\.kejadian\.laporan/);
+  // past midnight a pressed range moves on, on a tab switch and on coming back
+  const besok = n => p.evaluate(h => { const asli = frappe.datetime.__asli ||= frappe.datetime.system_datetime; frappe.datetime.system_datetime = (...a) => h + asli.apply(frappe.datetime, a).slice(10); }, tambah(hariIni, n));
+  await besok(1);
+  await p.click('.bpt-kejadian [data-tab="lewat"]'); await siap(p);
+  k = await keadaan(p);
+  sama([k.tekan, k.dari, k.sampai], [['1'], tambah(hariIni, 1), tambah(hariIni, 1)], 'a tab switch after midnight');
+  await p.evaluate(() => frappe.set_route('data-kendaraan')); await p.waitForSelector('.bpt-kendaraan', {state: 'visible'});
+  await besok(2);
+  await p.evaluate(() => frappe.set_route('kejadian-gate')); await p.waitForSelector('.bpt-kejadian', {state: 'visible'}); await p.waitForTimeout(900); await siap(p);
+  k = await keadaan(p);
+  sama([k.tekan, k.dari, k.sampai], [['1'], tambah(hariIni, 2), tambah(hariIni, 2)], 'coming back after midnight');
+  await p.evaluate(() => (frappe.datetime.system_datetime = frappe.datetime.__asli));
+  await p.click('.bpt-kejadian [data-hari="7"]'); await siap(p);
+  await p.click('.bpt-kejadian [data-tab="laporan"]'); await siap(p);
 
   // five visits: one page, one chart per card
   for (let i = 0; i < 5; i++) {

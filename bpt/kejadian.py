@@ -49,6 +49,7 @@ KOLOM = {"process": "process_state"}
 DARI_DATA = (*(KOLOM.get(k, k) for k in PILIHAN), "reason", "allowed", "plate", "tag_plate")
 HARI_MAKS = 92  # days of a list or a report
 PER = (10, 25, 50, 100)  # rows a page
+BISA_KOSONG = ("plate", "company_name", "direction", "opened_by")  # sort keys whose empty values go last
 SEKITAR_MAKS = 100  # events around one, per stretch of time
 CARI_MIN = 2  # characters of a search, spaces aside
 FOTO = ("foto_cctv", "foto_plat")
@@ -102,7 +103,24 @@ LABEL = {
 		"SYSTEM": "Catatan sistem",
 	},
 	"device": {**ALAT, "rfid": "Pembaca RFID", "cameras": "Kamera wajah"},
+	"by": {"local": "dibaca PC gate", "claude": "dibaca ulang AI", "tag": "dari tag"},
+	"action": {"open": "dibuka", "close": "ditutup"},
+	"which": {"IN": "palang masuk", "OUT": "palang keluar"},
+	"result": {"ok": "", "unconfirmed": "palang tidak menjawab", "refused": "ditolak alat"},
+	"what": {
+		"EDGE_GAP": "aplikasi gate mati",
+		"EVENTS_DROPPED": "catatan lama terbuang",
+		"RECORDING_MISSING": "rekaman kamera hilang",
+	},
+	"photo_note": {
+		"WAITING": "Foto masih disiapkan PC gate.",
+		"OK": "",
+		"NO_PLATE": "Plat tidak kelihatan di rekaman.",
+		"NO_RECORDING": "Rekaman kamera saat itu tidak ada.",
+	},
 }
+# why the barrier moved: who opened it, and what a vehicle passing is never opened by
+LABEL["why"] = {**LABEL["opened_by"], "OVERRIDE": "izin petugas", "REVERSE": "truk mundur"}
 
 
 def pastikan() -> None:
@@ -472,12 +490,17 @@ def _daftar(spbe, dari, sampai, saring: dict, cari, urut, turun, mulai, per, kol
 	urutan = {k: KOLOM.get(k, k) for k in ("at", "plate", "company_name", *kolom)}
 	arah = "desc" if cint(turun) else "asc"
 	per = cint(per)
+	kolom_urut, urutan = urutan.get(urut, "at"), f"{urutan.get(urut, 'at')} {arah}, at {arah}, name {arah}"
+	isi = []
+	if kolom_urut in BISA_KOSONG:  # 1 with a value, else 0; not on the default sort, which the index already gives
+		isi = [{"IFNULL": [{"LOCATE": ["''", {"NULLIF": [kolom_urut, "''"]}]}, 0], "as": "ada_isi"}]
+		urutan = f"ada_isi desc, {urutan}"
 	baris = frappe.get_list(
 		DT,
 		filters=filters,
 		or_filters=atau,
-		fields=list(KOLOM_BARIS),
-		order_by=f"{urutan.get(urut, 'at')} {arah}, at {arah}, name {arah}",
+		fields=[*KOLOM_BARIS, *isi],
+		order_by=urutan,
 		limit_start=min(max(cint(mulai), 0), 10**9),
 		limit_page_length=per if per in PER else PER[1],
 	)
@@ -492,6 +515,7 @@ def _rapat(teks) -> str:
 
 def _baris(r: dict, lihat: bool) -> dict:
 	"""A row as the page gets it: `data` parsed, the photos blank without the CCTV right."""
+	r.pop("ada_isi", None)
 	return {**r, "data": json.loads(r.data or "{}"), **({} if lihat else dict.fromkeys(FOTO))}
 
 
@@ -503,7 +527,7 @@ def lewat(
 ) -> dict:  # fmt: skip
 	"""The vehicles that went through (`PASSAGE`) at one SPBE."""
 	saring = {"code": "PASSAGE", "process_state": process, "opened_by": opened_by}
-	return _daftar(spbe, dari, sampai, saring, cari, urut, turun, mulai, per, ("process",))
+	return _daftar(spbe, dari, sampai, saring, cari, urut, turun, mulai, per, ("process", "direction", "opened_by"))
 
 
 @frappe.whitelist(methods=["GET"])
@@ -736,7 +760,7 @@ def isi_uji(kode: str, mor: str = "MOR 3", baru: int = 0) -> dict:
 	"""Sample gate events of a test SPBE (`SPBE-UJI...`) for `tools/kejadian_desk.mjs`, through `proses` with a hand-made
 	`jaga`; the guards are `spbe.isi_uji`'s (mode tunggal, a dev site). Its old events go first; then 40 days of passings,
 	yesterday the busiest with two outages and one passing with photos, today none. A company name and an unknown code's
-	`data` hold HTML. With `baru` nothing goes and one passing of now is stored, as a PC sends one. Committed.
+	`data` hold HTML, four events hold values of an odd type. With `baru` nothing goes and one passing of now is stored, as a PC sends one. Committed.
 	bench --site bpt.localhost execute bpt.kejadian.isi_uji --kwargs "{'kode': 'SPBE-UJI3'}" """
 	import uuid
 
@@ -801,6 +825,11 @@ def isi_uji(kode: str, mor: str = "MOR 3", baru: int = 0) -> dict:
 	catat("DEVICE", awal + timedelta(hours=13), awal + timedelta(hours=13, minutes=10), None, device="anpr:IN-1")
 	jahat = "<img src=x onerror=window.kena=1>"
 	catat("KODE_BARU", dekat + timedelta(seconds=45), catatan=jahat)
+	# values of a type the contract never names: shown as they came
+	catat("KODE_ANEH", dekat + timedelta(seconds=50), lanes="IN-1")
+	catat("LOOP", dekat + timedelta(seconds=55), lanes="JALUR-X")
+	catat("HOLD", dekat + timedelta(seconds=57), hold={"toString": 1, "valueOf": 1})
+	catat("BARRIER", dekat + timedelta(seconds=60), action={"x": 1}, which=["IN"], why="constructor", result=5)
 	simpan()
 	foto = {k: _foto(kemarin[0], k, DT) for k in FOTO}
 	frappe.db.set_value(DT, kemarin[0], foto, update_modified=False)
@@ -1450,6 +1479,8 @@ def _uji_laporan():
 	assert d["pc"] is None, "no PC row"
 	assert d["label"] == LABEL and set(LABEL["reason"]) >= {"CLOSE_BEHIND"} and LABEL["opened_by"]["HAND"] == "Tombol di tablet"
 
+	_uji_kata()
+
 	w = laporan(A, H, "2026-12-21")  # reversed
 	assert (w["dari"], w["sampai"], w["per"], len(w["deret"])) == ("2026-12-21", H, "hari", 8)
 	assert [x["label"] for x in w["deret"]][-2:] == ["2026-12-27", H] and w["deret"][-1]["tanpa"] == 3
@@ -1503,8 +1534,24 @@ def _uji_laporan():
 	assert [r["id"] for r in lewat(A, H, H, urut="nama; drop", per=7)["baris"]] == [
 		r["id"] for r in l["baris"]
 	]
-	plat = [r["plate"] or "" for r in lewat(A, H, H, urut="plate", turun="0")["baris"]]
-	assert plat == sorted(plat) and plat[-1] == "D 8129 ZV", plat
+	# empty values last both ways, on every sort key that can be empty
+	lewat_("2026-12-08 08:00:00", "NO", "HAND", direction="IN", plate="D 1 A", company_name="PT A")
+	lewat_("2026-12-08 09:00:00", "NO", "NOT_APP", direction="OUT", plate="D 2 B", company_name="PT B")
+	lewat_("2026-12-08 10:00:00", "NO", None, plate="", company_name="")
+	lewat_("2026-12-08 11:00:00", "NO", None)
+	for f, kolom in ((lewat, ("plate", "company_name", "direction", "opened_by")), (semua, ("plate", "company_name"))):
+		for k in kolom:
+			for turun in (0, 1):
+				nilai = [r[k] or "" for r in f(A, "2026-12-08", "2026-12-08", urut=k, turun=turun)["baris"]]
+				assert nilai == [*sorted(filter(None, nilai), reverse=bool(turun)), "", ""], (f.__name__, k, turun, nilai)
+	# the default sort is still the index's, without the extra key
+	dijalankan.clear()
+	with patch.object(frappe.db, "sql", catat):
+		lewat(C, H, H)
+	halaman = [(q, v) for q, v in dijalankan if "limit" in str(q).lower() and f"tab{DT}" in str(q)]
+	assert len(halaman) == 1 and "locate" not in halaman[0][0].lower(), dijalankan
+	for r in frappe.db.sql(f"explain {halaman[0][0]}", halaman[0][1], as_dict=True):
+		assert str(r.key).startswith("bpt_spbe"), r
 	assert (
 		lewat(A, H, H, process="NO")["total"] == 3
 		and lewat(A, H, H, process="NO", opened_by="HAND")["total"] == 1
@@ -1683,6 +1730,24 @@ def _uji_laporan():
 		frappe.clear_messages()
 	else:
 		raise AssertionError("mor3 downloaded another MOR's report")
+
+
+def _uji_kata():
+	"""Every value the contract's section 4 lists has a word in `LABEL`; `seen_by` and `plate_by` are not shown."""
+	import os
+
+	assert {"io", "anpr", "rfid", "cameras"} <= LABEL["device"].keys()
+	jalur = os.path.join(os.path.dirname(frappe.get_app_path("bpt")), KONTRAK)
+	if not os.path.isfile(jalur):
+		return
+	bagian = re.search(r"\n## 4\. .*?\n## 5\. ", open(jalur).read(), re.DOTALL)[0]
+	assert set(re.findall(r"^\| `([A-Z]+)` \|", bagian, re.MULTILINE)) == DIKENAL == LABEL["code"].keys()
+	ada = {}
+	for k, isi in re.findall(r"`(\w+)` \(((?:of )?`[^)]*)\)", bagian):
+		ada[k] = set(re.findall(r"`(\w+)`", isi)) - {"at", "until"}
+	assert ada.keys() >= {"by", "action", "why", "result", "direction", "process", "opened_by", "photo_note", "what"}, ada
+	for k in ada.keys() - {"seen_by", "plate_by"}:
+		assert ada[k] <= LABEL.get(k, {}).keys(), (k, ada[k])
 
 
 def _uji_pc_basi(A: str, C: str, H: str, kini):

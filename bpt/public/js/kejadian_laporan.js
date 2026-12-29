@@ -1,7 +1,7 @@
 // Kejadian Gate's report: the cards, what is missing from the figures, the charts and the "paling sering" table, drawn from
 // one answer of bpt.kejadian.laporan. The words come from the answer's `label`. The charts are plain HTML, so they take the
 // Fiori tokens in both themes and their figures are read by keyboard and screen reader; every value goes in as text.
-import { kosong } from "./gate_spbe.js";
+import { kata, kosong } from "./gate_spbe.js";
 
 const angka = (n) => Number(n || 0).toLocaleString("id-ID");
 const waktu = (s) => (s ? frappe.datetime.str_to_user(s) : "");
@@ -170,7 +170,7 @@ export function gambarLaporan(tempat, d, hari) {
 		const tidakAda = () => el("p", "kj-petunjuk", `Tidak ada kendaraan ${n.NO.toLowerCase()} di rentang ini.`);
 		bagian.push(el("div", "kj-dua", [
 			kartu(kecil("Cara palang dibuka"), "kj-cara", d.kartu.tanpa ? el("ul", "kj-batang", cara.map(([c, x]) => el("li", "", [
-				el("span", "", d.label.opened_by[c] || c), el("b", "", angka(x)), el("span", "kj-lajur", x ? el("i", "", "", { style: `width: ${(x / maks) * 100}%` }) : "", { "aria-hidden": "true" }),
+				el("span", "", kata(d.label.opened_by, c)), el("b", "", angka(x)), el("span", "kj-lajur", x ? el("i", "", "", { style: `width: ${(x / maks) * 100}%` }) : "", { "aria-hidden": "true" }),
 			]))) : tidakAda()),
 			kartu(kecil("Jam rawan"), "kj-jam", d.kartu.tanpa ? [
 				grafik("jam", kecil("Jam rawan"), d.jam.map((x, j) => ({ judul: `${String(j).padStart(2, "0")}.00`, sumbu: `${String(j).padStart(2, "0")}.00`, nilai: [x] })), [["tanpa", n.NO]]),
@@ -178,7 +178,7 @@ export function gambarLaporan(tempat, d, hari) {
 			] : tidakAda()),
 			kartu("Masuk dan keluar", "kj-arah", [
 				el("div", "kj-data-tabel", tabel(["Arah", ...seri.map(([, x]) => x)], arah.map(([a, r]) => [d.label.direction[a], ...TIGA.map(([k]) => r[k])]))),
-				d.sebab.length ? el("div", "kj-sebab", [el("h4", "", `Kenapa ${n.UNKNOWN.toLowerCase()}`), el("ul", "", d.sebab.map((s) => el("li", "", [el("span", "", d.label.reason[s.reason] || s.reason || "tidak disebutkan"), el("b", "", angka(s.n))])))]) : "",
+				d.sebab.length ? el("div", "kj-sebab", [el("h4", "", `Kenapa ${n.UNKNOWN.toLowerCase()}`), el("ul", "", d.sebab.map((s) => el("li", "", [el("span", "", kata(d.label.reason, s.reason) || "tidak disebutkan"), el("b", "", angka(s.n))])))]) : "",
 			]),
 			kartu(`Paling sering ${n.NO.toLowerCase()}`, "kj-teratas", d.teratas.length || d.tanpa_plat ? [
 				d.teratas.length ? el("div", "kj-data-tabel", tabel(["Plat", "Perusahaan", "Terakhir", "Kali"], d.teratas.map((t) => [

@@ -42,18 +42,27 @@ function papan(tempat, { kolom, urut = 0, turun = false, per = 25, atribut = () 
 		const badan = hal
 			.map((b) => `<tr ${atribut(b)}>${kolom.map((k) => `<td${k.angka ? ' class="fio-angka"' : k.judul ? "" : ' class="aksi"'}>${k.sel(b)}</td>`).join("")}</tr>`)
 			.join("");
+		const hitungan = `${angka(s.mulai + 1)} sampai ${angka(Math.min(s.mulai + s.per, total))} dari ${angka(total)}`;
+		const isi = `<div class="fio-gulir"><table class="fio-tabel"><thead><tr>${kepala}</tr></thead><tbody>${badan}</tbody></table></div>`;
 		const html = total
-			? `<div class="fio-gulir"><table class="fio-tabel"><thead><tr>${kepala}</tr></thead><tbody>${badan}</tbody></table></div>
-				<div class="fio-kaki"><span>${angka(s.mulai + 1)} sampai ${angka(Math.min(s.mulai + s.per, total))} dari ${angka(total)}</span>
+			? `${isi}
+				<div class="fio-kaki"><span>${hitungan}</span>
 				<label>Baris per halaman<select class="form-control input-sm" data-per>${PER.map((n) => `<option${n === s.per ? " selected" : ""}>${n}</option>`).join("")}</select></label>
 				<button type="button" class="fio-tombol kecil" data-geser="-1"${s.mulai ? "" : " disabled"}>Sebelumnya</button>
 				<button type="button" class="fio-tombol kecil" data-geser="1"${s.mulai + s.per < total ? "" : " disabled"}>Berikutnya</button></div>`
 			: `<div class="fio-kosong pesan">${esc(pesan)}</div>`;
-		// redrawn only on a change, so a page that refreshes by itself never closes a dropdown or takes the focus
+		// redrawn only on a change, and the foot in place, so a page that refreshes by itself never closes a dropdown or takes the focus
 		if (tempat.data("html") !== html) {
 			const id = !fokus && tempat[0].contains(document.activeElement) && document.activeElement.dataset.id;
 			const { scrollLeft = 0, scrollTop = 0 } = tempat.find(".fio-gulir")[0] || {};
-			tempat.data("html", html).html(html);
+			const kaki = tempat.children(".fio-kaki");
+			tempat.data("html", html);
+			if (total && kaki.length) {
+				tempat.children(".fio-gulir").replaceWith(isi);
+				kaki.children("span").text(hitungan);
+				kaki.find('[data-geser="-1"]').prop("disabled", !s.mulai);
+				kaki.find('[data-geser="1"]').prop("disabled", s.mulai + s.per >= total);
+			} else tempat.html(html);
 			tempat.find(".fio-gulir").scrollLeft(scrollLeft).scrollTop(scrollTop);
 			if (id) tempat.find(`[data-id="${CSS.escape(id)}"]`)[0]?.focus({ preventScroll: true });
 		}
@@ -109,21 +118,25 @@ export function tabelDaftar(tempat, opsi) {
 
 /**
  * The same table over a list the server sorts and pages. A sortable column has `kunci`, the server's sort key, in place of
- * `nilai`. `ambil({urut, turun, mulai, per})` answers a promise of {baris, total, pesan}; a rejected one is the page's to
- * show, and the rows on screen stay. Answers `segar(awal)`: fetch again, `awal` from page 1.
+ * `nilai`. `ambil({urut, turun, mulai, per})` answers a promise of {baris, total, pesan}; a rejected one, or rows that
+ * cannot be drawn, go to `gagal(e)`, and the rows on screen stay. Answers `segar(awal)`: fetch again, `awal` from page 1.
  */
-export function tabelServer(tempat, { ambil, ...opsi }) {
+export function tabelServer(tempat, { ambil, gagal, ...opsi }) {
 	let giliran = 0; // only the newest answer is drawn
 	const { s, akhir, keAwal, gambar, lupa } = papan(tempat, opsi, muat);
 	async function muat(fokus) {
 		const nomor = ++giliran;
-		const d = await ambil({ urut: opsi.kolom[s.urut].kunci, turun: +s.turun, mulai: s.mulai, per: s.per }).catch(() => null);
-		if (!d || nomor !== giliran) return;
-		if (s.mulai && s.mulai >= d.total) {
-			s.mulai = akhir(d.total); // the rows of this page are gone
-			return muat(fokus);
+		try {
+			const d = await ambil({ urut: opsi.kolom[s.urut].kunci, turun: +s.turun, mulai: s.mulai, per: s.per });
+			if (nomor !== giliran) return;
+			if (s.mulai && s.mulai >= d.total) {
+				s.mulai = akhir(d.total); // the rows of this page are gone
+				return muat(fokus);
+			}
+			gambar(d.baris, d.total, d.pesan, fokus);
+		} catch (e) {
+			if (nomor === giliran) gagal(e);
 		}
-		gambar(d.baris, d.total, d.pesan, fokus);
 	}
 	return {
 		segar(awal = false) {
