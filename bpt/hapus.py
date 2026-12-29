@@ -170,7 +170,8 @@ def spbe(kode, yakin=None) -> dict:
 	return hasil
 
 
-# shortcut: row by row in one web request; an SPBE with thousands of visits may time out (rolled back whole), then run
+# shortcut: row by row in one web request (gate events too); an SPBE with thousands of visits or events may time out
+# (rolled back whole), then run
 # /bersihkan-spbe on the server first
 def _spbe(kode: str, isi: dict) -> dict:
 	for n in isi["pc"]:  # first: a live PC refuses here, before anything else is touched

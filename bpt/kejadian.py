@@ -10,6 +10,7 @@ import re
 import secrets
 import time
 from datetime import timedelta
+from functools import partial
 
 import frappe
 
@@ -24,7 +25,8 @@ REVISI_MAKS = 2147483647  # the Int column
 POTONG = 50  # items per commit
 SIMPAN_HARI = 365  # an event's age limit, by its `at`
 FOTO_HARI = 90  # its photos'
-BATAS_BERSIH = 5000  # rows a run of `bersihkan`
+BATAS_BERSIH = 200  # rows a round of `bersihkan`
+BATAS_DETIK = 20 * 60  # `bersihkan` starts no round after this; the next night continues
 KUNCI_ITEM = frozenset(("id", "revision", "code", "at", "until", "lane", "visit_id", "data"))
 DIKENAL = frozenset(
 	("TAG", "PLATE", "FACE", "LOOP", "BARRIER", "HOLD", "TAILGATE", "DEVICE", "PASSAGE", "SYSTEM")
@@ -239,15 +241,25 @@ def proses(jaga: frappe._dict, items: list) -> list[dict]:
 
 
 def bersihkan() -> dict:
-	"""Daily (hooks): an event older than a year goes with its photos, photos older than 90 days go alone, both by
-	the event's `at`. In bulk and without Deleted Document: the PC keeps 90 days, so none of it comes back.
-	Answers {"foto": files, "baris": events}."""
+	"""Daily (hooks, long queue): an event older than a year goes with its photos, photos older than 90 days go alone,
+	both by the event's `at`. In bulk and without Deleted Document: the PC keeps 90 days, so none of it comes back.
+	A round of `BATAS_BERSIH` rows is committed with its files before the next, so an interrupted run strands at most
+	one round's. Answers {"foto": files, "baris": events}."""
 	hasil = {"foto": 0, "baris": 0}
 	if replikasi.mode() not in ("tunggal", "sumber"):
 		return hasil
 	kini = frappe.utils.now_datetime()
 	batas, batas_foto = kini - timedelta(days=SIMPAN_HARI), kini - timedelta(days=FOTO_HARI)
-	# shortcut: BATAS_BERSIH rows a day across all SPBEs; loop here once more than that age out in a day
+	selesai = time.monotonic() + BATAS_DETIK
+	while time.monotonic() < selesai and (putaran := _putaran(batas, batas_foto)):
+		hasil = {k: hasil[k] + putaran[k] for k in hasil}
+	if any(hasil.values()):
+		spbe.audit(aksi="kejadian-bersih", **hasil)
+	return hasil
+
+
+def _putaran(batas, batas_foto) -> dict | None:
+	"""One committed round of `bersihkan`; None when nothing is left."""
 	tua = frappe.get_all(DT, {"at": ("<", batas)}, pluck="name", order_by="at", limit=BATAS_BERSIH)
 	berfoto = []
 	if sisa := BATAS_BERSIH - len(tua):  # limit 0 would mean no limit
@@ -261,21 +273,33 @@ def bersihkan() -> dict:
 		)
 	semua = tua + berfoto
 	if not semua:
-		return hasil
+		return None
 	# a fresh snapshot, then the rows locked (by name: `unggah_foto` takes the same lock), so no photo lands unseen
 	frappe.db.commit()
 	frappe.db.sql(f"select name from `tab{DT}` where name in %s for update", (semua,))
 	berkas = frappe.get_all("File", {"attached_to_doctype": DT, "attached_to_name": ("in", semua)}, ["*"])
 	if berkas:
 		frappe.db.delete("File", {"name": ("in", [f.name for f in berkas])})
-		for f in berkas:
-			# Frappe's own: the file stays while another File row holds the same content (a visit's, another SPBE's)
-			frappe.db.after_commit.add(frappe.get_doc({**f, "doctype": "File"})._delete_file_on_disk)
+		frappe.db.after_commit.add(partial(_buang_berkas, [frappe.get_doc({**f, "doctype": "File"}) for f in berkas]))
 	if berfoto:
 		frappe.db.set_value(DT, {"name": ("in", berfoto)}, {"foto_cctv": None, "foto_plat": None}, update_modified=False)
 	if tua:
 		frappe.db.delete(DT, {"name": ("in", tua)})
+	frappe.db.commit()
 	return {"foto": len(berkas), "baris": len(tua)}
+
+
+def _buang_berkas(berkas: list) -> None:
+	"""The removed File rows' files off the disk, but not one whose content another File row still holds (a visit's,
+	another SPBE's): one query for the round, not Frappe's scan per file (`content_hash` has no index)."""
+	hash_ = [f.content_hash for f in berkas if f.content_hash]
+	dipakai = set(frappe.get_all("File", {"content_hash": ("in", hash_)}, pluck="content_hash"))
+	for f in berkas:
+		if f.content_hash and f.content_hash not in dipakai:
+			try:
+				f.delete_file_data_content()
+			except OSError as e:
+				spbe.audit(aksi="kejadian-bersih-gagal", berkas=f.file_url, sebab=type(e).__name__)
 
 
 # untyped parameters, as spbe.kirim: Frappe's type check must never answer first
@@ -673,6 +697,7 @@ def _check_umur():
 	from unittest.mock import patch
 
 	from bpt import hapus, perangkat
+	from bpt.replikasi.kunci import BerkasKunci
 
 	perangkat._boleh_cek(frappe.local.site, frappe.conf)
 	sebelum = {t: frappe.db.count(t) for t in (*TABEL_UJI, "File", "Deleted Document")}
@@ -719,7 +744,7 @@ def _check_umur():
 			def setelah_commit():
 				# only this check's files: the rest of the bench's come back with the rollback
 				for f in list(frappe.db.after_commit._functions):
-					if getattr(getattr(f, "__self__", None), "attached_to_name", None) in uji:
+					if getattr(f, "args", None) and all(b.attached_to_name in uji for b in f.args[0]):
 						f()
 				frappe.db.after_commit.reset()
 
@@ -751,13 +776,36 @@ def _check_umur():
 			assert all(os.path.exists(f.get_full_path()) and frappe.db.exists("File", f.name) for f in f_baru)
 			assert bersihkan() == {"foto": 0, "baris": 0}
 
-			# one limit a run, the rest the next day
-			kejadian(400, foto=())
+			# more rows than one round: one run takes them all, a round at a time
+			for _ in range(3):
+				kejadian(400, foto=())
 			kejadian(100, foto=("cctv",))
-			with patch(f"{__name__}.BATAS_BERSIH", 1):
-				assert bersihkan() == {"foto": 0, "baris": 1}
-				assert bersihkan() == {"foto": 1, "baris": 0}
+			with patch(f"{__name__}.BATAS_DETIK", 0):
+				assert bersihkan() == {"foto": 0, "baris": 0}, "no round starts past the time bound"
+			audit = []
+			with patch(f"{__name__}.BATAS_BERSIH", 2), patch.object(spbe, "audit", lambda **k: audit.append(k)):
+				assert bersihkan() == {"foto": 1, "baris": 3}
+				assert audit == [{"aksi": "kejadian-bersih", "foto": 1, "baris": 3}], audit
+				audit.clear()
+				assert bersihkan() == {"foto": 0, "baris": 0} and not audit, audit
 			setelah_commit()
+
+			# one file that cannot be removed is logged, the rest still go
+			_, (keras, lunak) = kejadian(95)
+			asli = BerkasKunci.delete_file_data_content
+
+			def hapus_isi(f, *a, **k):
+				if f.name == keras.name:
+					raise OSError("uji")
+				asli(f, *a, **k)
+
+			with patch.object(spbe, "audit", lambda **k: audit.append(k)):
+				assert bersihkan() == {"foto": 2, "baris": 0}
+				audit.clear()
+				with patch.object(BerkasKunci, "delete_file_data_content", hapus_isi):
+					setelah_commit()
+			assert os.path.exists(keras.get_full_path()) and not os.path.exists(lunak.get_full_path())
+			assert audit == [{"aksi": "kejadian-bersih-gagal", "berkas": keras.file_url, "sebab": "OSError"}], audit
 
 			# deleting a visit keeps its events (a vehicle passed), without the visit; a later revision stays unlinked
 			jaga = frappe._dict(spbe="CEK-KU")
