@@ -29,7 +29,7 @@ function keterangan(b, l) {
 		PASSAGE: () => [kata(l.process, b.process), kata(l.opened_by, b.opened_by), kata(l.reason, b.reason)],
 		TAG: () => [d.tag && `tag berakhiran ${teks(d.tag)}`, jalur()],
 		PLATE: () => [kata(l.by, d.by)],
-		FACE: () => [d.result === "OK" ? "wajah cocok" : kata(HOLD, d.result)],
+		FACE: () => [kata(l.face, d.result)],
 		LOOP: () => [jalur()],
 		BARRIER: () => [kata(l.action, d.action), kata(l.which, d.which), kata(l.why, d.why), kata(l.result, d.result)],
 		HOLD: () => [kata(HOLD, d.hold)],
@@ -312,7 +312,7 @@ bpt.kejadian.pasang = function (page, wrapper) {
 		if (e.target.closest("button") || !String(getSelection())) rinci(this.querySelector("[data-id]").dataset.id); // not while a plate is being copied
 	});
 	galat.find("button").on("click", () => muat(true));
-	const ruang = langsungSpbe(wrapper, frappe.utils.debounce(() => muat(), 500));
+	const ruang = langsungSpbe(wrapper, frappe.utils.debounce(() => muat(), 500), true);
 	frappe.router.on("change", () => {
 		if (frappe.get_route()[0] !== "kejadian-gate") return;
 		const baru = geser(); // before the URL's own dates, if it has any

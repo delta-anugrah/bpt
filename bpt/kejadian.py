@@ -109,7 +109,15 @@ LABEL = {
 	"device": {**ALAT, "rfid": "Pembaca RFID", "cameras": "Kamera wajah"},
 	"by": {"local": "dibaca PC gate", "claude": "dibaca ulang AI", "tag": "dari tag"},
 	"action": {"open": "dibuka", "close": "ditutup"},
-	"which": {"IN": "palang masuk", "OUT": "palang keluar"},
+	"which": {"left": "palang 1", "right": "palang 2", "both": "kedua palang"},
+	"face": {
+		"MATCH": "wajah cocok",
+		"NO_MATCH": "wajah tidak cocok",
+		"NOT_LIVE": "wajah dikira foto atau layar",
+		"NO_FACE": "tidak ada wajah di kamera",
+		"TIMEOUT": "waktu habis",
+		"NO_CANDIDATES": "belum ada AMT dengan wajah terdaftar",
+	},
 	"result": {"ok": "", "unconfirmed": "palang tidak menjawab", "refused": "ditolak alat"},
 	"what": {
 		"EDGE_GAP": "aplikasi gate mati",
@@ -850,7 +858,7 @@ def isi_uji(kode: str, mor: str = "MOR 3", baru: int = 0) -> dict:
 	catat("TAG", dekat - timedelta(seconds=40), tag="E28011700000020F9F3A", plate=plat[0])
 	catat("PLATE", dekat - timedelta(seconds=20), plate=plat[0], by="local")
 	catat("LOOP", dekat - timedelta(seconds=15), dekat + timedelta(seconds=15), None, lanes=["IN-1"], unsure=False)
-	catat("BARRIER", dekat - timedelta(seconds=5), action="open", which="IN", why="HAND", result="ok")
+	catat("BARRIER", dekat - timedelta(seconds=5), action="open", which="left", why="HAND", result="ok")
 	catat("HOLD", dekat + timedelta(seconds=30), hold="FACE_MISMATCH")
 	catat("DEVICE", awal + timedelta(hours=10), awal + timedelta(hours=12), None, device="io:RELAY-1")
 	catat("DEVICE", awal + timedelta(hours=13), awal + timedelta(hours=13, minutes=10), None, device="anpr:IN-1")
@@ -1842,10 +1850,13 @@ def _uji_kata():
 	bagian = re.search(r"\n## 4\. .*?\n## 5\. ", open(jalur).read(), re.DOTALL)[0]
 	assert set(re.findall(r"^\| `([A-Z]+)` \|", bagian, re.MULTILINE)) == DIKENAL == LABEL["code"].keys()
 	ada = {}
-	for k, isi in re.findall(r"`(\w+)` \(((?:of )?`[^)]*)\)", bagian):
-		ada[k] = set(re.findall(r"`(\w+)`", isi)) - {"at", "until"}
-	assert ada.keys() >= {"by", "action", "why", "result", "direction", "process", "opened_by", "photo_note", "what"}, ada
-	for k in ada.keys() - {"seen_by", "plate_by"}:
+	for kode, isi in re.findall(r"^\| `([A-Z]+)` \| (.*) \|$", bagian, re.MULTILINE):
+		for k, nilai in re.findall(r"`(\w+)` \(((?:of )?`[^)]*)\)", isi):
+			k = "face" if (kode, k) == ("FACE", "result") else k  # BARRIER has a `result` too
+			ada.setdefault(k, set()).update(set(re.findall(r"`(\w+)`", nilai)) - {"at", "until"})
+	wajib = {"by", "face", "action", "which", "why", "result", "direction", "process", "opened_by", "photo_note", "what"}
+	assert ada.keys() >= wajib and "MATCH" in ada["face"], ada
+	for k in ada.keys() - {"seen_by", "plate_by", "refusal"}:
 		assert ada[k] <= LABEL.get(k, {}).keys(), (k, ada[k])
 
 
