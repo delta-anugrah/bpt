@@ -45,11 +45,15 @@ Test masters (PT NEXIO, TESTING ...) are not deleted: the user deactivates them 
    ```sql
    -- sudo -u postgres psql -d spbe_edge
    TRUNCATE documents, document_edits, attempts, visits, gate_events, checklists, overrides, nonconformities,
-     unloading_params, qc_samplings, transactions, outbox, device_heartbeats;
+     unloading_params, qc_samplings, transactions, outbox, device_heartbeats, gate_photos,
+     site_events, event_photos;
    ```
+   `site_events` and `event_photos` exist from migration 0039 on: leave them out on an older PC, else the statement
+   fails (nothing is deleted then).
    No `RESTART IDENTITY`: agen-lokasi takes the outbox by `seq`, which must keep counting up.
 7. **Wipe the PC files and queue:** `ls /var/lib/spbe-gate/data` first, then
-   `find /var/lib/spbe-gate/data/frames -type f -delete` (and `signatures/` the same way if it exists), and
+   `find /var/lib/spbe-gate/data/frames -type f -delete` (and `signatures/`, `foto-gate/` and `foto-kejadian/` the same way if they exist:
+   the last two hold unsent photos), and
    `python3 -c "import sqlite3; c=sqlite3.connect('/var/lib/perta-pas/antrian.sqlite'); c.execute('DELETE FROM antrian WHERE nasib IS NULL'); c.execute('DELETE FROM karantina'); c.commit()"`.
 8. **Start:** `systemctl start spbe-edge spbe-web agen-lokasi`, then `spbe-gate cek`.
 9. **Verify:** on the PC `SELECT count(*) FROM documents` and `FROM visits` are 0, `FROM face_templates` and
