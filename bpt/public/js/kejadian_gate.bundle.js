@@ -97,7 +97,7 @@ bpt.kejadian.pasang = function (page, wrapper) {
 			b.classList.toggle("aktif", b.dataset.tab === st.tab);
 			b.setAttribute("aria-selected", b.dataset.tab === st.tab);
 		});
-		isi.find("[data-lembar]").each((_, b) => (b.hidden = b.dataset.lembar !== st.tab));
+		for (const b of isi.find("[data-lembar]")) b.hidden = b.dataset.lembar !== st.tab; // not .each: a false answer stops it
 		isi.find(".kj-unduh").toggle(st.tab === "laporan");
 		if (dari.get_value() !== st.dari) dari.set_value(st.dari);
 		if (sampai.get_value() !== st.sampai) sampai.set_value(st.sampai);

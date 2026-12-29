@@ -291,6 +291,7 @@ try {
 
   // live: an event stored meanwhile
   await p.click('.bpt-kejadian [data-tab="lewat"]'); await siap(p);
+  sama(await p.$$eval('.bpt-kejadian .kj-lembar:not([hidden])', x => x.map(l => l.dataset.lembar)), ['lewat'], 'one tab at a time, going back too');
   await p.click('.bpt-kejadian [data-hari="1"]'); await siap(p);
   await p.evaluate(() => (window.__tanda = 1));
   await p.waitForTimeout(2500);  // the doc room is joined
