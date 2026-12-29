@@ -317,15 +317,18 @@ try {
   check(await p.waitForFunction(() => document.querySelector('.kj-kartu .fio-ubin-angka span')?.textContent === '3', null, {timeout: 5000}).then(() => true, () => false), 'the report did not follow within 5 s');
   check(await p.evaluate(() => window.__tanda === 1), 'the page reloaded');
   // two quiet refreshes, the first answer the last to come: it is dropped
-  let ke = 0;
+  let ke = 0, dijawab = 0;
   await p.route(/bpt\.kejadian\.laporan/, async r => {
     const n = ++ke, j = await r.fetch(), b = await j.json();
     b.message.kartu.total = n === 1 ? 111 : 222;
     if (n === 1) await new Promise(ok => setTimeout(ok, 2500));
     await r.fulfill({response: j, json: b});
+    dijawab++;
   });
   const kabar = () => p.evaluate(s => frappe.realtime.socket.listeners('bpt_spbe').forEach(f => f({spbe: s})), UJI);
-  await kabar(); await p.waitForTimeout(900); await kabar(); await p.waitForTimeout(4000);
+  await kabar(); await p.waitForTimeout(900); await kabar();
+  for (let i = 0; i < 120 && dijawab < 2; i++) await p.waitForTimeout(250);  // both answered, however slow the machine
+  await p.waitForTimeout(500);
   sama([ke, (await kartu(p)).total], [2, 222], 'an older quiet answer over a newer one');
   await p.unroute(/bpt\.kejadian\.laporan/);
   // past midnight a pressed range moves on, on a tab switch and on coming back
