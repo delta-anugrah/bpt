@@ -723,15 +723,18 @@ def _angka(spbe: str | None, dari, sampai) -> dict:
 
 def _putus(v: dict) -> dict:
 	"""{kind in `ALAT`: its outages in the range, merged}. One may have begun before the range; one without an end is
-	open and runs to the range's end here, to now in `_lengkapi`.
+	open and runs to the device's next row (the end was lost), else to the range's end here, to now in `_lengkapi`.
 	shortcut: reads all of an SPBE's DEVICE and SYSTEM rows up to the range's end (a year kept), an index on `until`
 	when an unsteady device makes that slow."""
 	per_alat = {}
 	for r in frappe.db.sql(
-		f"""select `at`, `until`, if(code = 'SYSTEM', if(json_value(data, '$.what') = 'EDGE_GAP', 'edge', ''),
-			substring_index(json_value(data, '$.device'), ':', 1)) alat
-		from `tab{DT}` where spbe = %(spbe)s and code in ('DEVICE', 'SYSTEM') and `at` < %(akhir)s
-			and (`until` is null or `until` > %(awal)s)""",
+		f"""select * from (
+			select `at`, if(code = 'DEVICE', ifnull(`until`, lead(`at`) over (
+					partition by code, json_value(data, '$.device') order by `at`)), `until`) `until`,
+				if(code = 'SYSTEM', if(json_value(data, '$.what') = 'EDGE_GAP', 'edge', ''),
+					substring_index(json_value(data, '$.device'), ':', 1)) alat
+			from `tab{DT}` where spbe = %(spbe)s and code in ('DEVICE', 'SYSTEM') and `at` < %(akhir)s
+		) p where `until` is null or `until` > %(awal)s""",
 		v,
 		as_dict=True,
 	):
@@ -748,7 +751,8 @@ def _pc(spbe: str | None) -> dict | None:
 
 
 def _lengkapi(d: dict, dari, sampai) -> dict:
-	"""`_angka` with what is true only now: the PC's state, and the minutes in which nobody was looking (the union of the
+	"""`_angka` with what is true only now: since when the gate records (`sejak`, None: never; `utuh`: since before the
+	comparison period, else that comparison is a part), the PC's state, and the minutes in which nobody was looking (the union of the
 	outages, clipped to now), in all, per bucket and per kind. A PC gone quiet has not sent its own EDGE_GAP yet, so the
 	time since its last report counts as the gate application being away, in every range that overlaps it."""
 	kini = frappe.utils.now_datetime()
@@ -784,6 +788,7 @@ def _lengkapi(d: dict, dari, sampai) -> dict:
 def _gabung(rentang) -> list:
 	"""Overlapping (start, end) pairs merged."""
 	hasil = []
+	sejak = d["spbe"] and frappe.db.sql(f"select min(`at`) from `tab{DT}` where spbe = %s", d["spbe"])[0][0]
 	for a, b in sorted(rentang):
 		if hasil and a <= hasil[-1][1]:
 			hasil[-1] = (hasil[-1][0], max(hasil[-1][1], b))
@@ -806,6 +811,8 @@ def isi_uji(kode: str, mor: str = "MOR 3", baru: int = 0) -> dict:
 	from bpt.spbe_live import _foto
 
 	assert str(kode).startswith("SPBE-UJI"), "it deletes the SPBE's events: a test SPBE only"
+		"sejak": sejak,
+		"utuh": bool(sejak and sejak <= awal - timedelta(days=(sampai - dari).days + 1)),
 	jaga = data_spbe._jaga_uji(kode, mor)
 	kini = frappe.utils.now_datetime().replace(microsecond=0)
 	kejadian = []
@@ -1507,7 +1514,7 @@ def _uji_laporan():
 	assert len(pilihan) >= 7, dijalankan
 	for q, v in pilihan:
 		for r in frappe.db.sql(f"explain {q}", v, as_dict=True):
-			assert r.key == "bpt_spbe_code_at", (r, q)
+			assert r.key == "bpt_spbe_code_at" or r.table.startswith("<derived"), (r, q)
 
 	d = laporan(A, H, H)
 	assert (d["spbe"], d["dari"], d["sampai"]) == (A, H, H)
@@ -1613,6 +1620,15 @@ def _uji_laporan():
 	halaman = [(q, v) for q, v in dijalankan if "limit" in str(q).lower() and f"tab{DT}" in str(q)]
 	assert len(halaman) == 1 and "locate" not in halaman[0][0].lower(), dijalankan
 	for r in frappe.db.sql(f"explain {halaman[0][0]}", halaman[0][1], as_dict=True):
+	# an outage whose end was lost ends at the same device's next row, even one before the range
+	baris("2026-12-20 01:00:00", "DEVICE", spbe=B, data={"device": "io:RELAY-1"})
+	baris("2026-12-20 01:20:00", "DEVICE", spbe=B, until="2026-12-20 01:30:00", data={"device": "io:RELAY-1"})
+	baris("2026-12-20 02:00:00", "DEVICE", spbe=B, until="2026-12-20 02:10:00", data={"device": "io:RELAY-2"})
+	assert laporan(B, "2026-12-20", "2026-12-20")["buta"] == [{"alat": "Alat palang dan loop", "menit": 40}]
+	assert laporan(B, "2026-12-21", "2026-12-21")["buta_menit"] == 0
+
+	_uji_sejak(A, baris)
+
 		assert str(r.key).startswith("bpt_spbe"), r
 	assert (
 		lewat(A, H, H, process="NO")["total"] == 3
@@ -1903,6 +1919,36 @@ def _uji_pc_basi(A: str, C: str, H: str, kini):
 
 def _uji_berkas(lap: dict):
 	import io
+
+def _uji_sejak(A: str, baris):
+	"""Since when the gate records: never, in the range or the period before it (no comparison then), long before."""
+	from bpt import laporan_layar
+
+	D = "CEK-LD"
+	frappe.get_doc({"doctype": "SPBE", "kode": D, "nama_spbe": D, "mor": "MOR 3"}).insert(ignore_permissions=True)
+	isi = lambda dari, sampai: laporan_layar.kejadian_gate({"spbe": D, "dari": dari, "sampai": sampai})  # noqa: E731
+
+	def tolak(dari, sampai):
+		try:
+			isi(dari, sampai)
+		except ValueError as e:
+			return str(e)
+		raise AssertionError(f"a report of {dari} to {sampai}")
+
+	d = laporan(D, "2026-12-10", "2026-12-12")
+	assert d["sejak"] is None and not d["utuh"], d["sejak"]
+	assert tolak("2026-12-10", "2026-12-12") == "Gate ini belum mengirim kejadian."
+	baris("2026-12-11 09:00:00", spbe=D, process_state="YES", opened_by="PASS")
+	MULAI = "Kejadian mulai tercatat 11 Desember 2026."
+	# inside the range, inside the three days before it, long before; a range that ended before it
+	for dari, sampai, utuh in (("2026-12-10", "2026-12-12", False), ("2026-12-12", "2026-12-14", False), ("2026-12-15", "2026-12-17", True)):
+		baris(f"{sampai} 10:00:00", spbe=D, process_state="YES", opened_by="PASS")
+		d, x = laporan(D, dari, sampai), isi(dari, sampai)
+		assert str(d["sejak"]).startswith("2026-12-11 09:00") and d["utuh"] is utuh, (dari, d["sejak"], d["utuh"])
+		assert (MULAI in x["ringkas"]) is not utuh and any("periode sebelumnya" in k["ket"] for k in x["kpi"]) is utuh, (dari, x)
+	assert tolak("2026-12-08", "2026-12-08") == f"Tidak ada kendaraan lewat pada 8 Desember 2026. {MULAI}"
+	assert laporan(A, "2026-12-28", "2026-12-28")["utuh"]
+
 
 	from openpyxl import load_workbook
 

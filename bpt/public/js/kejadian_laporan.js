@@ -113,7 +113,7 @@ function ubin(d) {
 	const dulu = d.per === "hari" ? `${hari} hari sebelumnya` : d.dari === frappe.datetime.system_datetime().slice(0, 10) ? "kemarin" : "hari sebelumnya";
 	const satu = (kunci, judul, nilai, banding, warna, lagi) =>
 		el("div", "fio-ubin", [
-			el("div", "", [el("div", "fio-ubin-judul", judul), el("div", "fio-ubin-sub", `${dulu} ${angka(banding)}`), lagi && el("div", "fio-ubin-sub", lagi)]),
+			el("div", "", [el("div", "fio-ubin-judul", judul), d.utuh && el("div", "fio-ubin-sub", `${dulu} ${angka(banding)}`), lagi && el("div", "fio-ubin-sub", lagi)]),
 			el("div", `fio-ubin-angka ${nilai ? warna : ""}`, [el("span", "", angka(nilai)), kunci === "tanpa" && k.total ? el("small", "", `(${Math.round((nilai / k.total) * 100)}%)`) : ""]),
 		], { "data-kartu": kunci });
 	const n = d.label.process;
@@ -127,6 +127,8 @@ function ubin(d) {
 
 function catatan(d) {
 	const baris = [];
+	if (d.sejak && !d.utuh)
+		baris.push(["kj-mulai", "", `Kejadian mulai tercatat ${tanggal(d.sejak, { day: "numeric", month: "long", year: "numeric" })}.`]);
 	if (d.buta_menit)
 		baris.push(["kj-putus", "Data tidak lengkap:",
 			` ${lama(d.buta_menit)} alat putus (${d.buta.map((b) => `${b.alat} ${lama(b.menit)}`).join(", ")}). Truk yang lewat saat itu bisa tidak tercatat.`]);
@@ -145,9 +147,9 @@ export function gambarLaporan(tempat, d, hari) {
 	tutupTip();
 	const fokus = tempat.contains(document.activeElement) && document.activeElement.dataset.fokus;
 	const buka = [...tempat.querySelectorAll("details[open]")].map((x) => x.dataset.buka);
-	const bagian = [ubin(d), catatan(d)];
+	const bagian = [d.sejak && ubin(d), catatan(d)]; // zeros of a gate that never recorded are no figures
 	const n = d.label.process;
-	if (!d.kartu.total) bagian.push(el("div", "fio-kartu fio-kosong kj-hampa", "Belum ada kejadian di rentang ini."));
+	if (!d.kartu.total) bagian.push(el("div", "fio-kartu fio-kosong kj-hampa", d.sejak ? "Belum ada kejadian di rentang ini." : "Gate ini belum mengirim kejadian."));
 	else {
 		const jam = d.per === "jam";
 		const seri = TIGA.map(([k, p]) => [k, n[p]]);

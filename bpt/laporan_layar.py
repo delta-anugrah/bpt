@@ -391,8 +391,11 @@ def kejadian_gate(s) -> dict:
 		raise ValueError("Tanggal tidak sah.") from None
 	d = kejadian._hitung(g.name, dari, sampai)  # not laporan's cached answer: the figures must match the rows below
 	k, periode = d["kartu"], _periode(dari, sampai)
+	if not d["sejak"]:
+		raise ValueError("Gate ini belum mengirim kejadian.")
+	mulai = "" if d["utuh"] else f"Kejadian mulai tercatat {_tgl(d['sejak'])}."
 	if not k["total"] and not d["buta_menit"]:
-		raise ValueError(f"Tidak ada kendaraan lewat pada {periode}.")
+		raise ValueError(f"Tidak ada kendaraan lewat pada {periode}. {mulai}".strip())
 	CARA, ARAH = kejadian.LABEL["opened_by"], kejadian.LABEL["direction"]
 	tanpa = frappe.get_list(
 		kejadian.DT,
@@ -406,8 +409,10 @@ def kejadian_gate(s) -> dict:
 	per_jam, tiga = d["per"] == "jam", [(kejadian.LABEL["process"][x], "n") for x in ("YES", "NO", "UNKNOWN")]
 	nilai = lambda r: [r["proses"], r["tanpa"], r["belum"]]  # noqa: E731
 	ya = lambda x: "Ya" if x else "Tidak"  # noqa: E731
-	banding = lambda n: f"{angka(d['banding'][n])} di periode sebelumnya"  # noqa: E731
+	banding = lambda n: "" if mulai else f"{angka(d['banding'][n])} di periode sebelumnya"  # noqa: E731
 	ringkas = [f"{angka(k['total'])} kendaraan lewat gate: {angka(k['proses'])} lewat proses, {angka(k['tanpa'])} tanpa proses ({_p(k['tanpa'], k['total'])}), {angka(k['belum'])} belum pasti."]
+	if mulai:
+		ringkas.append(mulai)
 	if k["tanpa"]:
 		ringkas.append(f"Dari yang tanpa proses, {angka(k['tanpa_terdaftar'])} truk terdaftar dan {angka(k['tanpa'] - k['tanpa_terdaftar'])} kendaraan lain. {angka(d['tanpa_plat'])} tidak terbaca platnya.")
 	if d["buta_menit"]:

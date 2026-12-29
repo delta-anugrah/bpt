@@ -108,6 +108,7 @@ try {
   await p.selectOption('.bpt-kejadian .kj-spbe', UJI);
   await siap(p);
   sama((await kosong(p)), [0, 'Belum ada kejadian di rentang ini.'], 'a range without rows');
+  sama(await p.locator('.kj-mulai').count(), 0, 'the start line of a gate recording long before');
   check(!await p.locator('.kj-putus').count(), 'the incomplete-data line without an outage');
   for (const [hari, n] of [['7', 7], ['30', 30]]) {
     await p.click(`.bpt-kejadian [data-hari="${hari}"]`);
@@ -115,6 +116,9 @@ try {
     k = await keadaan(p);
     sama([k.tekan, k.dari, k.sampai], [[hari], tambah(hariIni, 1 - n), hariIni], `the ${n}-day range`);
     sama(await p.locator('.kj-deret .kj-kol').count(), n, `a bar a day over ${n} days`);
+    // the seed starts 40 days back: inside the 30 days before the 30-day range, so no comparison is shown there
+    const mulai = await p.locator('.kj-mulai').innerText({timeout: 500}).catch(() => ''), banding = (await p.innerText('.kj-kartu')).includes('hari sebelumnya');
+    check(n === 7 ? !mulai && banding : /^Kejadian mulai tercatat \d+ \S+ 20\d\d\.$/.test(mulai) && !banding, `since when it records, over ${n} days: "${mulai}", compared: ${banding}`);
   }
   // a date typed by hand presses none; then yesterday alone
   await p.fill('.bpt-kejadian .kj-sampai input', kemarin.split('-').reverse().join('-'));
@@ -175,6 +179,11 @@ try {
     check(harap ? x?.startsWith(harap) && (!pc.lapor || x.endsWith('Kejadian sesudah itu belum masuk.')) : x === null, `the PC line for ${JSON.stringify(pc)}: ${x}`);
     await p.unroute(/bpt\.kejadian\.laporan/);
   }
+  // a gate that never sent an event: no zeros that read as fact
+  await p.route(/bpt\.kejadian\.laporan/, async r => { const j = await r.fetch(), b = await j.json(); Object.assign(b.message, {sejak: null, utuh: false}); b.message.kartu.total = 0; await r.fulfill({response: j, json: b}); });
+  await p.goto(`${WEB}/desk/kejadian-gate?spbe=${UJI}&dari=${kemarin}&sampai=${kemarin}`); await siap(p);
+  sama([await kosong(p), await p.locator('.kj-kartu').count()], [[0, 'Gate ini belum mengirim kejadian.'], 0], 'a gate that never recorded');
+  await p.unroute(/bpt\.kejadian\.laporan/);
   // a failed read: one line, no dialog, and Coba lagi
   p.boleh = /bpt\.kejadian\./;
   await p.route(/bpt\.kejadian\./, r => r.fulfill({status: 500, json: {}}));
