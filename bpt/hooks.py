@@ -90,7 +90,8 @@ permission_query_conditions = {
 	**{dt: [*([_KONDISI[dt]] if dt in _KONDISI else []), "bpt.akses.kondisi"] for dt in _AKSES},
 	# both ANDed with Frappe's own: an SPK's file only for who reads that SPK, a Retest Tabung's (the station 12 camera's
 	# photo) only for who reads that retest (leak hunt 2026-11-15: Frappe checks the attached doctype only)
-	# and a gate CCTV photo (Kunjungan SPBE's foto_masuk/foto_keluar) only under the CCTV Gate rule (bpt/cctv.py)
+	# and a gate CCTV photo (Kunjungan SPBE's foto_masuk/foto_keluar,
+	# Kejadian Gate SPBE's foto_cctv/foto_plat) only under the CCTV Gate rule (bpt/cctv.py)
 	"File": ["bpt.spk.kondisi_berkas", "bpt.kamera.kondisi_file", "bpt.cctv.kondisi_foto"],
 	# a child list (parent_doctype given) is gated by the parent's read only, with no row condition of its own
 	"Langkah Kunjungan": "bpt.peran.kondisi_langkah",

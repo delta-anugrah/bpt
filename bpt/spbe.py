@@ -3353,6 +3353,49 @@ def _check_foto_lihat() -> str:
 				frappe.set_user("Administrator")
 				akses.lupa()
 
+		def form_ditolak(user, objek):
+			"""(getdoc, get_docinfo, zip_files, email.make) as `user`: each refused?"""
+			from werkzeug.test import EnvironBuilder
+			from werkzeug.wrappers import Request
+
+			from bpt import blokir
+
+			dt, induk, _field, f = objek
+			over = frappe.get_hooks("override_whitelisted_methods")
+			frappe.set_user(user)
+			akses.lupa()
+			hasil = []
+			try:
+				for panggil in (
+					lambda: frappe.get_attr(over["frappe.desk.form.load.getdoc"][-1])(dt, induk),
+					lambda: frappe.get_attr(over["frappe.desk.form.load.get_docinfo"][-1])(doctype=dt, name=induk),
+				):
+					frappe.local.response = frappe._dict(docs=[])
+					try:
+						panggil()
+						hasil.append(False)
+					except frappe.PermissionError:
+						hasil.append(True)
+				for metode, form in (
+					("frappe.core.api.file.zip_files", {"files": frappe.as_json([f.name])}),
+					("frappe.core.doctype.communication.email.make", {"doctype": dt, "name": induk, "attachments": f.name}),
+				):
+					frappe.local.request = Request(EnvironBuilder(path="/api/method/" + metode, method="POST").get_environ())
+					frappe.local.form_dict = frappe._dict(form)
+					try:
+						blokir.tolak()
+						hasil.append(False)
+					except frappe.PermissionError:
+						hasil.append(True)
+				return tuple(hasil)
+			finally:
+				frappe.local.request = None
+				frappe.local.form_dict = frappe._dict()
+				frappe.local.response = frappe._dict(docs=[])
+				frappe.clear_messages()
+				frappe.set_user("Administrator")
+				akses.lupa()
+
 		for user in ("Administrator", setup.PERTAMINA_USER, setup.MOR_USER):
 			assert lihat(user) == (True, f.file_url, True, True, True), (user, lihat(user))
 			assert cctv.boleh_lihat("UJBS", user), user
@@ -3390,6 +3433,9 @@ def _check_foto_lihat() -> str:
 		for user in (cnr["operator"], smd, mor1):
 			if frappe.db.exists("User", user):
 				assert lihat(user, EVENT)[1:] == (None, False, False, False), (user, lihat(user, EVENT))
+		# another MOR: the event's form and both side doors are refused outright
+		ditolak = form_ditolak(mor1, EVENT)
+		assert ditolak == (True, True, True, True), ditolak
 		# mor3 with `cctv` off: the event, no photo (`terapkan` takes the level 1 read away, as saving the switch does)
 		akses._tulis({**akses.BAWAAN, peran.PERTAMINA_MOR: akses.BAWAAN[peran.PERTAMINA_MOR] - {"cctv"}})
 		akses.terapkan()
@@ -3406,8 +3452,8 @@ def _check_foto_lihat() -> str:
 		frappe.db.rollback()
 		akses.lupa()
 		frappe.local.message_log = []
-		for dt in (INDUK, kejadian.DT):  # `terapkan` above cached the DocPerms the rollback undid
-			frappe.clear_cache(doctype=dt)
+		akses._bersih_cache(akses._DOCTYPE_DIATUR)  # `terapkan` above cached the DocPerms the rollback undid
+		frappe.clear_cache()  # and the roles read while its rows existed, as akses._check does
 		for j in jalur:
 			if os.path.exists(j):
 				os.remove(j)

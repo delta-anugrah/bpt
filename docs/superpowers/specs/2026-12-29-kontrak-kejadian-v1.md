@@ -103,7 +103,7 @@ One item per code; other repos copy this array as a test fixture. bpt's `kejadia
 ## 6. Photos
 
 After the event is `baru`, `diperbarui` or `sudah`, its photos go one by one to the gate photo door
-`POST https://perangkat.<domain>/api/method/bpt.spbe.unggah_foto` (kontrak-spbe-v1 section 12, same account and
+`POST https://perangkat.<domain>/api/v1/spbe/visit-photos` (`bpt.spbe.unggah_foto`, kontrak-spbe-v1 section 12, same account and
 certificate): multipart, form fields `event_id` (the item's `id`, instead of `visit_id`; never both), `jenis` (`cctv`
 or `plat`), `sha256` (lower-case hex of the file), and one file part `berkas`: WebP, at most 200 KB and 1920 px a side.
 
