@@ -36,7 +36,7 @@ Settings in `config.yaml.j2`, and why each one is set that way:
 - Metrics (9090) and gRPC (50443) listen on 127.0.0.1 only.
 
 Policy (`policy.hujson.j2`): denied unless allowed. `group:developer` (the `headscale_developer` list) reaches
-everything (`*:*`). User `pc` has no rule, so a PC reaches no other PC and no developer. Tablets are not on the VPN:
+everything (`*:*`). `group:teknisi` (the `headscale_teknisi` list) opens only SSH on the site PCs. User `pc` has no rule, so a PC reaches no other PC and no developer. Tablets are not on the VPN:
 a developer reaches one through its site's mini PC (SSH tunnel, then RustDesk by direct IP).
 
 Variables live in `inventories/bptauto-vpn/` (gitignored; the address and domain stay out of git). The vault
@@ -58,7 +58,7 @@ Telegram bot is on hold.
 
 Follow `deploy/vpn/README.md`, "Test locally first": `uji/vm.sh naik`, the first run as `ubuntu`, a rerun with
 `changed=0`, `uji/periksa-dasar.sh` once (a second run trips fail2ban: recreate the VM), and `uji/klien.sh naik`
-(two client VMs: the developer reaches the PC, the PC reaches nobody, only our own relay). Clean up with
+(four client VMs: the developer reaches the PC, the PC reaches nobody, the relay only port 8554, the technician only SSH, only our own DERP relay). Clean up with
 `uji/klien.sh turun` and `uji/vm.sh turun`.
 
 ## `jalankan`: the real server

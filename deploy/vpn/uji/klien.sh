@@ -1,8 +1,8 @@
 #!/bin/bash
-# End-to-end test of the VPN on the local test VM (uji/vm.sh naik + site.yml first): three throwaway client VMs run the
-# official Tailscale client against Headscale, as a developer, a site PC and the Gate CCTV relay, and the policy is
+# End-to-end test of the VPN on the local test VM (uji/vm.sh naik + site.yml first): four throwaway client VMs run the
+# official Tailscale client against Headscale, as a developer, a site PC, the Gate CCTV relay and a technician, and the policy is
 # checked: the developer reaches the PC, the PC reaches neither the developer nor the relay, the relay reaches the PC's
-# video port 8554 and nothing else.
+# video port 8554 and nothing else, the technician the PC's SSH and nothing else.
 #
 # Usage: uji/klien.sh naik    create the clients, join them, run the checks
 #        uji/klien.sh turun   delete the clients
@@ -11,7 +11,7 @@ set -uo pipefail
 export LC_ALL=C
 
 VM=${UJI_VM:-vpn-uji}
-DEV=vpn-klien-dev PC=vpn-klien-pc RELAY=vpn-klien-relay DOMAIN=vpn.uji.test
+DEV=vpn-klien-dev PC=vpn-klien-pc RELAY=vpn-klien-relay TEKNISI=vpn-klien-teknisi DOMAIN=vpn.uji.test
 gagal=0
 cek() { if [ "$2" -eq 0 ]; then echo "ok     $1"; else echo "GAGAL  $1"; gagal=$((gagal + 1)); fi; }
 # multipass exec hangs on a stdin it never closes and on an stdout or stderr sent to /dev/null (nc -z writes its
@@ -45,12 +45,13 @@ naik() {
 	gabung "$DEV" "$(srv headscale users list -o json | jq -r '.[0].name')"
 	gabung "$PC" pc
 	gabung "$RELAY" relay
-	local a b c
-	a=$(vpnip "$DEV") b=$(vpnip "$PC") c=$(vpnip "$RELAY")
-	[[ $a =~ ^100\. && $b =~ ^100\. && $c =~ ^100\. ]]
-	cek "tiga klien dapat alamat VPN ($DEV $a, $PC $b, $RELAY $c)" $?
-	srv headscale nodes list -o json | jq -e 'length == 3 and all(.[]; .online)' >/dev/null
-	cek "Headscale melihat 3 perangkat online" $?
+	gabung "$TEKNISI" teknisi
+	local a b c d
+	a=$(vpnip "$DEV") b=$(vpnip "$PC") c=$(vpnip "$RELAY") d=$(vpnip "$TEKNISI")
+	[[ $a =~ ^100\. && $b =~ ^100\. && $c =~ ^100\. && $d =~ ^100\. ]]
+	cek "empat klien dapat alamat VPN ($DEV $a, $PC $b, $RELAY $c, $TEKNISI $d)" $?
+	srv headscale nodes list -o json | jq -e 'length == 4 and all(.[]; .online)' >/dev/null
+	cek "Headscale melihat 4 perangkat online" $?
 	mx "$DEV" -- tailscale ping --c 5 --timeout 5s "$b" >/dev/null 2>&1
 	cek "developer menjangkau PC (tailscale ping)" $?
 	mx "$DEV" -- ping -c 3 -W 3 "$b" >/dev/null 2>&1
@@ -82,6 +83,16 @@ naik() {
 	cek "PC TIDAK bisa membuka SSH relay (policy)" $?
 	! mx "$PC" -- ping -c 3 -W 3 "$c" >/dev/null 2>&1
 	cek "PC TIDAK bisa ping relay (policy)" $?
+	mx "$TEKNISI" -- nc -z -w 5 "$b" 22 >/dev/null 2>&1
+	cek "teknisi membuka SSH PC (policy)" $?
+	! mx "$TEKNISI" -- nc -z -w 5 "$b" 8554 >/dev/null 2>&1
+	cek "teknisi TIDAK bisa membuka port 8554 PC (policy: hanya 22)" $?
+	! mx "$TEKNISI" -- nc -z -w 5 "$a" 22 >/dev/null 2>&1
+	cek "teknisi TIDAK bisa membuka SSH developer (policy)" $?
+	! mx "$TEKNISI" -- nc -z -w 5 "$c" 22 >/dev/null 2>&1
+	cek "teknisi TIDAK bisa membuka SSH relay (policy)" $?
+	! mx "$PC" -- nc -z -w 5 "$d" 22 >/dev/null 2>&1
+	cek "PC TIDAK bisa membuka SSH teknisi (policy)" $?
 	local derp
 	derp=$(mx "$DEV" -- tailscale netcheck 2>/dev/null | sed -n '/DERP latency/,$p')
 	grep -q 'bptauto' <<<"$derp"
@@ -93,7 +104,7 @@ naik() {
 
 turun() {
 	local vm
-	for vm in "$DEV" "$PC" "$RELAY"; do
+	for vm in "$DEV" "$PC" "$RELAY" "$TEKNISI"; do
 		multipass list --format csv | cut -d, -f1 | grep -qx "$vm" && multipass delete --purge "$vm"
 	done
 	srv sh -c 'headscale nodes list -o json | jq -r ".[].id" | xargs -r -n1 headscale nodes delete --force -i' >/dev/null 2>&1 || true

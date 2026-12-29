@@ -21,7 +21,8 @@ lost, every device has to be registered again. Add backups before many sites are
 ## Access policy
 
 Everything is denied unless the policy allows it. A developer (Headscale user in `headscale_developer`) reaches every
-device. A site PC (user `pc`) reaches no other device: not another PC, and not a developer. A PC's own traffic to
+device. A technician (Headscale user in `headscale_teknisi`) opens SSH (tcp 22) on the site PCs and nothing else on
+the VPN; through that SSH they can still reach the site's own LAN, as anyone logged in to the PC can. A site PC (user `pc`) reaches no other device: not another PC, and not a developer. A PC's own traffic to
 the cloud does not go through the VPN. The Gate CCTV relay (user `relay`, a cloud server) reaches every site PC on
 tcp 8554 only (the PC's RTSP video port); the PCs cannot reach it, and it cannot reach a developer. The relay can
 still ICMP-ping a PC, because Tailscale answers an echo from any peer that has an accept rule to that device; no
@@ -45,10 +46,13 @@ U=~/.cache/ansible-uji-vpn
 ansible-playbook -i $U/hosts.yml -e @$U/rahasia.yml -e ansible_user=ubuntu site.yml
 ansible-playbook -i $U/hosts.yml -e @$U/rahasia.yml -e ansible_become_password=$(cat $U/sandi-deploy) site.yml  # changed=0
 uji/periksa-dasar.sh $(uji/vm.sh ip) $U/kunci $U/sandi-deploy    # once per VM: it trips fail2ban on a second run
-uji/klien.sh naik     # three client VMs join (developer, PC, relay); checks the policy and that only our own relay is used
+uji/klien.sh naik     # four client VMs join (developer, PC, relay, technician); checks the policy and that only our own relay is used
 uji/klien.sh turun
 uji/vm.sh turun
 ```
+
+Launch client VMs one at a time, as `klien.sh` does: launched in parallel, two got the same address (2026-12-24);
+`multipass list` shows it.
 
 ## The real server
 
@@ -105,6 +109,10 @@ It needs no re-authentication later, since node keys never expire (`node.expiry:
 (`deploy/ansible/roles/live`; `deploy/ansible/README.md`, CCTV relay) runs this `tailscale up` with the key from its
 vault variable `vault_live_tailscale_authkey`, only while the node is not joined (NeedsLogin).
 
+A technician's laptop joins the same way: add the name to `headscale_teknisi`, run the playbook, make a key for that
+user. SSH also needs the person's public key in the PC's `~/.ssh/authorized_keys`.
+
 A developer laptop joins the same way, with a key made for that developer's own user. Add a new developer to
 `headscale_developer` and run the playbook. When a developer leaves, delete that developer's nodes and remove the
-name from `headscale_developer`.
+name from `headscale_developer` (a technician: from `headscale_teknisi`, and their key from each PC's
+`authorized_keys`).

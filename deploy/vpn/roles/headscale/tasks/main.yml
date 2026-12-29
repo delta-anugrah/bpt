@@ -10,11 +10,13 @@
       - headscale_developer | length > 0
       - headscale_developer | reject('match', '^[a-z][a-z0-9_-]{0,31}$') | list | length == 0
       - headscale_user_pc is match('^[a-z][a-z0-9_-]{0,31}$')
+      - headscale_teknisi | reject('match', '^[a-z][a-z0-9_-]{0,31}$') | list | length == 0
+      - headscale_teknisi | intersect(headscale_developer + [headscale_user_pc, headscale_user_relay]) | length == 0
       - headscale_user_pc not in headscale_developer
       - headscale_user_relay is match('^[a-z][a-z0-9_-]{0,31}$')
       - headscale_user_relay not in headscale_developer + [headscale_user_pc]
       - headscale_port_video | int in range(1, 65536)
-    fail_msg: headscale_domain, headscale_ipv4, headscale_sertifikat, headscale_le_email, headscale_developer, headscale_user_pc, headscale_user_relay dan headscale_port_video wajib benar
+    fail_msg: headscale_domain, headscale_ipv4, headscale_sertifikat, headscale_le_email, headscale_developer, headscale_teknisi, headscale_user_pc, headscale_user_relay dan headscale_port_video wajib benar
     quiet: true
 
 - name: Headscale package (pinned checksum)
@@ -92,6 +94,6 @@
     if headscale users list -o json | jq -e --arg u "$u" 'any(.[]; .name == $u)' >/dev/null; then exit 0; fi
     headscale users create "$u" >/dev/null
     echo dibuat
-  loop: "{{ headscale_developer + [headscale_user_pc, headscale_user_relay] }}"
+  loop: "{{ headscale_developer + [headscale_user_pc, headscale_user_relay] + headscale_teknisi }}"
   register: headscale_users
   changed_when: "'dibuat' in headscale_users.stdout"

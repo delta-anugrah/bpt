@@ -79,6 +79,7 @@ all:
     headscale_domain: vpn.uji.test
     headscale_ipv4: $alamat
     headscale_developer: [deploy]
+    headscale_teknisi: [teknisi]
 EOF
 	echo "VM $VM siap di $alamat (mesin ini dilihat sebagai $asal). Inventori: $UJI_DIR/hosts.yml, rahasia uji: $UJI_DIR/rahasia.yml"
 }
