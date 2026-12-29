@@ -67,14 +67,15 @@ def _kunci() -> ec.EllipticCurvePrivateKey | None:
 		return None
 
 
-def _batas(user: str) -> bool:
-	"""At most BATAS `tiket` calls per user per minute (refused ones count too). Frappe's `rate_limit` counts per IP,
-	which a Pertamina office behind one NAT would share, and does nothing outside a request."""
-	k = frappe.cache.make_key(f"bpt_cctv_tiket:{user}")
+def _batas(user: str, kunci: str | None = None, maks: int | None = None) -> bool:
+	"""At most `maks` calls per user per minute, counted under the cache key `kunci`; by default BATAS `tiket` calls
+	(refused ones count too). Frappe's `rate_limit` counts per IP, which a Pertamina office behind one NAT would share,
+	and does nothing outside a request."""
+	k = kunci or frappe.cache.make_key(f"bpt_cctv_tiket:{user}")
 	n = frappe.cache.incrby(k, 1)
 	if n == 1 or frappe.cache.ttl(k) == -1:  # INCRBY makes a missing key without a TTL
 		frappe.cache.expire(k, 60)
-	return n <= BATAS
+	return n <= (maks or BATAS)
 
 
 def _kid(publik) -> str:

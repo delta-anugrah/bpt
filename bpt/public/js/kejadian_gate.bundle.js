@@ -40,7 +40,12 @@ function keterangan(b, l) {
 		},
 		SYSTEM: () => [kata(l.what, d.what), d.what === "EDGE_GAP" ? sampai() : teks(d.count)],
 	};
-	return Object.hasOwn(isi, b.code) ? isi[b.code]().filter(Boolean).join(", ") : JSON.stringify(d);
+	try {
+		if (Object.hasOwn(isi, b.code)) return isi[b.code]().filter(Boolean).join(", ");
+	} catch (e) {
+		console.warn(e);
+	}
+	return JSON.stringify(d);
 }
 
 bpt.kejadian.pasang = function (page, wrapper) {
@@ -255,7 +260,7 @@ bpt.kejadian.pasang = function (page, wrapper) {
 				.map(([f, judul]) => [foto(d.foto[f], judul), judul]).filter(([a]) => a);
 			if (gambar.length)
 				$('<div class="kj-foto"></div>').append(gambar.map(([a, judul]) => $("<figure></figure>").append(a, $("<figcaption></figcaption>").text(judul)))).appendTo(kotak);
-			const pesan = !boleh ? "Foto hanya untuk Pertamina" : kata(l.photo_note, k.data.photo_note) || (gambar.length || k.code !== "PASSAGE" ? "" : "Belum ada foto.");
+			const pesan = !boleh ? "Foto hanya untuk Pertamina" : kata(l.photo_note, k.photo_note) || (gambar.length || k.code !== "PASSAGE" ? "" : "Belum ada foto.");
 			if (pesan) $('<p class="kj-petunjuk"></p>').text(pesan).appendTo(kotak);
 			const lewat = k.code === "PASSAGE";
 			kotak.append(pasangan([

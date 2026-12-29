@@ -26,6 +26,7 @@ VERSI = 1
 BATAS_KEJADIAN = 200  # items per call
 BATAS_HARIAN = 5000  # new rows per SPBE per day (site config `bpt_spbe_harian_kejadian`)
 DATA_MAKS = 4096
+DALAM_MAKS = 5  # objects and lists one in the other, `data` itself the first
 REVISI_MAKS = 2147483647  # the Int column
 POTONG = 50  # items per commit
 SIMPAN_HARI = 365  # an event's age limit, by its `at`
@@ -46,13 +47,16 @@ PILIHAN = {
 # the column of a `data` key whose name Frappe cannot use (`process` would hide Meta.process)
 KOLOM = {"process": "process_state"}
 # columns taken from `data`; None unless the code gives them, so a new revision clears what it no longer says
-DARI_DATA = (*(KOLOM.get(k, k) for k in PILIHAN), "reason", "allowed", "plate", "tag_plate")
+DARI_DATA = (*(KOLOM.get(k, k) for k in PILIHAN), "reason", "allowed", "plate", "tag_plate", "photo_note")
 HARI_MAKS = 92  # days of a list or a report
 PER = (10, 25, 50, 100)  # rows a page
+BATAS_DAFTAR = 120  # `lewat` and `semua` calls together, per user per minute (a search reads the whole range)
+SERING = "Terlalu sering memuat daftar kejadian. Coba lagi sebentar lagi."
 BISA_KOSONG = ("plate", "company_name", "direction", "opened_by")  # sort keys whose empty values go last
 SEKITAR_MAKS = 100  # events around one, per stretch of time
 CARI_MIN = 2  # characters of a search, spaces aside
 FOTO = ("foto_cctv", "foto_plat")
+RAHASIA = (*FOTO, "photo_note")  # permlevel 1: that photos exist is the CCTV rule's to tell too
 KOLOM_BARIS = (
 	*(
 		"name as id",
@@ -65,7 +69,7 @@ KOLOM_BARIS = (
 		"process_state as process",
 		"opened_by",
 	),
-	*("reason", "allowed", "plate", "tag_plate", "vehicle_id", "company_name", "data", *FOTO),
+	*("reason", "allowed", "plate", "tag_plate", "vehicle_id", "company_name", "data", *RAHASIA),
 )
 # what being away leaves a passing unseen: the edge itself (EDGE_GAP), then DEVICE kinds (`data.device` "<kind>:<code>")
 ALAT = {"edge": "Aplikasi gate", "io": "Alat palang dan loop", "anpr": "Kamera plat"}
@@ -129,15 +133,26 @@ def pastikan() -> None:
 	frappe.db.add_index(DT, ["spbe", "code", "at"], "bpt_spbe_code_at")
 
 
+def _terkirim(x, sisa: int = DALAM_MAKS) -> bool:
+	"""Frappe's answer (orjson) can carry `x`: nested at most `sisa` deep, no integer past 64 bits. One stored value it
+	cannot carry would fail the list of every reader."""
+	if type(x) is int:
+		return -(2**63) <= x < 2**63
+	if not isinstance(x, dict | list):
+		return True
+	return sisa > 0 and all(_terkirim(v, sisa - 1) for v in (x.values() if isinstance(x, dict) else x))
+
+
 def _data(code: str, data) -> tuple[dict, str]:
 	"""(columns from `data`, the JSON to store). `<` and `>` are stored as JSON escapes: the same data when parsed,
 	no HTML in the column and nothing for Frappe's sanitiser to rewrite."""
-	if type(data) is not dict:
+	if type(data) is not dict or not _terkirim(data):
 		raise spbe._Tolak("data-tipe")
 	if code == "TAG" and data.get("tag") is not None and type(data["tag"]) is not str:
 		raise spbe._Tolak("tag-tipe")
 	if type(data.get("tag")) is str:
 		data = {**data, "tag": data["tag"][-4:]}  # never a full EPC, whatever the code
+	catatan, data = data.get("photo_note"), {k: v for k, v in data.items() if k != "photo_note"}
 	try:
 		teks = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
 	except ValueError, RecursionError:
@@ -147,6 +162,8 @@ def _data(code: str, data) -> tuple[dict, str]:
 	if len(teks.encode()) > DATA_MAKS:
 		raise spbe._Tolak("data-rentang")
 	kolom = dict.fromkeys(DARI_DATA)
+	if type(catatan) is str and re.fullmatch(r"[A-Z_]{1,30}", catatan):
+		kolom["photo_note"] = catatan
 	if code in DIKENAL:
 		for k in ("plate", "tag_plate"):
 			if data.get(k) is not None:
@@ -425,8 +442,15 @@ def _terima(versi, kejadian):
 # ---------- the page's reads and the report's figures (design 5.5, 5.7) ----------
 
 
+def jaga_salinan() -> None:
+	"""The events stay on the cloud: a copy would answer "no vehicles" (the page is shut there too, `blokir.HALAMAN_MODE`)."""
+	if replikasi.salinan_atau_asing():
+		frappe.throw("Tidak diizinkan.", frappe.PermissionError)
+
+
 def _pilih(spbe) -> tuple[list, str | None]:
 	"""(the SPBEs the user reads, the asked one among them; the first without a choice, None for a foreign one)."""
+	jaga_salinan()
 	akses.wajib("data_kendaraan")
 	if not set(frappe.get_roles()) & set(data_spbe.PERAN_DATA):
 		frappe.throw("Tidak diizinkan.", frappe.PermissionError)
@@ -453,10 +477,16 @@ def _rentang(dari, sampai) -> tuple:
 	return max(dari, sampai - timedelta(days=HARI_MAKS - 1)), sampai
 
 
+def _kunci_batas(user: str) -> str:
+	return frappe.cache.make_key(f"bpt_kejadian_daftar:{user}")
+
+
 def _daftar(spbe, dari, sampai, saring: dict, cari, urut, turun, mulai, per, kolom: tuple) -> dict:
 	"""One page of the events in the range. `saring` {column: value}, empty values left out; `kolom` the columns only
 	this list has, which are also its extra sort keys."""
 	daftar, pilih = _pilih(spbe)
+	if not cctv._batas(frappe.session.user, _kunci_batas(frappe.session.user), BATAS_DAFTAR):
+		frappe.throw(SERING)
 	dari, sampai = _rentang(dari, sampai)
 	hasil = {
 		"baris": [],
@@ -514,9 +544,9 @@ def _rapat(teks) -> str:
 
 
 def _baris(r: dict, lihat: bool) -> dict:
-	"""A row as the page gets it: `data` parsed, the photos blank without the CCTV right."""
+	"""A row as the page gets it: `data` parsed, the photos and their note blank without the CCTV right."""
 	r.pop("ada_isi", None)
-	return {**r, "data": json.loads(r.data or "{}"), **({} if lihat else dict.fromkeys(FOTO))}
+	return {**r, "data": json.loads(r.data or "{}"), **({} if lihat else dict.fromkeys(RAHASIA))}
 
 
 # `per`, `turun` and `mulai` untyped: a bad one falls back instead of raising a dialog
@@ -544,14 +574,14 @@ def rinci(id: str) -> dict:
 	"""One event, its photos and its visit's (`foto` empty without the CCTV right), and the SPBE's events around it: from
 	2 minutes before to 2 after, of a long event (over 4 minutes) its two ends only. `terpotong`: some were left out."""
 	_pilih(None)
-	kolom = [k for k in KOLOM_BARIS if k not in FOTO]
+	kolom = [k for k in KOLOM_BARIS if k not in RAHASIA]
 	ada = isinstance(id, str) and frappe.get_list(
-		DT, filters=[["name", "=", id]], fields=[*kolom, "spbe", *FOTO], limit_page_length=1
+		DT, filters=[["name", "=", id]], fields=[*kolom, "spbe", *RAHASIA], limit_page_length=1
 	)
 	if not ada:
 		return {"kejadian": None, "foto": {}, "sekitar": [], "terpotong": False, "label": LABEL}
 	r = ada[0]
-	gambar, foto = {k: r.pop(k, None) for k in FOTO}, {}
+	gambar, foto = {k: r.pop(k, None) for k in RAHASIA}, {}
 	if cctv.boleh_lihat(r.spbe):
 		kunjungan = r.visit_id and frappe.get_list(
 			"Kunjungan SPBE",
@@ -566,6 +596,7 @@ def rinci(id: str) -> dict:
 			"kunjungan_masuk": k.get("foto_masuk"),
 			"kunjungan_keluar": k.get("foto_keluar"),
 		}
+		r.photo_note = gambar["photo_note"]
 	jeda, akhir = timedelta(minutes=2), max(r.until or r.at, r.at)
 	panjang = akhir - r.at > 2 * jeda
 
@@ -838,6 +869,7 @@ def isi_uji(kode: str, mor: str = "MOR 3", baru: int = 0) -> dict:
 	frappe.db.commit()
 	return {"baris": len(kejadian), "kemarin": str(awal.date()), "foto": kemarin[0], "jahat": kemarin[2]}
 
+
 KONTRAK = "docs/superpowers/specs/2026-12-29-kontrak-kejadian-v1.md"
 
 
@@ -988,6 +1020,12 @@ def _uji_terima(akun: list):
 		DT, ID1, ["spbe", "revision", "process_state", "opened_by", "direction", "allowed"]
 	)
 	assert row == ("CEK-KA", 2, "NO", "NOT_APP", "IN", 0), row
+	# `photo_note` lands in its own column, whatever the code or the type, and never in `data`
+	assert frappe.db.get_value(DT, ID1, "photo_note") == "WAITING" and "photo_note" not in data_isi(ID1)
+	for catatan, harap in (("NO_PLATE", "NO_PLATE"), (None, None), ({"x": 1}, None), ("<b>", None)):
+		k = {**satu, "id": uid(), "code": "KODE_BARU", "data": {"photo_note": catatan, "x": 1}}
+		assert hasil([k]) == ["baru"] and data_isi(k["id"]) == {"x": 1}, catatan
+		assert frappe.db.get_value(DT, k["id"], "photo_note") == harap, catatan
 	j = proses(jb, [dua])[0]
 	assert j == {"id": ID1, "hasil": "tolak", "alasan": "id-spbe-lain"}, j
 
@@ -996,6 +1034,20 @@ def _uji_terima(akun: list):
 	assert hasil([baru]) == ["baru"]
 	assert data_isi(ID2) == baru["data"] and "<" not in frappe.db.get_value(DT, ID2, "data")
 	assert not frappe.db.get_value(DT, ID2, "plate")
+
+	def dalam(n):
+		"""`n` objects and lists, one in the other."""
+		x = {}
+		for i in range(n - 1):
+			x = {"a": x} if i % 2 or i == n - 2 else [x]
+		return x
+
+	# what Frappe's answer could not carry would fail every reader's list
+	for isi in (dalam(6), dalam(300), {"a": 2**64}, {"a": [-(2**63) - 1]}):
+		k = {**satu, "id": ID4, "code": "KODE_BARU", "data": isi}
+		assert proses(ja, [k]) == [{"id": ID4, "hasil": "tolak", "alasan": "data-tipe"}], str(isi)[:60]
+	lima = {**satu, "id": uid(), "code": "KODE_BARU", "data": dalam(5)}
+	assert hasil([lima]) == ["baru"] and data_isi(lima["id"]) == dalam(5)
 
 	assert proses(ja, [{**satu, "id": ID3, "at": besok}]) == [
 		{"id": ID3, "hasil": "tunda", "alasan": "waktu-depan"}
@@ -1039,7 +1091,8 @@ def _uji_terima(akun: list):
 		jawab = proses(ja, contoh)
 		assert [h["hasil"] for h in jawab] == ["baru"] * len(contoh), jawab
 		for c in contoh:
-			assert data_isi(c["id"]) == c["data"], c["code"]
+			catatan = {"photo_note": n} if (n := frappe.db.get_value(DT, c["id"], "photo_note")) else {}
+			assert data_isi(c["id"]) | catatan == c["data"] and "photo_note" not in data_isi(c["id"]), c["code"]
 
 	# the cap: new rows only; past it temporary, an update of a known row still passes
 	sisa = int(frappe.cache.get(_kunci_harian("CEK-KA")) or 0)
@@ -1357,6 +1410,7 @@ def _check_laporan():
 	akses.lupa()
 	try:
 		akses._tulis(akses.BAWAAN)
+		frappe.cache.delete(_kunci_batas("Administrator"))
 		_uji_laporan()
 	finally:
 		frappe.set_user("Administrator")
@@ -1408,7 +1462,7 @@ def _uji_laporan():
 	lewat_(f"{H} 09:15:00", "YES", "PASS", direction="OUT", plate="B 9 ZZ")
 	tanpa = lewat_(
 		f"{H} 08:01:00", "NO", "HAND", direction="IN", plate="D 8129 ZV", vehicle_id="v1", company_name="=PT Uji",
-		foto_cctv="/private/files/rahasia-c.webp", foto_plat="/private/files/rahasia-p.webp", data={"photo_note": "OK"},
+		foto_cctv="/private/files/rahasia-c.webp", foto_plat="/private/files/rahasia-p.webp", photo_note="OK",
 	)  # fmt: skip
 	lewat_(f"{H} 23:59:59.500000", "NO", "NOT_APP", direction="OUT", plate="D 8129 ZV")
 	lewat_(f"{H} 13:00:00", "NO", "NOT_APP")
@@ -1524,7 +1578,7 @@ def _uji_laporan():
 	l = lewat(A, H, H, per=10)
 	assert l["total"] == 6 == len(l["baris"]) and {"name": A, "nama_spbe": A, "mor": "MOR 3"} in l["spbe"]
 	assert [str(r["at"])[11:13] for r in l["baris"]] == ["23", "14", "13", "09", "08", "08"], "newest first"
-	assert l["baris"][-2]["process"] == "NO" and l["baris"][-2]["data"] == {"photo_note": "OK"}, l["baris"][
+	assert l["baris"][-2]["process"] == "NO" and l["baris"][-2]["photo_note"] == "OK", l["baris"][
 		-2
 	]
 	assert (
@@ -1602,6 +1656,8 @@ def _uji_laporan():
 		assert rinci(tanpa)["foto"] == {} and "rahasia" not in frappe.as_json(
 			[rinci(tanpa), lewat(A, H, H), semua(A, H, H)]
 		)
+		assert not rinci(tanpa)["kejadian"].get("photo_note")
+		assert not any(r["photo_note"] for f in (lewat, semua) for r in f(A, H, H)["baris"])
 	kosong_rinci = {"kejadian": None, "foto": {}, "sekitar": [], "terpotong": False, "label": LABEL}
 	assert rinci("tidak-ada") == kosong_rinci
 
@@ -1624,7 +1680,7 @@ def _uji_laporan():
 		)
 		perusahaan = frappe.db.get_value("Plant Floor", ujb.plant_floor, "company")
 		milik_u = lewat_(
-			f"{H} 08:00:30", "NO", "HAND", spbe=U, plate="D 7 UJB", foto_cctv="/private/files/rahasia-u.webp"
+			f"{H} 08:00:30", "NO", "HAND", spbe=U, plate="D 7 UJB", foto_cctv="/private/files/rahasia-u.webp", photo_note="NO_PLATE",
 		)
 
 		def akun(tag, role, *situs):
@@ -1669,6 +1725,20 @@ def _uji_laporan():
 			], user
 			assert milik_u in {x["id"] for x in l["baris"]} and r["kejadian"]["plate"] == "D 7 UJB", user
 			assert r["foto"] == {} and "rahasia" not in frappe.as_json([d, l, s, r]), f"{user} got a photo"
+			mentah = frappe.get_list(DT, filters={"name": milik_u}, fields=["name", "photo_note", "foto_cctv", "data"])
+			assert mentah and not mentah[0].get("photo_note"), (user, mentah)
+			for saring in ({"photo_note": "NO_PLATE"}, {"foto_cctv": ("is", "set")}):  # nor by asking for it
+				try:
+					ketemu = frappe.get_list(DT, filters={"name": milik_u, **saring}, pluck="name")
+				except frappe.PermissionError:
+					frappe.clear_messages()
+				else:
+					assert not ketemu, (user, saring)
+			terbuka = frappe.get_doc(DT, milik_u)
+			terbuka.apply_fieldlevel_read_permissions()
+			assert not terbuka.get("photo_note"), f"{user}'s form"
+			catatan = [x.get("photo_note") for x in (*l["baris"], *s["baris"], r["kejadian"], *r["sekitar"])]
+			assert not any(catatan) and "NO_PLATE" not in frappe.as_json([d["kartu"], l["baris"], s["baris"], r["kejadian"], r["sekitar"], mentah]), user
 			assert laporan(None, H, H)["spbe"] == U, "its own SPBE by default"
 			asing(user, A, tanpa)
 		frappe.set_user(setup.MOR_USER)
@@ -1676,6 +1746,7 @@ def _uji_laporan():
 		assert d["kartu"]["total"] == 6 and r["foto"]["cctv"] and l["baris"][-2]["foto_cctv"], (
 			"mor3 reads its MOR, photos too"
 		)
+		assert l["baris"][-2]["photo_note"] == "OK" == r["kejadian"]["photo_note"], "mor3 reads what became of the photos"
 		asing(setup.MOR_USER, B, frappe.db.get_value(DT, {"spbe": B, "code": "PASSAGE"}))
 		frappe.set_user(setup.PERTAMINA_USER)
 		assert laporan(B, H, H)["kartu"]["total"] == 1
@@ -1683,6 +1754,34 @@ def _uji_laporan():
 		for f in (laporan, lewat, semua, lambda: rinci(tanpa)):
 			peran.ditolak(f, "a BPT-only owner")
 		frappe.set_user("Administrator")
+
+	# the two lists share one call limit per user
+	frappe.cache.delete(_kunci_batas("Administrator"), _kunci_batas(setup.MOR_USER))
+	with patch(f"{__name__}.BATAS_DAFTAR", 3):
+		lewat(A, H, H), semua(A, H, H), lewat(A, H, H)
+		for f in (lewat, semua):
+			try:
+				f(A, H, H)
+			except frappe.ValidationError as e:
+				assert str(e) == SERING, e
+				frappe.clear_messages()
+			else:
+				raise AssertionError(f"{f.__name__} has no call limit")
+		laporan(A, H, H), rinci(tanpa)
+		frappe.set_user(setup.MOR_USER)
+		lewat(A, H, H)
+		frappe.set_user("Administrator")
+	assert 0 < frappe.cache.ttl(_kunci_batas("Administrator")) <= 60
+	frappe.cache.delete(_kunci_batas("Administrator"), _kunci_batas(setup.MOR_USER))
+
+	# the copy holds no gate events: refused, not "no vehicles"
+	for mode in ("salinan", "sumbr"):
+		with replikasi.konfig_uji(bpt_mode=mode):
+			for f in (
+				laporan, lewat, semua, lambda: rinci(tanpa),
+				lambda: laporan_layar.susun("kejadian_gate", {"spbe": A, "dari": H, "sampai": H}),
+			):  # fmt: skip
+				peran.ditolak(f, mode)
 
 	for f in (lewat, semua, rinci, laporan):
 		assert (

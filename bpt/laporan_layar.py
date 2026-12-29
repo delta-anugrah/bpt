@@ -381,6 +381,7 @@ def kunjungan(s) -> dict:
 def kejadian_gate(s) -> dict:
 	from bpt import kejadian
 
+	kejadian.jaga_salinan()
 	g = _spbe_pilih(s)
 	dari, sampai = _hari(s, "dari"), _hari(s, "sampai")
 	try:

@@ -186,8 +186,17 @@ try {
   await p.unroute(/bpt\.kejadian\./);
   await p.click('.kj-galat button'); await siap(p);
   check(await p.locator('.kj-galat').isHidden() && await p.locator('.kj-deret').count() === 1, 'Coba lagi');
-  // an answer the list cannot draw says so too
+  // over the lists' call limit: the server's refusal is the same line, no dialog
   await p.click('.bpt-kejadian [data-tab="lewat"]'); await siap(p);
+  await p.route(/bpt\.kejadian\.lewat/, r => r.fulfill({status: 417, json: {exc_type: 'ValidationError', _server_messages: JSON.stringify([JSON.stringify({message: 'Terlalu sering memuat daftar kejadian. Coba lagi sebentar lagi.', raise_exception: 1})])}}));
+  await p.click('.bpt-kejadian [data-hari="30"]');
+  await p.waitForSelector('.kj-galat:not([hidden])');
+  await p.waitForTimeout(500);
+  sama(await p.locator('.modal.show').count(), 0, 'a dialog over the call limit');
+  await p.unroute(/bpt\.kejadian\.lewat/);
+  await p.click('.kj-galat button'); await siap(p);
+  await p.click('.bpt-kejadian [data-hari="7"]'); await siap(p);
+  // an answer the list cannot draw says so too
   await p.route(/bpt\.kejadian\.lewat/, async r => { const j = await r.fetch(), b = await j.json(); b.message.baris = [null]; await r.fulfill({response: j, json: b}); });
   await p.click('.bpt-kejadian [data-hari="30"]');
   check(await p.waitForSelector('.kj-galat:not([hidden])', {timeout: 8000}).then(() => true, () => false), 'a list that cannot be drawn says nothing');
@@ -218,6 +227,14 @@ try {
   await p.waitForSelector('.modal.show', {state: 'detached'});
   await p.waitForTimeout(400);
   sama(await p.evaluate(() => document.activeElement.dataset.id), id, 'the focus after Esc');
+  // one neighbour that cannot be described shows its data; the photos and the rest stay
+  await p.route(/bpt\.kejadian\.rinci/, async r => { const j = await r.fetch(), b = await j.json(); delete b.message.label.action; await r.fulfill({response: j, json: b}); });
+  await tabel(p).locator('.kj-buka').first().click();
+  await p.waitForSelector('.modal.show .kj-sekitar li');
+  sama([await p.locator('.modal.show .kj-foto img').count(), (await p.innerText('.modal.show')).includes('"action":"open"'), (await p.innerText('.modal.show')).includes('JALUR-X')], [2, true, true], 'a neighbour that cannot be described');
+  await p.unroute(/bpt\.kejadian\.rinci/);
+  await p.waitForTimeout(500);
+  await p.keyboard.press('Escape'); await p.waitForSelector('.modal.show', {state: 'detached'}); await p.waitForTimeout(400);
 
   // sort by plate over all the rows, both ways; a filter on page 2 starts at page 1; Hapus saringan
   await p.click('.bpt-kejadian [data-hari="30"]'); await siap(p);

@@ -44,7 +44,8 @@ any other 417, or a body that does not parse, means resend later.
 | `visit_id` | a visit's id (uuid), or null |
 | `data` | an object, at most 4 KB as compact JSON |
 
-No other key. A `plate` or `tag_plate` inside the `data` of a code below is `[A-Z0-9 ]{1,15}` or null.
+No other key. `data` nests at most 5 deep (`data` itself is the first) and holds no integer past 64 bits, else `tolak`
+with `data-tipe`. A `plate` or `tag_plate` inside the `data` of a code below is `[A-Z0-9 ]{1,15}` or null.
 
 ## 3. Answer
 
@@ -77,6 +78,9 @@ Each item is judged alone: one refused item never fails the others.
 | `SYSTEM` | `what` (`EDGE_GAP` with `at` to `until`, `EVENTS_DROPPED`, `RECORDING_MISSING`), `count` |
 
 A `tag` string is cut to its last 4 characters for every code, unknown codes included; the cloud keeps no more.
+
+`photo_note` is stored apart from `data`, readable only with the photos themselves (the CCTV right); the cloud keeps it
+when it is `[A-Z_]{1,30}`.
 
 The cloud checks `direction`, `process`, `opened_by`, `reason` and `allowed` of a `PASSAGE` only; `process` and
 `opened_by` are required. The report's "Data tidak lengkap" counts the `DEVICE` rows of kinds `io` and `anpr`
