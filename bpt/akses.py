@@ -405,9 +405,9 @@ DOCTYPE_FITUR: dict[str, tuple[tuple[str, int, str], ...]] = {
 	# the SPA/LO page lists Dokumen SPBE and offers the SPBE's companies and vehicles; writes go through
 	# bpt.dokumen_spbe (no DocPerm write: its own scope check and feature gate)
 	"dokumen_spbe": tuple((dt, 0, "read report") for dt in ("SPBE", "Dokumen SPBE", "Perusahaan SPBE", "Kendaraan SPBE")),
-	# a gate visit's CCTV photos (`foto_masuk`, `foto_keluar`, permlevel 1): who sees the camera sees them; level 1
-	# only, so `cctv` never opens the visits themselves (_FITUR_DT counts level 0)
-	"cctv": (("Kunjungan SPBE", 1, "read"),),
+	# the gate photos of visits and gate events (permlevel 1): who sees the camera sees them; level 1 only, so `cctv`
+	# never opens the records themselves (_FITUR_DT counts level 0)
+	"cctv": (("Kunjungan SPBE", 1, "read"), ("Kejadian Gate SPBE", 1, "read")),
 }  # fmt: skip
 # never a switch (the data boundary): a BPT's owner and operator read their site and company, Pertamina the BPTs, an
 # SPBE role its company (setup.BACA_PRO / BACA_PERTAMINA until 2026-11-24)
@@ -1056,7 +1056,7 @@ _BEDA[peran.PEMILIK_SPBE] += ["page:pengguna-bengkel", "icon:Pengguna"]
 for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR):
 	_BEDA[_r] += [f"dt:{dt}:0:read,report" for dt in ("Ketidaksesuaian SPBE", "Event Palang SPBE", *peran.SPBE_LAIN)]
 	_BEDA[_r] += ["page:cctv-gate"]  # the gate camera live view (2026-12-20)
-	_BEDA[_r].append("dt:Kunjungan SPBE:1:read")  # the gate CCTV photos, by `cctv` (2026-12-21)
+	_BEDA[_r] += ["dt:Kunjungan SPBE:1:read", "dt:Kejadian Gate SPBE:1:read"]  # the gate photos, by `cctv`
 # Admin SPBE (Abel 2026-12-22): the SPA/LO page's DocTypes, that page and Master SPBE, and the SPBE tile (2026-12-25);
 # never Plant Floor, Company or any BPT screen
 _BEDA[peran.ADMIN_SPBE] = [

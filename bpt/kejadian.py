@@ -131,7 +131,8 @@ def _simpan(jaga: frappe._dict, d: dict, mor: str, penuh: bool) -> tuple[str, st
 			return "tolak", "id-spbe-lain"  # a PC never writes another site's row
 		if d["revision"] <= ada.revision:
 			return "sudah", None
-		doc = frappe.get_doc(DT, nama)
+		# a locking read too: the snapshot's copy may predate a photo `unggah_foto` committed, and save() would blank it
+		doc = frappe.get_doc(DT, nama, for_update=True)
 	elif penuh:
 		return "tunda", "batas-harian"
 	else:

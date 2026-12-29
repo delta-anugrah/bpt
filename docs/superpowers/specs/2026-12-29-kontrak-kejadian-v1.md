@@ -99,3 +99,23 @@ One item per code; other repos copy this array as a test fixture. bpt's `kejadia
  {"id": "019b6a10-0000-7000-8000-000000000010", "revision": 1, "code": "SYSTEM", "at": "2026-12-29T02:00:00Z", "until": "2026-12-29T02:05:00Z", "lane": null, "visit_id": null, "data": {"what": "EDGE_GAP", "count": 1}}
 ]
 ```
+
+## 6. Photos
+
+After the event is `baru`, `diperbarui` or `sudah`, its photos go one by one to the gate photo door
+`POST https://perangkat.<domain>/api/method/bpt.spbe.unggah_foto` (kontrak-spbe-v1 section 12, same account and
+certificate): multipart, form fields `event_id` (the item's `id`, instead of `visit_id`; never both), `jenis` (`cctv`
+or `plat`), `sha256` (lower-case hex of the file), and one file part `berkas`: WebP, at most 200 KB and 1920 px a side.
+
+The answer is `{"versi": 1, "id", "hasil", "alasan"?}`:
+
+| `hasil` | `alasan` | The sender |
+|---|---|---|
+| `ok` | | done |
+| `sudah` | (that event already holds this `jenis`, or was deleted on the cloud) | done |
+| `tunda` | `kejadian-tidak-ada` (send the event first), `batas-harian`, `sibuk` | sends it again later |
+| `tolak` | `parameter`, `foto-besar`, `foto-sidik`, `foto-format`, `foto-piksel`, `spbe-lain` | stops sending it |
+
+Event photos have their own daily budget (500 per SPBE, site config `bpt_spbe_foto_kejadian_harian`), apart from the
+visit photos'; the call limit (60 a minute per account) is the door's, shared with them.
+

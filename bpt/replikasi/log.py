@@ -343,10 +343,15 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"_uji_cek: flips belum_lengkap (`tidak` in skema, never sent) and back, inside _check_kirim's rollback",
 	),
 	("bpt/spbe.py", "frappe.db.set_value(INDUK,"): (
-		4,
-		"Kunjungan SPBE's foto_masuk/foto_keluar, `tidak` in skema (never sent), update_modified=False: "
-		"unggah_foto and _check_foto_lihat (rolled back); _check_foto sets and clears deleted_at inside its rollback",
+		3,
+		"Kunjungan SPBE's foto_masuk, `tidak` in skema (never sent): _check_foto_lihat (rolled back); _check_foto sets "
+		"and clears deleted_at inside its rollback",
 	),
+	("bpt/spbe.py", "frappe.db.set_value(dt,"): (
+		1,
+		"unggah_foto: a visit's (`tidak` in skema) or a gate event's (not replicated) photo field, update_modified=False",
+	),
+	("bpt/spbe.py", "frappe.db.set_value(kejadian.DT,"): (1, "_check_foto_lihat (rolled back): the event is not replicated"),
 	("bpt/master_spbe.py", "update `tab{"): (
 		2,
 		"_uji_tarik: ages the check's own master rows past SETTLE, inside _check's rollback; segarkan: logged by"

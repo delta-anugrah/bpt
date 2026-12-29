@@ -140,17 +140,19 @@ def boleh_lihat(spbe: str, user: str | None = None) -> bool:
 		return False
 
 
-FOTO_DT = "Kunjungan SPBE"  # the gate photos (`foto_masuk`, `foto_keluar`) are its private Files
+# the DocTypes whose private Files are gate photos (a visit's `foto_masuk`/`foto_keluar`, a gate event's
+# `foto_cctv`/`foto_plat`); each has its own `spbe`
+FOTO_DT = ("Kunjungan SPBE", "Kejadian Gate SPBE")
 
 
 def kondisi_foto(user: str | None = None, doctype: str | None = None) -> str:
-	"""File permission_query_conditions (hooks.py, ANDed with Frappe's and the others): a File attached to a Kunjungan
-	SPBE (the gate photos) lists only under the CCTV rule, for that visit's SPBE. Frappe's own condition lets any reader
-	of the visit's DocType list it, and an SPBE's owner and operator read their visits."""
+	"""File permission_query_conditions (hooks.py, ANDed with Frappe's and the others): a gate photo (a File attached to
+	a FOTO_DT record) lists only under the CCTV rule, for that record's SPBE. Frappe's own condition lets any reader of
+	the DocType list it, and an SPBE's owner and operator read their visits and events."""
 	user = user or frappe.session.user
 	if user == "Administrator":
 		return ""
-	tanpa = f"ifnull(`tabFile`.`attached_to_doctype`, '') != {frappe.db.escape(FOTO_DT)}"
+	tanpa = f"ifnull(`tabFile`.`attached_to_doctype`, '') not in ({', '.join(frappe.db.escape(d) for d in FOTO_DT)})"
 	try:
 		lingkup = _lingkup_lihat(user)
 	except Exception:
@@ -159,21 +161,25 @@ def kondisi_foto(user: str | None = None, doctype: str | None = None) -> str:
 		return ""
 	if lingkup is False:
 		return f"({tanpa})"
-	return (
-		f"({tanpa} or `tabFile`.`attached_to_name` in (select `name` from `tabKunjungan SPBE` where `spbe` in "
-		f"(select `name` from `tabSPBE` where `mor` = {frappe.db.escape(lingkup)})))"
+	se_mor = f"(select `name` from `tabSPBE` where `mor` = {frappe.db.escape(lingkup)})"
+	boleh = " or ".join(
+		f"(`tabFile`.`attached_to_doctype` = {frappe.db.escape(d)} and `tabFile`.`attached_to_name` in "
+		f"(select `name` from `tab{d}` where `spbe` in {se_mor}))"
+		for d in FOTO_DT
 	)
+	return f"({tanpa} or {boleh})"
 
 
 def boleh_foto(doc, ptype=None, user=None, debug=False) -> bool:
 	"""File has_permission (hooks.py) and `kunci.BerkasKunci.is_downloadable`: a gate photo only under the CCTV rule
-	for its visit's SPBE. Any other File: no objection (True; Frappe's own check still decides)."""
-	if doc.get("attached_to_doctype") != FOTO_DT:
+	for its visit's or event's SPBE. Any other File: no objection (True; Frappe's own check still decides)."""
+	dt = doc.get("attached_to_doctype")
+	if dt not in FOTO_DT:
 		return True
 	user = user or frappe.session.user
 	if user == "Administrator":
 		return True
-	spbe = frappe.db.get_value(FOTO_DT, doc.get("attached_to_name"), "spbe") if doc.get("attached_to_name") else None
+	spbe = frappe.db.get_value(dt, doc.get("attached_to_name"), "spbe") if doc.get("attached_to_name") else None
 	return boleh_lihat(spbe, user)
 
 
