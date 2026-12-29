@@ -92,9 +92,9 @@ export function foto(url, judul) {
 
 /**
  * Refetch (`segar`) when the gate data of the SPBE shown changes: its doc room is joined while the page is on screen, and
- * showing the page again or a reconnect refetches too. Answers {pindah(code)}: another SPBE is shown (null: none).
+ * showing the page again or a reconnect refetches too. A change of gate events alone counts only with `kejadian`. Answers {pindah(code)}: another SPBE is shown (null: none).
  */
-export function langsungSpbe(wrapper, segar) {
+export function langsungSpbe(wrapper, segar, kejadian = false) {
 	let pilih = null;
 	let tampak = true;
 	let coba = null;
@@ -113,7 +113,7 @@ export function langsungSpbe(wrapper, segar) {
 		if (pilih) frappe.realtime.doc_unsubscribe("SPBE", pilih);
 	};
 
-	const kabar = (e) => e && e.spbe === pilih && tampak && segar();
+	const kabar = (e) => e && e.spbe === pilih && tampak && (kejadian || !e.kejadian) && segar();
 	// a reconnect gives a new socket with no rooms while open_docs still says joined (as BPT Live, twin.md)
 	const sambung = () => {
 		if (!pilih || !tampak) return;

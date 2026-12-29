@@ -48,10 +48,11 @@ def publish(plant_floor: str | None):
 		)
 
 
-def publish_spbe(spbe: str | None) -> None:
-	"""Tell open Data Kendaraan pages of this SPBE to refetch (its doc room; `spbe.kirim` after a batch with `baru`)."""
+def publish_spbe(spbe: str | None, kejadian: bool = False) -> None:
+	"""Tell this SPBE's open pages to refetch (its doc room; `spbe.kirim` after a batch with `baru`). `kejadian`: only
+	gate events changed, so Kunjungan Truk and SPBE Live ignore it; Kejadian Gate takes both."""
 	if spbe:
-		frappe.publish_realtime("bpt_spbe", {"spbe": spbe}, doctype="SPBE", docname=spbe, after_commit=True)
+		frappe.publish_realtime("bpt_spbe", {"spbe": spbe, **({"kejadian": 1} if kejadian else {})}, doctype="SPBE", docname=spbe, after_commit=True)
 
 
 MATI = {"Maintenance": "Unplanned machine maintenance", "Problem": "Machine malfunction"}

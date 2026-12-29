@@ -313,7 +313,7 @@ def _potong(jaga: frappe._dict, items: list, mor: str, maks: int) -> list[dict]:
 			if any(h["hasil"] in ("baru", "diperbarui") for h in hasil):
 				# at the commit too, and first: the refetch it asks for reads the new figures
 				frappe.db.after_commit.add(lambda: ingatan.naikkan(_versi(jaga.spbe)))
-				utils.publish_spbe(jaga.spbe)  # sent at the commit
+				utils.publish_spbe(jaga.spbe, kejadian=True)  # sent at the commit
 			frappe.db.commit()
 		except frappe.QueryDeadlockError:
 			frappe.db.rollback()
@@ -1004,15 +1004,15 @@ def _uji_terima(akun: list):
 		return json.loads(frappe.db.get_value(DT, nama, "data"))
 
 	terbit, asli = [], utils.publish_spbe
-	utils.publish_spbe = terbit.append
+	utils.publish_spbe = lambda s, kejadian=False: terbit.append((s, kejadian))
 	try:
 		assert hasil([satu]) == ["baru"] and hasil([satu]) == ["sudah"]
-		assert terbit == ["CEK-KA"], f"one publish per batch that stored something: {terbit}"
+		assert terbit == [("CEK-KA", True)], f"one publish per batch that stored something: {terbit}"
 	finally:
 		utils.publish_spbe = asli
 	# the report's cache version: raised once the commit is through, only when something was stored
 	naik = []
-	with patch.object(ingatan, "naikkan", naik.append), patch.object(utils, "publish_spbe", lambda *a: None):
+	with patch.object(ingatan, "naikkan", naik.append), patch.object(utils, "publish_spbe", lambda *a, **k: None):
 		frappe.db.after_commit.reset()
 		assert hasil([satu]) == ["sudah"] and hasil([{**satu, "id": uid()}]) == ["baru"] and not naik
 		frappe.db.after_commit.run()
@@ -1233,7 +1233,7 @@ def _uji_terima(akun: list):
 		return asli_satu(jaga, k, *a)
 
 	terbit, asli_terbit = [], utils.publish_spbe
-	_satu, utils.publish_spbe = pecah, terbit.append
+	_satu, utils.publish_spbe = pecah, lambda s, kejadian=False: terbit.append((s, kejadian))
 	try:
 		proses(ja, banyak)
 	except RuntimeError:
@@ -1242,7 +1242,7 @@ def _uji_terima(akun: list):
 		raise AssertionError("the second chunk did not raise")
 	finally:
 		_satu, utils.publish_spbe = asli_satu, asli_terbit
-	assert terbit == ["CEK-KA"], terbit
+	assert terbit == [("CEK-KA", True)], terbit
 
 	# last, because its rollback undoes the fixtures: deadlocks on every try answer `tunda` under each item's id
 	asli = _satu
@@ -1271,7 +1271,7 @@ def _check_umur():
 	sebelum = {t: frappe.db.count(t) for t in (*TABEL_UJI, "File", "Deleted Document")}
 	jalur, uji = [], []
 	try:
-		with perangkat._tanpa_commit(), patch.object(utils, "publish_spbe", lambda *a: None):
+		with perangkat._tanpa_commit(), patch.object(utils, "publish_spbe", lambda *a, **k: None):
 			assert bersihkan() is not None  # whatever this bench already holds goes first (rolled back with the rest)
 			frappe.db.after_commit.reset()
 			frappe.get_doc({"doctype": "SPBE", "kode": "CEK-KU", "nama": "CEK-KU", "mor": "MOR 3"}).db_insert()

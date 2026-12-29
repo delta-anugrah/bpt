@@ -58,6 +58,8 @@ BATAS_PINTU = {
 	"gi": ("bpt_spbe_batas_gi", 60),
 	# the gate CCTV photo (unggah_foto): two per visit, a backlog drains at this pace
 	"foto": ("bpt_spbe_batas_foto", 60),
+	# the same door with a gate event's photo: a passage's backlog must not hold up the visits'
+	"foto_kejadian": ("bpt_spbe_batas_foto_kejadian", 60),
 	# gate events (bpt.kejadian.terima)
 	"kejadian": ("bpt_spbe_batas_kejadian", 20),
 }
@@ -1335,7 +1337,7 @@ def _saring_docinfo() -> None:
 def _unggah_foto(visit_id, jenis, sha256, event_id) -> dict:
 	from bpt import kejadian
 
-	jaga = _jaga("foto")
+	jaga = _jaga("foto" if event_id is None else "foto_kejadian")
 	# which record the photo belongs to; both ids or none is refused below
 	if event_id is None:
 		dt, induk, fields, kunci_harian = INDUK, visit_id, FOTO_JENIS, _kunci_foto
@@ -1413,7 +1415,7 @@ def _unggah_foto(visit_id, jenis, sha256, event_id) -> dict:
 	frappe.db.commit()
 	frappe.cache.incrby(kunci, 1)
 	frappe.cache.expire(kunci, DETIK_HARIAN)
-	utils.publish_spbe(jaga.spbe)
+	utils.publish_spbe(jaga.spbe, kejadian=dt == kejadian.DT)
 	return jawab("ok", jenis=jenis, **siapa)
 
 
@@ -3570,7 +3572,7 @@ def _check_foto() -> str:
 					"File", filters={"attached_to_doctype": INDUK, "attached_to_name": visit}, pluck="file_url"
 				)
 
-			utils.publish_spbe = terbit.append
+			utils.publish_spbe = lambda s, kejadian=False: terbit.append("kejadian" if kejadian else s)
 			with (
 				konfig_uji(bpt_mode="sumber", bpt_perangkat_gerbang=g),
 				perangkat._gerbang_uji(g),
@@ -3669,6 +3671,11 @@ def _check_foto() -> str:
 				frappe.cache.delete(_kunci_batas(email, "foto"))
 				cctv_isi, plat_isi = webp(), webp()
 				assert kode(kirim(None, "cctv", cctv_isi, event=ea)) == ("ok", None)
+				assert terbit.pop() == "kejadian", terbit
+				# each kind has its own call limit
+				with konfig_uji(bpt_spbe_batas_foto=1, bpt_spbe_batas_foto_kejadian=1):
+					perangkat._harus(lambda: kirim(None, "cctv", asli, event=ea), frappe.RateLimitExceededError, "Ditolak.")
+					assert kode(kirim(va, "masuk", asli)) == ("sudah", None), "event photos ate the visits' calls"
 				assert kode(kirim(None, "cctv", webp(), event=ea)) == ("sudah", None)
 				assert kode(kirim(None, "plat", plat_isi, event=ea)) == ("ok", None)
 				ada = berkas_kejadian()
