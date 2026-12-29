@@ -2,7 +2,7 @@
 
 Bench only, never whitelisted; the skill `/bersihkan-spbe` runs it together with the PC's own wipe. Deleted: the SPBE's
 documents (with their edit history), visits (with their steps), transactions, overrides, nonconformities, barrier
-events and its stock book. Kept: the SPBE gate row, its Plant Floor, accounts, PCs and their update history, the MOR's
+events, its gate events (with their photos) and its stock book. Kept: the SPBE gate row, its Plant Floor, accounts, PCs and their update history, the MOR's
 masters (companies, vehicles, crews) and RFID tags. Every delete goes through the document API, so mode sumber logs it
 for the on-prem copy and Frappe keeps a Deleted Document row (`spbe._tulis` answers a late copy of a deleted row `sudah`).
 
@@ -16,6 +16,7 @@ from bpt.replikasi import mode
 
 # deletion order: Riwayat Dokumen SPBE links its Dokumen SPBE, nothing else links across these
 DATA = (
+	"Kejadian Gate SPBE",
 	"Mutasi Stok SPBE",
 	"Event Palang SPBE",
 	"Ketidaksesuaian SPBE",
@@ -55,7 +56,7 @@ def _hapus(kode: str) -> dict:
 	for dt, nama in (("Riwayat Dokumen SPBE", _riwayat(kode)), *((dt, _nama(dt, kode)) for dt in DATA)):
 		for n in nama:
 			doc = frappe.get_doc(dt, n)
-			doc.flags.bpt_riwayat = doc.flags.bpt_stok = True  # the two system-only DocTypes' own delete flags
+			doc.flags.bpt_riwayat = doc.flags.bpt_stok = doc.flags.bpt_kejadian = True  # system-only DocTypes' delete flags
 			doc.delete(ignore_permissions=True)
 		hasil[dt] = len(nama)
 	from bpt import spbe

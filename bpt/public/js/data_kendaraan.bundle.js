@@ -354,7 +354,7 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 	const hapus = alatHapus({
 		judul: isi.find(".judul-tab"),
 		pesan: (_, nama) =>
-			`${nama.length} kunjungan akan dihapus dari BPT Auto, beserta catatan stok, penahanan, ketidaksesuaian dan palangnya. Catatan di tablet gate tidak ikut terhapus.`,
+			`${nama.length} kunjungan akan dihapus dari BPT Auto, beserta catatan stok, penahanan, ketidaksesuaian dan palangnya. Kejadian gate-nya tetap disimpan sebagai bukti truk lewat. Catatan di tablet gate tidak ikut terhapus.`,
 		sesudah: muat,
 	});
 	const segar = (e) => e && e.spbe === pilih && tampak && muat();

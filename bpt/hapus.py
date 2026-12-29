@@ -7,8 +7,9 @@ Four ways, by what the site PC still holds:
   the PCs that pulled it take it off the tablet at their next pull. A hard delete would leave it valid at the gate.
   A company takes its vehicles and crews of the same MOR along; a vehicle's active tags are retired, so a sticker can be registered again.
 - a visit is really deleted (Deleted Document keeps a copy) with its stock, override, nonconformity and barrier rows;
-  `spbe._tulis` answers a PC's later copy `sudah`, so it never comes back.
-- a whole SPBE (`spbe`): its PCs, gate data and row, after typing its code; refused while one of its PCs is alive. The
+  `spbe._tulis` answers a PC's later copy `sudah`, so it never comes back. Its gate events (Kejadian Gate) stay,
+  without the visit: they prove a vehicle passed.
+- a whole SPBE (`spbe`): its PCs, gate data (gate events and their photos included) and row, after typing its code; refused while one of its PCs is alive. The
   masters its gate made go for good, except what other gates of the MOR hold or use: those become the MOR's.
 - an SPBE's site (`lokasi`, Abel 2026-12-27): its Plant Floor and stations, with the whole SPBE above. Its accounts are
   switched off, never deleted. A PT with no other site goes too, so its name can be registered again.
@@ -20,7 +21,7 @@ import json
 import frappe
 from frappe.utils import now_datetime
 
-from bpt import bengkel, bersihkan_spbe, master_spbe, peran, perangkat, replikasi, utils
+from bpt import bengkel, bersihkan_spbe, kejadian, master_spbe, peran, perangkat, replikasi, utils
 from bpt import spbe as spbe_mod
 from bpt.replikasi import akun
 
@@ -98,6 +99,7 @@ def _kunjungan(name: str) -> dict:
 		for n in frappe.get_all(dt, {"spbe": k.spbe, **saring}, pluck="name"):
 			frappe.delete_doc(dt, n, ignore_permissions=True, flags={"bpt_stok": True})
 	frappe.delete_doc("Kunjungan SPBE", name, ignore_permissions=True)
+	frappe.db.set_value(kejadian.DT, {"spbe": k.spbe, "visit_id": name}, "visit_id", None)
 	utils.publish_spbe(k.spbe)
 	return {"kunjungan": 1}
 

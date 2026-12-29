@@ -15,7 +15,7 @@ Claude prepares the commands and reads the output.
 
 | Where | Deleted | Kept |
 | --- | --- | --- |
-| Cloud (`bpt/bersihkan_spbe.py`) | Dokumen SPBE and their Riwayat Dokumen SPBE, Kunjungan SPBE (with Langkah Kunjungan), Transaksi, Override, Ketidaksesuaian, Event Palang SPBE, Mutasi Stok SPBE of that SPBE | the SPBE gate row, Plant Floor, accounts, Perangkat Lokasi, Riwayat Pembaruan PC, Perusahaan/Kendaraan/Awak SPBE, Tag RFID SPBE |
+| Cloud (`bpt/bersihkan_spbe.py`) | Dokumen SPBE and their Riwayat Dokumen SPBE, Kunjungan SPBE (with Langkah Kunjungan), Transaksi, Override, Ketidaksesuaian, Event Palang SPBE, Kejadian Gate SPBE (with their photos), Mutasi Stok SPBE of that SPBE | the SPBE gate row, Plant Floor, accounts, Perangkat Lokasi, Riwayat Pembaruan PC, Perusahaan/Kendaraan/Awak SPBE, Tag RFID SPBE |
 | PC SPBE, database `spbe_edge` | `documents`, `document_edits`, `attempts`, `visits`, `gate_events`, `checklists`, `overrides`, `nonconformities`, `unloading_params`, `qc_samplings`, `transactions`, `outbox`, `device_heartbeats` | `face_templates` (faces exist only on the PC), `rfid_tags`, `companies`, `vehicles`, `crews`, `users`, `roles`, settings and device tables, `sync_state`, `audit_akses` |
 | PC SPBE, files | `/var/lib/spbe-gate/data/frames/` (pass photos), `signatures/` if present | everything else, certificates, the app |
 | PC SPBE, agen-lokasi `/var/lib/perta-pas/antrian.sqlite` | unsent rows of `antrian`, all of `karantina` | `kursor` (the SPA/LO and master pull cursors), sent rows |

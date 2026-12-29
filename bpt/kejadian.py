@@ -22,6 +22,9 @@ BATAS_HARIAN = 5000  # new rows per SPBE per day (site config `bpt_spbe_harian_k
 DATA_MAKS = 4096
 REVISI_MAKS = 2147483647  # the Int column
 POTONG = 50  # items per commit
+SIMPAN_HARI = 365  # an event's age limit, by its `at`
+FOTO_HARI = 90  # its photos'
+BATAS_BERSIH = 5000  # rows a run of `bersihkan`
 KUNCI_ITEM = frozenset(("id", "revision", "code", "at", "until", "lane", "visit_id", "data"))
 DIKENAL = frozenset(
 	("TAG", "PLATE", "FACE", "LOOP", "BARRIER", "HOLD", "TAILGATE", "DEVICE", "PASSAGE", "SYSTEM")
@@ -133,10 +136,14 @@ def _simpan(jaga: frappe._dict, d: dict, mor: str, penuh: bool) -> tuple[str, st
 			return "sudah", None
 		# a locking read too: the snapshot's copy may predate a photo `unggah_foto` committed, and save() would blank it
 		doc = frappe.get_doc(DT, nama, for_update=True)
+	elif spbe._terhapus(DT, nama):
+		return "sudah", None  # deleted on the cloud (bpt.hapus, bersihkan_spbe): the PC's copy must not bring it back
 	elif penuh:
 		return "tunda", "batas-harian"
 	else:
 		doc = frappe.new_doc(DT)
+	if d.get("visit_id") and spbe._terhapus("Kunjungan SPBE", d["visit_id"]):
+		d["visit_id"] = None  # `hapus` unlinked it; a later revision must not link a visit that is gone
 	doc.update({**d, **_truk(mor, d["plate"]), "spbe": jaga.spbe, "received_at": frappe.utils.now_datetime()})
 	doc.flags.bpt_kejadian = True
 	if ada:
@@ -229,6 +236,46 @@ def proses(jaga: frappe._dict, items: list) -> list[dict]:
 		ms=round((time.monotonic() - mulai) * 1000),
 	)
 	return hasil
+
+
+def bersihkan() -> dict:
+	"""Daily (hooks): an event older than a year goes with its photos, photos older than 90 days go alone, both by
+	the event's `at`. In bulk and without Deleted Document: the PC keeps 90 days, so none of it comes back.
+	Answers {"foto": files, "baris": events}."""
+	hasil = {"foto": 0, "baris": 0}
+	if replikasi.mode() not in ("tunggal", "sumber"):
+		return hasil
+	kini = frappe.utils.now_datetime()
+	batas, batas_foto = kini - timedelta(days=SIMPAN_HARI), kini - timedelta(days=FOTO_HARI)
+	# shortcut: BATAS_BERSIH rows a day across all SPBEs; loop here once more than that age out in a day
+	tua = frappe.get_all(DT, {"at": ("<", batas)}, pluck="name", order_by="at", limit=BATAS_BERSIH)
+	berfoto = []
+	if sisa := BATAS_BERSIH - len(tua):  # limit 0 would mean no limit
+		berfoto = frappe.get_all(
+			DT,
+			filters=[["at", "<", batas_foto], ["at", ">=", batas]],
+			or_filters={"foto_cctv": ("is", "set"), "foto_plat": ("is", "set")},
+			pluck="name",
+			order_by="at",
+			limit=sisa,
+		)
+	semua = tua + berfoto
+	if not semua:
+		return hasil
+	# a fresh snapshot, then the rows locked (by name: `unggah_foto` takes the same lock), so no photo lands unseen
+	frappe.db.commit()
+	frappe.db.sql(f"select name from `tab{DT}` where name in %s for update", (semua,))
+	berkas = frappe.get_all("File", {"attached_to_doctype": DT, "attached_to_name": ("in", semua)}, ["*"])
+	if berkas:
+		frappe.db.delete("File", {"name": ("in", [f.name for f in berkas])})
+		for f in berkas:
+			# Frappe's own: the file stays while another File row holds the same content (a visit's, another SPBE's)
+			frappe.db.after_commit.add(frappe.get_doc({**f, "doctype": "File"})._delete_file_on_disk)
+	if berfoto:
+		frappe.db.set_value(DT, {"name": ("in", berfoto)}, {"foto_cctv": None, "foto_plat": None}, update_modified=False)
+	if tua:
+		frappe.db.delete(DT, {"name": ("in", tua)})
+	return {"foto": len(berkas), "baris": len(tua)}
 
 
 # untyped parameters, as spbe.kirim: Frappe's type check must never answer first
@@ -616,3 +663,129 @@ def _uji_terima(akun: list):
 		assert proses(ja, [satu]) == [{"id": ID1, "hasil": "tunda", "alasan": "bentrok"}]
 	finally:
 		_satu = asli
+
+
+def _check_umur():
+	"""`bench --site bpt.localhost execute bpt.kejadian._check_umur`: the age limits, and that a deleted event or visit
+	does not come back with the PC's next send. Rolled back; the files removed from disk."""
+	import os
+	import uuid
+	from unittest.mock import patch
+
+	from bpt import hapus, perangkat
+
+	perangkat._boleh_cek(frappe.local.site, frappe.conf)
+	sebelum = {t: frappe.db.count(t) for t in (*TABEL_UJI, "File", "Deleted Document")}
+	jalur, uji = [], []
+	try:
+		with perangkat._tanpa_commit(), patch.object(utils, "publish_spbe", lambda *a: None):
+			assert bersihkan() is not None  # whatever this bench already holds goes first (rolled back with the rest)
+			frappe.db.after_commit.reset()
+			frappe.get_doc({"doctype": "SPBE", "kode": "CEK-KU", "nama": "CEK-KU", "mor": "MOR 3"}).db_insert()
+			kunjungan = frappe.get_doc(
+				{"doctype": "Kunjungan SPBE", "name": str(uuid.uuid4()), "spbe": "CEK-KU", "state": "COMPLETED"}
+			)
+			kunjungan.db_insert()
+
+			def berkas(dt, nama, field, isi):
+				f = frappe.get_doc(
+					{
+						"doctype": "File",
+						"file_name": f"cek-umur-{secrets.token_hex(6)}.webp",
+						"is_private": 1,
+						"attached_to_doctype": dt,
+						"attached_to_name": nama,
+						"attached_to_field": field,
+						"content": isi,
+					}
+				).insert(ignore_permissions=True)
+				jalur.append(f.get_full_path())
+				return f
+
+			def kejadian(hari, foto=("cctv", "plat")):
+				doc = frappe.new_doc(DT)
+				at = frappe.utils.add_days(frappe.utils.now_datetime(), -hari)
+				doc.update({"spbe": "CEK-KU", "code": "PASSAGE", "at": at, "revision": 1})
+				doc.flags.bpt_kejadian = True
+				doc.insert(ignore_permissions=True, set_name=str(uuid.uuid4()))
+				uji.append(doc.name)
+				berkasnya = []
+				for k in foto:
+					f = berkas(DT, doc.name, f"foto_{k}", os.urandom(64))
+					doc.db_set(f"foto_{k}", f.file_url, update_modified=False)
+					berkasnya.append(f)
+				return doc.name, berkasnya
+
+			def setelah_commit():
+				# only this check's files: the rest of the bench's come back with the rollback
+				for f in list(frappe.db.after_commit._functions):
+					if getattr(getattr(f, "__self__", None), "attached_to_name", None) in uji:
+						f()
+				frappe.db.after_commit.reset()
+
+			tahun, f_tahun = kejadian(366)
+			lama, f_lama = kejadian(91)
+			baru, f_baru = kejadian(89)
+			# the same picture on a visit: Frappe keeps one file on disk for both rows, and the visit's must stay
+			isi = os.urandom(64)
+			bagi, _ = kejadian(92, foto=())
+			f_bagi = berkas(DT, bagi, "foto_cctv", isi)
+			frappe.get_doc(DT, bagi).db_set("foto_cctv", f_bagi.file_url, update_modified=False)
+			f_visit = berkas("Kunjungan SPBE", kunjungan.name, "foto_masuk", isi)
+
+			with patch.object(replikasi, "mode", return_value="salinan"):
+				assert bersihkan() == {"foto": 0, "baris": 0}
+			assert bersihkan() == {"foto": 5, "baris": 1}
+			assert all(os.path.exists(j) for j in jalur), "a file left the disk before the commit"
+			setelah_commit()
+
+			assert not frappe.db.exists(DT, tahun)
+			assert not frappe.db.exists("Deleted Document", {"deleted_name": tahun})
+			assert frappe.db.get_value(DT, lama, ["foto_cctv", "foto_plat"]) == (None, None)
+			for f in (*f_tahun, *f_lama, f_bagi):
+				assert not frappe.db.exists("File", f.name), f.name
+			for f in (*f_tahun, *f_lama):
+				assert not os.path.exists(f.get_full_path()), f.name
+			assert frappe.db.exists("File", f_visit.name) and os.path.exists(f_visit.get_full_path())
+			assert all(frappe.db.get_value(DT, baru, ["foto_cctv", "foto_plat"]))
+			assert all(os.path.exists(f.get_full_path()) and frappe.db.exists("File", f.name) for f in f_baru)
+			assert bersihkan() == {"foto": 0, "baris": 0}
+
+			# one limit a run, the rest the next day
+			kejadian(400, foto=())
+			kejadian(100, foto=("cctv",))
+			with patch(f"{__name__}.BATAS_BERSIH", 1):
+				assert bersihkan() == {"foto": 0, "baris": 1}
+				assert bersihkan() == {"foto": 1, "baris": 0}
+			setelah_commit()
+
+			# deleting a visit keeps its events (a vehicle passed), without the visit; a later revision stays unlinked
+			jaga = frappe._dict(spbe="CEK-KU")
+			item = {
+				"id": str(uuid.uuid4()),
+				"revision": 1,
+				"code": "TAILGATE",
+				"at": frappe.utils.now_datetime().astimezone().isoformat(),
+				"visit_id": kunjungan.name,
+				"data": {},
+			}
+			assert _simpan(jaga, periksa(item), "MOR 3", False) == ("baru", None)
+			hapus._kunjungan(kunjungan.name)
+			assert frappe.db.get_value(DT, item["id"], ["spbe", "visit_id"]) == ("CEK-KU", None)
+			assert _simpan(jaga, periksa({**item, "revision": 2}), "MOR 3", False) == ("diperbarui", None)
+			assert not frappe.db.get_value(DT, item["id"], "visit_id"), "a deleted visit came back on its event"
+
+			# an event deleted through the document API does not come back with the PC's next send
+			doc = frappe.get_doc(DT, item["id"])
+			doc.flags.bpt_kejadian = True
+			doc.delete(ignore_permissions=True)
+			assert _simpan(jaga, periksa({**item, "revision": 3}), "MOR 3", False) == ("sudah", None)
+			assert not frappe.db.exists(DT, item["id"])
+	finally:
+		frappe.db.rollback()
+		for j in jalur:
+			if os.path.exists(j):
+				os.remove(j)
+	sesudah = {t: frappe.db.count(t) for t in sebelum}
+	assert sesudah == sebelum, f"row counts changed: {sebelum} -> {sesudah}"
+	return "ok"
