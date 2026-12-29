@@ -13,6 +13,7 @@ import secrets
 import time
 from datetime import timedelta
 from functools import partial
+from itertools import accumulate, pairwise
 
 import frappe
 from frappe.utils import cint, getdate
@@ -48,7 +49,8 @@ KOLOM = {"process": "process_state"}
 DARI_DATA = (*(KOLOM.get(k, k) for k in PILIHAN), "reason", "allowed", "plate", "tag_plate")
 HARI_MAKS = 92  # days of a list or a report
 PER = (10, 25, 50, 100)  # rows a page
-SEKITAR_MAKS = 100  # events around one
+SEKITAR_MAKS = 100  # events around one, per stretch of time
+CARI_MIN = 2  # characters of a search, spaces aside
 FOTO = ("foto_cctv", "foto_plat")
 KOLOM_BARIS = (
 	*(
@@ -66,6 +68,28 @@ KOLOM_BARIS = (
 )
 # what being away leaves a passing unseen: the edge itself (EDGE_GAP), then DEVICE kinds (`data.device` "<kind>:<code>")
 ALAT = {"edge": "Aplikasi gate", "io": "Alat palang dan loop", "anpr": "Kamera plat"}
+# the screen's words, sent to the page as `label` and used by the Excel/PDF: the only copy
+SEBAB = {
+	"EDGE_GAP": "aplikasi gate sedang mati",
+	"TURNED_BACK": "mungkin putar balik",
+	"CLOSE_BEHIND": "terlalu dekat dengan truk sebelumnya",
+	"PLATE_DIFFERS": "plat beda dengan data proses",
+	"CAMERA_ONLY": "baru terlihat kamera saja",
+	"RAISE_UNCONFIRMED": "palang tidak menjawab",
+	"ARM_MAY_BE_UP": "palang mungkin masih terbuka dari sebelumnya",
+}
+LABEL = {
+	"process": {"YES": "Lewat proses", "NO": "Tanpa proses", "UNKNOWN": "Belum pasti"},
+	"opened_by": {
+		"PASS": "Otomatis dari proses",
+		"HAND": "Tombol di tablet",
+		"EMERGENCY": "Palang Darurat",
+		"NOT_APP": "Bukan dari aplikasi",
+		"UNKNOWN": "Tidak pasti",
+	},
+	"direction": {"IN": "Masuk", "OUT": "Keluar", "": "Arah tidak diketahui"},
+	"reason": SEBAB,
+}
 
 
 def pastikan() -> None:
@@ -214,6 +238,11 @@ def _kunci_harian(kode: str) -> str:
 	return frappe.cache.make_key(f"bpt_kejadian_harian:{kode}:{frappe.utils.today()}")
 
 
+def _versi(kode: str) -> str:
+	"""The report's cache version of an SPBE (`ingatan.versi`)."""
+	return f"kejadian:{kode}"
+
+
 def _potong(jaga: frappe._dict, items: list, mor: str, maks: int) -> list[dict]:
 	"""`POTONG` items and one commit, tried again whole after a deadlock (it rolled every one of them back)."""
 	kunci = _kunci_harian(jaga.spbe)
@@ -226,6 +255,8 @@ def _potong(jaga: frappe._dict, items: list, mor: str, maks: int) -> list[dict]:
 				baru += hasil[-1]["hasil"] == "baru"
 			# per chunk, so a later chunk that raises cannot silence rows already committed
 			if any(h["hasil"] in ("baru", "diperbarui") for h in hasil):
+				# at the commit too, and first: the refetch it asks for reads the new figures
+				frappe.db.after_commit.add(lambda: ingatan.naikkan(_versi(jaga.spbe)))
 				utils.publish_spbe(jaga.spbe)  # sent at the commit
 			frappe.db.commit()
 		except frappe.QueryDeadlockError:
@@ -396,7 +427,14 @@ def _daftar(spbe, dari, sampai, saring: dict, cari, urut, turun, mulai, per, kol
 	this list has, which are also its extra sort keys."""
 	daftar, pilih = _pilih(spbe)
 	dari, sampai = _rentang(dari, sampai)
-	hasil = {"baris": [], "total": 0, "spbe": daftar, "dari": str(dari), "sampai": str(sampai)}
+	hasil = {
+		"baris": [],
+		"total": 0,
+		"spbe": daftar,
+		"dari": str(dari),
+		"sampai": str(sampai),
+		"label": LABEL,
+	}
 	if not pilih:
 		return hasil
 	filters = [
@@ -406,7 +444,7 @@ def _daftar(spbe, dari, sampai, saring: dict, cari, urut, turun, mulai, per, kol
 		*([k, "=", v] for k, v in saring.items() if v),
 	]
 	atau = None
-	if kunci := _rapat(cari):
+	if len(kunci := _rapat(cari)) >= CARI_MIN:
 		atau = []
 		for k in ("plate", "tag_plate", "company_name"):
 			ada = frappe.get_list(
@@ -465,14 +503,15 @@ def semua(
 
 @frappe.whitelist(methods=["GET"])
 def rinci(id: str) -> dict:
-	"""One event, its photos and its visit's (`foto` empty without the CCTV right), and the SPBE's events around it."""
+	"""One event, its photos and its visit's (`foto` empty without the CCTV right), and the SPBE's events around it: from
+	2 minutes before to 2 after, of a long event (over 4 minutes) its two ends only. `terpotong`: some were left out."""
 	_pilih(None)
 	kolom = [k for k in KOLOM_BARIS if k not in FOTO]
 	ada = isinstance(id, str) and frappe.get_list(
 		DT, filters=[["name", "=", id]], fields=[*kolom, "spbe", *FOTO], limit_page_length=1
 	)
 	if not ada:
-		return {"kejadian": None, "foto": {}, "sekitar": []}
+		return {"kejadian": None, "foto": {}, "sekitar": [], "terpotong": False, "label": LABEL}
 	r = ada[0]
 	gambar, foto = {k: r.pop(k, None) for k in FOTO}, {}
 	if cctv.boleh_lihat(r.spbe):
@@ -489,36 +528,54 @@ def rinci(id: str) -> dict:
 			"kunjungan_masuk": k.get("foto_masuk"),
 			"kunjungan_keluar": k.get("foto_keluar"),
 		}
-	jeda = timedelta(minutes=2)
-	sekitar = frappe.get_list(
-		DT,
-		filters=[
-			["spbe", "=", r.spbe],
-			["at", ">=", r.at - jeda],
-			["at", "<=", (r.until or r.at) + jeda],
-			["name", "!=", r.id],
-		],
-		fields=kolom,
-		order_by="at asc, name asc",
-		limit_page_length=SEKITAR_MAKS,
-	)
+	jeda, akhir = timedelta(minutes=2), max(r.until or r.at, r.at)
+	panjang = akhir - r.at > 2 * jeda
+
+	def di(*waktu, maks):
+		return frappe.get_list(
+			DT,
+			filters=[["spbe", "=", r.spbe], ["name", "!=", r.id], *(["at", *w] for w in waktu)],
+			fields=kolom,
+			order_by="at asc, name asc",
+			limit_page_length=maks,
+		)
+
+	ujung = ((r.at - jeda, r.at), (akhir, akhir + jeda)) if panjang else ((r.at - jeda, akhir + jeda),)
+	sekitar, terpotong = [], bool(panjang and di((">", r.at), ("<", akhir), maks=1))
+	for a, b in ujung:
+		ada = di((">=", a), ("<=", b), maks=SEKITAR_MAKS + 1)
+		terpotong |= len(ada) > SEKITAR_MAKS
+		sekitar += ada[:SEKITAR_MAKS]
 	urai = lambda x: {**x, "data": json.loads(x.data or "{}")}  # noqa: E731
-	return {"kejadian": urai(r), "foto": foto, "sekitar": [urai(x) for x in sekitar]}
+	return {
+		"kejadian": urai(r),
+		"foto": foto,
+		"sekitar": [urai(x) for x in sekitar],
+		"terpotong": terpotong,
+		"label": LABEL,
+	}
 
 
 @frappe.whitelist(methods=["GET"])
 def laporan(spbe: str | None = None, dari: str | None = None, sampai: str | None = None) -> dict:
 	"""The report's figures for one SPBE, cached per SPBE and dates (bpt/ingatan.py) once the scope is judged: they hold
-	no photo, so every reader of the SPBE shares one answer for a minute."""
+	no photo, so every reader of the SPBE shares one answer, until an event is stored (`_versi`) or for a minute. What
+	depends on the clock and on the PC's last report is worked out on every call (`_lengkapi`)."""
 	pilih = _pilih(spbe)[1]
 	dari, sampai = _rentang(dari, sampai)
 	if not pilih:
 		return _hitung(None, dari, sampai)  # `spbe = NULL` matches nothing: the same shape, all zero
-	return ingatan.ingat("kejadian", [pilih, dari, sampai], lambda: _hitung(pilih, dari, sampai))
+	bagian = [pilih, ingatan.versi(_versi(pilih)), dari, sampai]
+	return _lengkapi(ingatan.ingat("kejadian", bagian, lambda: _angka(pilih, dari, sampai)), dari, sampai)
 
 
 def _hitung(spbe: str | None, dari, sampai) -> dict:
-	"""`laporan`'s answer. The caller has judged the scope: the SQL below holds only `spbe`."""
+	"""`laporan`'s answer without the cache; the caller has judged the scope."""
+	return _lengkapi(_angka(spbe, dari, sampai), dari, sampai)
+
+
+def _angka(spbe: str | None, dari, sampai) -> dict:
+	"""The figures the events alone decide, and the outages (`putus`) for `_lengkapi`. The SQL holds only `spbe`."""
 	awal = frappe.utils.get_datetime(f"{dari} 00:00:00")
 	lama = timedelta(days=(sampai - dari).days + 1)
 	v = {"spbe": spbe, "awal": awal, "akhir": awal + lama}
@@ -541,21 +598,20 @@ def _hitung(spbe: str | None, dari, sampai) -> dict:
 
 	tiga = lambda r: {k: cint(r.get(k)) for k in ("proses", "tanpa", "belum")}  # noqa: E731
 	per_jam = dari == sampai
-	lebar, n = (timedelta(hours=1), 24) if per_jam else (timedelta(days=1), lama.days)
+	n = 24 if per_jam else lama.days
 	ember = {
 		cint(r.i): r
 		for r in baca(
 			f"{'hour(`at`)' if per_jam else 'datediff(`at`, %(awal)s)'} i, {PROSES}", ekor="group by i"
 		)
 	}
-	buta, buta_ember, alat = _buta(v, lebar, n)
 	cara = {r.k: r.n for r in baca("opened_by k, count(*) n", TANPA, "group by opened_by")}
 	jam = {r.k: r.n for r in baca("hour(`at`) k, count(*) n", TANPA, "group by k")}
 	arah = {r.k: r for r in baca(f"ifnull(direction, '') k, {PROSES}", ekor="group by k")}
 	hasil_kartu = kartu(v)
 	teratas = baca(
 		# the company of the plate's newest row that has one: a datetime(6) prints as 26 characters
-		"plate, substr(max(concat(`at`, company_name)), 27) company_name, max(ifnull(vehicle_id, '') != '') terdaftar,"
+		"plate, substr(max(concat(`at`, nullif(company_name, ''))), 27) company_name, max(ifnull(vehicle_id, '') != '') terdaftar,"
 		" count(*) n, max(`at`) terakhir",
 		f"{TANPA} and plate != ''",
 		"group by plate order by n desc, terakhir desc, plate limit 20",
@@ -571,7 +627,6 @@ def _hitung(spbe: str | None, dari, sampai) -> dict:
 			{
 				"label": f"{i:02d}.00" if per_jam else str(dari + timedelta(days=i)),
 				**tiga(ember.get(i, {})),
-				"buta": buta_ember[i],
 			}
 			for i in range(n)
 		],
@@ -585,45 +640,69 @@ def _hitung(spbe: str | None, dari, sampai) -> dict:
 		),
 		"teratas": [{**t, "terdaftar": bool(t.terdaftar)} for t in teratas],
 		"tanpa_plat": baca("count(*) n", f"{TANPA} and ifnull(plate, '') = ''")[0].n,
-		"buta_menit": buta,
-		"buta": alat,
+		"putus": _putus(v),
 	}
 
 
-def _buta(v: dict, lebar: timedelta, n: int) -> tuple[int, list, list]:
-	"""(minutes of the range in which nobody was looking, the same per bucket, per kind in `ALAT`): the union of the
-	outages, clipped to the range and to now. An outage may have begun before the range; one without an end is open.
+def _putus(v: dict) -> dict:
+	"""{kind in `ALAT`: its outages in the range, merged}. One may have begun before the range; one without an end is
+	open and runs to the range's end here, to now in `_lengkapi`.
 	shortcut: reads all of an SPBE's DEVICE and SYSTEM rows up to the range's end (a year kept), an index on `until`
 	when an unsteady device makes that slow."""
-	batas = min(v["akhir"], frappe.utils.now_datetime())
 	per_alat = {}
 	for r in frappe.db.sql(
 		f"""select `at`, `until`, if(code = 'SYSTEM', if(json_value(data, '$.what') = 'EDGE_GAP', 'edge', ''),
 			substring_index(json_value(data, '$.device'), ':', 1)) alat
 		from `tab{DT}` where spbe = %(spbe)s and code in ('DEVICE', 'SYSTEM') and `at` < %(akhir)s
-			and (`until` is null or `until` > %(awal)s) order by `at`""",
+			and (`until` is null or `until` > %(awal)s)""",
 		v,
 		as_dict=True,
 	):
-		a, b = max(r.at, v["awal"]), min(r.until or batas, batas)
+		a, b = max(r.at, v["awal"]), min(r.until or v["akhir"], v["akhir"])
 		if r.alat in ALAT and a < b:
 			per_alat.setdefault(r.alat, []).append((a, b))
-	menit = lambda d: round(d.total_seconds() / 60)  # noqa: E731
-	total = lambda rentang: sum((b - a for a, b in rentang), timedelta())  # noqa: E731
-	ember = [timedelta()] * n
-	gabung = _gabung(x for rentang in per_alat.values() for x in rentang)
-	for a, b in gabung:
+	return {k: _gabung(x) for k, x in per_alat.items()}
+
+
+def _pc(spbe: str | None) -> dict | None:
+	"""The SPBE's PC SPBE by CCTV Gate's rule (`perangkat.MENIT_BASI`): its last report, and whether it went quiet."""
+	p = spbe and cctv._pc([spbe]).get(spbe)
+	return {"lapor": p["terakhir"], "basi": p["status"] != "online"} if p else None
+
+
+def _lengkapi(d: dict, dari, sampai) -> dict:
+	"""`_angka` with what is true only now: the PC's state, and the minutes in which nobody was looking (the union of the
+	outages, clipped to now), in all, per bucket and per kind. A PC gone quiet has not sent its own EDGE_GAP yet, so in
+	a range that holds today the time since its last report counts as the gate application being away."""
+	kini = frappe.utils.now_datetime()
+	awal = frappe.utils.get_datetime(f"{dari} 00:00:00")
+	batas = min(awal + timedelta(days=(sampai - dari).days + 1), kini)
+	pc, putus = _pc(d["spbe"]), dict(d["putus"])
+	if pc and pc["basi"] and pc["lapor"] and dari <= kini.date() <= sampai:
+		diam = max(frappe.utils.get_datetime(pc["lapor"]), awal)
+		putus["edge"] = _gabung([*putus.get("edge", []), (diam, batas)])
+	putus = {k: [(a, min(b, batas)) for a, b in x if a < batas] for k, x in putus.items()}
+	lebar = timedelta(hours=1) if d["per"] == "jam" else timedelta(days=1)
+	ember = [timedelta()] * len(d["deret"])
+	for a, b in _gabung(x for rentang in putus.values() for x in rentang):
 		while a < b:
-			i = (a - v["awal"]) // lebar
-			ujung = min(b, v["awal"] + (i + 1) * lebar)
+			i = (a - awal) // lebar
+			ujung = min(b, awal + (i + 1) * lebar)
 			ember[i] += ujung - a
 			a = ujung
-	alat = [
-		{"alat": nama, "menit": menit(total(_gabung(per_alat[k])))}
-		for k, nama in ALAT.items()
-		if k in per_alat
-	]
-	return menit(total(gabung)), [menit(d) for d in ember], alat
+	menit = lambda t: round(t.total_seconds() / 60)  # noqa: E731
+	jumlah = lambda x: sum(x, timedelta())  # noqa: E731
+	# the running total is what is rounded, so the buckets add up to `buta_menit`
+	sampai_ember = [0, *(menit(t) for t in accumulate(ember))]
+	alat = [{"alat": nama, "menit": menit(jumlah(b - a for a, b in putus.get(k, [])))} for k, nama in ALAT.items()]
+	return {
+		**{k: v for k, v in d.items() if k != "putus"},
+		"deret": [{**r, "buta": b - a} for r, (a, b) in zip(d["deret"], pairwise(sampai_ember), strict=True)],
+		"buta_menit": sampai_ember[-1],
+		"buta": [x for x in alat if x["menit"]],
+		"pc": pc,
+		"label": LABEL,
+	}
 
 
 def _gabung(rentang) -> list:
@@ -693,7 +772,7 @@ def _check_terima():
 def _uji_terima(akun: list):
 	import uuid
 	from datetime import UTC, datetime
-	from unittest.mock import ANY
+	from unittest.mock import ANY, patch
 
 	from bpt import akun_pc, perangkat
 	from bpt.replikasi import konfig_uji
@@ -771,6 +850,13 @@ def _uji_terima(akun: list):
 		assert terbit == ["CEK-KA"], f"one publish per batch that stored something: {terbit}"
 	finally:
 		utils.publish_spbe = asli
+	# the report's cache version: raised once the commit is through, only when something was stored
+	naik = []
+	with patch.object(ingatan, "naikkan", naik.append), patch.object(utils, "publish_spbe", lambda *a: None):
+		frappe.db.after_commit.reset()
+		assert hasil([satu]) == ["sudah"] and hasil([{**satu, "id": uid()}]) == ["baru"] and not naik
+		frappe.db.after_commit.run()
+	assert naik == [_versi("CEK-KA")], naik
 	dua = {**satu, "revision": 2, "data": {**satu["data"], "plate": "D 8129 ZV", "plate_by": "camera"}}
 	assert hasil([dua]) == ["diperbarui"] and hasil([satu]) == ["sudah"]
 	assert frappe.db.get_value(DT, ID1, ["plate", "company_name", "vehicle_id"]) == (
@@ -1182,6 +1268,11 @@ def _uji_laporan():
 	def lewat_(at, proses, buka, **k):
 		return baris(at, process_state=proses, opened_by=buka, **k)
 
+	kini = lambda t: (  # noqa: E731
+		patch("frappe.utils.now_datetime", lambda: frappe.utils.get_datetime(t)),
+		patch.object(cctv, "now_datetime", lambda: frappe.utils.get_datetime(t)),
+	)
+
 	kunjungan = str(uuid.uuid4())
 	frappe.get_doc(
 		{
@@ -1201,6 +1292,10 @@ def _uji_laporan():
 	)  # fmt: skip
 	lewat_(f"{H} 23:59:59.500000", "NO", "NOT_APP", direction="OUT", plate="D 8129 ZV")
 	lewat_(f"{H} 13:00:00", "NO", "NOT_APP")
+	panjang = lewat_(
+		"2026-12-10 08:00:00", "YES", "PASS", until="2026-12-10 08:30:00", plate="D 5 LAMA", company_name="PT Lama"
+	)
+	dekat = [baris(f"2026-12-10 {j}", "LOOP") for j in ("07:57:59", "07:58:00", "08:31:59", "08:32:01")]
 	lewat_(f"{H} 14:00:00", "UNKNOWN", "UNKNOWN", reason="CLOSE_BEHIND")
 	lewat_("2026-12-27 10:00:00", "YES", "PASS", direction="IN", plate="D 1 A")  # the day before
 	lewat_(f"{H} 08:00:00", "NO", "HAND", spbe=B, plate="B 1 MOR", foto_cctv="/private/files/rahasia-b.webp")
@@ -1225,7 +1320,7 @@ def _uji_laporan():
 		return sql(q, *a, **k)
 
 	with patch.object(frappe.db, "sql", catat):
-		_hitung(C, *_rentang(H, H))
+		_angka(C, *_rentang(H, H))
 	pilihan = [(q, v) for q, v in dijalankan if isinstance(q, str) and q.lstrip().startswith("select")]
 	assert len(pilihan) >= 7, dijalankan
 	for q, v in pilihan:
@@ -1261,6 +1356,9 @@ def _uji_laporan():
 		{"alat": "Alat palang dan loop", "menit": 20},
 	], d["buta"]
 
+	assert d["pc"] is None, "no PC row"
+	assert d["label"] == LABEL and set(LABEL["reason"]) >= {"CLOSE_BEHIND"} and LABEL["opened_by"]["HAND"] == "Tombol di tablet"
+
 	w = laporan(A, H, "2026-12-21")  # reversed
 	assert (w["dari"], w["sampai"], w["per"], len(w["deret"])) == ("2026-12-21", H, "hari", 8)
 	assert [x["label"] for x in w["deret"]][-2:] == ["2026-12-27", H] and w["deret"][-1]["tanpa"] == 3
@@ -1287,6 +1385,19 @@ def _uji_laporan():
 	assert [x["buta"] for x in b["deret"]] == [1440, 920, 0] and b["buta_menit"] == 2360, b["deret"]
 	assert b["buta"] == [{"alat": "Kamera plat", "menit": 2360}], b["buta"]
 
+	# short outages: the buckets add up to the total, a kind of 0 minutes is left out; an empty company is no company
+	for j in range(3):
+		baris(f"2026-12-05 {j:02d}:30:00", "DEVICE", until=f"2026-12-05 {j:02d}:30:24", data={"device": "io:RELAY-1"})
+	baris("2026-12-05 09:00:00", "DEVICE", until="2026-12-05 09:00:20", data={"device": "anpr:IN-1"})
+	lewat_("2026-12-05 08:00:00", "NO", "HAND", plate="D 6 PT", company_name="PT Ada")
+	lewat_("2026-12-05 09:00:00", "NO", "HAND", plate="D 6 PT", company_name="")
+	r = laporan(A, "2026-12-05", "2026-12-05")
+	assert r["buta_menit"] == 2 == sum(x["buta"] for x in r["deret"]), r["deret"]
+	assert r["buta"] == [{"alat": "Alat palang dan loop", "menit": 1}], r["buta"]
+	assert r["teratas"][0]["company_name"] == "PT Ada", r["teratas"]
+
+	_uji_pc_basi(A, C, H, kini)
+
 	# the lists: every row of the filter counted, one page answered
 	l = lewat(A, H, H, per=10)
 	assert l["total"] == 6 == len(l["baris"]) and {"name": A, "nama_spbe": A, "mor": "MOR 3"} in l["spbe"]
@@ -1308,7 +1419,7 @@ def _uji_laporan():
 		and lewat(A, H, H, process="NO", opened_by="HAND")["total"] == 1
 	)
 	assert lewat(A, H, H, process="MAYBE")["total"] == 0
-	for cari, n in (("d8129zv", 3), ("D 8129", 3), ("pt uji", 1), ("%", 0), ("xx", 0), ("  ", 6)):
+	for cari, n in (("d8129zv", 3), ("D 8129", 3), ("pt uji", 1), ("%%", 0), ("xx", 0), ("  ", 6), ("d", 6), (" D ", 6)):
 		assert lewat(A, H, H, cari=cari)["total"] == n, (cari, lewat(A, H, H, cari=cari)["total"])
 	lewat_("2026-12-15 08:00:00", "YES", "PASS")
 	with patch.object(ingatan, "ingat", side_effect=AssertionError("the lists are not cached")):
@@ -1317,6 +1428,10 @@ def _uji_laporan():
 		h1, h2 = (lewat(A, "2026-12-20", "2026-12-20", per="10", mulai=m) for m in (0, "10"))
 	assert h1["total"] == h2["total"] == 11 and len(h1["baris"]) == 10 and len(h2["baris"]) == 1
 	assert len({r["id"] for r in h1["baris"] + h2["baris"]}) == 11, "a row on two pages"
+	for urut in ("at", "plate"):  # `plate` is empty on all of them, so only the name can order them
+		for turun in (1, 0):
+			urutan = [r["id"] for r in lewat(A, "2026-12-20", "2026-12-20", urut=urut, turun=turun)["baris"]]
+			assert urutan == sorted(urutan, reverse=bool(turun)), (urut, turun)
 	s = semua(A, H, H, per=50)
 	assert s["total"] == 14 and {"KODE_BARU", "DEVICE", "PASSAGE"} <= {r["code"] for r in s["baris"]}, s[
 		"total"
@@ -1330,13 +1445,26 @@ def _uji_laporan():
 		"cctv": "/private/files/rahasia-c.webp", "plat": "/private/files/rahasia-p.webp", "kunjungan_masuk": None, "kunjungan_keluar": None,
 	}, r["foto"]  # fmt: skip
 	assert [x["id"] for x in r["sekitar"]] == [satu], "2 minutes around it, its own SPBE's, not itself"
+	assert r["label"] == LABEL and r["terpotong"] is False
 	assert rinci(satu)["foto"]["kunjungan_masuk"] == "/private/files/m.webp"
+	frappe.db.savepoint("uji_dekat")
+	# a long event: its two ends, and the flag once something in between is left out
+	r = rinci(panjang)
+	assert [x["id"] for x in r["sekitar"]] == dekat[1:3] and not r["terpotong"], r["sekitar"]
+	baris("2026-12-10 08:15:00", "LOOP")
+	r = rinci(panjang)
+	assert [x["id"] for x in r["sekitar"]] == dekat[1:3] and r["terpotong"]
+	with patch(f"{__name__}.SEKITAR_MAKS", 1):
+		baris(f"{H} 08:00:30", "LOOP", spbe=A)
+		r = rinci(tanpa)
+		assert len(r["sekitar"]) == 1 and r["terpotong"]
+	frappe.db.rollback(save_point="uji_dekat")
 	# the CCTV rule by itself, for a reader whose permlevel would let the fields through
 	with patch.object(cctv, "boleh_lihat", return_value=False):
 		assert rinci(tanpa)["foto"] == {} and "rahasia" not in frappe.as_json(
 			[rinci(tanpa), lewat(A, H, H), semua(A, H, H)]
 		)
-	kosong_rinci = {"kejadian": None, "foto": {}, "sekitar": []}
+	kosong_rinci = {"kejadian": None, "foto": {}, "sekitar": [], "terpotong": False, "label": LABEL}
 	assert rinci("tidak-ada") == kosong_rinci
 
 	# the cache: keyed by the SPBE and the dates, after the scope check; nothing of a foreign SPBE reaches it
@@ -1344,6 +1472,12 @@ def _uji_laporan():
 	with patch.object(ingatan, "ingat", lambda nama, bagian, hitung: kunci.append(bagian) or hitung()):
 		laporan(A, H, H)
 		assert len(kunci) == 1 and kunci[0][0] == A and H in map(str, kunci[0]), kunci
+		try:
+			ingatan.naikkan(_versi(A))
+			laporan(A, H, H)
+			assert kunci[0] != kunci[1], "a stored event leaves the old answer in the cache"
+		finally:
+			frappe.cache.delete(frappe.cache.make_key(f"bpt:versi:{_versi(A)}"))
 
 		# who reads what
 		ujb = frappe.db.get_value("SPBE", U, ["plant_floor", "mor"], as_dict=True)
@@ -1438,6 +1572,7 @@ def _uji_laporan():
 	assert "files/" not in frappe.as_json(lap) and "NOT_APP" not in frappe.as_json(lap), (
 		"a photo or a raw code in the file"
 	)
+	assert bagian["Alasan belum pasti"]["baris"] == [["terlalu dekat dengan truk sebelumnya", 1]], bagian["Alasan belum pasti"]
 	_uji_berkas(lap)
 	for saring in (
 		{"spbe": A, "dari": "2026-12-01", "sampai": "2026-12-01"},
@@ -1457,6 +1592,45 @@ def _uji_laporan():
 		frappe.clear_messages()
 	else:
 		raise AssertionError("mor3 downloaded another MOR's report")
+
+
+def _uji_pc_basi(A: str, C: str, H: str, kini):
+	"""A PC SPBE gone quiet: blind since its last report when the range holds today, never read from the cache."""
+	def lap(spbe, dari=H, sampai=H, t=f"{H} 15:20:00"):
+		a, b = kini(t)
+		with a, b:
+			return laporan(spbe, dari, sampai)
+
+	assert lap(C)["pc"] is None and lap(C)["buta_menit"] == 0
+	frappe.db.savepoint("uji_pc")
+	cctv._pc_uji(C, "Aktif", f"{H} 15:16:00")
+	d = lap(C)
+	assert d["pc"] == {"lapor": f"{H} 15:16:00", "basi": False} and d["buta_menit"] == 0, d["pc"]
+	# the figures from the cache, the PC's silence as of now
+	simpan = {}
+	asli, ingatan.ingat = ingatan.ingat, lambda nama, bagian, hitung: simpan.setdefault(str(bagian), hitung())
+	try:
+		assert lap(C)["buta_menit"] == 0
+		d = lap(C, t=f"{H} 16:00:00")
+		assert d["pc"]["basi"] and d["buta_menit"] == 44 and len(simpan) == 1, (d["pc"], d["buta_menit"])
+	finally:
+		ingatan.ingat = asli
+	assert d["buta"] == [{"alat": "Aplikasi gate", "menit": 44}] and d["deret"][15]["buta"] == 44, d["buta"]
+	assert lap(C, "2026-12-27", "2026-12-27", f"{H} 16:00:00")["buta_menit"] == 0, "a past range"
+	# quiet since the day before: a range that ended then is left alone, one that holds today counts both days
+	frappe.db.rollback(save_point="uji_pc")
+	cctv._pc_uji(C, "Aktif", "2026-12-27 22:00:00")
+	assert lap(C, "2026-12-27", "2026-12-27")["buta_menit"] == 0
+	assert [x["buta"] for x in lap(C, "2026-12-27", "2026-12-29")["deret"]] == [120, 920, 0]
+	frappe.db.rollback(save_point="uji_pc")
+	cctv._pc_uji(C, "Aktif")
+	d = lap(C)
+	assert d["pc"] == {"lapor": None, "basi": True} and d["buta_menit"] == 0, "never reported: no time to count from"
+	# with an EDGE_GAP and a silent PC at once: the union
+	cctv._pc_uji(A, "Aktif", f"{H} 10:15:00")
+	d = lap(A)
+	assert d["buta_menit"] == 320 and d["buta"][0] == {"alat": "Aplikasi gate", "menit": 310}, d["buta"]
+	frappe.db.rollback(save_point="uji_pc")
 
 
 def _uji_berkas(lap: dict):

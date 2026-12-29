@@ -392,8 +392,7 @@ def kejadian_gate(s) -> dict:
 	k, periode = d["kartu"], _periode(dari, sampai)
 	if not k["total"] and not d["buta_menit"]:
 		raise ValueError(f"Tidak ada kendaraan lewat pada {periode}.")
-	CARA = {"HAND": "Tombol di tablet", "EMERGENCY": "Palang Darurat", "NOT_APP": "Bukan dari aplikasi", "UNKNOWN": "Tidak pasti"}
-	ARAH = {"IN": "Masuk", "OUT": "Keluar", "": "Arah tidak diketahui"}
+	CARA, ARAH = kejadian.LABEL["opened_by"], kejadian.LABEL["direction"]
 	tanpa = frappe.get_list(
 		kejadian.DT,
 		filters=[
@@ -403,7 +402,7 @@ def kejadian_gate(s) -> dict:
 		fields=["at", "plate", "tag_plate", "company_name", "vehicle_id", "direction", "opened_by"],
 		order_by="at asc, name asc", limit_page_length=MAKS_BARIS + 1,
 	)
-	per_jam, tiga = d["per"] == "jam", [("Lewat proses", "n"), ("Tanpa proses", "n"), ("Belum pasti", "n")]
+	per_jam, tiga = d["per"] == "jam", [(kejadian.LABEL["process"][x], "n") for x in ("YES", "NO", "UNKNOWN")]
 	nilai = lambda r: [r["proses"], r["tanpa"], r["belum"]]  # noqa: E731
 	ya = lambda x: "Ya" if x else "Tidak"  # noqa: E731
 	banding = lambda n: f"{angka(d['banding'][n])} di periode sebelumnya"  # noqa: E731
@@ -428,6 +427,7 @@ def kejadian_gate(s) -> dict:
 				"garis" if len(d["deret"]) > GRAFIK else "batang", [1, 2, 3], {4: d["buta_menit"]}),
 			_bagian("Cara palang dibuka (tanpa proses)", [("Cara", ""), ("Kendaraan", "n")], [[CARA[c], n] for c, n in d["cara"].items()], "", "batang", [1]) if k["tanpa"] else None,
 			_bagian("Jam rawan (tanpa proses)", [("Jam", ""), ("Kendaraan", "n")], [[f"{j:02d}.00", n] for j, n in enumerate(d["jam"])], "Seluruh periode dijumlahkan.", "batang", [1], grafik_saja=True) if k["tanpa"] else None,
+			_bagian("Alasan belum pasti", [("Alasan", ""), ("Kendaraan", "n")], [[kejadian.SEBAB.get(x["reason"], x["reason"]) or "tidak disebutkan", x["n"]] for x in d["sebab"]]),
 			_bagian("Masuk dan keluar", [("Arah", ""), *tiga], [[ARAH[a], *nilai(r)] for a, r in d["arah"].items()]),
 			_rinci("Paling sering tanpa proses", [("Plat", ""), ("Perusahaan", ""), ("Truk terdaftar", ""), ("Kali", "n"), ("Terakhir", "")],
 				[[t["plate"], t["company_name"], ya(t["terdaftar"]), t["n"], t["terakhir"]] for t in d["teratas"]], "Paling banyak 20 plat.", total=False),
