@@ -142,10 +142,15 @@ def _simpan(jaga: frappe._dict, d: dict, mor: str, penuh: bool) -> tuple[str, st
 	return "baru", None
 
 
+def _gema(k) -> str | None:
+	"""The item's id, echoed only when well-shaped."""
+	x = k.get("id") if type(k) is dict else None
+	return x if type(x) is str and spbe.POLA_ID.fullmatch(x) else None
+
+
 def _satu(jaga: frappe._dict, k, mor: str, depan, penuh: bool) -> dict:
 	"""One item in its own savepoint: {id, hasil, alasan?}. A deadlock passes up: it undid the whole chunk."""
-	gema = k.get("id") if type(k) is dict else None
-	gema = gema if type(gema) is str and spbe.POLA_ID.fullmatch(gema) else None
+	gema = _gema(k)
 	try:
 		d = periksa(k)
 		if max(d["at"], d["until"] or d["at"]) > depan:
@@ -191,7 +196,7 @@ def _potong(jaga: frappe._dict, items: list, mor: str, maks: int) -> list[dict]:
 			frappe.cache.incrby(kunci, baru)
 			frappe.cache.expire(kunci, spbe.DETIK_HARIAN)
 		return hasil
-	return [{"id": None, "hasil": "tunda", "alasan": "bentrok"} for _ in items]
+	return [{"id": _gema(k), "hasil": "tunda", "alasan": "bentrok"} for k in items]
 
 
 def proses(jaga: frappe._dict, items: list) -> list[dict]:
@@ -524,3 +529,16 @@ def _uji_terima(akun: list):
 	)
 	indeks = {r.Key_name for r in frappe.db.sql(f"show index from `tab{DT}`", as_dict=True)}
 	assert {"bpt_spbe_at", "bpt_spbe_code_at"} <= indeks, f"run migrate: {indeks}"
+
+	# last, because its rollback undoes the fixtures: deadlocks on every try answer `tunda` under each item's id
+	global _satu
+	asli = _satu
+
+	def macet(*a):
+		raise frappe.QueryDeadlockError
+
+	_satu = macet
+	try:
+		assert proses(ja, [satu]) == [{"id": ID1, "hasil": "tunda", "alasan": "bentrok"}]
+	finally:
+		_satu = asli
