@@ -498,7 +498,7 @@ export default [
 			{
 				id: "berkas", target: field("unggah"), optional: true,
 				title: "Pilih berkasnya",
-				body: "Pakai berkas Excel atau CSV dari mySAP, dengan nama kolom di baris pertama. Di latihan ini tidak usah memilih berkas.",
+				body: "Pakai berkas Excel atau CSV dari mySAP, atau tekan <b>Unduh template</b> lalu isi mulai baris 3. Di latihan ini tidak usah memilih berkas.",
 			},
 			{
 				id: "periksa",

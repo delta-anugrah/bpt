@@ -1467,6 +1467,10 @@ def _uji_impor(a, b, master, sebagai, ditolak, adm, mor, pert, pemilik, operator
 	sebagai(mor, ubah, baris["IMP/LO/2"].name, "melengkapi perusahaan", company_id=master[a][0])
 	assert not frappe.db.get_value(DT, baris["IMP/LO/2"].name, "belum_lengkap")
 	assert "hanya bisa diubah" in ditolak(mor, ubah, baris["IMP/LO/1"].name, "ganti jenis", type="SPA")
+	# the dialog's "Unduh template": every column recognised, and its hint row, defaults and sample sheet are no data
+	with open(frappe.get_app_path("bpt", "public", "berkas", "Template-Import-SPA-LO.xlsx"), "rb") as f:
+		k, isi = _pisah_kepala(_baca_berkas(base64.b64encode(f.read()).decode(), "template.xlsx"))
+	assert _peta(k, None) == {f: i for i, f in enumerate(KOLOM_IMPOR)} and not isi, (k[:8], isi)
 	# xlsx: real date cells; a draft is cancelled like a cloud one
 	wb = openpyxl.Workbook()
 	wb.active.append(["Nomor Dokumen", "Perusahaan", "Tanggal"])

@@ -22,6 +22,8 @@ const NADA_STATUS = { OPEN: "info", IN_USE: "kritis", CONSUMED: "positif", CANCE
 const IMPOR_STATUS = {
 	siap: ["Siap", "positif"], belum_lengkap: ["Belum lengkap", "kritis"], sudah_ada: ["Sudah ada", "netral"], gagal: ["Gagal", "negatif"],
 };
+// the blank form for it; `?v=` so a new release's file is not the browser's cached one
+const TEMPLATE = `/assets/bpt/berkas/Template-Import-SPA-LO.xlsx?v=${frappe.boot.versions?.bpt || ""}`;
 const IMPOR_MAKS = 2 * 1024 * 1024; // the server's IMPOR_BYTE
 // "A", "A dan B", "A, B dan C"
 const gabung = (l) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} dan ${l[l.length - 1]}`);
@@ -538,7 +540,8 @@ bpt.dokumen.pasang = function (page, wrapper) {
 				},
 				{
 					fieldname: "petunjuk", fieldtype: "HTML",
-					options: '<div class="text-muted small">Pilih berkas .xlsx atau .csv (maksimal 2 MB, 1.000 baris). Baris pertama berisi nama kolom. Baris yang datanya kurang tetap masuk sebagai <b>Belum lengkap</b> dan bisa dilengkapi nanti.</div>',
+					options: '<div class="text-muted small">Pilih berkas .xlsx atau .csv (maksimal 2 MB, 1.000 baris). Belum punya berkasnya? Isi template ini. Baris yang datanya kurang tetap masuk sebagai <b>Belum lengkap</b> dan bisa dilengkapi nanti.</div>' +
+						`<a class="fio-tombol kecil template" href="${frappe.utils.escape_html(TEMPLATE)}" download="Template-Import-SPA-LO.xlsx">Unduh template</a>`,
 				},
 				{ fieldname: "unggah", fieldtype: "HTML" },
 				{ fieldname: "peta", fieldtype: "HTML" },
