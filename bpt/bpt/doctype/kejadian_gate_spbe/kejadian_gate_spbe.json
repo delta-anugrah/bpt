@@ -1,0 +1,201 @@
+{
+ "actions": [],
+ "autoname": "prompt",
+ "creation": "2026-12-29 04:00:00.000000",
+ "description": "Kejadian dari gate SPBE (tag, plat, wajah, loop, palang, alat, truk lewat). Ditulis oleh sistem.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "spbe",
+  "code",
+  "at",
+  "until",
+  "lane",
+  "visit_id",
+  "revision",
+  "received_at",
+  "direction",
+  "process_state",
+  "opened_by",
+  "reason",
+  "allowed",
+  "plate",
+  "tag_plate",
+  "vehicle_id",
+  "company_name",
+  "data",
+  "foto_cctv",
+  "foto_plat"
+ ],
+ "fields": [
+  {
+   "fieldname": "spbe",
+   "fieldtype": "Link",
+   "label": "SPBE",
+   "read_only": 1,
+   "options": "SPBE",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "code",
+   "fieldtype": "Data",
+   "label": "Jenis kejadian",
+   "read_only": 1,
+   "length": 30,
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "at",
+   "fieldtype": "Datetime",
+   "label": "Waktu",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "until",
+   "fieldtype": "Datetime",
+   "label": "Sampai",
+   "read_only": 1
+  },
+  {
+   "fieldname": "lane",
+   "fieldtype": "Data",
+   "label": "Jalur",
+   "read_only": 1,
+   "length": 20
+  },
+  {
+   "fieldname": "visit_id",
+   "fieldtype": "Data",
+   "label": "ID kunjungan",
+   "read_only": 1,
+   "search_index": 1
+  },
+  {
+   "fieldname": "revision",
+   "fieldtype": "Int",
+   "label": "Revisi",
+   "read_only": 1
+  },
+  {
+   "fieldname": "received_at",
+   "fieldtype": "Datetime",
+   "label": "Diterima",
+   "read_only": 1
+  },
+  {
+   "fieldname": "direction",
+   "fieldtype": "Select",
+   "label": "Arah",
+   "read_only": 1,
+   "options": "\nIN\nOUT"
+  },
+  {
+   "fieldname": "process_state",
+   "fieldtype": "Select",
+   "label": "Proses",
+   "read_only": 1,
+   "options": "\nYES\nNO\nUNKNOWN"
+  },
+  {
+   "fieldname": "opened_by",
+   "fieldtype": "Select",
+   "label": "Palang dibuka",
+   "read_only": 1,
+   "options": "\nPASS\nHAND\nEMERGENCY\nNOT_APP\nUNKNOWN"
+  },
+  {
+   "fieldname": "reason",
+   "fieldtype": "Data",
+   "label": "Alasan",
+   "read_only": 1,
+   "length": 40
+  },
+  {
+   "fieldname": "allowed",
+   "fieldtype": "Check",
+   "label": "Diizinkan petugas",
+   "read_only": 1
+  },
+  {
+   "fieldname": "plate",
+   "fieldtype": "Data",
+   "label": "Plat",
+   "read_only": 1,
+   "length": 40,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "tag_plate",
+   "fieldtype": "Data",
+   "label": "Plat dari tag",
+   "read_only": 1,
+   "length": 40
+  },
+  {
+   "fieldname": "vehicle_id",
+   "fieldtype": "Data",
+   "label": "ID kendaraan",
+   "read_only": 1
+  },
+  {
+   "fieldname": "company_name",
+   "fieldtype": "Data",
+   "label": "Perusahaan",
+   "read_only": 1,
+   "length": 140
+  },
+  {
+   "fieldname": "data",
+   "fieldtype": "Long Text",
+   "label": "Data",
+   "read_only": 1
+  },
+  {
+   "fieldname": "foto_cctv",
+   "fieldtype": "Attach Image",
+   "label": "Foto CCTV",
+   "read_only": 1,
+   "permlevel": 1
+  },
+  {
+   "fieldname": "foto_plat",
+   "fieldtype": "Attach Image",
+   "label": "Foto plat",
+   "read_only": 1,
+   "permlevel": 1
+  }
+ ],
+ "in_create": 1,
+ "links": [],
+ "modified": "2026-12-29 04:00:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Kejadian Gate SPBE",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina"
+  },
+  {
+   "read": 1,
+   "report": 1,
+   "role": "Pertamina MOR"
+  }
+ ],
+ "read_only": 0,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0,
+ "naming_rule": "Set by user"
+}

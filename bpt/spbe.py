@@ -58,6 +58,8 @@ BATAS_PINTU = {
 	"gi": ("bpt_spbe_batas_gi", 60),
 	# the gate CCTV photo (unggah_foto): two per visit, a backlog drains at this pace
 	"foto": ("bpt_spbe_batas_foto", 60),
+	# gate events (bpt.kejadian.terima)
+	"kejadian": ("bpt_spbe_batas_kejadian", 20),
 }
 TARIK_MAKS = 500  # documents per `tarik_dokumen` page
 SETTLE = 60  # seconds before the pull cursors pass a row (`potong_settle`): longer than any write transaction, lock waits included

@@ -37,7 +37,7 @@ import frappe
 # the Gate SPBE pull, lookup and photo doors (contract 4.8a and 12, master-spbe design 3)
 _SPBE_PINTU = (
 	"bpt.spbe.tarik_dokumen", "bpt.spbe.cek_dokumen", "bpt.spbe.tarik_master", "bpt.spbe.cari", "bpt.spbe.daftar_tag",
-	"bpt.spbe.gi", "bpt.spbe.unggah_foto",
+	"bpt.spbe.gi", "bpt.spbe.unggah_foto", "bpt.kejadian.terima",
 )
 
 from bpt import replikasi
@@ -475,8 +475,8 @@ def _check():
 				),
 				"Gate SPBE": (
 					"bpt.spbe.kirim", "bpt.spbe.tarik_dokumen", "bpt.spbe.cek_dokumen", "bpt.spbe.tarik_master",
-					"bpt.spbe.cari", "bpt.spbe.daftar_tag", "bpt.spbe.gi", "bpt.spbe.unggah_foto", "bpt.perangkat.lapor",
-					"bpt.perangkat.perpanjang",
+					"bpt.spbe.cari", "bpt.spbe.daftar_tag", "bpt.spbe.gi", "bpt.spbe.unggah_foto", "bpt.kejadian.terima",
+					"bpt.perangkat.lapor", "bpt.perangkat.perpanjang",
 					"bpt.perangkat.unduh",
 				),
 			}, "perangkat.METODE_PERAN changed: the contract and the agent mirror it"

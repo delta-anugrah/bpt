@@ -1200,8 +1200,9 @@ SPBE_DATA = (
 	"Ketidaksesuaian SPBE",
 	"Event Palang SPBE",
 )
-# per SPBE like SPBE_DATA but neither replicated nor named by a PC's UUID: the SPBE's stock book (GR/GI, bpt.spbe.gi)
-SPBE_LAIN = ("Mutasi Stok SPBE",)
+# per SPBE like SPBE_DATA but not replicated: the SPBE's stock book (GR/GI, bpt.spbe.gi) and its gate events
+# (bpt.kejadian)
+SPBE_LAIN = ("Mutasi Stok SPBE", "Kejadian Gate SPBE")
 # master data scoped by `mor`, not by one SPBE (Abel 2026-12-16): a MOR makes them on the cloud and every SPBE of that MOR
 # knows them. A gate-made row gets its SPBE's MOR (patch master_spbe_mor). Tag RFID SPBE is not gate data: System
 # Manager's DocPerm only, scoped the same way as a second layer

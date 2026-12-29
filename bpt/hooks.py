@@ -63,7 +63,8 @@ before_login = ["bpt.utils.relax_snapshot_isolation", "bpt.replikasi.akun.pasang
 _SPBE_DATA = (
 	*("Perusahaan SPBE", "Kendaraan SPBE", "Awak SPBE", "Dokumen SPBE"),
 	*("Kunjungan SPBE", "Transaksi SPBE", "Override SPBE", "Ketidaksesuaian SPBE", "Event Palang SPBE"),
-	"Mutasi Stok SPBE",  # SPBE_LAIN: scoped by its own `spbe`, read under Data Kendaraan
+	# SPBE_LAIN: scoped by its own `spbe`, read under Data Kendaraan
+	*("Mutasi Stok SPBE", "Kejadian Gate SPBE"),
 )
 # Setelan Akses (bpt/akses.py): every DocType a feature reads (akses._FITUR_DT; keep in step, akses._check asserts it)
 # gets "1=0" / a refusal when the user's switch is off: Paket Max's own DocPerms are never projected from the switches.

@@ -1,0 +1,92 @@
+# Gate events contract v1: `POST bpt.kejadian.terima`
+
+Status: **v1, 2026-12-29** (design `2026-12-29-gate-events-design.md` 5.5 and 5.6). Producer: spbe-gate's recorder;
+carrier: `agen-lokasi` on the PC SPBE; consumer: bpt `bpt/kejadian.py` in mode sumber. Transport and identity:
+`2026-11-14-kontrak-perangkat-v1.md`. A change to anything below is a v2 (`versi: 2`), never an in-place edit; a new
+`code` is not a change.
+
+## 1. Request
+
+`POST https://perangkat.<domain>/api/v1/spbe/site-events` (`bpt.kejadian.terima`), client certificate and
+`Authorization: token <key>:<secret>` of a `Gate SPBE` account.
+
+```json
+{"versi": 1, "kejadian": [ ...1 to 200 items... ]}
+```
+
+Its own call limit (20 a minute per account), lock and daily cap (5,000 new rows per SPBE): nothing is shared with
+`spbe.kirim`. Errors of the whole call:
+
+| Status | Meaning |
+|---|---|
+| 403 | refused (account, certificate, mode, configuration) |
+| 417 | `Parameter tidak valid. ID <id>` (envelope), or `Gagal memproses. ID <id>` |
+| 429 | too many calls |
+| 503 | `{"kode": "sibuk"}`: another batch of this SPBE is being applied, send again |
+
+## 2. Item
+
+| Key | Value |
+|---|---|
+| `id` | the event's uuid7 (lower case), the same on every resend |
+| `revision` | integer 1 to 2147483647 |
+| `code` | `[A-Z_]{1,30}` |
+| `at` | ISO 8601 with a zone |
+| `until` | ISO 8601 with a zone, or null |
+| `lane` | `[A-Za-z0-9._-]{1,20}`, or null |
+| `visit_id` | a visit's id (uuid), or null |
+| `data` | an object, at most 4 KB as compact JSON |
+
+No other key. A `plate` or `tag_plate` inside the `data` of a code below is `[A-Z0-9 ]{1,15}` or null.
+
+## 3. Answer
+
+`{"versi": 1, "id": "<call id>", "hasil": [{"id", "hasil", "alasan"?}]}`, one per item in the request's order; `id` is
+null when the item is not an object or has no usable id.
+
+| `hasil` | Meaning | The sender |
+|---|---|---|
+| `baru` | stored | done |
+| `diperbarui` | a higher `revision` replaced the stored content | done |
+| `sudah` | an equal or lower `revision`: nothing changed | done |
+| `tolak` | permanent: `alasan` says why (`<key>-tipe`, `<key>-rentang`, `<key>-wajib`, `field-asing`, `teks-tidak-aman`, `id-spbe-lain`, `validasi`) | stops sending it |
+| `tunda` | temporary: `waktu-depan` (`at` or `until` over 5 minutes ahead), `batas-harian` (new rows only; a newer revision of a stored event still passes), `bentrok` | sends it again later |
+
+Each item is judged alone: one refused item never fails the others.
+
+## 4. `data` per code
+
+| Code | `data` |
+|---|---|
+| `TAG` | `tag` (last 4 characters; the cloud keeps no more), `plate`, `strength`, `lanes`, `started_pass` |
+| `PLATE` | `plate`, `by` (`local`, `claude`, `tag`) |
+| `FACE` | `result` |
+| `LOOP` | `lanes`, `unsure` |
+| `BARRIER` | `action` (`open`, `close`), `which`, `why` (`PASS`, `OVERRIDE`, `HAND`, `EMERGENCY`, `REVERSE`), `result` (`ok`, `unconfirmed`, `refused`), `refusal` |
+| `HOLD` | `hold` |
+| `TAILGATE` | `plate` |
+| `DEVICE` | `device`; `until` null while it is still down |
+| `PASSAGE` | `direction` (`IN`, `OUT`, null), `seen_by` (of `loop`, `camera`, `tag`), `process` (`YES`, `NO`, `UNKNOWN`), `opened_by` (`PASS`, `HAND`, `EMERGENCY`, `NOT_APP`, `UNKNOWN`), `reason` (at most 40 characters, or null), `allowed` (boolean), `plate`, `plate_by` (`camera`, `claude`, `tag`, null), `tag_plate`, `photo_note` (`WAITING`, `OK`, `NO_PLATE`, `NO_RECORDING`) |
+| `SYSTEM` | `what` (`EDGE_GAP` with `at` to `until`, `EVENTS_DROPPED`, `RECORDING_MISSING`), `count` |
+
+The cloud checks `direction`, `process`, `opened_by`, `reason` and `allowed` of a `PASSAGE` only; `process` and
+`opened_by` are required. An unknown `code` is stored with its `data` as sent (size limit only) and shown by its name.
+
+## 5. Examples
+
+One item per code; other repos copy this array as a test fixture. bpt's `kejadian._check_terima` runs it.
+
+```json
+[
+ {"id": "019b6a10-0000-7000-8000-000000000001", "revision": 1, "code": "TAG", "at": "2026-12-29T02:00:00Z", "until": "2026-12-29T02:00:40Z", "lane": "IN-1", "visit_id": null, "data": {"tag": "9F3A", "plate": "D 8129 ZV", "strength": -52, "lanes": ["IN-1"], "started_pass": true}},
+ {"id": "019b6a10-0000-7000-8000-000000000002", "revision": 1, "code": "PLATE", "at": "2026-12-29T02:00:00Z", "until": null, "lane": "IN-1", "visit_id": null, "data": {"plate": "D 8129 ZV", "by": "local"}},
+ {"id": "019b6a10-0000-7000-8000-000000000003", "revision": 1, "code": "FACE", "at": "2026-12-29T02:00:00Z", "until": null, "lane": "IN-1", "visit_id": null, "data": {"result": "NO_CANDIDATES"}},
+ {"id": "019b6a10-0000-7000-8000-000000000004", "revision": 1, "code": "LOOP", "at": "2026-12-29T02:00:00Z", "until": "2026-12-29T02:00:12Z", "lane": null, "visit_id": null, "data": {"lanes": ["IN-1", "OUT-1"], "unsure": false}},
+ {"id": "019b6a10-0000-7000-8000-000000000005", "revision": 1, "code": "BARRIER", "at": "2026-12-29T02:00:00Z", "until": null, "lane": "IN-1", "visit_id": null, "data": {"action": "open", "which": "IN", "why": "HAND", "result": "ok", "refusal": null}},
+ {"id": "019b6a10-0000-7000-8000-000000000006", "revision": 1, "code": "HOLD", "at": "2026-12-29T02:00:00Z", "until": null, "lane": "IN-1", "visit_id": "019b6a10-0000-7000-8000-0000000000aa", "data": {"hold": "FACE_MISMATCH"}},
+ {"id": "019b6a10-0000-7000-8000-000000000007", "revision": 1, "code": "TAILGATE", "at": "2026-12-29T02:00:00Z", "until": null, "lane": "IN-1", "visit_id": null, "data": {"plate": "D 8130 ZV"}},
+ {"id": "019b6a10-0000-7000-8000-000000000008", "revision": 1, "code": "DEVICE", "at": "2026-12-29T02:00:00Z", "until": null, "lane": null, "visit_id": null, "data": {"device": "plate-camera"}},
+ {"id": "019b6a10-0000-7000-8000-000000000009", "revision": 2, "code": "PASSAGE", "at": "2026-12-29T02:00:00Z", "until": "2026-12-29T02:00:15Z", "lane": "IN-1", "visit_id": null, "data": {"direction": "IN", "seen_by": ["loop", "camera"], "process": "NO", "opened_by": "NOT_APP", "reason": null, "allowed": false, "plate": "D 8129 ZV", "plate_by": "camera", "tag_plate": null, "photo_note": "OK"}},
+ {"id": "019b6a10-0000-7000-8000-000000000010", "revision": 1, "code": "SYSTEM", "at": "2026-12-29T02:00:00Z", "until": "2026-12-29T02:05:00Z", "lane": null, "visit_id": null, "data": {"what": "EDGE_GAP", "count": 1}}
+]
+```
