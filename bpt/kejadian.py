@@ -672,14 +672,13 @@ def _pc(spbe: str | None) -> dict | None:
 
 def _lengkapi(d: dict, dari, sampai) -> dict:
 	"""`_angka` with what is true only now: the PC's state, and the minutes in which nobody was looking (the union of the
-	outages, clipped to now), in all, per bucket and per kind. A PC gone quiet has not sent its own EDGE_GAP yet, so in
-	a range that holds today the time since its last report counts as the gate application being away."""
+	outages, clipped to now), in all, per bucket and per kind. A PC gone quiet has not sent its own EDGE_GAP yet, so the
+	time since its last report counts as the gate application being away, in every range that overlaps it."""
 	kini = frappe.utils.now_datetime()
 	awal = frappe.utils.get_datetime(f"{dari} 00:00:00")
 	batas = min(awal + timedelta(days=(sampai - dari).days + 1), kini)
 	pc, putus = _pc(d["spbe"]), dict(d["putus"])
-	if pc and pc["basi"] and pc["lapor"] and dari <= kini.date() <= sampai:
-		diam = max(frappe.utils.get_datetime(pc["lapor"]), awal)
+	if pc and pc["basi"] and pc["lapor"] and (diam := max(frappe.utils.get_datetime(pc["lapor"]), awal)) < batas:
 		putus["edge"] = _gabung([*putus.get("edge", []), (diam, batas)])
 	putus = {k: [(a, min(b, batas)) for a, b in x if a < batas] for k, x in putus.items()}
 	lebar = timedelta(hours=1) if d["per"] == "jam" else timedelta(days=1)
@@ -1595,7 +1594,7 @@ def _uji_laporan():
 
 
 def _uji_pc_basi(A: str, C: str, H: str, kini):
-	"""A PC SPBE gone quiet: blind since its last report when the range holds today, never read from the cache."""
+	"""A PC SPBE gone quiet: blind since its last report in every range that overlaps it, never read from the cache."""
 	def lap(spbe, dari=H, sampai=H, t=f"{H} 15:20:00"):
 		a, b = kini(t)
 		with a, b:
@@ -1616,11 +1615,13 @@ def _uji_pc_basi(A: str, C: str, H: str, kini):
 	finally:
 		ingatan.ingat = asli
 	assert d["buta"] == [{"alat": "Aplikasi gate", "menit": 44}] and d["deret"][15]["buta"] == 44, d["buta"]
-	assert lap(C, "2026-12-27", "2026-12-27", f"{H} 16:00:00")["buta_menit"] == 0, "a past range"
-	# quiet since the day before: a range that ended then is left alone, one that holds today counts both days
+	assert lap(C, "2026-12-27", "2026-12-27", f"{H} 16:00:00")["buta_menit"] == 0, "a range before the last report"
+	# quiet since the day before: a range that ended then counts its evening, one that holds today counts both days
 	frappe.db.rollback(save_point="uji_pc")
 	cctv._pc_uji(C, "Aktif", "2026-12-27 22:00:00")
-	assert lap(C, "2026-12-27", "2026-12-27")["buta_menit"] == 0
+	d = lap(C, "2026-12-27", "2026-12-27")
+	assert d["buta_menit"] == 120 and d["deret"][21]["buta"] == 0 and d["deret"][23]["buta"] == 60, d["buta_menit"]
+	assert lap(C, "2026-12-29", "2026-12-30")["buta_menit"] == 0, "a range still to come"
 	assert [x["buta"] for x in lap(C, "2026-12-27", "2026-12-29")["deret"]] == [120, 920, 0]
 	frappe.db.rollback(save_point="uji_pc")
 	cctv._pc_uji(C, "Aktif")
