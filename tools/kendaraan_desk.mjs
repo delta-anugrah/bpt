@@ -104,8 +104,8 @@ try {
   py(SITE, 'from bpt import kejadian\nfrappe.set_user("Administrator"); kejadian.isi_uji("SPBE-UJI3", baru=1); print("ok")');
   await page.waitForFunction(() => window.__kabar.length, null, {timeout: 5000}).catch(() => fails.push('no bpt_spbe message for a gate event'));
   await page.waitForTimeout(1000);
-  const pesan = await page.evaluate(() => JSON.stringify(window.__kabar));
-  check(pesan === '[{"spbe":"SPBE-UJI3","kejadian":1}]' && muat === 0, `a gate event: ${pesan}, spbe.data called ${muat} times`);
+  const pesan = await page.evaluate(() => window.__kabar.map(e => `${e.spbe} ${e.kejadian}`).join());
+  check(pesan === 'SPBE-UJI3 1' && muat === 0, `a gate event: ${pesan}, spbe.data called ${muat} times`);
   check(await page.evaluate(() => window.__tanda === 1), 'the page reloaded');
   await page.screenshot({path: OUT + 'kendaraan_pertamina.jpg', type: 'jpeg', quality: 85});
   isi({kode: 'SPBE-UJI3', mor: 'MOR 3', perbarui: 1});
