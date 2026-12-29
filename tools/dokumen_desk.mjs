@@ -173,6 +173,9 @@ wb.save(${JSON.stringify(berkas)}); print(pt[0].nama)`);
   await page.waitForSelector('.modal.show.bpt-dok-impor input[type=file]');
   if (await page.$('.modal.show.bpt-dok-impor select[data-fieldname=spbe]:not([disabled])'))
     await page.selectOption('.modal.show.bpt-dok-impor select[data-fieldname=spbe]', SPBE_UJI);
+  const [unduhan] = await Promise.all([page.waitForEvent('download', {timeout: 15000}).catch(() => null), page.click('.modal.show.bpt-dok-impor .template')]);
+  check(unduhan?.suggestedFilename() === 'Template-Import-SPA-LO.xlsx' && !(await unduhan.failure()), `${siapa}: Unduh template gave no file`);
+  await page.screenshot({path: OUT + `dokumen_${siapa}_template.jpg`, type: 'jpeg', quality: 85});
   await page.setInputFiles('.modal.show.bpt-dok-impor input[type=file]', berkas);
   await page.waitForFunction(() => /Siap: 1/.test(document.querySelector('.modal.show .bpt-dok-jumlah')?.innerText || ''), null, {timeout: 20000})
     .catch(() => fails.push(`${siapa}: the import preview does not count one Siap row`));
