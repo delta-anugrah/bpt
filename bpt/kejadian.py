@@ -89,6 +89,19 @@ LABEL = {
 	},
 	"direction": {"IN": "Masuk", "OUT": "Keluar", "": "Arah tidak diketahui"},
 	"reason": SEBAB,
+	"code": {
+		"PASSAGE": "Kendaraan lewat",
+		"TAG": "Tag RFID terbaca",
+		"PLATE": "Plat terbaca",
+		"FACE": "Cek wajah",
+		"LOOP": "Kendaraan di depan palang",
+		"BARRIER": "Palang digerakkan",
+		"HOLD": "Kendaraan ditahan",
+		"TAILGATE": "Kendaraan menempel di belakang",
+		"DEVICE": "Alat putus",
+		"SYSTEM": "Catatan sistem",
+	},
+	"device": {**ALAT, "rfid": "Pembaca RFID", "cameras": "Kamera wajah"},
 }
 
 
@@ -433,10 +446,12 @@ def _daftar(spbe, dari, sampai, saring: dict, cari, urut, turun, mulai, per, kol
 		"spbe": daftar,
 		"dari": str(dari),
 		"sampai": str(sampai),
+		"boleh_foto": False,
 		"label": LABEL,
 	}
 	if not pilih:
 		return hasil
+	hasil["boleh_foto"] = lihat = cctv.boleh_lihat(pilih)
 	filters = [
 		["spbe", "=", pilih],
 		["at", ">=", f"{dari} 00:00:00"],
@@ -467,7 +482,6 @@ def _daftar(spbe, dari, sampai, saring: dict, cari, urut, turun, mulai, per, kol
 		limit_page_length=per if per in PER else PER[1],
 	)
 	total = frappe.get_list(DT, filters=filters, or_filters=atau, fields=[{"COUNT": "name", "as": "n"}])[0].n
-	lihat = cctv.boleh_lihat(pilih)
 	return {**hasil, "baris": [_baris(r, lihat) for r in baris], "total": total}
 
 
@@ -716,6 +730,84 @@ def _gabung(rentang) -> list:
 
 
 # ---------- checks ----------
+
+
+def isi_uji(kode: str, mor: str = "MOR 3", baru: int = 0) -> dict:
+	"""Sample gate events of a test SPBE (`SPBE-UJI...`) for `tools/kejadian_desk.mjs`, through `proses` with a hand-made
+	`jaga`; the guards are `spbe.isi_uji`'s (mode tunggal, a dev site). Its old events go first; then 40 days of passings,
+	yesterday the busiest with two outages and one passing with photos, today none. A company name and an unknown code's
+	`data` hold HTML. With `baru` nothing goes and one passing of now is stored, as a PC sends one. Committed.
+	bench --site bpt.localhost execute bpt.kejadian.isi_uji --kwargs "{'kode': 'SPBE-UJI3'}" """
+	import uuid
+
+	from bpt.spbe_live import _foto
+
+	assert str(kode).startswith("SPBE-UJI"), "it deletes the SPBE's events: a test SPBE only"
+	jaga = data_spbe._jaga_uji(kode, mor)
+	kini = frappe.utils.now_datetime().replace(microsecond=0)
+	kejadian = []
+
+	def catat(code, at, until=None, lane="IN-1", **data):
+		kejadian.append(
+			{
+				"id": str(uuid.uuid4()), "revision": 1, "code": code, "at": data_spbe._iso(at), "until": until and data_spbe._iso(until),
+				"lane": lane, "data": data,
+			}
+		)  # fmt: skip
+		return kejadian[-1]["id"]
+
+	def lewat_(at, i, plate, **data):
+		proses_, buka, sebab = (
+			("NO", "HAND", None), ("YES", "PASS", None), ("NO", "NOT_APP", None), ("NO", "EMERGENCY", None),
+			("UNKNOWN", "UNKNOWN", "CLOSE_BEHIND"), ("NO", "UNKNOWN", None), ("YES", "PASS", None),
+		)[i % 7]  # fmt: skip
+		return catat("PASSAGE", at, at + timedelta(seconds=15), direction=("IN", "OUT", "IN", "OUT", None)[i % 5],
+			process=proses_, opened_by=buka, reason=sebab, plate=plate, **data)  # fmt: skip
+
+	def simpan():
+		tolak = [h for h in proses(jaga, kejadian) if h["hasil"] != "baru"]
+		assert not tolak, f"isi_uji refused: {tolak[:3]}"
+
+	if cint(baru):
+		plat = f"B {secrets.randbelow(9000) + 1000} KJG"
+		nama = lewat_(kini, 0, plat)
+		simpan()
+		return {"id": nama, "plat": plat}
+	truk = {"mor": mor, "deleted_at": ("is", "not set"), "company_name": ("is", "set")}
+	if not frappe.db.exists("Kendaraan SPBE", truk):
+		data_spbe.isi_uji(kode, mor)
+	terdaftar = frappe.get_all("Kendaraan SPBE", truk, pluck="plate_display", order_by="name", limit=4)
+	plat = [*terdaftar, "Z 1 TAMU", "D 4411 ABC", None]
+	berkas = frappe.get_all("File", {"attached_to_doctype": DT, "attached_to_name": ("in", frappe.get_all(DT, {"spbe": kode}, pluck="name"))}, pluck="name")
+	if berkas:
+		frappe.db.delete("File", {"name": ("in", berkas)})  # the shared sample files stay on disk (`_foto`)
+	frappe.db.delete(DT, {"spbe": kode})
+	frappe.cache.delete(_kunci_harian(kode))
+	awal = frappe.utils.get_datetime(kini.date()) - timedelta(days=1)
+	for h in range(1, 40):
+		for i in range(3):
+			lewat_(awal - timedelta(days=h) + timedelta(hours=7 + 3 * i, minutes=h), h + i, plat[(h + i) % len(plat)])
+	kemarin = [
+		lewat_(awal + timedelta(hours=6 + i // 3, minutes=17 * (i % 3), seconds=i), i, plat[i % len(plat)], photo_note="OK")
+		for i in range(36)
+	]
+	dekat = awal + timedelta(hours=6)
+	catat("TAG", dekat - timedelta(seconds=40), tag="E28011700000020F9F3A", plate=plat[0])
+	catat("PLATE", dekat - timedelta(seconds=20), plate=plat[0], by="local")
+	catat("LOOP", dekat - timedelta(seconds=15), dekat + timedelta(seconds=15), None, lanes=["IN-1"], unsure=False)
+	catat("BARRIER", dekat - timedelta(seconds=5), action="open", which="IN", why="HAND", result="ok")
+	catat("HOLD", dekat + timedelta(seconds=30), hold="FACE_MISMATCH")
+	catat("DEVICE", awal + timedelta(hours=10), awal + timedelta(hours=12), None, device="io:RELAY-1")
+	catat("DEVICE", awal + timedelta(hours=13), awal + timedelta(hours=13, minutes=10), None, device="anpr:IN-1")
+	jahat = "<img src=x onerror=window.kena=1>"
+	catat("KODE_BARU", dekat + timedelta(seconds=45), catatan=jahat)
+	simpan()
+	foto = {k: _foto(kemarin[0], k, DT) for k in FOTO}
+	frappe.db.set_value(DT, kemarin[0], foto, update_modified=False)
+	frappe.db.set_value(DT, kemarin[2], {"company_name": f"PT {jahat} & Rekan"}, update_modified=False)
+	frappe.db.after_commit.add(lambda: ingatan.naikkan(_versi(kode)))
+	frappe.db.commit()
+	return {"baris": len(kejadian), "kemarin": str(awal.date()), "foto": kemarin[0], "jahat": kemarin[2]}
 
 KONTRAK = "docs/superpowers/specs/2026-12-29-kontrak-kejadian-v1.md"
 

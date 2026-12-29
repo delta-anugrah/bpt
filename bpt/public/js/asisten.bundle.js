@@ -381,7 +381,7 @@ const EARLY = 375; // microphone chunks (40 ms each) kept while the connection i
 const DIAM = 180000; // ms without a word from either side before a voice session ends itself
 const INGAT = 12; // turns of the chat a new voice session is told
 // the SPBE pages' own SPBE select: what `layarSitus` reads and `pilihSpbe` sets
-const PILIH_SPBE = { "data-kendaraan": ".pilih-spbe", "cctv-gate": ".c-spbe", "dokumen-spa-lo": ".f-spbe", "laporan-spbe": ".ls-spbe" };
+const PILIH_SPBE = { "data-kendaraan": ".pilih-spbe", "kejadian-gate": ".kj-spbe", "cctv-gate": ".c-spbe", "dokumen-spa-lo": ".f-spbe", "laporan-spbe": ".ls-spbe" };
 
 // The vendored Gemini SDK (bpt/public/vendor, 1.3 MB, from the cow ERP), fetched while the page is idle so a tap does
 // not wait for it. Imported by a variable URL, so esbuild leaves it out of this bundle. A failed download is not kept: the next try asks again under a new URL.

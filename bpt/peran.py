@@ -878,7 +878,7 @@ def boot(bootinfo):
 		# and operator's alone: never Pertamina's, an Admin SPBE's or that of a role a System Manager gave one switch
 		fitur = {
 			"spbe-live": "spbe_live", "laporan-spbe": "spbe_live", "dokumen-spa-lo": "dokumen_spbe", "master-spbe": "dokumen_spbe",
-			"cctv-gate": "cctv", "data-kendaraan": "data_kendaraan", "SPBE": "data_kendaraan",
+			"cctv-gate": "cctv", "data-kendaraan": "data_kendaraan", "kejadian-gate": "data_kendaraan", "SPBE": "data_kendaraan",
 		}
 		buka = {h for h, f in fitur.items() if akses.boleh(f)}
 		penuh = bool(roles & set(PERAN_SPBE_SIDEBAR))
@@ -2873,7 +2873,7 @@ def _cek_spbe_contoh(minta):
 	assert bi.bpt_asisten_topik == ["spbe"], f"{spbe['operator']}'s panel topics: {bi.bpt_asisten_topik}"
 	links = [i.get("link_to") for i in bi.workspace_sidebar_item.get("spbe", {}).get("items") or []]
 	assert "cctv-gate" not in bi.page_info and "cctv-gate" not in links, f"{spbe['operator']} is offered CCTV Gate"
-	assert {"spbe-live", "data-kendaraan", "laporan-spbe", "dokumen-spa-lo", "Workstation", "SPBE"} <= set(links), f"{spbe['operator']}'s SPBE sidebar: {links}"
+	assert {"spbe-live", "data-kendaraan", "kejadian-gate", "laporan-spbe", "dokumen-spa-lo", "Workstation", "SPBE"} <= set(links), f"{spbe['operator']}'s SPBE sidebar: {links}"
 	assert not bi.ikon & _IKON_SPBE_LAMA, f"an old SPBE tile is left: {bi.ikon & _IKON_SPBE_LAMA}"
 	user = next(x["pemilik"] for x in setup.SITUS if x["kode"] == "MBD")
 	frappe.set_user(user)
@@ -2885,7 +2885,7 @@ def _cek_spbe_contoh(minta):
 	frappe.set_user(setup.PERTAMINA_USER)
 	bi = _boot()
 	items = [i.get("link_to") for i in bi.workspace_sidebar_item.get("spbe", {}).get("items") or [] if i.get("type") == "Link"]
-	assert items == ["spbe-live", "cctv-gate", "data-kendaraan", "laporan-spbe", "dokumen-spa-lo"] + ["master-spbe"] * 3 + ["SPBE"] and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
+	assert items == ["spbe-live", "cctv-gate", "data-kendaraan", "kejadian-gate", "laporan-spbe", "dokumen-spa-lo"] + ["master-spbe"] * 3 + ["SPBE"] and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
 	assert not bi.ikon & _IKON_SPBE_LAMA, f"an old SPBE tile is left: {bi.ikon & _IKON_SPBE_LAMA}"
 	frappe.set_user("Administrator")
 

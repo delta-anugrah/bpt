@@ -23,7 +23,10 @@ frappe.local.login_manager.login_as(${JSON.stringify(user)}); frappe.db.commit()
   {cwd: BENCH + '/sites', stdio: ['ignore', 'pipe', 'pipe']}).toString().trim().split('\n').pop();
 mkdirSync(OUT, {recursive: true});
 const fails = [], check = (ok, what) => { if (!ok) { fails.push(what); console.log('GAGAL ' + what); } };
-const HALAMAN = ['laporan-spbe', 'data-kendaraan', 'dokumen-spa-lo', 'master-spbe?tab=perusahaan', 'master-spbe?tab=kendaraan', 'master-spbe?tab=awak'];
+// the seeded test SPBE (tools/kejadian_desk.mjs, bpt.kejadian.isi_uji) over its 30 days: a page without rows shows no table
+const mundur = (n) => new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA', {timeZone: 'Asia/Jakarta'});
+const KEJADIAN = `kejadian-gate?spbe=SPBE-UJI3&dari=${mundur(29)}&sampai=${mundur(0)}`;
+const HALAMAN = ['laporan-spbe', 'data-kendaraan', KEJADIAN, 'dokumen-spa-lo', 'master-spbe?tab=perusahaan', 'master-spbe?tab=kendaraan', 'master-spbe?tab=awak'];
 const LAPORAN = ['query-report/Rekap Harian', 'query-report/Status Stasiun'];
 const pilih = (a) => a.filter(h => !process.env.UNDUH_HALAMAN || process.env.UNDUH_HALAMAN.split(',').some(x => h.includes(x)));
 const browser = await chromium.launch({executablePath: process.env.BPT_CHROME || undefined});

@@ -1,0 +1,155 @@
+/* Kejadian Gate in the Fiori look (kejadian_gate.bundle.js, kejadian_laporan.js). See fiori_dasar.bundle.css for the tokens
+   and shared fio- blocks. The three states: proses positive, tanpa negative, belum critical and striped, so no reader needs
+   the colour alone; proses is lightened in the light theme, where the two dark tones look alike to a colour-blind eye. */
+body.bpt-fiori {
+	--kj-proses: color-mix(in srgb, var(--fio-positive) 70%, var(--fio-card));
+	--kj-tanpa: var(--fio-negative);
+	--kj-belum: repeating-linear-gradient(45deg, var(--fio-critical) 0 3px, color-mix(in srgb, var(--fio-critical) 55%, var(--fio-card)) 3px 6px);
+	--kj-buta: repeating-linear-gradient(-45deg, var(--fio-border-strong) 0 1px, transparent 1px 5px);
+}
+html[data-theme="dark"] body.bpt-fiori { --kj-proses: var(--fio-positive); --kj-buta: repeating-linear-gradient(-45deg, #71717a 0 1px, transparent 1px 5px); }
+
+body.bpt-fiori .bpt-kejadian.fio-halaman { padding: 0 15px 2rem; }
+body.bpt-fiori .bpt-kejadian [hidden],
+body.bpt-fiori .bpt-kejadian .kj-sembunyi { display: none !important; }
+body.bpt-fiori .bpt-kejadian .fio-tab { margin: 0 0 1rem; border-radius: var(--fio-radius-card); box-shadow: var(--fio-shadow0); border-bottom: 0; }
+body.bpt-fiori .bpt-kejadian .fio-tab > button { font-size: 0.875rem; }
+body.bpt-fiori .bpt-kejadian .fio-tab > button:focus-visible { outline: 2px solid var(--fio-focus); outline-offset: -2px; }
+body.bpt-fiori .bpt-kejadian .fio-filter .kj-tgl { flex-basis: 9.5rem; }
+body.bpt-fiori .bpt-kejadian .fio-filter .kj-label-spbe { flex-basis: 16rem; }
+body.bpt-fiori .bpt-kejadian .fio-filter select { width: 100%; }
+body.bpt-fiori .bpt-kejadian .kj-cepat { display: flex; gap: 0.375rem; }
+body.bpt-fiori .bpt-kejadian .kj-cepat .dipilih { background: var(--fio-selected); border-color: var(--fio-selected-border, var(--fio-link)); }
+body.bpt-fiori .bpt-kejadian .kj-galat { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; }
+body.bpt-fiori .bpt-kejadian .kj-hanya { color: var(--fio-label); font-size: 0.8125rem; }
+
+/* what the figures leave out */
+body.bpt-fiori .kj-catatan {
+	margin: 0 0 1rem;
+	padding: 0.625rem 1rem;
+	border-radius: var(--fio-radius-btn);
+	border-left: 4px solid var(--fio-critical);
+	background: var(--fio-critical-bg);
+	font-size: 0.875rem;
+}
+body.bpt-fiori .kj-catatan p { margin: 0; }
+body.bpt-fiori .kj-catatan p + p { margin-top: 0.25rem; }
+body.bpt-fiori .kj-petunjuk { margin: 0.5rem 0 0; color: var(--fio-label); font-size: 0.8125rem; }
+body.bpt-fiori .kj-isi > .kj-petunjuk:first-child { margin: 0; }
+
+body.bpt-fiori .kj-isi { padding: 1rem 1.25rem; }
+body.bpt-fiori .kj-dua { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 1rem; }
+
+/* legend and tooltip keys */
+body.bpt-fiori .kj-legenda { display: flex; flex-wrap: wrap; gap: 0.25rem 1rem; margin-bottom: 0.75rem; color: var(--fio-label); font-size: 0.8125rem; }
+body.bpt-fiori .kj-legenda > span { display: inline-flex; align-items: center; gap: 0.375rem; }
+body.bpt-fiori .kj-kunci { width: 0.75rem; height: 0.75rem; border-radius: 0.1875rem; flex: none; }
+body.bpt-fiori :is(.kj-kunci, .kj-seg).proses { background: var(--kj-proses); }
+body.bpt-fiori :is(.kj-kunci, .kj-seg).tanpa { background: var(--kj-tanpa); }
+body.bpt-fiori :is(.kj-kunci, .kj-seg).belum { background: var(--kj-belum); }
+body.bpt-fiori .kj-kunci.buta { background: var(--kj-buta); box-shadow: inset 0 0 0 1px var(--fio-border-strong); }
+
+/* column charts */
+body.bpt-fiori .kj-grafik { display: flex; gap: 0.5rem; }
+body.bpt-fiori .kj-y { position: relative; flex: none; width: 2rem; height: 11rem; color: var(--fio-label); font-size: 0.75rem; font-variant-numeric: tabular-nums; }
+body.bpt-fiori .kj-y span { position: absolute; right: 0; transform: translateY(50%); line-height: 1; }
+body.bpt-fiori .kj-lebar { flex: 1; min-width: 0; overflow-x: auto; padding-top: 0.375rem; margin-top: -0.375rem; overscroll-behavior-x: contain; }
+body.bpt-fiori .kj-dalam { min-width: calc(var(--n) * 0.625rem); }
+body.bpt-fiori .kj-bidang,
+body.bpt-fiori .kj-x { display: grid; grid-template-columns: repeat(var(--n), minmax(0, 1fr)); }
+body.bpt-fiori .kj-bidang {
+	height: 11rem;
+	border-bottom: 1px solid var(--fio-border-strong);
+	background: repeating-linear-gradient(to top, transparent 0 calc(var(--garis) - 1px), var(--fio-border) calc(var(--garis) - 1px) var(--garis));
+}
+body.bpt-fiori .kj-kol {
+	position: relative;
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+	height: 100%;
+	min-width: 0;
+	padding: 0 1px;
+	border: 0;
+	background: none;
+}
+body.bpt-fiori button.kj-kol { cursor: pointer; }
+body.bpt-fiori .kj-kol:hover { background: color-mix(in srgb, var(--fio-label) 12%, transparent); }
+body.bpt-fiori .kj-kol:focus-visible { outline: 2px solid var(--fio-focus); outline-offset: -1px; border-radius: 0.25rem; }
+body.bpt-fiori .kj-buta { position: absolute; inset: 0 auto 0 0; background: var(--kj-buta); }
+body.bpt-fiori .kj-tumpuk { position: relative; display: flex; flex-direction: column-reverse; gap: 2px; width: 100%; max-width: 1.5rem; min-height: 2px; }
+body.bpt-fiori .kj-seg { flex: 1 1 0; min-height: 2px; }
+body.bpt-fiori .kj-seg:last-child { border-radius: 0.25rem 0.25rem 0 0; }
+body.bpt-fiori .kj-x { height: 1.25rem; padding-top: 0.375rem; color: var(--fio-label); font-size: 0.75rem; line-height: 1; }
+body.bpt-fiori .kj-x span { white-space: nowrap; min-width: 0; overflow: visible; }
+body.bpt-fiori .kj-tip {
+	position: fixed;
+	z-index: 1040;
+	pointer-events: none;
+	max-width: calc(100vw - 1rem);
+	padding: 0.5rem 0.75rem;
+	border-radius: var(--fio-radius-pop);
+	background: var(--fio-card);
+	color: var(--fio-text);
+	box-shadow: var(--fio-shadow2);
+	font-size: 0.8125rem;
+}
+body.bpt-fiori .kj-tip-judul { font-weight: 700; margin-bottom: 0.25rem; }
+body.bpt-fiori .kj-tip-baris { display: grid; grid-template-columns: 0.75rem auto 1fr; align-items: center; gap: 0.5rem; }
+body.bpt-fiori .kj-tip-baris b { text-align: right; font-variant-numeric: tabular-nums; }
+body.bpt-fiori .kj-tip-baris span { color: var(--fio-label); }
+
+/* the same figures as a table */
+body.bpt-fiori .kj-data { margin-top: 0.5rem; }
+body.bpt-fiori .kj-data summary { color: var(--fio-link); font-size: 0.8125rem; font-weight: 600; cursor: pointer; width: fit-content; }
+body.bpt-fiori .kj-data-tabel { overflow: auto; max-height: 22rem; }
+body.bpt-fiori .kj-data-tabel table.fio-tabel :is(th, td) { padding: 0.5rem 0.75rem 0.5rem 0; }
+body.bpt-fiori .kj-data-tabel table.fio-tabel td.fio-angka { font-variant-numeric: tabular-nums; }
+
+body.bpt-fiori .kj-plat { white-space: nowrap; }
+body.bpt-fiori .kj-batang { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.75rem; font-size: 0.875rem; }
+body.bpt-fiori .kj-batang li { display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 1rem; }
+body.bpt-fiori .kj-lajur { grid-column: 1 / -1; height: 0.75rem; background: var(--fio-neutral-bg); border-radius: 0.25rem; overflow: hidden; }
+body.bpt-fiori .kj-lajur i { display: block; height: 100%; min-width: 2px; background: var(--kj-tanpa); border-radius: 0 0.25rem 0.25rem 0; }
+body.bpt-fiori .kj-sebab { margin-top: 1rem; font-size: 0.875rem; }
+body.bpt-fiori :is(.kj-sebab, .kj-rinci) h4 { font-size: 0.875rem; font-weight: 700; margin: 0 0 0.375rem; }
+body.bpt-fiori .kj-sebab ul { list-style: none; margin: 0; padding: 0; }
+body.bpt-fiori .kj-sebab li { display: flex; justify-content: space-between; gap: 1rem; padding: 0.25rem 0.75rem 0.25rem 0; }
+body.bpt-fiori .kj-sebab li span::first-letter { text-transform: uppercase; }
+
+/* the lists */
+body.bpt-fiori .kj-daftar table.fio-tabel td { white-space: nowrap; }
+body.bpt-fiori .kj-daftar .kj-ket { display: block; min-width: 14rem; max-width: 34rem; white-space: normal; overflow-wrap: anywhere; }
+body.bpt-fiori .kj-baris { cursor: pointer; }
+body.bpt-fiori .kj-tanpa-foto .kj-daftar table.fio-tabel :is(th, td):first-child { display: none; }
+body.bpt-fiori .kj-mini { width: 64px; height: 36px; object-fit: cover; border-radius: 4px; display: block; background: var(--fio-neutral-bg); }
+body.bpt-fiori .kj-buka { padding: 0; border: 0; background: none; font: inherit; color: var(--fio-link); }
+body.bpt-fiori .kj-buka:hover { text-decoration: underline; }
+body.bpt-fiori .kj-buka:focus-visible { outline: 2px solid var(--fio-focus); outline-offset: 2px; border-radius: 0.25rem; }
+
+/* one event (dialog) */
+body.bpt-fiori .kj-rinci h4 { margin-top: 1.25rem; }
+body.bpt-fiori .kj-foto { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: 0.75rem; margin-bottom: 1rem; }
+body.bpt-fiori .kj-foto figure { margin: 0; }
+body.bpt-fiori .kj-foto img { width: 100% !important; height: auto !important; aspect-ratio: 16 / 9; }
+body.bpt-fiori .kj-foto figcaption { margin-top: 0.25rem; color: var(--fio-label); font-size: 0.8125rem; }
+body.bpt-fiori .kj-rinci > .kj-petunjuk { margin: 0 0 1rem; }
+body.bpt-fiori .kj-sekitar { list-style: none; margin: 0; padding: 0; font-size: 0.875rem; }
+body.bpt-fiori .kj-sekitar li { display: flex; gap: 1rem; padding: 0.5rem 0; border-top: 1px solid var(--fio-border); }
+body.bpt-fiori .kj-sekitar time { flex: none; color: var(--fio-label); font-variant-numeric: tabular-nums; }
+body.bpt-fiori .kj-sekitar b { display: block; }
+body.bpt-fiori .kj-sekitar span { overflow-wrap: anywhere; }
+
+@media (max-width: 991px) {
+	body.bpt-fiori .kj-dua { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 767px) {
+	body.bpt-fiori .bpt-kejadian .fio-tab { padding: 0 1rem; }
+	body.bpt-fiori .bpt-kejadian .kj-cepat { flex: 1 1 100%; }
+	body.bpt-fiori .bpt-kejadian .kj-cepat .fio-tombol { flex: 1; padding: 0 0.25rem; }
+	body.bpt-fiori .bpt-kejadian .fio-filter .kj-tgl { flex: 1 1 calc(50% - 0.5rem); }
+	body.bpt-fiori .bpt-kejadian .fio-filter .kj-label-spbe { flex-basis: 100%; }
+	body.bpt-fiori .kj-isi { padding: 0.75rem 1rem; }
+	body.bpt-fiori .kj-data-tabel table.fio-tabel th { white-space: normal; }
+	body.bpt-fiori .kj-sekitar li { flex-direction: column; gap: 0; }
+}

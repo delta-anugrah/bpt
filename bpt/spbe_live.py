@@ -159,8 +159,8 @@ def _jaga(kode) -> None:
 		frappe.throw(TOLAK, frappe.PermissionError)
 
 
-def _foto(nama: str, field: str) -> str:
-	"""A sample CCTV photo in `field` of visit `nama`: a File row of its own on a shared private file (kamera.pinjam_foto's
+def _foto(nama: str, field: str, dt: str = INDUK) -> str:
+	"""A sample CCTV photo in `field` of visit (or another `dt`'s record) `nama`: a File row of its own on a shared private file (kamera.pinjam_foto's
 	way), so deleting the visit leaves the file, which its unattached master row keeps. Returns the file URL."""
 	berkas = secrets.choice(CONTOH)
 	with open(os.path.join(os.path.dirname(__file__), "spbe_contoh", berkas), "rb") as f:
@@ -197,7 +197,7 @@ def _foto(nama: str, field: str) -> str:
 			"file_size": induk.file_size,
 			"content_hash": md5,
 			"is_private": 1,
-			"attached_to_doctype": INDUK,
+			"attached_to_doctype": dt,
 			"attached_to_name": nama,
 			"attached_to_field": field,
 			"folder": "Home/Attachments",

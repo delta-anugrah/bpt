@@ -45,7 +45,7 @@ const TILES = {
 	Pengguna: ["Pengguna", "Tambah akun, atau bantu yang lupa sandi."],
 	Developer: ["Developer", "Setelan sistem, khusus tim BPT Auto."],
 };
-const WITH_MENU = ["dasbor-proses", "dokumen-spa-lo", "laporan-spbe", "data-kendaraan", "master-spbe", "pengguna-pertamina", "pengguna-bengkel"];
+const WITH_MENU = ["dasbor-proses", "dokumen-spa-lo", "laporan-spbe", "data-kendaraan", "kejadian-gate", "master-spbe", "pengguna-pertamina", "pengguna-bengkel"];
 
 const kenalan = {
 	id: "kenalan",

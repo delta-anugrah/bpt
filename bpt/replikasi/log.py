@@ -599,12 +599,12 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"cctv's PC-state test helpers: a throwaway PC's terakhir_lapor; Perangkat Lokasi is not replicated (skema)",
 	),
 	("bpt/kejadian.py", "frappe.db.set_value(DT,"): (
-		1,
-		"bersihkan: photos past their age cleared; Kejadian Gate SPBE is not replicated (skema)",
+		3,
+		"bersihkan: photos past their age cleared; Kejadian Gate SPBE is not replicated (skema); isi_uji (bench only): two test rows",
 	),
 	("bpt/kejadian.py", "frappe.db.delete(DT,"): (
-		1,
-		"bersihkan: events past a year; not replicated, and no Deleted Document wanted",
+		2,
+		"bersihkan: events past a year; not replicated, and no Deleted Document wanted; isi_uji (bench only): the test SPBE's old rows",
 	),
 	("bpt/hapus.py", "frappe.db.set_value(kejadian.DT,"): (
 		1,
