@@ -607,6 +607,10 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"bersihkan: events past a year; not replicated, and no Deleted Document wanted; hapus_spbe: a deleted SPBE's, its"
 		" Deleted Document rows inserted; isi_uji (bench only): the test SPBE's old rows",
 	),
+	("bpt/wajah_gagal.py", "frappe.db.delete(DT,"): (
+		1,
+		"_buang: failed face scans past 30 days or of a deleted SPBE; Wajah Gagal SPBE is not replicated (skema)",
+	),
 	("bpt/hapus.py", "frappe.db.set_value(kejadian.DT,"): (
 		1,
 		"_kunjungan: a deleted visit's events keep, without the visit; Kejadian Gate SPBE is not replicated (skema)",

@@ -114,9 +114,9 @@ class BerkasKunci(File):
 	def create_attachment_record(self):
 		# Frappe's "Attachment" comment carries the file URL and goes out by realtime to the visit's doc room, which
 		# an SPBE owner or operator may join: a gate photo's URL must not reach them (leak hunt 2026-12-21)
-		from bpt import cctv
+		from bpt import cctv, wajah_gagal
 
-		if self.attached_to_doctype in cctv.FOTO_DT:
+		if self.attached_to_doctype in (*cctv.FOTO_DT, wajah_gagal.DT):
 			return
 		super().create_attachment_record()
 
@@ -127,9 +127,9 @@ class BerkasKunci(File):
 		spk.jaga_berkas(self, "on_trash")  # an SPK's PDF (bpt/spk.py)
 		# a gate photo leaves the disk only once the delete is committed: a refusal later in the same request rolls the
 		# visits back, never the files (leak hunt 2026-12-24)
-		from bpt import cctv
+		from bpt import cctv, wajah_gagal
 
-		self.flags.bpt_nanti = self.attached_to_doctype in cctv.FOTO_DT
+		self.flags.bpt_nanti = self.attached_to_doctype in (*cctv.FOTO_DT, wajah_gagal.DT)
 		super().on_trash()
 
 	def _delete_file_on_disk(self):

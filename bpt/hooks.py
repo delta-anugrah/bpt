@@ -288,7 +288,7 @@ doctype_list_js = {
 # the long queue (bpt/replikasi/cocok.py). Both are no-ops unless bpt_mode is salinan
 scheduler_events = {
 	"daily": ["bpt.stok.tutup_kemarin", "bpt.replikasi.log.bersihkan"],
-	"daily_long": ["bpt.replikasi.cocok.malam", "bpt.kejadian.bersihkan"],
+	"daily_long": ["bpt.replikasi.cocok.malam", "bpt.kejadian.bersihkan", "bpt.wajah_gagal.bersihkan"],
 	"weekly_long": ["bpt.replikasi.cocok.penuh"],
 	"cron": {
 		"* * * * *": [

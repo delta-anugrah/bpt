@@ -2,10 +2,10 @@
 
 Bench only, never whitelisted; the skill `/bersihkan-spbe` runs it together with the PC's own wipe. Deleted: the SPBE's
 documents (with their edit history), visits (with their steps), transactions, overrides, nonconformities, barrier
-events, its gate events (Kejadian Gate, with their photos) and its stock book. Kept: the SPBE gate row, its Plant Floor, accounts, PCs and their update history, the MOR's
+events, its gate events (Kejadian Gate, with their photos), its failed face scans (Wajah Gagal) and its stock book. Kept: the SPBE gate row, its Plant Floor, accounts, PCs and their update history, the MOR's
 masters (companies, vehicles, crews) and RFID tags. Every delete goes through the document API, so mode sumber logs it
 for the on-prem copy and Frappe keeps a Deleted Document row (`spbe._tulis` answers a late copy of a deleted row `sudah`).
-The gate events alone go first and in committed rounds (`kejadian.hapus_spbe`: a year of them is tens of thousands,
+The gate events and failed scans go first and in committed rounds (`kejadian.hapus_spbe`, `wajah_gagal.hapus_spbe`: a year of them is tens of thousands,
 nothing links to them, they are not replicated); all the rest is one transaction after them. A run that stops in between
 has lost events only, and running it again takes what is left.
 
@@ -15,7 +15,7 @@ has lost events only, and running it again takes what is left.
 
 import frappe
 
-from bpt import kejadian
+from bpt import kejadian, wajah_gagal
 from bpt.replikasi import mode
 
 # deletion order: Riwayat Dokumen SPBE links its Dokumen SPBE, nothing else links across these; the gate events apart
@@ -28,6 +28,9 @@ DATA = (
 	"Kunjungan SPBE",
 	"Dokumen SPBE",
 )
+
+# deleted first, in committed rounds
+PUTARAN = {kejadian.DT: kejadian.hapus_spbe, wajah_gagal.DT: wajah_gagal.hapus_spbe}
 
 
 def _nama(dt: str, kode: str) -> list[str]:
@@ -49,7 +52,7 @@ def _jaga(kode: str) -> None:
 def rencana(kode: str) -> dict:
 	"""Dry run: what `jalankan` would delete, per DocType. Writes nothing."""
 	_jaga(kode)
-	hasil = {kejadian.DT: frappe.db.count(kejadian.DT, {"spbe": kode}), "Riwayat Dokumen SPBE": len(_riwayat(kode))}
+	hasil = {**{dt: frappe.db.count(dt, {"spbe": kode}) for dt in PUTARAN}, "Riwayat Dokumen SPBE": len(_riwayat(kode))}
 	hasil.update({dt: len(_nama(dt, kode)) for dt in DATA})
 	return hasil
 
@@ -75,7 +78,7 @@ def jalankan(kode: str, yakin: str = "") -> dict:
 	_jaga(kode)
 	if yakin != kode:
 		frappe.throw("Ketik ulang kode SPBE di 'yakin' untuk memastikan.")
-	hasil = {kejadian.DT: kejadian.hapus_spbe(kode), **_hapus(kode)}
+	hasil = {**{dt: hapus(kode) for dt, hapus in PUTARAN.items()}, **_hapus(kode)}
 	frappe.db.commit()
 	frappe.logger("bpt.spbe", max_size=10_000_000, file_count=10).info(
 		{"aksi": "bersihkan-spbe", "spbe": kode, "oleh": frappe.session.user, "hapus": hasil}
@@ -96,7 +99,7 @@ def _check() -> str:
 			frappe.get_doc({"doctype": "SPBE", "kode": k, "nama": k, "mor": "MOR 3"}).db_insert()
 		dok = {}
 		for k in (kode, lain):
-			for dt in (kejadian.DT, *DATA):
+			for dt in (*PUTARAN, *DATA):
 				d = frappe.get_doc({"doctype": dt, "name": frappe.generate_hash(length=12), "spbe": k})
 				if dt == "Dokumen SPBE":  # one number at both SPBEs: the other's row is marked against ours
 					d.update({"nomor_kunci": "ZZBSH-UJI", "status": "OPEN"})
@@ -110,7 +113,7 @@ def _check() -> str:
 		tag = frappe.db.count("Tag RFID SPBE")
 
 		satu = dict.fromkeys(DATA, 1)
-		assert rencana(kode) == {kejadian.DT: 1, "Riwayat Dokumen SPBE": 1, **satu}, rencana(kode)
+		assert rencana(kode) == {**dict.fromkeys(PUTARAN, 1), "Riwayat Dokumen SPBE": 1, **satu}, rencana(kode)
 		for salah in ("", "zzbsh", lain):
 			try:
 				jalankan(kode, salah)
@@ -132,9 +135,9 @@ def _check() -> str:
 		assert frappe.db.exists("Dokumen SPBE", dok[(kode, "Dokumen SPBE")]), "a refusal deleted something"
 
 		with perangkat._tanpa_commit():
-			assert jalankan(kode, kode) == {kejadian.DT: 1, "Riwayat Dokumen SPBE": 1, **satu}
-		assert rencana(kode) == {kejadian.DT: 0, "Riwayat Dokumen SPBE": 0, **dict.fromkeys(DATA, 0)}
-		assert rencana(lain) == {kejadian.DT: 1, "Riwayat Dokumen SPBE": 0, **satu}, "another SPBE lost rows"
+			assert jalankan(kode, kode) == {**dict.fromkeys(PUTARAN, 1), "Riwayat Dokumen SPBE": 1, **satu}
+		assert rencana(kode) == {**dict.fromkeys(PUTARAN, 0), "Riwayat Dokumen SPBE": 0, **dict.fromkeys(DATA, 0)}
+		assert rencana(lain) == {**dict.fromkeys(PUTARAN, 1), "Riwayat Dokumen SPBE": 0, **satu}, "another SPBE lost rows"
 		assert frappe.db.exists("SPBE", kode), "the SPBE row went"
 		assert not frappe.db.get_value("Dokumen SPBE", dok[(lain, "Dokumen SPBE")], "bentrok_dengan"), "stale clash mark"
 		assert (frappe.db.count("Kendaraan SPBE"), frappe.db.count("Tag RFID SPBE")) == (kendaraan, tag)

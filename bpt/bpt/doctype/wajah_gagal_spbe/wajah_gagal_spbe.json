@@ -1,0 +1,83 @@
+{
+ "actions": [],
+ "autoname": "prompt",
+ "creation": "2026-12-30 23:30:00.000000",
+ "description": "Scan wajah yang gagal di gate SPBE, dengan fotonya, disimpan 30 hari. Ditulis oleh sistem.",
+ "doctype": "DocType",
+ "engine": "InnoDB",
+ "field_order": [
+  "spbe",
+  "waktu",
+  "scan",
+  "alasan",
+  "petunjuk",
+  "diterima"
+ ],
+ "fields": [
+  {
+   "fieldname": "spbe",
+   "fieldtype": "Link",
+   "label": "SPBE",
+   "read_only": 1,
+   "options": "SPBE",
+   "in_list_view": 1,
+   "in_standard_filter": 1
+  },
+  {
+   "fieldname": "waktu",
+   "fieldtype": "Datetime",
+   "label": "Waktu",
+   "read_only": 1,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "scan",
+   "fieldtype": "Data",
+   "label": "Jenis scan",
+   "read_only": 1,
+   "length": 20,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "alasan",
+   "fieldtype": "Data",
+   "label": "Alasan",
+   "read_only": 1,
+   "length": 30,
+   "in_list_view": 1
+  },
+  {
+   "fieldname": "petunjuk",
+   "fieldtype": "Data",
+   "label": "Petunjuk",
+   "read_only": 1,
+   "length": 30
+  },
+  {
+   "fieldname": "diterima",
+   "fieldtype": "Datetime",
+   "label": "Diterima",
+   "read_only": 1
+  }
+ ],
+ "index_web_pages_for_search": 0,
+ "links": [],
+ "modified": "2026-12-30 23:30:00.000000",
+ "modified_by": "Administrator",
+ "module": "BPT",
+ "name": "Wajah Gagal SPBE",
+ "naming_rule": "Set by user",
+ "owner": "Administrator",
+ "permissions": [
+  {
+   "read": 1,
+   "report": 1,
+   "role": "System Manager"
+  }
+ ],
+ "read_only": 0,
+ "sort_field": "creation",
+ "sort_order": "DESC",
+ "states": [],
+ "track_changes": 0
+}

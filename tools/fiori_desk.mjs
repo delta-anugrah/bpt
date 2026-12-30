@@ -28,6 +28,7 @@ const SEMUA = [
   ['dokumen-pertamina', 'pertamina@contoh.test', 'dokumen-spa-lo', true],
   ['kendaraan', 'mor3@contoh.test', 'data-kendaraan', true],
   ['kejadian', 'mor3@contoh.test', 'kejadian-gate', true],
+  ['wajah', 'Administrator', 'wajah-gagal', true],
   ['laporan', 'mor3@contoh.test', 'laporan-spbe', true],
   ['spbe-live', 'pertamina@contoh.test', 'spbe-live', true],
   ['plant-floor', 'Administrator', 'plant-floor?sidebar=SPBE', true],

@@ -693,6 +693,8 @@ METODE_FITUR = {
 	"frappe.desk.reportview.export_query": "unduh",
 	"bpt.spbe.data": "data_kendaraan",
 	**{f"bpt.kejadian.{m}": "data_kendaraan" for m in ("lewat", "semua", "laporan", "rinci")},  # not `terima`, the PC's door
+	"bpt.wajah_gagal.daftar": "wajah_gagal",
+	"bpt.wajah_gagal.foto": "wajah_gagal",
 	"bpt.unduh.buat": "unduh",  # a screen's report as Excel/PDF (bpt/unduh.py; each report also asks its screen's switch)
 	"bpt.spbe_laporan.data": "spbe_live",
 	"bpt.spbe_laporan.situs": "spbe_live",
@@ -879,6 +881,7 @@ def boot(bootinfo):
 		fitur = {
 			"spbe-live": "spbe_live", "laporan-spbe": "spbe_live", "dokumen-spa-lo": "dokumen_spbe", "master-spbe": "dokumen_spbe",
 			"cctv-gate": "cctv", "data-kendaraan": "data_kendaraan", "kejadian-gate": "data_kendaraan", "SPBE": "data_kendaraan",
+			"wajah-gagal": "wajah_gagal",
 		}
 		buka = {h for h, f in fitur.items() if akses.boleh(f)}
 		penuh = bool(roles & set(PERAN_SPBE_SIDEBAR))
