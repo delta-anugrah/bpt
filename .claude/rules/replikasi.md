@@ -15,6 +15,7 @@ paths:
   - "bpt/kejadian.py"
   - "bpt/bpt/page/kejadian_gate/**"
   - "bpt/public/js/kejadian_*.js"
+  - "bpt/pantau.py"
   - "bpt/public/js/gate_spbe.js"
   - "bpt/master_spbe.py"
   - "bpt/retest.py"

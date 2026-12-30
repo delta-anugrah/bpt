@@ -52,6 +52,9 @@ def publish_spbe(spbe: str | None, kejadian: bool = False) -> None:
 	"""Tell this SPBE's open pages to refetch (its doc room; `spbe.kirim` after a batch with `baru`). `kejadian`: only
 	gate events changed, so Kunjungan Truk and SPBE Live ignore it; Kejadian Gate takes both."""
 	if spbe:
+		from bpt import ingatan
+
+		frappe.db.after_commit.add(lambda: ingatan.naikkan(f"pantau:{spbe}"))  # Pantau SPBE's cached day
 		frappe.publish_realtime("bpt_spbe", {"spbe": spbe, **({"kejadian": 1} if kejadian else {})}, doctype="SPBE", docname=spbe, after_commit=True)
 
 

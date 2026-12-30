@@ -153,6 +153,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   page's toolbar "Tambah PC SPBE" shows the SPBE field (closed with Batal, nothing made) and "Daftar SPBE" its "SPBE (lokasi)" pick (closed, nothing made); a BPT's Tambah PC sits in its PT view, `bengkel_dua_desk.mjs`.
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
 - `node kejadian_desk.mjs` (2026-12-29): page `kejadian-gate` in real Desk (`bench start` with socketio, seed_demo; env `CRAWL_SITE`, `BPT_PORT`, `BPT_BENCH`, `KEJADIAN_OUT`). Fills SPBE-UJI3 and PT Chunur's test SPBE with `kejadian.isi_uji` (deletes their events first; rows stay). Stills `kejadian-*.png` only with `KEJADIAN_OUT` set; last line `kejadian_desk: lulus`.
+- `node pantau_desk.mjs` (2026-12-30): page `pantau-spbe` in real Desk (same needs and env as `kejadian_desk`, `PANTAU_OUT`). Fills SPBE-UJI3 with `kejadian.isi_uji` (deletes its events first) and `spbe.isi_uji`; rows stay. It clears its own call limit between parts (a script clicks faster than 120 a minute). Stills `pantau-*.png`; last line `pantau_desk: lulus`.
 - `node hapus_desk.mjs` (2026-12-24): deleting SPBE data in real Desk on a tunggal dev site with seed_demo's users
   (`CRAWL_SITE`, `HAPUS_PORT`): the checkboxes on Data Kendaraan, Master SPBE and Dokumen SPA/LO as Administrator, none as
   mor3 (its own call 403), a revoked PC deleted from the list while a living one is refused, a whole SPBE after its code is
@@ -261,7 +262,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   the end. Every list has its Dibuat column; the MOR filter shows for pertamina, not for mor3. Fails on a dialog, JS error or 4xx/5xx. Stills `out/master_*.jpg`; last line `master_desk: lulus`.
 - `node satu_desk.mjs`: no filter with one choice, in real Desk (Abel 2026-12-28; needs `bench start` and seed_demo's users; about a minute). As SMD's and CNR's operator, SMD's owner, mor3 and pertamina: each list, report and page with a BPT, SPBE, MOR, company or
   gudang filter shows it only when boot `bpt_satu` holds no single choice for it; Stock Ledger still has its company; a link's filter on a field left out is in the filter list; CCTV Gate (its list faked) opens the only SPBE by itself. Read-only. Last line `satu_desk: lulus`.
-- `node unduh_desk.mjs`: the Unduh button and table scroll in real Desk (Abel 2026-12-23; `bench start`, a tunggal site with seed_demo's users and SPBE data). As mor3 and Administrator at 1280, 768 and 390 px: button on screen, page no wider than the window, a wide table scrolls in its own box with a sticky header, Excel and PDF download, no "driver"/"pengemudi" on screen; Data Kendaraan asks a period first; Rekap Harian and Status Stasiun download from their Unduh menu, and at 2400 px their columns fill the table's width. Env `WEB`, `CRAWL_SITE`, `BPT_BENCH`, `BPT_CHROME`, `UNDUH_USER`, `UNDUH_HALAMAN` (comma lists, to run parts side by side). Stills `out/unduh_*.png`; last line `unduh_desk: lulus`. Kejadian Gate's button needs `kejadian.isi_uji` on SPBE-UJI3 first.
+- `node unduh_desk.mjs`: the Unduh button and table scroll in real Desk (Abel 2026-12-23; `bench start`, a tunggal site with seed_demo's users and SPBE data). As mor3 and Administrator at 1280, 768 and 390 px: button on screen, page no wider than the window, a wide table scrolls in its own box with a sticky header, Excel and PDF download, no "driver"/"pengemudi" on screen; Data Kendaraan asks a period first; Rekap Harian and Status Stasiun download from their Unduh menu, and at 2400 px their columns fill the table's width. Env `WEB`, `CRAWL_SITE`, `BPT_BENCH`, `BPT_CHROME`, `UNDUH_USER`, `UNDUH_HALAMAN` (comma lists, to run parts side by side). Stills `out/unduh_*.png`; last line `unduh_desk: lulus`. Kejadian Gate's and Pantau SPBE's (Administrator only) buttons need `kejadian.isi_uji` on SPBE-UJI3 first.
 - `node ikon_desk.mjs` (needs `bench start`, the assets built and seed_demo's users; env `WEB`, `IKON_USER`, `IKON_HALAMAN` narrows the pages): every labelled Desk button has one icon that adds no text and cuts no label, at 1440 and
   390 px, dialogs of Dokumen SPA/LO and Master SPBE included (`brand.md`, Icons on buttons). Stills `out/ikon_*.png`; last line `ikon_desk: lulus`.
 - `node tanggal_desk.mjs` (Abel 2026-12-27; `bench start`, seed_demo; reads only): the one date picker on Laporan SPBE, Dasbor
@@ -270,10 +271,10 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   the keys, Escape leaves the dialog open. Env `BPT_BENCH`, `BPT_PORT` (default 8001), `BPT_CHROME`; `OUT=<folder>` keeps pictures; last line `tanggal OK`.
 - `node fiori_desk.mjs`: the SPBE, BPT and Developer screens in their Fiori look (Abel 2026-12-19, BPT's 2026-12-20, Developer's 2026-12-25; needs `bench
   start` and seed_demo's users; env `CRAWL_SITE`, `BPT_PORT`, `BPT_BENCH`, `LAYAR=<name,...>`, `LEBAR=<w,...>`, `TUNGGU_MS`).
-  Thirty screens (master-spbe's three lists, dokumen-spa-lo as mor3 and as pertamina, data-kendaraan, kejadian-gate,
+  Thirty-one screens (master-spbe's three lists, dokumen-spa-lo as mor3 and as pertamina, data-kendaraan, kejadian-gate,
   laporan-spbe, spbe-live, SPBE's Plant Floor, Workstation and Downtime lists; BPT's dasbor-proses, Rekap Harian,
   Status Stasiun, Retest Tabung's list and a form, Alokasi's report grid, SPK, Workstation, Stock Entry and DO lists;
-  Developer's Setelan Kamera, Baca Kamera, Uji Model, Retest Demo, Setelan Akses and Kunci API;
+  Developer's Setelan Kamera, Baca Kamera, Uji Model, Retest Demo, Setelan Akses, Kunci API and Pantau SPBE;
   BPT Live and Desk home as the controls) at 1440, 1024, 768 and 390 px. `cctv-gate` is not among them (it needs a mode
   sumber site): `cctv_desk` covers it, with no layout check; `bengkel`, `bengkel-rilis` and `pengguna-bengkel` run only by name, `LAYAR=bengkel,bengkel-rilis,pengguna-bengkel CRAWL_SITE=<sumber site>`. Fails on
   `body.bpt-fiori` missing (or present on BPT Live or Desk home), a page wider than the window outside a `.fio-gulir` box,
@@ -328,7 +329,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   table): tunggal with seed_demo's users, `cloud.localhost` (sumber) or `onprem.localhost` (salinan); env `CRAWL_SITE`
   default bpt.localhost, `BPT_PORT` default 8001, `DEVELOPER_NAV_MS` raises the 60 s navigation timeout; sessions carry
   `bpt_sesi_bench`, so no OTP. As Administrator: the Developer icon and the mode's sidebar (Akun and Sistem in every mode; tunggal
-  also Perusahaan (Paket), Kamera, Demo; sumber Bengkel page, Perangkat, Perusahaan (Paket), Kamera; salinan Replikasi), no Company in the BPT
+  also Perusahaan (Paket), Pantau SPBE, Kamera, Demo; sumber Bengkel page, Perangkat, Perusahaan (Paket), Pantau SPBE, Kamera; salinan Replikasi), no Company in the BPT
   sidebar, no System or Users sidebar, no Bengkel in Pengguna; /desk/setelan-kamera is the sidebar's active item and shows the status box and its buttons (Simulasi salah baca in tunggal only, never clicked)
   (salinan: one "not in this mode" line, no button), Tes kirim ke grup answers an alert (never a dialog),
   clicked only where Telegram is not set up (a configured site would really post to the group); a value saved on the

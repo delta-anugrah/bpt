@@ -27,6 +27,7 @@ const fails = [], check = (ok, what) => { if (!ok) { fails.push(what); console.l
 const mundur = (n) => new Date(Date.now() - n * 864e5).toLocaleDateString('en-CA', {timeZone: 'Asia/Jakarta'});
 const KEJADIAN = `kejadian-gate?spbe=SPBE-UJI3&dari=${mundur(29)}&sampai=${mundur(0)}`;
 const HALAMAN = ['laporan-spbe', 'data-kendaraan', KEJADIAN, 'dokumen-spa-lo', 'master-spbe?tab=perusahaan', 'master-spbe?tab=kendaraan', 'master-spbe?tab=awak'];
+const PANTAU = `pantau-spbe?spbe=SPBE-UJI3&tanggal=${mundur(1)}&tab=periksa`;  // System Manager only
 const LAPORAN = ['query-report/Rekap Harian', 'query-report/Status Stasiun'];
 const pilih = (a) => a.filter(h => !process.env.UNDUH_HALAMAN || process.env.UNDUH_HALAMAN.split(',').some(x => h.includes(x)));
 const browser = await chromium.launch({executablePath: process.env.BPT_CHROME || undefined});
@@ -40,7 +41,7 @@ async function jalan(user) {
   // frappe-charts removes its svg twice when a resize lands in its animation (Frappe's bug, also on main): not ours
   p.on('pageerror', e => /'removeChild' on 'Node'/.test(e.message) || check(false, `${user} ${di}: js ${e.message}`));
   p.on('response', r => r.status() >= 400 && !/socket\.io|bpt\.unduh\.buat/.test(r.url()) && check(false, `${user} ${di}: ${r.status()} ${r.url()}`));
-  for (const h of pilih(HALAMAN)) {
+  for (const h of pilih([...HALAMAN, ...(user === 'Administrator' ? [PANTAU] : [])])) {
     di = h;
     for (const lebar of [1280, 768, 390]) {
       await p.setViewportSize({width: lebar, height: 800});

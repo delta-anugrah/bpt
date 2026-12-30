@@ -750,23 +750,31 @@ def _angka(spbe: str | None, dari, sampai) -> dict:
 	}
 
 
-def _putus(v: dict) -> dict:
-	"""{kind in `ALAT`: its outages in the range, merged}. One may have begun before the range; one without an end is
-	open and runs to the device's next row (the end was lost), else to the range's end here, to now in `_lengkapi`.
+def _rentang_putus(v: dict) -> list:
+	"""The outages that touch the range, not clipped: {at, until, alat (kind), kode (the device's own code)}. One may have
+	begun before the range; `until` is the device's next row when its end was lost, None while it is still down.
 	shortcut: reads all of an SPBE's DEVICE and SYSTEM rows up to the range's end (a year kept), an index on `until`
 	when an unsteady device makes that slow."""
-	per_alat = {}
-	for r in frappe.db.sql(
+	return frappe.db.sql(
 		f"""select * from (
 			select `at`, if(code = 'DEVICE', ifnull(`until`, lead(`at`) over (
 					partition by code, json_value(data, '$.device') order by `at`)), `until`) `until`,
 				if(code = 'SYSTEM', if(json_value(data, '$.what') = 'EDGE_GAP', 'edge', ''),
-					substring_index(json_value(data, '$.device'), ':', 1)) alat
+					substring_index(json_value(data, '$.device'), ':', 1)) alat,
+				if(code = 'DEVICE' and locate(':', json_value(data, '$.device')) > 0,
+					substr(json_value(data, '$.device'), locate(':', json_value(data, '$.device')) + 1), '') kode
 			from `tab{DT}` where spbe = %(spbe)s and code in ('DEVICE', 'SYSTEM') and `at` < %(akhir)s
 		) p where `until` is null or `until` > %(awal)s""",
 		v,
 		as_dict=True,
-	):
+	)
+
+
+def _putus(v: dict) -> dict:
+	"""{kind in `ALAT`: its outages in the range, merged}. An open one runs to the range's end here, to now in
+	`_lengkapi`."""
+	per_alat = {}
+	for r in _rentang_putus(v):
 		a, b = max(r.at, v["awal"]), min(r.until or v["akhir"], v["akhir"])
 		if r.alat in ALAT and a < b:
 			per_alat.setdefault(r.alat, []).append((a, b))

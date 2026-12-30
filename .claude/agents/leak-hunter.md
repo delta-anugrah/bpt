@@ -344,6 +344,9 @@ Check every change against the bypass classes found so far:
 33. Kejadian Gate reads (`kejadian.lewat`/`semua`/`rinci`/`laporan`, their Excel/PDF): another SPBE or MOR answers empty,
     no photo or `photo_note` without `cctv`, `data_kendaraan` off refuses, the copy refuses, the cached report is keyed only
     after the scope check. Replayed in `kejadian._check_laporan`.
+34. Pantau SPBE (`pantau.ringkasan`/`daftar`, report `pantau_spbe`): anyone but a System Manager by its own Has Role rows
+    refused before any read or cache, the copy too; the text of a failed sign-in, an IP address, a full tag, `baris_excel`
+    or a face score in any answer or file; `saring` or `urut` naming a key outside the fixed lists. Replayed in `pantau._check`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute
 bpt.peran._check`, `bpt.blokir._check` and `bpt.utils._check` (rolled back / no writes). `node tools/peta_desk.mjs`

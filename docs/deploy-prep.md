@@ -299,6 +299,9 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   edited. Upgrade the cloud and the on-prem copy together: a copy older than this refuses a page holding `sumber`
   "Import Excel" if it checks the Select's options. Deploy the cloud before spbe-gate PR #154 (migration 0030) reaches
   a PC SPBE.
+- Release note (v0.0.160, Pantau SPBE, 2026-12-30): `migrate` adds the page `pantau-spbe` and its Developer sidebar link;
+  `bench build --app bpt`; `hooks.py` changed (CSS `fiori_pantau`): restart the backend and workers, then `clear-cache`.
+  No schema change, no new config. Rollback: the earlier image.
 - Release note (v0.0.159, Kejadian Gate, 2026-12-29): `migrate` adds Kejadian Gate SPBE, its indexes and the page;
   `bench build --app bpt`; `hooks.py` changed (scope hooks, daily_long `kejadian.bersihkan`, which needs a worker on the
   long queue): restart the backend and workers, then `clear-cache`. Render nginx again (bptauto: role `app`), else

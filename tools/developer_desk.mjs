@@ -74,10 +74,10 @@ const AKUN = ['Akun', 'User', 'setelan-akses', 'Activity Log'];
 const SISTEM = ['System Health Report', 'Error Log', 'RQ Job', 'Scheduled Job Type'];
 const BUKA = ['/desk/user', '/desk/activity-log', '/desk/system-health-report', '/desk/error-log', '/desk/rq-job', '/desk/scheduled-job-type'];
 const HARAP = {
-  tunggal: {sb: [...AKUN, 'Lokasi & PC', 'Company', 'Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Demo', 'Retest Demo', 'SPBE Demo', 'Sistem', 'kunci-api', ...SISTEM],
+  tunggal: {sb: [...AKUN, 'Lokasi & PC', 'Company', 'pantau-spbe', 'Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Demo', 'Retest Demo', 'SPBE Demo', 'Sistem', 'kunci-api', ...SISTEM],
     buka: ['/desk/baca-kamera', '/desk/retest-demo', '/desk/spbe-demo', '/desk/company', '/desk/setelan-akses', '/desk/kunci-api', ...BUKA],
     tile: /\/user(\/|$|\?)/, lain: 'pemilik@sumedang.test'},
-  sumber: {sb: [...AKUN, 'Lokasi & PC', 'bengkel', 'Perangkat Lokasi', 'Company', 'Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Sistem', 'kunci-api', ...SISTEM],
+  sumber: {sb: [...AKUN, 'Lokasi & PC', 'bengkel', 'Perangkat Lokasi', 'Company', 'pantau-spbe', 'Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Sistem', 'kunci-api', ...SISTEM],
     buka: ['/desk/baca-kamera', '/desk/bengkel', '/desk/perangkat-lokasi', '/desk/company', '/desk/setelan-akses', '/desk/kunci-api', ...BUKA], tile: /\/user(\/|$|\?)/,
     lain: py('print((frappe.get_all("Has Role", {"role": "Pemilik BPT", "parenttype": "User"}, pluck="parent", limit=1) or [""])[0])')},
   salinan: {sb: ['Akun', 'User', 'Activity Log', 'Replikasi', 'Status Replikasi', 'Arsip Replikasi', 'Sistem', ...SISTEM],

@@ -450,6 +450,59 @@ def kejadian_gate(s) -> dict:
 	}
 
 
+# ---------- Pantau SPBE: one SPBE's whole day ----------
+
+
+def pantau_spbe(s) -> dict:
+	from bpt import pantau
+
+	spbe, hari = _filter(s, "spbe"), _hari(s, "tanggal")
+	g = next((x for x in pantau._jaga() if x.name == spbe), None)
+	if not g:
+		raise ValueError("Pilih SPBE dulu.")
+	try:
+		hari = pantau._tanggal(hari)
+	except frappe.ValidationError:
+		frappe.clear_messages()
+		raise ValueError("Tanggal tidak sah.") from None
+	d = pantau._hari(g.name, hari)  # not the page's cached answer
+	b, nilai = d["bagian"], lambda k: "Belum ada data" if k["nilai"] is None else f"{k['awalan']} {angka(k['nilai'])}".strip()  # noqa: E731
+	kemarin = lambda k: "" if k["kemarin"] is None else f"kemarin {k['kemarin_awalan']} {angka(k['kemarin'])}".replace("  ", " ")  # noqa: E731
+	sel = lambda x: x["t"] + (f": {x['ket']}" if x["ket"] else "")  # noqa: E731
+	urut = lambda k: sorted(b[k], key=lambda r: r["at"])  # noqa: E731
+	jam = lambda t: t and t[11:19]  # noqa: E731
+	return {
+		"judul": f"Laporan Harian {g.nama_spbe or g.name}", "cakupan": f"{g.nama_spbe or g.name} ({g.mor or '-'})", "periode": _tgl(hari),
+		"mendatar": True, "ringkas": [t["teks"] + "." * (not t["teks"].endswith(".")) for t in d["tanda"]] or ["Tidak ada tanda yang perlu diperiksa pada hari ini."],
+		"kpi": [
+			_kpi(k["judul"], nilai(k), "; ".join(x for x in (k["satuan"] if k["nilai"] is not None else "", k["ket"], kemarin(k)) if x), "buruk" if k["kunci"] in ("tanpa", "alat") and k["nilai"] else "")
+			for k in d["kartu"]
+		],
+		"bagian": [
+			_rinci("Pemeriksaan", [
+				("Jam", ""), ("Arah", ""), ("Plat", ""), ("Perusahaan", ""), ("AMT", ""), ("RFID", ""), ("Plat dibaca", ""), ("Face ID", ""), ("Dokumen", ""),
+				("Palang", ""), ("Proses", ""), ("Catatan", ""),
+			], [[jam(r["at"]), r["arah"], r["plat"] or "Tidak terbaca", r["perusahaan"], r["amt"], *(sel(r[c]) for c in pantau.CEK), r["proses"], r["catatan"]] for r in urut("periksa")], d["catatan"]["periksa"]),
+			_rinci("Tanpa proses", [("Jam", ""), ("Plat", ""), ("Perusahaan", ""), ("Truk terdaftar", ""), ("Arah", ""), ("Cara palang dibuka", "")],
+				[[jam(r["at"]), r["plat"] or "Tidak terbaca", r["perusahaan"], "Ya" if r["terdaftar"] else "Tidak", r["arah"], r["cara"]] for r in urut("tanpa")], d["catatan"]["tanpa"]),
+			_rinci("Data dibuat", [("Jam", ""), ("Jenis", ""), ("Nama atau nomor", ""), ("Dibuat atau diubah", ""), ("Oleh", ""), ("Lewat", "")],
+				[[jam(r["at"]), r["jenis"], r["nama"], r["aksi"], r["oleh"], r["asal"]] for r in urut("data")], d["catatan"]["data"]),
+			_rinci("Pemakaian", [("Nama", ""), ("Peran", ""), ("Login pertama", ""), ("Login terakhir", ""), ("Berapa kali", "n"), ("Gagal", "n"), ("Data dibuat atau diubah", "n")],
+				[[r["nama"], r["peran"], jam(r["awal"]), jam(r["akhir"]), r["kali"], r["gagal"], r["data"]] for r in b["pakai"]], d["catatan"]["pakai"], total=False),
+			_rinci("Alat", [("Alat", ""), ("Keadaan", ""), ("Menit putus", "x"), ("Berapa kali", "x"), ("Jam putus", "")],
+				[[r["nama"], r["keadaan"], r["menit"], r["kali"], r["rincian"]] for r in b["alat"]], d["catatan"]["alat"]),
+			_rinci("Garis waktu", [("Jam", ""), ("Jenis", ""), ("Kejadian", ""), ("Oleh", "")],
+				[[jam(r["at"]), pantau.JENIS[r["jenis"]], r["teks"], r["oleh"]] for r in urut("waktu")], d["catatan"]["waktu"]),
+		],
+		"catatan": [
+			"Sumber: data yang sudah terkirim ke BPT Auto saat laporan dibuat.",
+			"Belum ada data berarti sumbernya tidak ada atau mati, bukan nol.",
+			"Bukan dari aplikasi berarti palang tidak dibuka oleh aplikasi gate, belum tentu lewat remote.",
+			"Laporan ini memuat nama petugas dan AMT. Simpan dan bagikan seperlunya. Foto hanya ada di layar.",
+		],
+	}
+
+
 # ---------- Dokumen SPA/LO ----------
 
 
@@ -784,7 +837,7 @@ def status_stasiun(s) -> dict:
 	}
 
 
-LAPORAN = {f.__name__: f for f in (timbangan, kunjungan, kejadian_gate, kendaraan_spbe, dokumen, perusahaan, kendaraan, awak, rekap_harian, status_stasiun)}
+LAPORAN = {f.__name__: f for f in (timbangan, kunjungan, kejadian_gate, pantau_spbe, kendaraan_spbe, dokumen, perusahaan, kendaraan, awak, rekap_harian, status_stasiun)}
 
 
 def susun(laporan, saringan) -> dict:

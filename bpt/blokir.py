@@ -61,6 +61,7 @@ DEVELOPER_MODE = {
 	"SPBE Demo": ("tunggal",),
 	"bengkel": ("sumber",),
 	"Company": ("tunggal", "sumber"),  # the package, also on the cloud's Lokasi page (Abel 2026-12-27); the copy has none
+	"pantau-spbe": ("tunggal", "sumber"),  # one SPBE's day (bpt/pantau.py); the copy has no gate events
 	"Perangkat Lokasi": ("sumber",),  # a PC registers on the cloud only (Abel 2026-11-19)
 	"Status Replikasi": ("salinan",),
 	"Arsip Replikasi": ("salinan",),
@@ -242,6 +243,7 @@ HALAMAN_MODE = {
 	# not a Pengguna page (no HALAMAN_PERAN row): the gate camera live view, the cloud and a dev tunggal site with a relay
 	"cctv-gate": ("sumber", "tunggal"),
 	"kejadian-gate": ("sumber", "tunggal"),  # nor this one: gate events are not replicated
+	"pantau-spbe": ("sumber", "tunggal"),  # nor this one, for the same reason
 }
 HALAMAN_PENGGUNA = ("pengguna-pertamina", "pengguna-bengkel")
 MODE_PENGGUNA = ("salinan", "sumber")
@@ -978,6 +980,7 @@ def _check(kosong=False):
 				for halaman, buka_di in (
 					("pengguna-pertamina", ("salinan", "sumber")), ("pengguna-bengkel", ("sumber",)),
 					("bengkel", ("sumber",)), ("cctv-gate", ("sumber", "tunggal")), ("kejadian-gate", ("sumber", "tunggal")),
+					("pantau-spbe", ("sumber", "tunggal")),
 				):
 					tutup = ditolak(m + "frappe.desk.desk_page.getpage", name=halaman)
 					assert tutup == (mode_uji not in buka_di), (
@@ -986,10 +989,10 @@ def _check(kosong=False):
 					assert ("bengkel" in blokir()["page"]) == (mode_uji != "sumber"), (mode_uji, "bengkel")
 		assert HALAMAN_MODE == {
 			"pengguna-pertamina": ("salinan", "sumber"), "pengguna-bengkel": ("sumber",), "bengkel": ("sumber",),
-			"cctv-gate": ("sumber", "tunggal"), "kejadian-gate": ("sumber", "tunggal"),
+			"cctv-gate": ("sumber", "tunggal"), "kejadian-gate": ("sumber", "tunggal"), "pantau-spbe": ("sumber", "tunggal"),
 		}, HALAMAN_MODE
 		assert set(MODE_PENGGUNA) == {m_ for p in HALAMAN_PERAN for m_ in HALAMAN_MODE[p]}
-		assert set(HALAMAN_PERAN) == set(HALAMAN_MODE) - {"cctv-gate", "kejadian-gate"}, "every Pengguna page needs its role in HALAMAN_PERAN"
+		assert set(HALAMAN_PERAN) == set(HALAMAN_MODE) - {"cctv-gate", "kejadian-gate", "pantau-spbe"}, "every Pengguna page needs its role in HALAMAN_PERAN"
 		assert "Pengguna" in SIDEBAR_TETAP and "Pengguna" not in b["sidebar"]
 		assert not set(HALAMAN_MODE) & set(b["page"]), "a Pengguna page is in the cached blocked set"
 		pemilik, operator = "pemilik@sumedang.test", "operator@sumedang.test"
@@ -1119,9 +1122,9 @@ def _check(kosong=False):
 		akun_dev = ["Akun", "User", "setelan-akses", "Activity Log"]
 		sistem_dev = ["System Health Report", "Error Log", "RQ Job", "Scheduled Job Type"]
 		for mode_uji, siapa, harap in (
-			("tunggal", "Administrator", [*akun_dev, "Lokasi & PC", "Company", "Kamera", "Setelan Kamera", "Baca Kamera",
+			("tunggal", "Administrator", [*akun_dev, "Lokasi & PC", "Company", "pantau-spbe", "Kamera", "Setelan Kamera", "Baca Kamera",
 				"uji-model", "Demo", "Retest Demo", "SPBE Demo", "Sistem", "kunci-api", *sistem_dev]),
-			("sumber", "Administrator", [*akun_dev, "Lokasi & PC", "bengkel", "Perangkat Lokasi", "Company", "Kamera", "Setelan Kamera",
+			("sumber", "Administrator", [*akun_dev, "Lokasi & PC", "bengkel", "Perangkat Lokasi", "Company", "pantau-spbe", "Kamera", "Setelan Kamera",
 				"Baca Kamera", "uji-model", "Sistem", "kunci-api", *sistem_dev]),
 			("salinan", "Administrator", ["Akun", "User", "Activity Log", "Replikasi", "Status Replikasi",
 				"Arsip Replikasi", "Sistem", *sistem_dev]),
