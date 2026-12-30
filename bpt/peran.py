@@ -13,6 +13,8 @@
   sidebar, BPT Live, Beranda or Asisten (`boot`, asisten), no Retest Tabung or Tabung LPG. Their sidebar is SPBE's.
 - Admin SPBE (Abel 2026-12-22): one SPBE site's own admin, scoped like SPBE User, never Paket Max (`PERAN_PAKET`). It
   writes its own SPBE's Master SPBE rows and SPA/LO and nothing else; its SPBE sidebar keeps those pages only.
+- Pemantau SPBE (Abel 2026-12-30): reads the SPBE sites our team picked, on Pantau SPBE only (`atur_pantau`: Plant Floor
+  permissions, no company, no package, no writes). Not in `PERAN_SPBE`: it is no account of the site it watches.
 
 A site is a Plant Floor with a code (`LOKASI`), one per company: a BPT or an SPBE (Plant Floor.bpt_jenis). Scope covers
 every site; BPT-only screens (BPT Live, the map, Alokasi, Laporan) filter on `BPT`.
@@ -49,6 +51,8 @@ OPERATOR_SPBE = "SPBE User"
 # its own SPBE's Master SPBE rows and SPA/LO only (master_spbe.boleh_tulis, dokumen_spbe._boleh_tulis); never Paket Max,
 # never made by an owner (akun_pemilik), cloud only (akun.PERAN_CLOUD)
 ADMIN_SPBE = "Admin SPBE"
+# watches the SPBEs our team picked (Abel 2026-12-30, design 2026-12-30-pantau-spbe): `atur_pantau`, never in TERCAKUP
+PEMANTAU_SPBE = "Pemantau SPBE"
 # owners and operators of a company on the Max package (Company.bpt_paket; blank counts as Max): BPT Live, Asisten PERTA PAS,
 # stations, downtime, stock and DOs. Pro keeps retests, cylinders and Laporan (Jesse 2026-10-22). Given only by `atur`.
 MAX = "Paket Max"
@@ -154,6 +158,14 @@ def atur_mor(user: str, mor: int):
 	# a MOR without BPTs leaves no permission (one must name a real BPT); saring then refuses the user's requests
 	ws = frappe.get_all("Workstation", filters={"plant_floor": ("in", pfs)}, pluck="name") if pfs else []
 	_tulis(user, [*(("Plant Floor", pf) for pf in pfs), *(("Workstation", w) for w in ws)])
+
+
+def atur_pantau(user: str, situs: list[str]):
+	"""Scope a Pemantau SPBE to exactly these SPBE sites (Plant Floors). Nothing else: the role reads no company, station or
+	stock. None left: `saring` refuses its requests. Idempotent."""
+	if set(situs) - set(frappe.get_all("Plant Floor", filters=LOKASI | {"bpt_jenis": "SPBE", "name": ("in", situs)}, pluck="name")):
+		frappe.throw("Pilih SPBE yang terdaftar saja.")
+	_tulis(user, [("Plant Floor", pf) for pf in situs])
 
 
 def _tulis(user: str, ingin: list):
@@ -679,6 +691,7 @@ def _cek_nilai(doctype: str, nama, user: str) -> None:
 # (a set: any one of them; a tuple: every one of them).
 # ganti_sandi stays open to everyone (a marked account's own password change), so it is not akun's here.
 METODE_FITUR = {
+	"bpt.pantau.": "pantau_spbe",
 	"bpt.asisten.tanya": "asisten",
 	"bpt.asisten.unduh": ("asisten", "unduh"),  # a download is a download, from the Asisten too (leak hunt RISK 3)
 	"bpt.suara.": ("asisten", "suara"),  # Gemini Live: the Asisten's voice (suara.sesi, suara.alat)
@@ -692,7 +705,8 @@ METODE_FITUR = {
 	"frappe.desk.query_report.export_query": "unduh",
 	"frappe.desk.reportview.export_query": "unduh",
 	"bpt.spbe.data": "data_kendaraan",
-	**{f"bpt.kejadian.{m}": "data_kendaraan" for m in ("lewat", "semua", "laporan", "rinci")},  # not `terima`, the PC's door
+	**{f"bpt.kejadian.{m}": "data_kendaraan" for m in ("lewat", "semua", "laporan")},  # not `terima`, the PC's door
+	"bpt.kejadian.rinci": {"data_kendaraan", "pantau_spbe"},  # Pantau SPBE opens an event too
 	"bpt.unduh.buat": "unduh",  # a screen's report as Excel/PDF (bpt/unduh.py; each report also asks its screen's switch)
 	"bpt.spbe_laporan.data": "spbe_live",
 	"bpt.spbe_laporan.situs": "spbe_live",
@@ -764,10 +778,10 @@ def _dt_cetak(fd) -> list:
 
 def _tanpa_cakupan_saya(user: str) -> bool:
 	roles = set(frappe.get_roles(user))
-	if PERTAMINA in roles or not roles & {*TERCAKUP, MAX, PERTAMINA_MOR}:
+	if PERTAMINA in roles or not roles & {*TERCAKUP, MAX, PERTAMINA_MOR, PEMANTAU_SPBE}:
 		return False
 	up = frappe.permissions.get_user_permissions(user)
-	if PERTAMINA_MOR in roles and not roles & {*TERCAKUP, MAX}:
+	if not roles & {*TERCAKUP, MAX}:
 		return not up.get("Plant Floor")
 	# both: a Company permission alone (its company has no site yet) filters no Plant Floor link, so every retest
 	return not (up.get("Company") and up.get("Plant Floor"))
@@ -879,6 +893,7 @@ def boot(bootinfo):
 		fitur = {
 			"spbe-live": "spbe_live", "laporan-spbe": "spbe_live", "dokumen-spa-lo": "dokumen_spbe", "master-spbe": "dokumen_spbe",
 			"cctv-gate": "cctv", "data-kendaraan": "data_kendaraan", "kejadian-gate": "data_kendaraan", "SPBE": "data_kendaraan",
+			"pantau-spbe": "pantau_spbe",
 		}
 		buka = {h for h, f in fitur.items() if akses.boleh(f)}
 		penuh = bool(roles & set(PERAN_SPBE_SIDEBAR))
@@ -1212,7 +1227,7 @@ MASTER_MOR = ("Perusahaan SPBE", "Kendaraan SPBE", "Awak SPBE", "Tag RFID SPBE")
 
 def lingkup_spbe(user: str) -> None | str | list[str]:
 	"""The SPBE gate rows `user` reads: None every one (Administrator, System Manager, Pertamina); a MOR ("MOR 3") for
-	a Pertamina MOR user whose `bpt_mor` is one of MOR ("" without a valid one); for Pemilik SPBE, SPBE User and Admin SPBE the
+	a Pertamina MOR user whose `bpt_mor` is one of MOR ("" without a valid one); for Pemilik SPBE, SPBE User, Admin SPBE and Pemantau SPBE the
 	codes of the gate rows whose `plant_floor` is one of the user's Plant Floor permissions (a list, maybe empty);
 	"" none for anyone else (a BPT-only owner or operator included)."""
 	roles = set(frappe.get_roles(user))
@@ -1221,7 +1236,7 @@ def lingkup_spbe(user: str) -> None | str | list[str]:
 	if PERTAMINA_MOR in roles:
 		mor = frappe.db.get_value("User", user, "bpt_mor") or ""
 		return mor if mor in {f"MOR {n}" for n in MOR} else ""
-	if roles & set(PERAN_SPBE):
+	if roles & {*PERAN_SPBE, PEMANTAU_SPBE}:
 		situs = {p.doc for p in frappe.permissions.get_user_permissions(user).get("Plant Floor", [])}
 		# a gate row without plant_floor never matches `in`: Pertamina's, MOR's and System Manager's only
 		return sorted(frappe.get_all("SPBE", filters={"plant_floor": ("in", sorted(situs))}, pluck="name")) if situs else []
@@ -1351,12 +1366,12 @@ def ditolak(fn, siapa):
 
 def tanpa_cakupan() -> list[str]:
 	"""Enabled users `_tanpa_cakupan_saya` would refuse, judged from the database: a `TERCAKUP` / Paket Max
-	holder with no Company or no Plant Floor permission (owners too, L1), and a Pertamina MOR (without those
+	holder with no Company or no Plant Floor permission (owners too, L1), and a Pertamina MOR or Pemantau SPBE (without those
 	roles) with no Plant Floor permission. Pertamina reads every BPT anyway. Without the refusal they would see
 	every BPT."""
 	bpt_peran = {*TERCAKUP, MAX}
 	roles: dict[str, set] = {}
-	saring_peran = {"role": ("in", (*bpt_peran, PERTAMINA_MOR, PERTAMINA)), "parenttype": "User"}
+	saring_peran = {"role": ("in", (*bpt_peran, PERTAMINA_MOR, PEMANTAU_SPBE, PERTAMINA)), "parenttype": "User"}
 	for r in frappe.get_all("Has Role", filters=saring_peran, fields=["parent", "role"]):
 		roles.setdefault(r.parent, set()).add(r.role)
 	izin: dict[str, set] = {}
@@ -1365,10 +1380,10 @@ def tanpa_cakupan() -> list[str]:
 		izin.setdefault(up.user, set()).add(up.allow)
 
 	def kosong(u, rs):
-		if PERTAMINA in rs or not rs & (bpt_peran | {PERTAMINA_MOR}):
+		if PERTAMINA in rs or not rs & (bpt_peran | {PERTAMINA_MOR, PEMANTAU_SPBE}):
 			return False
 		ada = izin.get(u, set())
-		if PERTAMINA_MOR in rs and not rs & bpt_peran:
+		if not rs & bpt_peran:
 			return "Plant Floor" not in ada
 		return "Company" not in ada or "Plant Floor" not in ada  # owners too (L1)
 
@@ -2881,6 +2896,7 @@ def _cek_spbe_contoh(minta):
 	assert "bpt" in bi.workspace_sidebar_item and "BPT" in bi.ikon, f"{user}: no BPT sidebar or icon (boot unbuilt?): the next assert proves nothing"
 	assert "spbe" not in bi.workspace_sidebar_item and "SPBE" not in bi.ikon, f"{user} got the SPBE sidebar or icon"
 	_cek_admin_spbe(spbe)
+	_cek_pemantau(spbe, minta)
 	# Pertamina (Abel 2026-11-30, 2026-12-25): the SPBE icon, its sidebar holding the SPBE pages (no Plant Floor, stations, downtime)
 	frappe.set_user(setup.PERTAMINA_USER)
 	bi = _boot()
@@ -2993,6 +3009,77 @@ def _cek_admin_spbe(spbe: dict) -> None:
 		for hak in ("write", "delete", "create"):
 			assert not frappe.has_permission(dt, hak, doc=menu, user=user), f"a Desk user may {hak} {dt} {nama}"
 			assert frappe.has_permission(dt, hak, doc=menu, user="Administrator"), (dt, hak)
+	frappe.set_user("Administrator")
+
+
+def _cek_pemantau(spbe: dict, minta) -> None:
+	"""Pemantau SPBE (Abel 2026-12-30) on the sample SPBE, inside `_check`'s rollback: one screen, its own gate row, no
+	write, no other SPBE's row by a list, a form or a query, no company, station, stock or Asisten, and refused with no site."""
+	from bpt import akses, cctv
+
+	frappe.set_user("Administrator")
+	gerbang = frappe.db.get_value("SPBE", {"plant_floor": spbe["pf"]})
+	assert gerbang, "no gate row on the sample SPBE (_cek_admin_spbe makes one)"
+	lain = "CEK-PTU"
+	doc = frappe.get_doc({"doctype": "SPBE", "kode": lain, "nama_spbe": "SPBE Uji Lain", "mor": "MOR 3"})
+	doc.flags.tanpa_lokasi = True
+	doc.insert(ignore_permissions=True)
+	baris = {}
+	for dt in ("Kunjungan SPBE", "Kejadian Gate SPBE"):
+		for kode in (gerbang, lain):
+			d = frappe.new_doc(dt)
+			d.update({"spbe": kode, "name": frappe.generate_hash(length=20)})
+			d.db_insert()
+			baris[dt, kode] = d.name
+	user = "cek-pemantau-spbe@contoh.invalid"
+	assert not frappe.db.exists("User", user), f"{user} exists: delete the leftover test user"
+	frappe.get_doc({
+		"doctype": "User", "email": user, "first_name": "Cek Pemantau", "user_type": "System User",
+		"send_welcome_email": 0, "roles": [{"role": PEMANTAU_SPBE}],
+	}).insert(ignore_permissions=True)  # fmt: skip
+	akses.lupa()
+	assert _tanpa_cakupan_saya(user) and user in tanpa_cakupan(), "a Pemantau SPBE with no site is not refused"
+	bpt = frappe.get_all("Plant Floor", filters=BPT, pluck="name", limit=1)
+	for salah in (bpt, [spbe["pf"], "TIDAK-ADA"]):
+		try:
+			atur_pantau(user, salah)
+			raise AssertionError(f"a Pemantau SPBE scoped to {salah}")
+		except frappe.ValidationError:
+			frappe.clear_messages()
+	atur_pantau(user, [spbe["pf"]])
+	izin = frappe.get_all("User Permission", filters={"user": user}, fields=["allow", "for_value"])
+	assert [(i.allow, i.for_value) for i in izin] == [("Plant Floor", spbe["pf"])], izin
+	sinkron(user)
+	assert frappe.db.count("User Permission", {"user": user}) == 1, "sinkron dropped a Pemantau SPBE's site"
+	assert not _tanpa_cakupan_saya(user) and lingkup_spbe(user) == [gerbang] and not gerbang_admin(user), lingkup_spbe(user)
+	assert MAX not in frappe.get_roles(user) and {f for f in akses.FITUR if akses.boleh(f, user)} == akses.BAWAAN[PEMANTAU_SPBE]
+	# its own SPBE's stored photos, never the live camera
+	assert cctv.boleh_lihat(gerbang, user) and not cctv.boleh_lihat(lain, user) and cctv._lingkup_lihat(user) is False
+	frappe.set_user(user)
+	assert frappe.get_list("SPBE", pluck="name") == [gerbang], "a Pemantau SPBE reads another gate row"
+	for dt in ("Kunjungan SPBE", "Kejadian Gate SPBE"):
+		milik, asing = baris[dt, gerbang], baris[dt, lain]
+		assert set(frappe.get_list(dt, pluck="spbe")) == {gerbang} and not frappe.get_list(dt, filters={"name": asing}), dt
+		assert frappe.has_permission(dt, "read", doc=milik) and not frappe.has_permission(dt, "read", doc=asing), dt
+		assert not any(frappe.has_permission(dt, h) for h in ("write", "create", "delete", "report", "export", "print")), dt
+	# nothing else about an SPBE, nor of a BPT
+	for dt in (*{*SPBE_DATA, *SPBE_LAIN} - {"Kunjungan SPBE", "Kejadian Gate SPBE"}, "Tag RFID SPBE", "Riwayat Dokumen SPBE", "Perangkat Lokasi",
+			"Plant Floor", "Workstation", "Company", "Retest Tabung", "Tabung LPG", "Delivery Note", "Stock Entry", "Alokasi Tabung", "Activity Log"):
+		assert not frappe.has_permission(dt, "read"), f"a Pemantau SPBE reads {dt}"
+	for metode in ("bpt.spbe.data", "bpt.kejadian.lewat", "bpt.kejadian.laporan", "bpt.cctv.daftar", "bpt.cctv.tiket", "bpt.dokumen_spbe.daftar",
+			"bpt.master_spbe.daftar", "bpt.asisten.tanya", "bpt.suara.sesi", "bpt.spbe_live.kunjungan", "bpt.api.peta", "bpt.dasbor.data"):
+		assert minta("/api/method/" + metode), f"a Pemantau SPBE calls {metode}"
+	for metode in ("bpt.pantau.ringkasan", "bpt.pantau.daftar", "bpt.kejadian.rinci"):
+		assert not minta("/api/method/" + metode), f"a Pemantau SPBE is refused {metode}"
+	bi = _boot()
+	assert bi.ikon == {"SPBE"}, f"a Pemantau SPBE's tiles: {bi.ikon}"
+	items = [i.get("link_to") for i in bi.workspace_sidebar_item["spbe"]["items"] if i.get("type") == "Link"]
+	assert items == ["pantau-spbe"] and "bpt" not in bi.workspace_sidebar_item and not bi.bpt_asisten_topik, items
+	assert "pantau-spbe" in bi.page_info and not {"data-kendaraan", "kejadian-gate", "spbe-live", "bpt-live"} & set(bi.page_info)
+	# the watched: no page, no link, no method, even with a stored row on
+	frappe.set_user(spbe["operator"])
+	assert minta("/api/method/bpt.pantau.ringkasan"), "the watched open Pantau SPBE"
+	assert "pantau-spbe" not in _boot().page_info
 	frappe.set_user("Administrator")
 
 

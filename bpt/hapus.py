@@ -223,7 +223,7 @@ def _isi_lokasi(plant_floor) -> dict:
 def _dibatasi_tangan(pf) -> list[str]:
 	"""Accounts limited by hand to this site, a station of it or its PT (when that goes too), with no role
 	`peran.sinkron` scopes (a Pertamina user): without the row they would read every site."""
-	aman = {*peran.TERCAKUP, peran.MAX, peran.PERTAMINA_MOR, *akun.PERAN_PC, akun.SYSMAN}
+	aman = {*peran.TERCAKUP, peran.MAX, peran.PERTAMINA_MOR, peran.PEMANTAU_SPBE, *akun.PERAN_PC, akun.SYSMAN}
 	izin = set()
 	for allow, nilai in (("Plant Floor", [pf.name]), ("Workstation", pf.stasiun), ("Company", [pf.company] if pf.sendiri else [])):
 		if nilai:
@@ -289,6 +289,7 @@ def lokasi(plant_floor, yakin=None) -> dict:
 		sasaran = [u for u in sasaran if frappe.db.exists("User", u)]  # the PCs' accounts went with their PCs
 		_matikan(sasaran)
 		frappe.db.set_value("User", {"bpt_bpt": pf.name}, "bpt_bpt", None)
+		frappe.db.delete("SPBE Dipantau", {"lokasi": pf.name})
 		terkait = _cabut_izin([("Plant Floor", [pf.name]), ("Workstation", pf.stasiun)])
 		for dt, nama in (("Downtime Entry", pf.downtime), ("Workstation", pf.stasiun), ("Plant Floor", [pf.name])):
 			for n in nama:

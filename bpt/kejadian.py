@@ -37,6 +37,11 @@ KUNCI_ITEM = frozenset(("id", "revision", "code", "at", "until", "lane", "visit_
 DIKENAL = frozenset(
 	("TAG", "PLATE", "FACE", "LOOP", "BARRIER", "HOLD", "TAILGATE", "DEVICE", "PASSAGE", "SYSTEM")
 )
+# who used the gate's tablet (`data`: who, name, role, ...): only Pantau SPBE's readers may read these rows
+# (`akses.kondisi`/`boleh_doc`); the officers' names are not Kejadian Gate's to tell
+PETUGAS = ("SIGN_IN", "SIGN_OUT", "STAFF_ACTION")
+# hidden by prefix, so a staff code of a newer gate is not shown before this list knows it (leak hunt 2026-12-31)
+AWALAN_PETUGAS = ("SIGN_", "STAFF_")
 PLAT = ("pola", r"[A-Z0-9 ]{1,15}")
 # PASSAGE's enumerated columns: (values, required)
 PILIHAN = {
@@ -105,6 +110,9 @@ LABEL = {
 		"TAILGATE": "Kendaraan menempel di belakang",
 		"DEVICE": "Alat putus",
 		"SYSTEM": "Catatan sistem",
+		"SIGN_IN": "Login di tablet",
+		"SIGN_OUT": "Keluar dari tablet",
+		"STAFF_ACTION": "Kegiatan petugas",
 	},
 	"device": {**ALAT, "rfid": "Pembaca RFID", "cameras": "Kamera wajah"},
 	"by": {"local": "dibaca PC gate", "claude": "dibaca ulang AI", "tag": "dari tag"},
@@ -537,6 +545,8 @@ def _daftar(spbe, dari, sampai, saring: dict, cari, urut, turun, mulai, per, kol
 	if not pilih:
 		return hasil
 	hasil["boleh_foto"] = lihat = cctv.boleh_lihat(pilih)
+	if not akses.boleh("pantau_spbe"):  # no choice for rows this user never gets
+		hasil["label"] = {**LABEL, "code": {k: v for k, v in LABEL["code"].items() if k not in PETUGAS}}
 	filters = [
 		["spbe", "=", pilih],
 		["at", ">=", f"{dari} 00:00:00"],
@@ -610,7 +620,9 @@ def semua(
 def rinci(id: str) -> dict:
 	"""One event, its photos and its visit's (`foto` empty without the CCTV right), and the SPBE's events around it: from
 	2 minutes before to 2 after, of a long event (over 4 minutes) its two ends only. `terpotong`: some were left out."""
-	_pilih(None)
+	jaga_salinan()
+	if not any(akses._lolos(f) for f in ("data_kendaraan", "pantau_spbe")):
+		frappe.throw(akses.TOLAK, frappe.PermissionError)
 	kolom = [k for k in KOLOM_BARIS if k not in RAHASIA]
 	ada = isinstance(id, str) and frappe.get_list(
 		DT, filters=[["name", "=", id]], fields=[*kolom, "spbe", *RAHASIA], limit_page_length=1
@@ -904,6 +916,12 @@ def isi_uji(kode: str, mor: str = "MOR 3", baru: int = 0) -> dict:
 	catat("LOOP", dekat - timedelta(seconds=15), dekat + timedelta(seconds=15), None, lanes=["IN-1"], unsure=False)
 	catat("BARRIER", dekat - timedelta(seconds=5), action="open", which="left", why="HAND", result="ok")
 	catat("HOLD", dekat + timedelta(seconds=30), hold="FACE_MISMATCH")
+	petugas = {"who": "SPV-001", "name": "Petugas Uji", "role": "Petugas Gate"}
+	catat("SIGN_IN", awal + timedelta(hours=5, minutes=50), None, None, result="wrong", **petugas)
+	catat("SIGN_IN", awal + timedelta(hours=5, minutes=51), None, None, result="ok", **petugas)
+	catat("STAFF_ACTION", awal + timedelta(hours=6, minutes=2), what="SCAN", **petugas)
+	catat("STAFF_ACTION", awal + timedelta(hours=8), None, None, what="VEHICLE", act="ADD", **petugas)
+	catat("SIGN_OUT", awal + timedelta(hours=13, minutes=51), None, None, **petugas)
 	catat("DEVICE", awal + timedelta(hours=10), awal + timedelta(hours=12), None, device="io:RELAY-1")
 	catat("DEVICE", awal + timedelta(hours=13), awal + timedelta(hours=13, minutes=10), None, device="anpr:IN-1")
 	jahat = "<img src=x onerror=window.kena=1>"
@@ -1139,7 +1157,7 @@ def _uji_terima(akun: list):
 	if contoh is None:
 		print(f"kejadian._check_terima: {KONTRAK} not found, contract examples skipped")
 	else:
-		assert {c["code"] for c in contoh} == DIKENAL, sorted(c["code"] for c in contoh)
+		assert {c["code"] for c in contoh} == {*DIKENAL, *PETUGAS}, sorted(c["code"] for c in contoh)
 		jawab = proses(ja, contoh)
 		assert [h["hasil"] for h in jawab] == ["baru"] * len(contoh), jawab
 		for c in contoh:
@@ -1863,7 +1881,8 @@ def _uji_laporan():
 		assert (
 			frappe.allowed_http_methods_for_whitelisted_func[f] == ["GET"] and f not in frappe.guest_methods
 		)
-		assert peran.METODE_FITUR.get(f"bpt.kejadian.{f.__name__}") == "data_kendaraan", f.__name__
+		fitur = {"data_kendaraan", "pantau_spbe"} if f is rinci else "data_kendaraan"  # Pantau SPBE opens an event too
+		assert peran.METODE_FITUR.get(f"bpt.kejadian.{f.__name__}") == fitur, f.__name__
 
 	# the file: laporan()'s figures, every passing without the process, no photo, a formula kept as text
 	lap = laporan_layar.susun("kejadian_gate", {"spbe": A, "dari": H, "sampai": H})
@@ -1916,7 +1935,7 @@ def _uji_kata():
 	if not os.path.isfile(jalur):
 		return
 	bagian = re.search(r"\n## 4\. .*?\n## 5\. ", open(jalur).read(), re.DOTALL)[0]
-	assert set(re.findall(r"^\| `([A-Z]+)` \|", bagian, re.MULTILINE)) == DIKENAL == LABEL["code"].keys()
+	assert set(re.findall(r"^\| `([A-Z_]+)` \|", bagian, re.MULTILINE)) == {*DIKENAL, *PETUGAS} == LABEL["code"].keys()
 	ada = {}
 	for kode, isi in re.findall(r"^\| `([A-Z]+)` \| (.*) \|$", bagian, re.MULTILINE):
 		for k, nilai in re.findall(r"`(\w+)` \(((?:of )?`[^)]*)\)", isi):

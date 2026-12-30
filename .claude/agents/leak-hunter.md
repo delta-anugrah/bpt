@@ -322,7 +322,8 @@ Check every change against the bypass classes found so far:
     (`TANPA_CAKUPAN`) and a MOR user limited to its MOR (`lingkup_spbe`). Replayed in `cctv._check`, `cctv._check_halaman`.
 30. Gate CCTV photos (`spbe.unggah_foto`, Kunjungan SPBE `foto_masuk`/`foto_keluar`, 2026-12-21, and Kejadian Gate SPBE `foto_cctv`/`foto_plat`/`photo_note`, by `event_id`; the driver's face):
     they reach only who `cctv.boleh_lihat(spbe)` allows, never every reader of the visit. As an SPBE owner, an SPBE
-    operator, a MOR 1 user (another MOR) and a MOR user with Setelan Akses `cctv` off, try: the File list
+    operator, a MOR 1 user (another MOR), a MOR user with Setelan Akses `cctv` off and a Pemantau SPBE of another SPBE (it gets the
+    stored photos of its picked SPBEs, never the live view), try: the File list
     (`cctv.kondisi_foto`), the download URL (`BerkasKunci.is_downloadable` -> `cctv.boleh_foto`), `zip_files`
     (`frappe.core.api.file.zip_files` and the `file.file` path, `blokir.TULIS_TOLAK`), `communication.email.make`,
     `getdoc`/`get_docinfo` attachments (`spbe.form_muat`/`form_info`), the "Attachment" comment and its realtime
@@ -344,8 +345,10 @@ Check every change against the bypass classes found so far:
 33. Kejadian Gate reads (`kejadian.lewat`/`semua`/`rinci`/`laporan`, their Excel/PDF): another SPBE or MOR answers empty,
     no photo or `photo_note` without `cctv`, `data_kendaraan` off refuses, the copy refuses, the cached report is keyed only
     after the scope check. Replayed in `kejadian._check_laporan`.
-34. Pantau SPBE (`pantau.ringkasan`/`daftar`, report `pantau_spbe`): anyone but a System Manager by its own Has Role rows
-    refused before any read or cache, the copy too; the text of a failed sign-in, an IP address, a full tag, `baris_excel`
+34. Pantau SPBE (`pantau.ringkasan`/`daftar`, report `pantau_spbe`): anyone without Setelan Akses `pantau_spbe` by its own Has Role
+    rows (System Manager, Pemantau SPBE) refused before any read or cache, the copy too; an owner, operator or Admin SPBE ever given it;
+    a Pemantau SPBE reading an SPBE not picked for it, a company, a station, the live camera or the Asisten; a tablet staff event
+    (any `SIGN_`/`STAFF_` code, `kejadian.AWALAN_PETUGAS`) reaching anyone without `pantau_spbe` by a list, a form, a count, a filter or an export; the text of a failed sign-in, an IP address, a full tag, `baris_excel`
     or a face score in any answer or file; `saring` or `urut` naming a key outside the fixed lists. Replayed in `pantau._check`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute

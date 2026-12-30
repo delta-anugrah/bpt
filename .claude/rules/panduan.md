@@ -45,5 +45,5 @@ Missions with a light on one part of the real screen and a card beside it, as on
   a new screen opened, and, once passed over, left out of the card's "Langkah 2 dari 9" (the total can shrink on the way). Kenalan lights only the tiles the home has, in its order. So a report that Frappe turned into a prepared one (over 15 s once, `CLAUDE.md`, Laporan) loses its
   steps without a failure: `panduan_desk`'s `laporan` line must name `rekap-*` and `status-*`. Any other missing part ends in "Panduan terhenti" after 20 s, so a screen whose markup changes needs `panduan_desk`.
 - Tests: `node tools/panduantest.mjs` (no server), `node tools/panduan_desk.mjs` (every mission per account in real Desk;
-  it makes and deletes throwaway `@panduan.test` accounts for the roles seed_demo has none for: Admin SPBE, Pemilik SPBE, and a Pro
+  it makes and deletes throwaway `@panduan.test` accounts for the roles seed_demo has none for: Admin SPBE, Pemantau SPBE, Pemilik SPBE, and a Pro
   owner and operator of each side; a run makes only the accounts its user-part names, so runs may go side by side; on a mode sumber site, `CRAWL_SITE=cloud2.localhost`, it makes Admin Pertamina and a cloud MOR user instead).

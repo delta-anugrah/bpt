@@ -3284,6 +3284,10 @@ def _check_foto_lihat() -> str:
 		pemilik_ujb = akun("pemilik", [peran.PEMILIK_SPBE])
 		peran.atur(pemilik_ujb, perusahaan)
 		mor1 = akun("mor1", [peran.PERTAMINA_MOR], "MOR 1")
+		# a Pemantau SPBE sees the photos of the SPBEs picked for it only (Abel 2026-12-30)
+		pantau_ujb, pantau_lain = akun("pantau", [peran.PEMANTAU_SPBE]), akun("pantau-lain", [peran.PEMANTAU_SPBE])
+		peran.atur_pantau(pantau_ujb, [ujb.plant_floor])
+		peran.atur_pantau(pantau_lain, [frappe.db.get_value("Plant Floor", {"bpt_kode": "CNR"})])
 
 		def lihat(user, objek=VISIT):
 			"""(row read, its photo field, File listed, downloadable, has_permission) as `user`: the visit through
@@ -3435,9 +3439,12 @@ def _check_foto_lihat() -> str:
 		for user in (cnr["operator"], smd, mor1):
 			if frappe.db.exists("User", user):
 				assert lihat(user, EVENT)[1:] == (None, False, False, False), (user, lihat(user, EVENT))
-		# another MOR: the event's form and both side doors are refused outright
-		ditolak = form_ditolak(mor1, EVENT)
-		assert ditolak == (True, True, True, True), ditolak
+		# another MOR, another SPBE's monitor: the event's form and both side doors are refused outright
+		for user in (mor1, pantau_lain):
+			assert form_ditolak(user, EVENT) == (True, True, True, True), user
+			assert lihat(user, EVENT) == (False, None, False, False, False), (user, lihat(user, EVENT))
+		assert lihat(pantau_ujb, EVENT) == (True, fk.file_url, True, True, True), lihat(pantau_ujb, EVENT)
+		assert jalur_lain(pantau_ujb, EVENT) == ((True, True), True, fk.file_url, fk.file_url), jalur_lain(pantau_ujb, EVENT)
 		# mor3 with `cctv` off: the event, no photo (`terapkan` takes the level 1 read away, as saving the switch does)
 		akses._tulis({**akses.BAWAAN, peran.PERTAMINA_MOR: akses.BAWAAN[peran.PERTAMINA_MOR] - {"cctv"}})
 		akses.terapkan()

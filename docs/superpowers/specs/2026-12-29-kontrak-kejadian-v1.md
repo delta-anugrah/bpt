@@ -80,6 +80,15 @@ Each item is judged alone: one refused item never fails the others.
 | `DEVICE` | `device`, the gate's own id `<kind>:<code>`, kinds `io` (relay and loop board, the ESP32), `anpr` (plate camera), `rfid` (tag reader), `cameras` (face camera); `until` null while it is still down |
 | `PASSAGE` | `direction` (`IN`, `OUT`, null), `seen_by` (of `loop`, `camera`, `tag`), `process` (`YES`, `NO`, `UNKNOWN`), `opened_by` (`PASS`, `HAND`, `EMERGENCY`, `NOT_APP`, `UNKNOWN`), `reason` (1 to 40 characters, or null), `allowed` (boolean), `plate`, `plate_by` (`camera`, `claude`, `tag`, null), `tag_plate`, `photo_note` (`WAITING`, `OK`, `NO_PLATE`, `NO_RECORDING`) |
 | `SYSTEM` | `what` (`EDGE_GAP` with `at` to `until`, `EVENTS_DROPPED`, `RECORDING_MISSING`), `count` |
+| `SIGN_IN` | `result` (`ok`, `wrong`), `who` (staff code), `name`, `role` (its name on the gate) |
+| `SIGN_OUT` | `who`, `name`, `role` |
+| `STAFF_ACTION` | `what` (`COMPANY`, `VEHICLE`, `CREW`, `TAG`, `DOCUMENT`, `SCAN`, `RESET`), `act` (`ADD`, `CHANGE`, `REMOVE`; left out for `SCAN` and `RESET`, whose `lane` is set), `who`, `name`, `role` |
+
+The last three (2026-12-30, Pantau SPBE phase 3) are written by the gate's web server under the same switch. A `wrong`
+sign-in names a staff only when the code typed is one, at most one row a minute each; a code of nobody comes without
+`who`, and what was typed is never sent. A session that ends by itself after 8 hours sends nothing. The cloud shows
+these rows only to who may open Pantau SPBE, by the prefixes `SIGN_` and `STAFF_`: a new code about a staff member must
+start with one of them.
 
 The gate's `FAULT` (a relay fault) of a `BARRIER` is sent as `result` `unconfirmed` with `refusal` null.
 
@@ -114,7 +123,10 @@ One item per code; other repos copy this array as a test fixture. bpt's `kejadia
  {"id": "019b6a10-0000-7000-8000-000000000007", "revision": 1, "code": "TAILGATE", "at": "2026-12-29T02:00:00Z", "until": null, "lane": "IN-1", "visit_id": null, "data": {"plate": "D 8130 ZV"}},
  {"id": "019b6a10-0000-7000-8000-000000000008", "revision": 1, "code": "DEVICE", "at": "2026-12-29T02:00:00Z", "until": null, "lane": null, "visit_id": null, "data": {"device": "anpr:IN-1"}},
  {"id": "019b6a10-0000-7000-8000-000000000009", "revision": 2, "code": "PASSAGE", "at": "2026-12-29T02:00:00Z", "until": "2026-12-29T02:00:15Z", "lane": "IN-1", "visit_id": null, "data": {"direction": "IN", "seen_by": ["loop", "camera"], "process": "NO", "opened_by": "NOT_APP", "reason": null, "allowed": false, "plate": "D 8129 ZV", "plate_by": "camera", "tag_plate": null, "photo_note": "OK"}},
- {"id": "019b6a10-0000-7000-8000-000000000010", "revision": 1, "code": "SYSTEM", "at": "2026-12-29T02:00:00Z", "until": "2026-12-29T02:05:00Z", "lane": null, "visit_id": null, "data": {"what": "EDGE_GAP", "count": 1}}
+ {"id": "019b6a10-0000-7000-8000-000000000010", "revision": 1, "code": "SYSTEM", "at": "2026-12-29T02:00:00Z", "until": "2026-12-29T02:05:00Z", "lane": null, "visit_id": null, "data": {"what": "EDGE_GAP", "count": 1}},
+ {"id": "019b6a10-0000-7000-8000-000000000011", "revision": 1, "code": "SIGN_IN", "at": "2026-12-29T02:00:00Z", "until": null, "lane": null, "visit_id": null, "data": {"result": "ok", "who": "SPV-001", "name": "Gate Keeper", "role": "Petugas Gate"}},
+ {"id": "019b6a10-0000-7000-8000-000000000012", "revision": 1, "code": "SIGN_OUT", "at": "2026-12-29T02:00:00Z", "until": null, "lane": null, "visit_id": null, "data": {"who": "SPV-001", "name": "Gate Keeper", "role": "Petugas Gate"}},
+ {"id": "019b6a10-0000-7000-8000-000000000013", "revision": 1, "code": "STAFF_ACTION", "at": "2026-12-29T02:00:00Z", "until": null, "lane": "IN-1", "visit_id": null, "data": {"what": "SCAN", "who": "SPV-001", "name": "Gate Keeper", "role": "Petugas Gate"}}
 ]
 ```
 

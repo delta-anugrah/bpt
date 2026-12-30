@@ -1,4 +1,5 @@
-"""Pantau SPBE: one SPBE's whole day on one page (design 2026-12-30-pantau-spbe-design.md; phase 1, System Manager only).
+"""Pantau SPBE: one SPBE's whole day on one page (design 2026-12-30-pantau-spbe-design.md), for our team and a
+Pemantau SPBE on the SPBEs picked for it.
 
 `_dasar` reads the sources of one SPBE-day, `_hari` turns them into the cards, the flags and the rows of the six tabs, and
 `daftar` searches, sorts and pages those rows. Read only: nothing is stored. Vehicle figures are `kejadian`'s own.
@@ -15,8 +16,7 @@ from datetime import timedelta
 import frappe
 from frappe.utils import cint, get_datetime, getdate, now_datetime
 
-from bpt import cctv, ingatan, kejadian, peran, perangkat
-from bpt.replikasi import akun
+from bpt import akses, cctv, ingatan, kejadian, peran, perangkat
 
 BATAS = 120  # calls per user per minute, both methods together
 SERING = "Terlalu sering memuat. Coba lagi sebentar lagi."
@@ -100,11 +100,11 @@ def _nama_user(user: str | None) -> str:
 
 
 def _jaga() -> list:
-	"""First line of both methods: the cloud (or tunggal), our own System Manager by its Has Role rows, the call limit.
-	Answers the SPBEs."""
+	"""First line of both methods: the cloud (or tunggal), Setelan Akses `pantau_spbe` by the user's own Has Role rows, the
+	call limit. Answers the SPBEs the user reads (`peran.kondisi_spbe`); every other read here names one of them."""
 	user = frappe.session.user
 	kejadian.jaga_salinan()
-	if user != "Administrator" and akun.SYSMAN not in akun.peran_user(user):
+	if not akses.boleh("pantau_spbe", user):
 		frappe.throw("Tidak diizinkan.", frappe.PermissionError)
 	if not cctv._batas(user, frappe.cache.make_key(f"bpt_pantau:{user}"), BATAS):
 		frappe.throw(SERING)
@@ -193,11 +193,12 @@ def _saring(bagian: str, semua: list, cari, pilihan: dict) -> list:
 
 
 def _urutkan(baris: list, kunci: str, turun: int) -> list:
-	"""Empty values last both ways; equal ones newest first."""
+	"""Empty values last both ways; equal ones newest first (rows come oldest first; `at` holds whole seconds)."""
 	nilai = lambda b: b[kunci]["t"] if isinstance(b[kunci], dict) else b[kunci]  # noqa: E731
 	hampa = lambda b: nilai(b) in (None, "")  # noqa: E731
 	lipat = lambda v: v.casefold() if isinstance(v, str) else v  # noqa: E731
-	baris = sorted(baris, key=lambda b: str(b.get("at") or b.get("akhir") or ""), reverse=True)
+	asal = baris if kunci == "at" and not turun else reversed(baris)
+	baris = sorted(asal, key=lambda b: str(b.get("at") or b.get("akhir") or ""), reverse=True)
 	isi = sorted((b for b in baris if not hampa(b)), key=lambda b: lipat(nilai(b)), reverse=bool(turun))
 	return isi + [b for b in baris if hampa(b)]
 
@@ -266,6 +267,7 @@ def _dasar(spbe: str, hari) -> frappe._dict:
 	d.selisih = baca("Ketidaksesuaian SPBE", "created_at", ["name", "visit_id", "check_code", "gate", "decision", "decided_by_name", "reason", "created_at"])
 	d.data = _baca_data(d, baca)
 	_baca_login(d)
+	_baca_petugas(d)
 	_baca_alat(d)
 	d.keadaan_gate, d.sebab_gate = _keadaan_gate(d)
 	return d
@@ -366,6 +368,33 @@ def _baca_login(d) -> None:
 	d.masuk = sorted((t, u) for u, a in d.akun.items() for t in a.berhasil)
 
 
+def _baca_petugas(d) -> None:
+	"""`d.petugas` {code: ...}: who used the gate's tablet that day, from its own events; `d.sebab_petugas` when this gate
+	has sent none up to that day. A wrong sign-in with an unknown code has no name: the gate sends nothing of it."""
+	d.petugas = {}
+	teks = lambda v: v[:100] if isinstance(v, str) else ""  # noqa: E731
+	for e in d.kejadian:
+		if e.code not in kejadian.PETUGAS or not d.awal <= e.at < d.akhir:
+			continue
+		kode = teks(e.data.get("who"))
+		p = d.petugas.setdefault(kode, frappe._dict(berhasil=[], gagal=0, data=0, nama="", peran=""))
+		p.nama, p.peran = teks(e.data.get("name")) or p.nama, teks(e.data.get("role")) or p.peran
+		if e.code == "SIGN_IN" and e.data.get("result") == "ok":
+			p.berhasil.append(e.at)
+		elif e.code == "SIGN_IN":
+			p.gagal += 1
+		elif e.code == "STAFF_ACTION" and e.data.get("act"):
+			p.data += 1
+	pernah = d.petugas or frappe.get_all(
+		kejadian.DT, filters=[["spbe", "=", d.spbe], ["code", "in", kejadian.PETUGAS], ["at", "<", str(d.akhir)]], limit=1
+	)
+	d.sebab_petugas = "" if pernah else "Login di tablet gate belum terkirim ke cloud."
+
+
+def _nama_petugas(kode: str, p) -> str:
+	return f"{p.nama or 'Petugas'} ({kode})" if kode else "Kode tidak dikenal"
+
+
 def _baca_alat(d) -> None:
 	"""`d.putus` {(kind, code): [(start, end, still open)]} clipped to the day, a PC gone quiet as the gate application."""
 	v = {"spbe": d.spbe, "awal": d.awal, "akhir": d.akhir}
@@ -394,7 +423,14 @@ def _angka(d) -> dict:
 		kendaraan = (k["total"], awalan, d.sebab_gate or f"{k['proses']} lewat proses, {k['belum']} belum pasti")
 		tanpa = (k["tanpa"], awalan, d.sebab_gate or f"{k['tanpa_terdaftar']} truk terdaftar")
 	akun_ = {u for _, u in d.masuk}
-	pakai = (None, "", d.sebab_login) if d.sebab_login else (len(akun_), "", f"pertama {_jam(d.masuk[0][0])}, dari {len(d.akun)} akun" if d.masuk else f"dari {len(d.akun)} akun")
+	tablet = [t for p in d.petugas.values() for t in p.berhasil]
+	orang = len(akun_) + sum(1 for p in d.petugas.values() if p.berhasil)
+	if d.sebab_login and d.sebab_petugas:
+		pakai = (None, "", d.sebab_login)
+	else:
+		pertama = min([*(t for t, _ in d.masuk), *tablet], default=None)
+		ket = f"{sum(1 for p in d.petugas.values() if p.berhasil)} di tablet gate" if not d.sebab_petugas else f"dari {len(d.akun)} akun"
+		pakai = (orang, "", f"pertama {_jam(pertama)}, {ket}" if pertama else ket)
 	n, lama = cint(d.di_dalam.n), cint(d.di_dalam.lama)
 	dalam = (n, "", f"{lama} masuk sebelum hari ini" if lama and d.hari_ini else f"{lama} masuk hari sebelumnya" if lama else "") if d.pernah else (None, "", "Belum pernah ada kunjungan tercatat.")
 	buat = sum(1 for r in d.data if r.aksi == "Dibuat")
@@ -441,7 +477,7 @@ def _hari(spbe: str, hari) -> dict:
 				else "Tidak tercatat berarti tidak ada catatannya, bukan berarti pemeriksaannya dilewati.",
 			"tanpa": d.sebab_gate if belum else "Masih diuji, cek fotonya.",
 			"data": "Data yang dibuat MOR untuk semua SPBE tidak dihitung di sini.",
-			"pakai": d.sebab_login or "Hanya login baru ke BPT Auto. Login di tablet gate belum terkirim ke cloud.",
+			"pakai": " ".join(x for x in (d.sebab_login or "Hanya login baru yang dihitung.", d.sebab_petugas) if x),
 			"alat": d.sebab_gate if belum else "",
 		},
 	}  # fmt: skip
@@ -649,6 +685,13 @@ def _pakai(d) -> list:
 		}
 		for u, a in sorted(d.akun.items())
 	]  # fmt: skip
+	hasil += [
+		{
+			"id": f"tablet:{k}", "nama": _nama_petugas(k, p), "peran": f"{p.peran or 'Petugas'}, tablet gate" if k else "Tablet gate", "lokasi": True,
+			"awal": ada(p.berhasil and p.berhasil[0]), "akhir": ada(p.berhasil and p.berhasil[-1]), "kali": len(p.berhasil), "gagal": p.gagal, "data": p.data,
+		}
+		for k, p in sorted(d.petugas.items())
+	]  # fmt: skip
 	return hasil + [
 		{"id": u, "nama": _nama_user(u), "peran": "Bukan akun lokasi", "lokasi": False, "awal": None, "akhir": None, "kali": None, "gagal": None, "data": n}
 		for u, n in sorted(buat.items())
@@ -677,6 +720,23 @@ def _alat(d) -> list:
 	return hasil
 
 
+HAL = {"COMPANY": "perusahaan", "VEHICLE": "kendaraan", "CREW": "sopir atau kenek", "TAG": "tag RFID", "DOCUMENT": "SPA/LO"}
+PERBUATAN = {"ADD": "Menambah", "CHANGE": "Mengubah", "REMOVE": "Menghapus"}
+
+
+def _kalimat_petugas(e) -> tuple[str, str]:
+	"""(sentence, colour) of a staff event; values the contract does not name fall back to a plain sentence."""
+	kata = lambda peta, k: peta.get(e.data.get(k)) if isinstance(e.data.get(k), str) else None  # noqa: E731
+	if e.code == "SIGN_IN":
+		return ("Login di tablet gate", "") if e.data.get("result") == "ok" else ("Gagal login di tablet gate", "awas")
+	if e.code == "SIGN_OUT":
+		return "Keluar dari tablet gate", ""
+	lajur = f" di {e.lane}" if e.lane else ""
+	if khusus := kata({"SCAN": "Menekan Mulai scan", "RESET": "Menekan Reset"}, "what"):
+		return khusus + lajur, "awas" if e.data["what"] == "RESET" else ""
+	return f"{kata(PERBUATAN, 'act') or 'Mengerjakan'} {kata(HAL, 'what') or 'data'} di tablet gate", ""
+
+
 def _waktu(d, periksa) -> list:
 	"""Everything of the day in one list, a plain sentence each."""
 	hasil = []
@@ -690,6 +750,12 @@ def _waktu(d, periksa) -> list:
 
 	for t, u in d.masuk:
 		catat(t, "masuk", "Login ke BPT Auto", _nama_user(u))
+	for e in d.kejadian:
+		if e.code in kejadian.PETUGAS:
+			teks, nada = _kalimat_petugas(e)
+			kode = e.data.get("who") if isinstance(e.data.get("who"), str) else ""
+			siapa = d.petugas.get(kode[:100])
+			catat(e.at, "data" if e.data.get("act") else "masuk" if e.code != "STAFF_ACTION" else "periksa", teks, siapa and kode and _nama_petugas(kode[:100], siapa), nada)
 	for r in d.data:
 		catat(r.at, "data", f"{r.jenis} {r.nama} {r.aksi.lower()} ({r.asal})", r.oleh)
 	per = {b["kejadian"]: b for b in periksa if b["kejadian"]}
@@ -744,8 +810,8 @@ def _tanda(d, periksa) -> list:
 
 	if k["tanpa"]:
 		tanda("tanpa-proses", f"{k['tanpa']} kendaraan lewat tanpa proses", "tanpa")
-	if kendaraan and not d.sebab_login and not d.masuk:
-		tanda("tanpa-login", "Ada truk lewat, tapi tidak ada akun lokasi yang login ke BPT Auto", "pakai", "awas")
+	if kendaraan and not d.sebab_login and not d.masuk and not d.petugas:
+		tanda("tanpa-login", "Ada truk lewat, tapi tidak ada yang login ke BPT Auto atau tablet gate" if not d.sebab_petugas else "Ada truk lewat, tapi tidak ada akun lokasi yang login ke BPT Auto", "pakai", "awas")
 	if k["total"] and not masuk:
 		tanda("tanpa-kunjungan", "Ada kendaraan lewat, tapi tidak ada kunjungan masuk yang tercatat", "periksa")
 	for cara, teks in (("HAND", "dibuka lewat tombol tablet"), ("EMERGENCY", "dibuka lewat Palang Darurat")):
@@ -794,7 +860,9 @@ def _check() -> str:
 	finally:
 		frappe.set_user("Administrator")
 		frappe.db.rollback()
-		frappe.cache.delete(frappe.cache.make_key("bpt_pantau:Administrator"))
+		for u in ("Administrator", "cek-pantau@contoh.invalid"):
+			frappe.cache.delete(frappe.cache.make_key(f"bpt_pantau:{u}"))
+		akses.lupa()
 	return "ok"
 
 
@@ -948,6 +1016,29 @@ def _uji(kini) -> None:
 	# ---- the other flags
 	frappe.db.delete("Activity Log", {"user": op})
 	assert "tanpa-login" in tanda(_hari(A, hari))
+
+	# ---- who used the gate's tablet
+	d = _hari(A, hari)
+	assert "belum terkirim" in d["catatan"]["pakai"] and not any(b["id"].startswith("tablet:") for b in d["bagian"]["pakai"])
+	budi = {"who": "SPV-007", "name": "Budi Uji", "role": "Petugas Gate"}
+	gate("07:00:00", "SIGN_IN", {"result": "wrong", **budi})
+	gate("07:00:30", "SIGN_IN", {"result": "ok", **budi})
+	gate("07:01:00", "SIGN_IN", {"result": "wrong"})  # a code of nobody
+	gate("07:30:00", "STAFF_ACTION", {"what": "VEHICLE", "act": "ADD", **budi})
+	gate("07:31:00", "STAFF_ACTION", {"what": "SCAN", **budi}, lane="IN-1")
+	gate("07:32:00", "STAFF_ACTION", {"what": {"x": 1}, "act": ["ADD"], "who": 5})  # shapes the contract never names
+	gate("15:00:00", "SIGN_OUT", budi)
+	gate("2026-12-29 00:00:00", "SIGN_IN", {"result": "ok", **budi})
+	d = _hari(A, hari)
+	p = {b["id"]: b for b in d["bagian"]["pakai"]}
+	x = p["tablet:SPV-007"]
+	assert (x["nama"], x["kali"], x["gagal"], x["data"], x["awal"]) == ("Budi Uji (SPV-007)", 1, 1, 1, f"{H} 07:00:30"), x
+	assert p["tablet:"]["nama"] == "Kode tidak dikenal" and p["tablet:"]["gagal"] == 1, p["tablet:"]
+	assert kartu(d)["pakai"]["nilai"] == 1 and "tanpa-login" not in tanda(d) and "belum terkirim" not in d["catatan"]["pakai"], kartu(d)["pakai"]
+	x = {b["teks"]: b["oleh"] for b in d["bagian"]["waktu"]}
+	for teks in ("Login di tablet gate", "Gagal login di tablet gate", "Menambah kendaraan di tablet gate", "Menekan Mulai scan di IN-1", "Keluar dari tablet gate"):
+		assert teks in x, (teks, x)
+	assert x["Menambah kendaraan di tablet gate"] == "Budi Uji (SPV-007)"
 	for i in range(2):
 		baris("Override SPBE", attempt_id=f"x{i}", hold_code="RFID_MISSING", action="ALLOW", plate=f"D 7{i} CEK", created_at=f"{H} 12:0{i}:00")
 		kunjungan(f"D 7{i} CEK", f"{H} 12:0{i}:30", in_attempt_id=f"x{i}")
@@ -972,6 +1063,8 @@ def _uji(kini) -> None:
 	assert daftar("periksa", A, H, cari="d1cek")["total"] == 2 and daftar("periksa", A, H, cari="tidak ada")["total"] == 0
 	assert {b["plat"] for b in daftar("periksa", A, H, saring='{"hasil": "izin"}')["baris"]} == {"D 2 CEK", "D 5 CEK", "D 70 CEK"}
 	assert daftar("periksa", A, H, urut="plat", turun=1)["baris"][-1]["plat"] == "", "empty values stay last"
+	detik = [{"at": f"{H} 07:00:00", "n": n} for n in "ab"]
+	assert ["".join(b["n"] for b in _urutkan(detik, "at", t)) for t in (1, 0)] == ["ba", "ab"], "one second keeps its order"
 	asing = lambda b: (b["baris"], b["total"])  # noqa: E731
 	for salah in (("periksa", "TIDAK-ADA"), ("periksa", ["like", "%"]), ("_hari", A), ("", A)):
 		assert asing(daftar(*salah, H)) == ([], 0), salah
@@ -995,9 +1088,52 @@ def _uji(kini) -> None:
 	semua = json.dumps([_hari(A, hari), ringkasan(A, H), *(daftar(b, A, H, per=100) for b in BAGIAN), lap], default=str)
 	assert rahasia not in semua and foto_ not in json.dumps(lap, default=str) and "epc" not in semua.lower()
 
-	# ---- who: our own System Manager only, and a limit
+	# ---- a Pemantau SPBE of A: our own answers for A, nothing of B by any door, nothing at all with its site taken away
+	lain = gate("20:00:00", spbe=B, plate="B 9 LAIN")
+	milik = frappe.get_all(kejadian.DT, {"spbe": A}, pluck="name", limit=1)[0]
+	harap = json.dumps([ringkasan(A, H), *(daftar(b, A, H, per=100) for b in BAGIAN)], default=str)
+	pantau = "cek-pantau@contoh.invalid"
+	assert not frappe.db.exists("User", pantau), f"{pantau} exists: delete the leftover test user"
+	frappe.get_doc({"doctype": "User", "email": pantau, "first_name": "Cek Pantau", "send_welcome_email": 0, "roles": [{"role": peran.PEMANTAU_SPBE}]}).insert()
+	peran.atur_pantau(pantau, [pf])
+	frappe.set_user(pantau)
+	akses.lupa()
+	d = ringkasan(None, H)
+	assert [s.name for s in d["spbe"]] == [A] and d["pilih"] == A, d["spbe"]
+	d["spbe"] = json.loads(harap)[0]["spbe"]
+	assert json.dumps([d, *(daftar(b, A, H, per=100) for b in BAGIAN)], default=str) == harap, "a Pemantau SPBE's day is not ours"
+	assert ringkasan(B, H)["kartu"] == [] and all(asing(daftar(b, B, H)) == ([], 0) for b in BAGIAN), "another SPBE's day"
+	assert frappe.get_list(kejadian.DT, filters={"spbe": A, "code": "SIGN_IN"}), "a Pemantau SPBE reads who used the tablet"
+	assert kejadian.rinci(milik)["kejadian"] and not kejadian.rinci(lain)["kejadian"], "rinci"
+	assert laporan_layar.susun("pantau_spbe", {"spbe": A, "tanggal": H})
+	try:
+		laporan_layar.susun("pantau_spbe", {"spbe": B, "tanggal": H})
+		raise AssertionError("another SPBE's report")
+	except ValueError:
+		pass
+	for f in (lambda: kejadian.lewat(A, H, H), lambda: kejadian.semua(A, H, H), lambda: laporan_layar.susun("kejadian_gate", {"spbe": A})):
+		try:
+			f()
+			raise AssertionError("a Pemantau SPBE read another screen")
+		except frappe.PermissionError:
+			frappe.clear_messages()
+	frappe.set_user("Administrator")
+	peran._tulis(pantau, [])
+	frappe.set_user(pantau)
+	assert ringkasan(A, H)["spbe"] == [] and ringkasan(A, H)["kartu"] == [] and not kejadian.rinci(milik)["kejadian"], "no site: no rows"
+	frappe.set_user("Administrator")
+
+	# ---- who: our own System Manager and a Pemantau SPBE only, and a limit
+	staf = frappe.get_all(kejadian.DT, {"spbe": A, "code": ("in", kejadian.PETUGAS)}, pluck="name")
+	assert len(staf) == 8, staf
 	for user in ("operator@chunur.test", "pertamina@contoh.test", "mor3@contoh.test", "Guest"):
 		frappe.set_user(user)
+		if user != "Guest":  # reads A's events, never who used the tablet, by any door
+			ada = {r.code for r in frappe.get_list(kejadian.DT, filters={"spbe": A}, fields=["code"], limit_page_length=0)}
+			assert "PASSAGE" in ada and not ada & set(kejadian.PETUGAS), (user, ada)
+			assert not any(frappe.has_permission(kejadian.DT, "read", s) for s in staf), user
+			assert not kejadian.rinci(staf[0])["kejadian"] and kejadian.semua(A, H, H, code="SIGN_IN")["total"] == 0, user
+			assert "SIGN_IN" not in kejadian.semua(A, H, H)["label"]["code"], user
 		for f in (lambda: ringkasan(A, H), lambda: daftar("waktu", A, H), lambda: laporan_layar.susun("pantau_spbe", {"spbe": A})):
 			try:
 				f()

@@ -20,7 +20,7 @@ from bpt.replikasi import mode
 # an SPBE's owner and operator too (Jesse 2026-10-30), scoped by `atur` like a BPT's
 PERAN = (
 	peran.PERTAMINA, peran.PERTAMINA_MOR, peran.PEMILIK, peran.OPERATOR, peran.PEMILIK_SPBE, peran.OPERATOR_SPBE,
-	peran.ADMIN_SPBE, "System Manager",
+	peran.ADMIN_SPBE, peran.PEMANTAU_SPBE, "System Manager",
 )
 TERCAKUP = peran.TERCAKUP
 OPERATOR = (peran.OPERATOR, peran.OPERATOR_SPBE, peran.ADMIN_SPBE)  # given one site (Admin SPBE: Abel 2026-12-22)
@@ -35,10 +35,11 @@ TOLAK_PEMILIK = "Pemilik dibuat dari halaman Lokasi (menu Developer)."
 # an owner may have reset an existing account's 2FA and password (leak hunt N3), so no existing account becomes the
 # gate's admin, which issues gate passes (leak hunt 2026-12-22): a fresh account instead
 TOLAK_ADMIN_OPERATOR = "Akun yang sudah ada tidak bisa dijadikan Admin SPBE. Buat akun baru."
+TOLAK_PEMANTAU = "Akun yang sudah ada tidak bisa dijadikan Pemantau SPBE. Buat akun baru."  # the same reason
 # who may get a typed (temporary) password on the cloud: an existing account only with these roles, a new one also
 # as System Manager (never an owner: `BENGKEL_SAJA`)
 SANDI_CLOUD = frozenset(
-	{peran.PERTAMINA, peran.PERTAMINA_MOR, peran.OPERATOR, peran.OPERATOR_SPBE, peran.ADMIN_SPBE, peran.MAX}
+	{peran.PERTAMINA, peran.PERTAMINA_MOR, peran.OPERATOR, peran.OPERATOR_SPBE, peran.ADMIN_SPBE, peran.PEMANTAU_SPBE, peran.MAX}
 )
 SANDI_BARU = SANDI_CLOUD | {"System Manager"}
 # Indonesia's three zones only (Abel 2026-12-22): a demo account got Asia/Kolkata and its DO times were 1.5 h off;
@@ -79,6 +80,12 @@ def isi(doc, method=None):
 	doc.bpt_perusahaan = next((i.for_value for i in izin if i.allow == "Company"), None)
 	pfs = [i.for_value for i in izin if i.allow == "Plant Floor"]
 	doc.bpt_bpt = pfs[0] if doc.bpt_peran in OPERATOR and len(pfs) == 1 else None
+	if doc.bpt_peran == peran.PEMANTAU_SPBE and set(_dipantau(doc)) != set(pfs):
+		doc.set("bpt_pantau", [{"lokasi": pf} for pf in pfs])
+
+
+def _dipantau(doc) -> list[str]:
+	return list(dict.fromkeys(r.lokasi for r in doc.get("bpt_pantau") or [] if r.lokasi)) if doc else []
 
 
 def sebelum(doc, method=None):
@@ -103,7 +110,9 @@ def sebelum(doc, method=None):
 		return
 	# only a choice made now: a stored value gone stale (scope moved by User Permissions, a script) must not come
 	# back on a list toggle or an add_roles save (leak hunt 2026-11-09)
-	if not pilih or not any(doc.has_value_changed(f) for f in DIPILIH):
+	# a table always counts as changed for has_value_changed
+	pantau = pilih == peran.PEMANTAU_SPBE and set(_dipantau(doc)) != set(_dipantau(doc.get_doc_before_save()))
+	if not pilih or not (pantau or any(doc.has_value_changed(f) for f in DIPILIH)):
 		return
 	from bpt.replikasi import akun
 
@@ -132,8 +141,16 @@ def sebelum(doc, method=None):
 	# any existing account, not only a current operator: a role changed in between would launder one (leak hunt
 	# 2026-12-22); an Admin SPBE kept, or moved to another SPBE, stays allowed
 	tersimpan = _tersimpan(doc)
-	if pilih == peran.ADMIN_SPBE and tersimpan and peran.ADMIN_SPBE not in tersimpan:
+	lama = not doc.is_new()  # an account without any role too: someone may hold its password (leak hunt 2026-12-31)
+	if pilih == peran.ADMIN_SPBE and lama and peran.ADMIN_SPBE not in tersimpan:
 		frappe.throw(TOLAK_ADMIN_OPERATOR)
+	if pilih == peran.PEMANTAU_SPBE:
+		if lama and pilih not in tersimpan:
+			frappe.throw(TOLAK_PEMANTAU)
+		if not _dipantau(doc):
+			frappe.throw("Pilih SPBE yang dipantau.")
+	else:
+		doc.set("bpt_pantau", [])
 	if pilih == peran.PERTAMINA_MOR and not doc.get("bpt_mor"):
 		frappe.throw("Pilih MOR untuk peran Pertamina MOR.")
 	if pilih != peran.PERTAMINA_MOR:
@@ -213,6 +230,8 @@ def sesudah(doc, method=None):
 		peran.atur(doc.name, doc.bpt_perusahaan)
 	elif pilih in OPERATOR:
 		peran.atur(doc.name, doc.bpt_perusahaan, doc.bpt_bpt)  # refuses a BPT of another company
+	elif pilih == peran.PEMANTAU_SPBE:
+		peran.atur_pantau(doc.name, _dipantau(doc))
 	elif pilih != peran.PERTAMINA_MOR:
 		peran._tulis(doc.name, set())  # Pertamina and System Manager read every BPT: no scope rows left behind
 
@@ -244,6 +263,10 @@ def daftar(users):
 	for u in frappe.get_all("User", filters={"name": ("in", users), "bpt_mor": ("is", "set")}, fields=["name", "bpt_mor"]):
 		if peran.PERTAMINA_MOR in baru(u.name)["peran"]:
 			baru(u.name)["pt"].append(u.bpt_mor)
+	pantau = [u for u, h in hasil.items() if peran.PEMANTAU_SPBE in h["peran"]]
+	for u in frappe.get_all("User Permission", filters={"user": ("in", pantau), "allow": "Plant Floor"},
+			fields=["user", "for_value"], order_by="creation") if pantau else []:
+		baru(u.user)["pt"].append(u.for_value)
 	for h in hasil.values():
 		# one tier per owner (peran.atur): Paket Max or not; Pertamina's own plan isn't a package
 		if set(h["peran"]) & set(peran.PERAN_PAKET):  # an Admin SPBE has no package
@@ -251,6 +274,63 @@ def daftar(users):
 		h["peran"] = ", ".join(r for r in h["peran"] if r != peran.MAX)
 		h["pt"] = ", ".join(dict.fromkeys(h["pt"]))
 	return hasil
+
+
+def _uji_pemantau(ada, situs: str, bpt: str) -> None:
+	"""Pemantau SPBE (Abel 2026-12-30): a new account only, at least one SPBE, never a BPT; the scope is exactly the picked
+	sites, shown again by the form, changed by it, and left alone by any other save."""
+	lain = frappe.get_doc({"doctype": "Plant Floor", "floor_name": "SPBE Uji Pantau", "company": frappe.db.get_value("Plant Floor", situs, "company"),
+		"bpt_kode": "UJPTU", "bpt_jenis": "SPBE", "bpt_mor": "MOR 3"}).insert(ignore_permissions=True).name
+	email, ada_pt = "uji-pemantau@contoh.test", frappe.db.get_value("Plant Floor", situs, "company")
+	izin = lambda: {(i.allow, i.for_value) for i in frappe.get_all("User Permission", {"user": email}, ["allow", "for_value"])}  # noqa: E731
+	baru = lambda *s: frappe.get_doc({"doctype": "User", "email": email, "first_name": "Uji", "send_welcome_email": 0,  # noqa: E731
+		"bpt_peran": peran.PEMANTAU_SPBE, "bpt_pantau": [{"lokasi": x} for x in s]})
+
+	def tolak(simpan, pesan):
+		try:
+			simpan()
+		except frappe.ValidationError as e:
+			assert pesan in str(e), e
+			frappe.clear_messages()
+			return
+		raise AssertionError(f"not refused: {pesan}")
+
+	ada.reload()
+	ada.update({"bpt_peran": peran.PEMANTAU_SPBE, "bpt_pantau": [{"lokasi": situs}]})
+	tolak(ada.save, TOLAK_PEMANTAU)
+	kosong = frappe.get_doc({"doctype": "User", "email": "uji-tanpa-peran@contoh.test", "first_name": "Uji", "send_welcome_email": 0}).insert(ignore_permissions=True)
+	kosong.reload()
+	for pilih, isi_ in ((peran.PEMANTAU_SPBE, {"bpt_pantau": [{"lokasi": situs}]}), (peran.ADMIN_SPBE, {"bpt_bpt": situs, "bpt_perusahaan": ada_pt})):
+		kosong.reload()
+		kosong.update({"bpt_peran": pilih, **isi_})
+		tolak(kosong.save, TOLAK_PEMANTAU if pilih == peran.PEMANTAU_SPBE else TOLAK_ADMIN_OPERATOR)
+	tolak(baru().insert, "Pilih SPBE yang dipantau.")
+	frappe.db.savepoint("uji_pantau")
+	tolak(baru(situs, bpt).insert, "Pilih SPBE yang terdaftar saja.")
+	frappe.db.rollback(save_point="uji_pantau")
+	u = baru(situs, lain).insert()
+	assert izin() == {("Plant Floor", situs), ("Plant Floor", lain)} and set(frappe.get_roles(email)) & set(PERAN) == {peran.PEMANTAU_SPBE}
+	assert set(daftar([email])[email]["pt"].split(", ")) == {situs, lain}, daftar([email])
+	u.reload()
+	u.set("bpt_pantau", [{"lokasi": lain}])
+	u.save()
+	assert izin() == {("Plant Floor", lain)}, izin()
+	u.reload()
+	u.set("bpt_pantau", [])
+	tolak(u.save, "Pilih SPBE yang dipantau.")
+	# a site given by hand shows in the form, and a save from elsewhere doesn't bring the stored list back
+	peran.atur_pantau(email, [situs])
+	u = frappe.get_doc("User", email)
+	u.first_name = "Uji Dua"
+	u.save()
+	assert izin() == {("Plant Floor", situs)}, izin()
+	u = frappe.get_doc("User", email)
+	u.run_method("onload")
+	assert _dipantau(u) == [situs], _dipantau(u)
+	# another role: the scope goes with it
+	u.bpt_peran = peran.PERTAMINA
+	u.save()
+	assert not izin() and not frappe.db.exists("SPBE Dipantau", {"parent": email}), izin()
 
 
 def _check():
@@ -369,6 +449,7 @@ def _check():
 					raise AssertionError("an SPBE User made an Admin SPBE")
 				except frappe.ValidationError as e:
 					assert TOLAK_ADMIN_OPERATOR in str(e), e
+				_uji_pemantau(u, spbe[0].name, pf[0].name)
 
 			# a mistyped confirmation saves nothing; a System Manager is made like any other role (demo 2026-11-09:
 			# Frappe's new form had marked every Desk-made account as an owner's, which refused this)

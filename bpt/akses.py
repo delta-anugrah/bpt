@@ -44,6 +44,7 @@ FITUR = {
 	"spbe": "SPBE + stasiunnya",
 	"data_kendaraan": "Kunjungan Truk",
 	"spbe_live": "SPBE Live (3D) + Laporan SPBE",
+	"pantau_spbe": "Pantau SPBE (satu hari penuh)",
 	"cctv": "CCTV Gate (live)",
 	"dokumen_spbe": "Dokumen SPA/LO: lihat",
 	"dokumen_spbe_ubah": "Dokumen SPA/LO: buat, batalkan dan simulasi mySAP",
@@ -63,6 +64,7 @@ ATUR = (
 	peran.PEMILIK_SPBE,
 	peran.OPERATOR_SPBE,
 	peran.ADMIN_SPBE,  # the eighth (Abel 2026-12-22)
+	peran.PEMANTAU_SPBE,  # the ninth (Abel 2026-12-30)
 )
 PC =(akun_pc.PERAN, akun_pc.PERAN_SPBE)
 KUNCI = ("System Manager", peran.MAX, *PC)
@@ -107,6 +109,9 @@ BAWAAN: dict[str, frozenset[str]] = {
 	peran.OPERATOR_SPBE: frozenset(_SPBE),
 	# one SPBE's admin (Abel 2026-12-22): its SPA/LO (view, create, cancel, edit) and Master SPBE, its downloads
 	peran.ADMIN_SPBE: frozenset({"login", "unduh", "dokumen_spbe", *_SPA_TULIS}),
+	# watches the SPBEs our team picked (Abel 2026-12-30): the one role with the OTP on by default, since it reads names and
+	# gate photos of several sites
+	peran.PEMANTAU_SPBE: frozenset({"login", "otp", "unduh", "pantau_spbe"}),
 }
 # Pertamina's three sign in where Pertamina's data lives: on the copy once it is installed. A cloud with a copy
 # connected seeds this table (`bawaan`) and refuses them whatever is stored (`akun._tanpa_login`, `terkunci_peran`), so
@@ -124,7 +129,7 @@ GRUP = (
 	("Data BPT", ["retest", "stasiun", "stok", "kirim"]),
 	("Laporan", ["dasbor", "rekap", "status_stasiun", "unduh"]),
 	("Alokasi & SPK", ["alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah"]),
-	("SPBE", ["spbe", "data_kendaraan", "spbe_live", "cctv", "dokumen_spbe", "dokumen_spbe_ubah", "dokumen_spbe_edit"]),
+	("SPBE", ["spbe", "data_kendaraan", "spbe_live", "pantau_spbe", "cctv", "dokumen_spbe", "dokumen_spbe_ubah", "dokumen_spbe_edit"]),
 	("Kelola akun", ["pengguna_bengkel", "pengguna_pertamina"]),
 )
 # On a cloud with a copy connected (`ada_salinan`) the copy owns Alokasi and SPK and pushes them every minute: a cloud
@@ -148,14 +153,18 @@ _SPBE_TANPA = {"stok": "SPBE tidak pakai gudang", "kirim": "SPBE tidak pakai DO"
 _CCTV = {"cctv": "hanya Pertamina Pusat dan MOR"}
 # the package features outside `ADMIN_IKUT_PAKET` never reach an Admin SPBE: shown as unavailable, not as a dead switch
 _ADMIN_TANPA = {f: "tidak ada untuk Admin SPBE" for f in ("bpt_live", "beranda", "stasiun")}
+# the watched must not see the flags raised on them (design 2026-12-30, section 7)
+_PANTAU = {"pantau_spbe": "yang dipantau tidak melihat tandanya"}
 TANPA_CAKUPAN = {
+	# this role has no other screen, and no scope that would narrow one (no company, no station)
+	peran.PEMANTAU_SPBE: {f: "Pemantau hanya membuka Pantau SPBE" for f in FITUR if f not in BAWAAN[peran.PEMANTAU_SPBE]},
 	peran.PERTAMINA_MOR: {"stok": "MOR tidak punya cakupan perusahaan", "kirim": "MOR tidak punya cakupan perusahaan"},
 	peran.PERTAMINA: dict(_HANYA_MOR),
 	akun.ADMIN: dict(_HANYA_MOR),
 	# the gate camera shows drivers' faces (UU PDP): Pertamina's and the MOR's only, never an owner or operator
 	**{
 		r: {
-			**_PERTAMINA_SAJA, **({} if r == peran.ADMIN_SPBE else _HANYA_MOR), **_CCTV,
+			**_PERTAMINA_SAJA, **({} if r == peran.ADMIN_SPBE else _HANYA_MOR), **_CCTV, **_PANTAU,
 			**(_SPBE_TANPA if r in peran.PERAN_SPBE else {}), **(_ADMIN_TANPA if r == peran.ADMIN_SPBE else {}),
 		}
 		for r in peran.TERCAKUP
@@ -268,6 +277,8 @@ def boleh_peran(fitur: str, roles, tabel: dict | None = None, paket_admin: bool 
 	still counts when it is among them, and `paket_admin` (the function above) for an Admin SPBE's `ADMIN_IKUT_PAKET`.
 	No Administrator or System Manager shortcut: the caller decides those."""
 	roles = frozenset(roles)
+	if fitur == "pantau_spbe" and roles & set(peran.TERCAKUP):
+		return False  # the watched, whatever other role was added by hand (leak hunt 2026-12-31)
 	tabel = baris() if tabel is None else tabel
 	max_ = peran.MAX in roles
 	return any(
@@ -337,14 +348,34 @@ def _boleh_dt(doctype, user) -> bool:
 def kondisi(user=None, doctype=None) -> str:
 	"""permission_query_conditions for every DocType a feature reads: "" when allowed, "1=0" when every feature that
 	reads it is off. Paket Max's own DocPerms (a KUNCI role, never projected) would otherwise keep a switched-off Max
-	feature open. Never raises."""
-	return "" if _boleh_dt(doctype, user) else "1=0"
+	feature open. Never raises. The gate's staff events (`kejadian.AWALAN_PETUGAS`) only for who may open Pantau SPBE."""
+	if not _boleh_dt(doctype, user):
+		return "1=0"
+	if doctype == "Kejadian Gate SPBE" and not _lihat_petugas(user):
+		from bpt import kejadian
+
+		kode = f"`tab{doctype}`.`code`"
+		return "(" + " and ".join(f"left({kode}, {len(k)}) != {frappe.db.escape(k)}" for k in kejadian.AWALAN_PETUGAS) + ")"
+	return ""
+
+
+def _lihat_petugas(user) -> bool:
+	try:
+		return boleh("pantau_spbe", user)
+	except Exception:
+		return False
 
 
 def boleh_doc(doc, ptype=None, user=None) -> bool:
 	"""has_permission for the same DocTypes, per record. True when allowed: Frappe's has_controller_permissions reads a
 	falsy answer (None too) as a refusal, so "let Frappe decide" is True here, not None. Never raises."""
-	return _boleh_dt(getattr(doc, "doctype", None), user)
+	dt = getattr(doc, "doctype", None)
+	if dt == "Kejadian Gate SPBE" and doc.get("code"):
+		from bpt import kejadian
+
+		if str(doc.code).startswith(kejadian.AWALAN_PETUGAS) and not _lihat_petugas(user):
+			return False
+	return _boleh_dt(dt, user)
 
 
 def _tulis(aktif: dict[str, frozenset[str]]) -> None:
@@ -408,6 +439,12 @@ DOCTYPE_FITUR: dict[str, tuple[tuple[str, int, str], ...]] = {
 	# the gate photos of visits and gate events (permlevel 1): who sees the camera sees them; level 1 only, so `cctv`
 	# never opens the records themselves (_FITUR_DT counts level 0)
 	"cctv": (("Kunjungan SPBE", 1, "read"), ("Kejadian Gate SPBE", 1, "read")),
+	# the page's SPBE choice, and its event dialog and photos (level 1), which Frappe serves only to a reader of the record;
+	# whose photos is `cctv.boleh_lihat`'s
+	"pantau_spbe": (
+		("SPBE", 0, "read"), ("Kunjungan SPBE", 0, "read"), ("Kejadian Gate SPBE", 0, "read"),
+		("Kunjungan SPBE", 1, "read"), ("Kejadian Gate SPBE", 1, "read"),
+	),
 }  # fmt: skip
 # never a switch (the data boundary): a BPT's owner and operator read their site and company, Pertamina the BPTs, an
 # SPBE role its company (setup.BACA_PRO / BACA_PERTAMINA until 2026-11-24)
@@ -434,6 +471,7 @@ HALAMAN_FITUR = {
 	"bpt-live": {"bpt_live"}, "dasbor-proses": {"dasbor"}, "data-kendaraan": {"data_kendaraan"}, "kejadian-gate": {"data_kendaraan"},
 	"spbe-live": {"spbe_live"}, "laporan-spbe": {"spbe_live"}, "dokumen-spa-lo": {"dokumen_spbe"},  # its sample scale recap rides the same switch
 	"master-spbe": {"dokumen_spbe"},  # the MOR's masters the SPA/LO are written against (2026-12-17)
+	"pantau-spbe": {"pantau_spbe"},
 	"cctv-gate": {"cctv"},  # the gate camera live view (bpt/cctv.py, 2026-12-20)
 	"pengguna-bengkel": {"pengguna_bengkel"}, "pengguna-pertamina": {"pengguna_pertamina"},
 }  # fmt: skip
@@ -443,7 +481,7 @@ LAPORAN_FITUR = {
 }  # fmt: skip
 IKON_FITUR = {
 	"BPT": {"bpt_live", "beranda"}, "Laporan": {"retest", "dasbor", "rekap", "status_stasiun"},
-	"Alokasi": {"alokasi_lihat", "spk_lihat"}, "SPBE": {"spbe", "spbe_live", "dokumen_spbe", "cctv", "data_kendaraan"},
+	"Alokasi": {"alokasi_lihat", "spk_lihat"}, "SPBE": {"spbe", "spbe_live", "dokumen_spbe", "cctv", "data_kendaraan", "pantau_spbe"},
 	"Pengguna": {"pengguna_bengkel", "pengguna_pertamina"},
 }  # fmt: skip
 _DOCTYPE_DIATUR = tuple(sorted({t[0] for ts in (*DOCTYPE_FITUR.values(), *DASAR.values()) for t in ts}))
@@ -832,9 +870,14 @@ def simpan(aktif=None) -> dict:
 
 def _check() -> None:
 	"""Rolled back. The tables, `baris` (defaults, ignored junk), `boleh` (package, union, PC accounts)."""
-	assert len(FITUR) == 27, len(FITUR)
-	# the cloud's OTP is off by default for every ATUR role (Abel 2026-12-20) and gates no screen
-	assert all("otp" not in f for f in (*BAWAAN.values(), *BAWAAN_ONPREM.values())), "otp on by default"
+	assert len(FITUR) == 28, len(FITUR)
+	# the cloud's OTP is off by default for every ATUR role but Pemantau SPBE (Abel 2026-12-20 and 12-30) and gates no screen
+	pantau = peran.PEMANTAU_SPBE
+	assert all([r for r, f in t.items() if "otp" in f] == [pantau] for t in (BAWAAN, BAWAAN_ONPREM)), "otp's defaults"
+	assert [r for r in ATUR if "pantau_spbe" in BAWAAN[r]] == [pantau], "pantau_spbe is on by default for another role"
+	assert {f for f in FITUR if boleh_peran(f, {pantau, peran.MAX}, {pantau: frozenset(FITUR)})} == BAWAAN[pantau], "Pemantau SPBE got a screen by a stored row"
+	assert not any(boleh_peran("pantau_spbe", {r, peran.MAX}, {r: frozenset(FITUR)}) for r in peran.TERCAKUP), "the watched see their flags"
+	assert not any(boleh_peran("pantau_spbe", {r, pantau}, BAWAAN) for r in peran.TERCAKUP), "a watched account that is also a monitor"
 	assert "otp" not in PERLU_MAX and all("otp" not in f for f in TANPA_CAKUPAN.values())
 	assert "otp" not in DOCTYPE_FITUR and all(
 		"otp" not in f for t in (HALAMAN_FITUR, LAPORAN_FITUR, IKON_FITUR) for f in t.values()
@@ -1032,6 +1075,7 @@ _HARI_INI = {
 	peran.PEMILIK_SPBE: ["dt:Company:0:read,export", "dt:Plant Floor:0:read,export", "icon:SPBE"],
 	peran.OPERATOR_SPBE: ["dt:Company:0:read,export", "dt:Plant Floor:0:read,export", "icon:SPBE"],
 	peran.ADMIN_SPBE: [],  # new on 2026-12-22: everything it has is in `_BEDA`
+	peran.PEMANTAU_SPBE: [],  # new on 2026-12-30, likewise
 }  # fmt: skip
 # the one planned difference in Desk's role tables (Abel 2026-11-24): the SPBE roles get Data Kendaraan. The other
 # 2026-11-24 changes write no row here: `login` is no Desk grant (akun's gates read it), Admin Pertamina's screen on
@@ -1062,6 +1106,10 @@ for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR):
 _BEDA[peran.ADMIN_SPBE] = [
 	*(f"dt:{dt}:0:read,report" for dt in ("SPBE", "Dokumen SPBE", "Perusahaan SPBE", "Kendaraan SPBE")),
 	"page:dokumen-spa-lo", "page:master-spbe", "icon:SPBE",
+]  # fmt: skip
+_BEDA[peran.PEMANTAU_SPBE] = [
+	*(f"dt:{dt}:0:read" for dt in ("SPBE", "Kunjungan SPBE", "Kejadian Gate SPBE")),
+	"dt:Kunjungan SPBE:1:read", "dt:Kejadian Gate SPBE:1:read", "page:pantau-spbe", "icon:SPBE",
 ]  # fmt: skip
 
 
@@ -1223,7 +1271,7 @@ def _check_simpan(uji: dict, beri) -> None:
 	for r in peran.TERCAKUP:
 		spa = () if r == peran.ADMIN_SPBE else _SPA_TULIS  # an Admin SPBE writes its own SPBE's SPA/LO (Abel 2026-12-22)
 		tanpa = {*(_SPBE_TANPA if r in peran.PERAN_SPBE else ()), *(_ADMIN_TANPA if r == peran.ADMIN_SPBE else ())}
-		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *spa, *_CCTV, *tanpa}, r
+		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *spa, *_CCTV, *_PANTAU, *tanpa}, r
 	# an SPBE role has no stock or DOs, even when the stored rows say on (a PT with a BPT and an SPBE, 2026-12-17)
 	for r in peran.PERAN_SPBE:
 		assert {"stok", "kirim"} <= set(daftar()["terkunci_peran"][r]) and not {"stok", "kirim"} & BAWAAN[r], r

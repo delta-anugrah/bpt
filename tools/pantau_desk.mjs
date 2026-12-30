@@ -137,7 +137,8 @@ frappe.set_user("Administrator"); spbe.isi_uji("${UJI}", "MOR 3")`);
     const d = await minta(p, 'daftar', {bagian: t, spbe: UJI, tanggal: kemarin, per: 25});
     if (d.total) check((await kaki(p)).endsWith(`dari ${d.total.toLocaleString('id-ID')}`), `${t}: ${await kaki(p)}, not ${d.total}`);
     else check((await p.innerText(AKTIF + ' .kj-tabel')).length > 10, `${t}: an empty list says nothing`);
-    check(['waktu', 'periksa', 'tanpa', 'alat'].includes(t) ? d.total > 0 : true, `${t}: the seed has no rows`);
+    check(['waktu', 'periksa', 'tanpa', 'pakai', 'alat'].includes(t) ? d.total > 0 : true, `${t}: the seed has no rows`);
+    if (t === 'pakai') check((await p.innerText(AKTIF + ' .kj-tabel')).includes('Petugas Uji (SPV-001)'), 'pakai: the gate staff is not shown');
     for (const f of ['ip', 'tag', 'epc', 'baris_excel', 'skor']) check(!d.baris.some(b => f in b), `${t} sends ${f}`);
     // every sortable column, both ways, no failure
     const n = await p.locator(AKTIF + ' [data-urut]').count();
@@ -192,6 +193,7 @@ frappe.set_user("Administrator"); spbe.isi_uji("${UJI}", "MOR 3")`);
   lega();
   // ---- a truck's checks by keyboard, its gate event, Esc
   await p.goto(WEB + alamat(kemarin, 'periksa')); await siap(p);
+  await p.selectOption(AKTIF + ' [data-saring="hasil"]', 'lolos'); await siap(p);  // a truck with a gate event: after midnight the seed's newest visits have none
   const pertama = p.locator(AKTIF + ' .kj-buka').first(), id = await pertama.getAttribute('data-id');
   await pertama.focus(); await p.keyboard.press('Enter');
   await p.waitForSelector('.modal.show .fio-pasang');

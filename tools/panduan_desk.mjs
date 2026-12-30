@@ -27,6 +27,7 @@ const AKUN = {
 // throwaway accounts for the roles seed_demo has none for, made before the run and deleted after it: [roles, site code or MOR]
 const SEMENTARA = {
   'admin.spbe@panduan.test': [['Admin SPBE'], 'UJBS'],
+  'pemantau@panduan.test': [['Pemantau SPBE'], 'UJBS'],
   'pemilik.spbe@panduan.test': [['Pemilik SPBE'], 'UJBS'],
   'pemilik.pro@panduan.test': [['Pemilik BPT'], 'SMD', 'pro'],
   'operator.pro@panduan.test': [['BPT User'], 'SMD', 'pro'],
@@ -52,6 +53,7 @@ Object.assign(AKUN, CLOUD ? {
   'admin.pertamina@panduan.test': [['kenalan', 'akun-pertamina'], ['stok', 'impor-excel']],
   'mor.cloud@panduan.test': [['kenalan', 'spk', 'alokasi', 'spa-lo'], ['stok', 'akun-pertamina']],
 } : {
+  'pemantau@panduan.test': [['kenalan', 'pantau-spbe'], ['kunjungan', 'kejadian-gate', 'data-master', 'spa-lo', 'bpt-live', 'spbe-live', 'cctv', 'stok', 'laporan', 'akun-operator']],
   'admin.spbe@panduan.test': [['kenalan', 'data-master', 'tambah-data', 'spa-lo', 'buat-spa-lo', 'impor-excel', 'ubah-spa-lo', 'blokir-truk'], ['tag-rfid', 'stasiun-spbe', 'bpt-live', 'spbe-live', 'cctv', 'stok', 'laporan', 'akun-operator']],
   'pemilik.spbe@panduan.test': [['kenalan', 'spbe-live', 'kunjungan', 'stasiun-spbe'], ['ubah-spa-lo', 'blokir-truk', 'tag-rfid', 'bpt-live', 'laporan', 'alokasi', 'stok', 'surat-jalan', 'tambah-data', 'cctv']],
   'pemilik.pro@panduan.test': [['kenalan', 'laporan', 'alokasi'], ['bpt-live', 'stok', 'surat-jalan', 'stasiun', 'spbe-live']],

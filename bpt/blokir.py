@@ -28,7 +28,7 @@ DOMAIN = "BPT Nonaktif"
 # asserts the constants are here). Every other role nobody holds gets the inactive DOMAIN in `terapkan`.
 PERAN_TETAP = frozenset({
 	"Administrator", "Guest", "All", "Desk User", "System Manager",
-	"Pertamina", "Pertamina MOR", "Admin Pertamina", "Pemilik BPT", "BPT User", "Pemilik SPBE", "SPBE User", "Admin SPBE",
+	"Pertamina", "Pertamina MOR", "Admin Pertamina", "Pemilik BPT", "BPT User", "Pemilik SPBE", "SPBE User", "Admin SPBE", "Pemantau SPBE",
 	"Paket Max", "PC BPT", "Gate SPBE", "Replikasi BPT",
 })
 # whole modules nobody at a BPT uses
@@ -377,7 +377,7 @@ def _cek_peran():
 	from bpt import akun_pc, peran, perangkat, replikasi
 	from bpt.replikasi import akun
 
-	kode = {*peran.PERAN_BPT, *peran.PERAN_SPBE, peran.MAX, akun.ADMIN, akun_pc.PERAN, perangkat.PERAN_SPBE, replikasi.PERAN}
+	kode = {*peran.PERAN_BPT, *peran.PERAN_SPBE, peran.PEMANTAU_SPBE, peran.MAX, akun.ADMIN, akun_pc.PERAN, perangkat.PERAN_SPBE, replikasi.PERAN}
 	assert kode <= PERAN_TETAP, f"add {kode - PERAN_TETAP} to blokir.PERAN_TETAP"
 	sembunyi = set(peran_tersembunyi())
 	assert not sembunyi & PERAN_TETAP

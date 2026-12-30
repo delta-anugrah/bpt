@@ -33,7 +33,7 @@ disagree.
 
 ## 3. The page
 
-Page `pantau-spbe`, title "Pantau SPBE", Developer sidebar, section "Lokasi & PC" in phase 1; also first under "Pantau"
+Page `pantau-spbe`, title "Pantau SPBE", Developer sidebar, section "Lokasi & PC" in phase 1; also last under "Pantau"
 in the SPBE sidebar for the monitor role in phase 2. Fiori look (`body.bpt-fiori`), the app's own dropdown with search
 and date picker (`bpt.tanggal()`), tablet and phone widths.
 
@@ -90,7 +90,7 @@ and Alat.
 | Flag | Rule |
 |---|---|
 | Kendaraan lewat tanpa proses | `process` NO, 1 or more |
-| Truk lewat, tidak ada yang login | vehicles over 0, no sign-in by an account of the site; until phase 3 the text says "ke BPT Auto" |
+| Truk lewat, tidak ada yang login | vehicles over 0, no sign-in by an account of the site or on the gate tablet; while the gate has sent no tablet sign-in the text says only "ke BPT Auto" |
 | Tidak ada kunjungan tercatat | vehicles over 0, no visit made that day |
 | Palang Darurat atau tombol tablet dipakai | `opened_by` EMERGENCY or HAND |
 | Pemeriksaan banyak diizinkan manual | overrides on 3 or more trucks and over 20 % of the visits |
@@ -114,8 +114,8 @@ New module `bpt/pantau.py`, all GET, read only:
   audit row and cell escaping are already there), not a method of its own.
 
 Guard of both methods and the report (`pantau._jaga`), in this order: mode tunggal or sumber (`kejadian.jaga_salinan`),
-System Manager by own Has Role rows, the per-user call limit, then the SPBE within `frappe.get_list("SPBE")`.
-`akses.wajib("pantau_spbe")` and `peran.lingkup_spbe` come with phase 2. A foreign SPBE and an unknown one get
+Setelan Akses `pantau_spbe` by own Has Role rows (System Manager, Pemantau SPBE), the per-user call limit, then the SPBE within
+`frappe.get_list("SPBE")`, scoped by `peran.lingkup_spbe`. A foreign SPBE and an unknown one get
 the same empty answer. A gate photo follows `cctv.boleh_lihat` alone.
 
 **Never sent to the page:** the text or user name of a failed sign-in. Frappe logs whatever was typed, and people type
@@ -144,13 +144,17 @@ Role **Pemantau SPBE**: reads the SPBEs a System Manager picked, nothing else; n
 
 New event codes on the existing door; contract v1 allows them ("a new `code` is not a change"):
 
-- `SIGN_IN`: `who` (staff code and name), `role`, `result`, `device`.
-- `SIGN_OUT`: `who`, `why` (`user`, `timeout`).
+- `SIGN_IN`: `who` (staff code), `name`, `role`, `result`.
+- `SIGN_OUT`: the same three.
 - `STAFF_ACTION`: `who`, `what` (company, vehicle, crew, tag, document made or changed; scan started; pass reset).
 
 No page views and no idle timing: signed in, and what was done, answers the question; more is surveillance of a person.
 A failed sign-in sends no typed text. Work in spbe-gate and in bpt; agen-lokasi carries unknown codes already (to be
 confirmed by a test).
+
+Built 2026-12-30, with three things left out on purpose: `device` (a tablet's browser may call itself a computer), a
+`timeout` sign-out (the 8 h session just expires, nothing sees it), and tries the lock-out refused (429).
+The rows sit in Kejadian Gate SPBE, whose readers include the watched, so they are hidden from anyone without `pantau_spbe`.
 
 ## 9. Personal data (UU PDP)
 
@@ -183,4 +187,4 @@ phases 1 and 2. Events live 365 days, their photos 90, sign-ins 90.
 - **The figures are used to judge people.** A wrong "tanpa proses" is an accusation: night and rain are not measured
   yet, so until T-121 passes the tab carries "Masih diuji, cek fotonya".
 - Load: one SPBE-day is small; the 92-day reads stay in Kejadian Gate.
-- Rollback: a page and a read-only module, no schema change in phase 1.
+- Rollback: a page and a read-only module; phase 2 adds a role, a child table and a User field (`docs/deploy-prep.md`).
