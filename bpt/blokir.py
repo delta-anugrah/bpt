@@ -242,6 +242,7 @@ HALAMAN_MODE = {
 	# not a Pengguna page (no HALAMAN_PERAN row): the gate camera live view, the cloud and a dev tunggal site with a relay
 	"cctv-gate": ("sumber", "tunggal"),
 	"kejadian-gate": ("sumber", "tunggal"),  # nor this one: gate events are not replicated
+	"wajah-gagal": ("sumber", "tunggal"),  # nor the failed face scans
 }
 HALAMAN_PENGGUNA = ("pengguna-pertamina", "pengguna-bengkel")
 MODE_PENGGUNA = ("salinan", "sumber")
@@ -978,6 +979,7 @@ def _check(kosong=False):
 				for halaman, buka_di in (
 					("pengguna-pertamina", ("salinan", "sumber")), ("pengguna-bengkel", ("sumber",)),
 					("bengkel", ("sumber",)), ("cctv-gate", ("sumber", "tunggal")), ("kejadian-gate", ("sumber", "tunggal")),
+					("wajah-gagal", ("sumber", "tunggal")),
 				):
 					tutup = ditolak(m + "frappe.desk.desk_page.getpage", name=halaman)
 					assert tutup == (mode_uji not in buka_di), (
@@ -986,10 +988,10 @@ def _check(kosong=False):
 					assert ("bengkel" in blokir()["page"]) == (mode_uji != "sumber"), (mode_uji, "bengkel")
 		assert HALAMAN_MODE == {
 			"pengguna-pertamina": ("salinan", "sumber"), "pengguna-bengkel": ("sumber",), "bengkel": ("sumber",),
-			"cctv-gate": ("sumber", "tunggal"), "kejadian-gate": ("sumber", "tunggal"),
+			"cctv-gate": ("sumber", "tunggal"), "kejadian-gate": ("sumber", "tunggal"), "wajah-gagal": ("sumber", "tunggal"),
 		}, HALAMAN_MODE
 		assert set(MODE_PENGGUNA) == {m_ for p in HALAMAN_PERAN for m_ in HALAMAN_MODE[p]}
-		assert set(HALAMAN_PERAN) == set(HALAMAN_MODE) - {"cctv-gate", "kejadian-gate"}, "every Pengguna page needs its role in HALAMAN_PERAN"
+		assert set(HALAMAN_PERAN) == set(HALAMAN_MODE) - {"cctv-gate", "kejadian-gate", "wajah-gagal"}, "every Pengguna page needs its role in HALAMAN_PERAN"
 		assert "Pengguna" in SIDEBAR_TETAP and "Pengguna" not in b["sidebar"]
 		assert not set(HALAMAN_MODE) & set(b["page"]), "a Pengguna page is in the cached blocked set"
 		pemilik, operator = "pemilik@sumedang.test", "operator@sumedang.test"
@@ -1096,10 +1098,10 @@ def _check(kosong=False):
 		# CCTV Gate's link in SPBE's sidebar: cloud and tunggal only, like its page (leak hunt 2026-12-21: the copy showed it empty)
 		for mode_uji, ada_cctv in (("tunggal", True), ("sumber", True), ("salinan", False), ("Salinan", False)):
 			with konfig_uji(bpt_mode=mode_uji):
-				boot_uji = frappe._dict(workspace_sidebar_item={"spbe": {"label": "SPBE", "items": [tautan("Page", "spbe-live"), tautan("Page", "cctv-gate"), tautan("Page", "kejadian-gate")]}})
+				boot_uji = frappe._dict(workspace_sidebar_item={"spbe": {"label": "SPBE", "items": [tautan("Page", "spbe-live"), tautan("Page", "cctv-gate"), tautan("Page", "kejadian-gate"), tautan("Page", "wajah-gagal")]}})
 				_pangkas(boot_uji, blokir())
 				dapat = [i["link_to"] for i in boot_uji.workspace_sidebar_item["spbe"]["items"]]
-				assert dapat == ["spbe-live", *(["cctv-gate", "kejadian-gate"] if ada_cctv else [])], (mode_uji, dapat)
+				assert dapat == ["spbe-live", *(["cctv-gate", "kejadian-gate", "wajah-gagal"] if ada_cctv else [])], (mode_uji, dapat)
 		# the Developer menu (Abel 2026-11-19): each link in its modes only, an empty section dropped, the icon with the
 		# last link; the sidebar as shipped (its JSON), so a link added there without a mode fails here
 		with open(frappe.get_app_path("bpt", "workspace_sidebar", "developer.json")) as f:

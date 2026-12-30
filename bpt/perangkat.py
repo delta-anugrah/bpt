@@ -44,7 +44,7 @@ METODE_PERAN = {
 	),
 	"Gate SPBE": (
 		"bpt.spbe.kirim", "bpt.spbe.tarik_dokumen", "bpt.spbe.cek_dokumen", "bpt.spbe.tarik_master", "bpt.spbe.cari",
-		"bpt.spbe.daftar_tag", "bpt.spbe.gi", "bpt.spbe.unggah_foto", "bpt.kejadian.terima",
+		"bpt.spbe.daftar_tag", "bpt.spbe.gi", "bpt.spbe.unggah_foto", "bpt.kejadian.terima", "bpt.wajah_gagal.terima",
 		"bpt.perangkat.lapor", "bpt.perangkat.perpanjang", "bpt.perangkat.unduh",
 	),
 }

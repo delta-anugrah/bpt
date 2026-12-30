@@ -352,6 +352,7 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"unggah_foto: a visit's (`tidak` in skema) or a gate event's (not replicated) photo field, update_modified=False",
 	),
 	("bpt/spbe.py", "frappe.db.set_value(kejadian.DT,"): (1, "_check_foto_lihat (rolled back): the event is not replicated"),
+	("bpt/wajah_gagal.py", 'frappe.db.set_value("SPBE"'): (2, "_uji: links its own test SPBE to a site, rolled back"),
 	("bpt/master_spbe.py", "update `tab{"): (
 		2,
 		"_uji_tarik: ages the check's own master rows past SETTLE, inside _check's rollback; segarkan: logged by"
@@ -606,6 +607,10 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		3,
 		"bersihkan: events past a year; not replicated, and no Deleted Document wanted; hapus_spbe: a deleted SPBE's, its"
 		" Deleted Document rows inserted; isi_uji (bench only): the test SPBE's old rows",
+	),
+	("bpt/wajah_gagal.py", "frappe.db.delete(DT,"): (
+		1,
+		"_buang: failed face scans past 30 days or of a deleted SPBE; Wajah Gagal SPBE is not replicated (skema)",
 	),
 	("bpt/hapus.py", "frappe.db.set_value(kejadian.DT,"): (
 		1,

@@ -2,7 +2,7 @@
 # not the output. Site PCs (PC BPT, PC SPBE) post here, outbound only. TLS 1.3. A client certificate from the device
 # CA (root + intermediate, CRLs of both) is asked for and verified when presented: `optional`, because a PC that is not
 # activated has none and may call aktivasi only. A presented certificate that fails (another CA, expired, revoked) is
-# answered 400 by nginx on every path. Exactly the fifteen `bpt.perangkat_gerbang.METODE` endpoints, POST only, each
+# answered 400 by nginx on every path. Exactly the sixteen `bpt.perangkat_gerbang.METODE` endpoints, POST only, each
 # under two paths (render.py `JALUR_V1`: /api/v1/..., and the old /api/method/<method> for PCs not updated yet) and
 # proxied to a FIXED upstream path; all but aktivasi also need a verified certificate. Bodies 1m, the photo door
 # (`bpt.kamera.unggah`, one WebP lossless panorama of up to 10 MB) 12m. The release door (`bpt.perangkat.unduh`) answers

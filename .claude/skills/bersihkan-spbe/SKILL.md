@@ -1,6 +1,6 @@
 ---
 name: bersihkan-spbe
-description: Wipes one SPBE's gate test data (SPA/LO documents, visits, overrides, nonconformities, barrier events, stock book) on the cloud and on its PC SPBE together, without reinstalling the PC and without touching its setup, accounts, masters, RFID tags or registered driver faces. Use when a trial at an SPBE is over and the user asks to empty its data but keep the site running (first case SPBE Ujung Berung, UJBS, Abel 2026-12-21). Never for a PC moving to another SPBE (that is a fresh database, setup-pc-spbe skill in spbe-gate).
+description: Wipes one SPBE's gate test data (SPA/LO documents, visits, overrides, nonconformities, barrier events, gate events, failed face scans, stock book) on the cloud and on its PC SPBE together, without reinstalling the PC and without touching its setup, accounts, masters, RFID tags or registered driver faces. Use when a trial at an SPBE is over and the user asks to empty its data but keep the site running (first case SPBE Ujung Berung, UJBS, Abel 2026-12-21). Never for a PC moving to another SPBE (that is a fresh database, setup-pc-spbe skill in spbe-gate).
 argument-hint: "<SPBE code, e.g. UJBS>"
 disable-model-invocation: true
 ---
@@ -15,9 +15,9 @@ Claude prepares the commands and reads the output.
 
 | Where | Deleted | Kept |
 | --- | --- | --- |
-| Cloud (`bpt/bersihkan_spbe.py`) | Dokumen SPBE and their Riwayat Dokumen SPBE, Kunjungan SPBE (with Langkah Kunjungan), Transaksi, Override, Ketidaksesuaian, Event Palang SPBE, Kejadian Gate SPBE (with their photos), Mutasi Stok SPBE of that SPBE | the SPBE gate row, Plant Floor, accounts, Perangkat Lokasi, Riwayat Pembaruan PC, Perusahaan/Kendaraan/Awak SPBE, Tag RFID SPBE |
+| Cloud (`bpt/bersihkan_spbe.py`) | Dokumen SPBE and their Riwayat Dokumen SPBE, Kunjungan SPBE (with Langkah Kunjungan), Transaksi, Override, Ketidaksesuaian, Event Palang SPBE, Kejadian Gate SPBE and Wajah Gagal SPBE (with their photos), Mutasi Stok SPBE of that SPBE | the SPBE gate row, Plant Floor, accounts, Perangkat Lokasi, Riwayat Pembaruan PC, Perusahaan/Kendaraan/Awak SPBE, Tag RFID SPBE |
 | PC SPBE, database `spbe_edge` | `documents`, `document_edits`, `attempts`, `visits`, `gate_events`, `checklists`, `overrides`, `nonconformities`, `unloading_params`, `qc_samplings`, `transactions`, `outbox`, `device_heartbeats` | `face_templates` (faces exist only on the PC), `rfid_tags`, `companies`, `vehicles`, `crews`, `users`, `roles`, settings and device tables, `sync_state`, `audit_akses` |
-| PC SPBE, files | `/var/lib/spbe-gate/data/frames/` (pass photos), `signatures/` if present | everything else, certificates, the app |
+| PC SPBE, files | `/var/lib/spbe-gate/data/frames/` (pass photos, and in `face-failures/` the failed scans' pictures), `signatures/` if present | everything else, certificates, the app |
 | PC SPBE, agen-lokasi `/var/lib/perta-pas/antrian.sqlite` | unsent rows of `antrian`, all of `karantina` | `kursor` (the SPA/LO and master pull cursors), sent rows |
 
 Test masters (PT NEXIO, TESTING ...) are not deleted: the user deactivates them on the Data SPBE page.
@@ -38,9 +38,9 @@ Test masters (PT NEXIO, TESTING ...) are not deleted: the user deactivates them 
    for the yes.
 5. **Wipe the cloud:**
    `bench --site <site> execute bpt.bersihkan_spbe.jalankan --kwargs "{'kode': '<KODE>', 'yakin': '<KODE>'}"`.
-   The gate events go first, 200 at a time, each round committed; everything else is one transaction after them. It
+   The gate events and failed face scans go first, 200 at a time, each round committed; everything else is one transaction after them. It
    answers the counts deleted and writes an audit line to `bpt.spbe.log`. If it stops in between, run it again: only
-   events are gone and it takes what is left.
+   those are gone and it takes what is left.
 6. **Wipe the PC database** (one statement, no CASCADE, so Postgres refuses if a kept table still points at a row):
    ```sql
    -- sudo -u postgres psql -d spbe_edge

@@ -123,7 +123,7 @@ fix, the frontend's nginx resolving per request, would change Frappe's image tem
 
 - Daily at 01:30 WIB (`bpt-cadangan.timer`): `bench backup` (database), then restic stores that dump,
   `site_config.json` (its `encryption_key` decrypts stored secrets: no restore works without it), `private/files` and
-  `public/files`. Then `forget --prune` with 14 daily, 8 weekly and 6 monthly (grouped by host and tag, since the
+  `public/files`, without the photos of failed face scans (`wajah-*.webp`: 30 days only). Then `forget --prune` with 14 daily, 8 weekly and 6 monthly (grouped by host and tag, since the
   dump's name changes daily). Dumps older than 2 days are removed from the server.
 - Monthly, the 3rd at 04:30 WIB (`bpt-uji-pulih.timer`): `restic check` of 5 % of the data, restore of the latest
   snapshot into a temporary folder, its dump loaded into a throwaway MariaDB 11.8.9 (400 MB, no network), `tabUser` and

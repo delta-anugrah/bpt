@@ -69,6 +69,7 @@ METODE_PERANGKAT_SAH = (
 	"bpt.spbe.gi",
 	"bpt.spbe.unggah_foto",
 	"bpt.kejadian.terima",
+	"bpt.wajah_gagal.terima",
 	"bpt.retest.kirim",
 	"bpt.kamera.unggah",
 	"bpt.perangkat.lapor",
@@ -89,6 +90,7 @@ JALUR_V1 = {
 	"bpt.spbe.gi": "/api/v1/spbe/goods-issues",
 	"bpt.spbe.unggah_foto": "/api/v1/spbe/visit-photos",
 	"bpt.kejadian.terima": "/api/v1/spbe/site-events",
+	"bpt.wajah_gagal.terima": "/api/v1/spbe/face-failures",
 	"bpt.retest.kirim": "/api/v1/bpt/retests",
 	"bpt.kamera.unggah": "/api/v1/bpt/retest-photos",
 	"bpt.perangkat.lapor": "/api/v1/devices/heartbeats",
@@ -196,7 +198,7 @@ def metode() -> tuple:
 
 
 def metode_perangkat() -> tuple:
-	"""The fifteen dotted device method names from perangkat_gerbang.py, refused unless exactly METODE_PERANGKAT_SAH."""
+	"""The sixteen dotted device method names from perangkat_gerbang.py, refused unless exactly METODE_PERANGKAT_SAH."""
 	nama = tuple("bpt." + n for n in _metode_dari(PERANGKAT_PY, "bpt."))
 	if sorted(nama) != sorted(METODE_PERANGKAT_SAH) or len(set(nama)) != len(nama):
 		raise Tolak(f"METODE di {PERANGKAT_PY} bukan tepat {METODE_PERANGKAT_SAH}: {nama}")
@@ -600,7 +602,7 @@ def periksa() -> int:
 	# main vhost
 	for nama, t in (("utama", u), ("utama --lokal", ul)):
 		lok = _blok(t, "location")
-		cek(len(lok) == 21, f"{nama}: dua puluh satu location")
+		cek(len(lok) == 22, f"{nama}: dua puluh dua location")
 		for k, isi in lok:
 			b = _baris(isi)
 			if k == "location = /__bpt_pemeliharaan.html":
@@ -636,13 +638,14 @@ def periksa() -> int:
 			"location = /api/method/bpt.spbe.gi",
 			"location = /api/method/bpt.spbe.unggah_foto",
 			"location = /api/method/bpt.kejadian.terima",
+			"location = /api/method/bpt.wajah_gagal.terima",
 			"location = /api/method/bpt.retest.kirim",
 			"location = /api/method/bpt.kamera.unggah",
 			"location ^~ /api/method/bpt.perangkat.aktivasi",
 			"location ^~ /api/method/bpt.perangkat.lapor",
 			"location ^~ /api/method/bpt.perangkat.perpanjang",
 			"location ^~ /api/method/bpt.perangkat.unduh",
-			"location ~* ^/api/(v[0-9]+/)?method/bpt\\.(replikasi\\.sumber\\.|mesin\\.kirim|spbe\\.(kirim|tarik_dokumen|cek_dokumen|tarik_master|cari|daftar_tag|gi|unggah_foto)|kejadian\\.terima|retest\\.kirim|kamera\\.unggah|perangkat\\.(aktivasi|lapor|perpanjang|unduh))",
+			"location ~* ^/api/(v[0-9]+/)?method/bpt\\.(replikasi\\.sumber\\.|mesin\\.kirim|spbe\\.(kirim|tarik_dokumen|cek_dokumen|tarik_master|cari|daftar_tag|gi|unggah_foto)|kejadian\\.terima|wajah_gagal\\.terima|retest\\.kirim|kamera\\.unggah|perangkat\\.(aktivasi|lapor|perpanjang|unduh))",
 			"location /socket.io",
 			"location /",
 			"location = /__bpt_pemeliharaan.html",
@@ -667,7 +670,7 @@ def periksa() -> int:
 			f"{nama}: Authorization 403",
 		)
 		cek(
-			'if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\\.|%2e)(replikasi(\\.|%2e)(?!akun(\\.|%2e|_pemilik(\\.|%2e)))|mesin|spbe|perangkat|retest(\\.|%2e)kirim|kamera(\\.|%2e)unggah)") {'
+			'if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\\.|%2e)(replikasi(\\.|%2e)(?!akun(\\.|%2e|_pemilik(\\.|%2e)))|mesin|spbe|perangkat|retest(\\.|%2e)kirim|kamera(\\.|%2e)unggah|(kejadian|wajah_gagal)(\\.|%2e)terima)") {'
 			in _baris(t),
 			f"{nama}: kueri cmd=bpt.replikasi (kecuali akun, akun_pemilik)/mesin/spbe/perangkat 404",
 		)
@@ -729,7 +732,7 @@ def periksa() -> int:
 	mp = metode_perangkat()
 	cek(
 		sorted(mp) == sorted(METODE_PERANGKAT_SAH) and len(set(mp)) == len(mp),
-		"perangkat_gerbang.METODE = lima belas nama yang disematkan",
+		"perangkat_gerbang.METODE = enam belas nama yang disematkan",
 	)
 	v1 = list(JALUR_V1.values())
 	cek(sorted(JALUR_V1) == sorted(METODE_PERANGKAT_SAH), "JALUR_V1: satu jalur per METODE")

@@ -18,7 +18,7 @@ frappe.flags.bpt_sesi_bench = True
 frappe.local.login_manager.login_as(${JSON.stringify(USER)}); frappe.db.commit(); print(frappe.session.sid)`],
   {cwd: BENCH + '/sites'}).toString().trim().split('\n').pop();
 mkdirSync(OUT, {recursive: true});
-const HALAMAN = process.env.IKON_HALAMAN?.split(',') || ['dokumen-spa-lo', 'master-spbe?tab=kendaraan', 'data-kendaraan', 'kejadian-gate', 'laporan-spbe', 'cctv-gate', 'dasbor-proses', 'spbe-live',
+const HALAMAN = process.env.IKON_HALAMAN?.split(',') || ['dokumen-spa-lo', 'master-spbe?tab=kendaraan', 'data-kendaraan', 'kejadian-gate', 'wajah-gagal', 'laporan-spbe', 'cctv-gate', 'dasbor-proses', 'spbe-live',
   'retest-tabung', 'kendaraan-spbe', 'alokasi-tabung/view/report', 'surat-perintah-kerja', 'delivery-note/new', 'user/new', 'query-report/Rekap Harian',
   'setelan-akses', 'kunci-api', 'uji-model', 'setelan-kamera', 'retest-demo'];
 const DIALOG = {'dokumen-spa-lo': ['.impor', '.buat', '.simulasi'], 'master-spbe?tab=kendaraan': ['.tambah', '.tambah-data']};

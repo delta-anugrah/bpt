@@ -153,6 +153,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   page's toolbar "Tambah PC SPBE" shows the SPBE field (closed with Batal, nothing made) and "Daftar SPBE" its "SPBE (lokasi)" pick (closed, nothing made); a BPT's Tambah PC sits in its PT view, `bengkel_dua_desk.mjs`.
   Fails on a dialog, JS error or 4xx/5xx (but the owner's). Stills `out/kendaraan_*.jpg`; last line `kendaraan_desk: lulus`.
 - `node kejadian_desk.mjs` (2026-12-29): page `kejadian-gate` in real Desk (`bench start` with socketio, seed_demo; env `CRAWL_SITE`, `BPT_PORT`, `BPT_BENCH`, `KEJADIAN_OUT`). Fills SPBE-UJI3 and PT Chunur's test SPBE with `kejadian.isi_uji` (deletes their events first; rows stay). Stills `kejadian-*.png` only with `KEJADIAN_OUT` set; last line `kejadian_desk: lulus`.
+- `node wajah_desk.mjs` (2026-12-30): page `wajah-gagal` in real Desk (`bench start`, seed_demo; env `CRAWL_SITE` a `*.localhost` tunggal or test cloud site, `BPT_PORT`, `BPT_BENCH`, `WAJAH_OUT`). Fills SPBE-UJI3 and SPBE-UJI1 with `wajah_gagal.isi_uji` (their old rows go first; the new ones stay), switches Setelan Akses `wajah_gagal` for Pertamina MOR on and puts it back. Last line `wajah_desk: lulus`.
 - `node hapus_desk.mjs` (2026-12-24): deleting SPBE data in real Desk on a tunggal dev site with seed_demo's users
   (`CRAWL_SITE`, `HAPUS_PORT`): the checkboxes on Data Kendaraan, Master SPBE and Dokumen SPA/LO as Administrator, none as
   mor3 (its own call 403), a revoked PC deleted from the list while a living one is refused, a whole SPBE after its code is
@@ -270,7 +271,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   the keys, Escape leaves the dialog open. Env `BPT_BENCH`, `BPT_PORT` (default 8001), `BPT_CHROME`; `OUT=<folder>` keeps pictures; last line `tanggal OK`.
 - `node fiori_desk.mjs`: the SPBE, BPT and Developer screens in their Fiori look (Abel 2026-12-19, BPT's 2026-12-20, Developer's 2026-12-25; needs `bench
   start` and seed_demo's users; env `CRAWL_SITE`, `BPT_PORT`, `BPT_BENCH`, `LAYAR=<name,...>`, `LEBAR=<w,...>`, `TUNGGU_MS`).
-  Thirty screens (master-spbe's three lists, dokumen-spa-lo as mor3 and as pertamina, data-kendaraan, kejadian-gate,
+  Thirty-one screens (master-spbe's three lists, dokumen-spa-lo as mor3 and as pertamina, data-kendaraan, kejadian-gate, wajah-gagal,
   laporan-spbe, spbe-live, SPBE's Plant Floor, Workstation and Downtime lists; BPT's dasbor-proses, Rekap Harian,
   Status Stasiun, Retest Tabung's list and a form, Alokasi's report grid, SPK, Workstation, Stock Entry and DO lists;
   Developer's Setelan Kamera, Baca Kamera, Uji Model, Retest Demo, Setelan Akses and Kunci API;
@@ -407,7 +408,7 @@ Paint Booth, 14 Leak Test Akhir; no map copy under its registered name PT PATRA 
   until 2026-11-17): the device host's
   nginx checks, echo upstream only in Phase 1 (`naik --gema --perangkat`; Phase 2 extends it for the real flow). Proves:
   `aktivasi` passes without a certificate (fixed upstream path, no certificate header, the secret in
-  `X-BPT-Gerbang-Perangkat`); the other methods it tests (its list `BERSERTIFIKAT`: `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `spbe.unggah_foto`, `kejadian.terima`, `lapor`, `perpanjang`, `unduh`; all fifteen,
+  `X-BPT-Gerbang-Perangkat`); the other methods it tests (its list `BERSERTIFIKAT`: `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `spbe.unggah_foto`, `kejadian.terima`, `wajah_gagal.terima`, `lapor`, `perpanjang`, `unduh`; all sixteen,
   `retest.kirim` and `kamera.unggah` included, on their `/api/v1` path, read from `render.py` `JALUR_V1`, each reaching its own method) are 403 without one and pass with `klien-uji` (header set, `Authorization`
   forwarded); forged `X-BPT-Sertifikat`/`X-BPT-Gerbang-Perangkat`/`X-BPT-IP`/`X-BPT-Gerbang`/`X-Forwarded-For` are overwritten
   or emptied; a certificate of another CA (device CA's `liar` and the replication CA's), expired or revoked is 400 (on

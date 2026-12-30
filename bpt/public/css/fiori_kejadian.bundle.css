@@ -153,3 +153,6 @@ body.bpt-fiori .kj-sekitar span { overflow-wrap: anywhere; }
 	body.bpt-fiori .kj-data-tabel table.fio-tabel th { white-space: normal; }
 	body.bpt-fiori .kj-sekitar li { flex-direction: column; gap: 0; }
 }
+
+/* Wajah Gagal (wajah_gagal.bundle.js) */
+body.bpt-fiori .wg-foto { display: block; max-width: 100%; max-height: 60vh; margin: 0 auto 1rem; border-radius: var(--fio-radius-btn); background: var(--fio-neutral-bg); }

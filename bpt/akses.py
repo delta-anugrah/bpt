@@ -45,6 +45,8 @@ FITUR = {
 	"data_kendaraan": "Kunjungan Truk",
 	"spbe_live": "SPBE Live (3D) + Laporan SPBE",
 	"cctv": "CCTV Gate (live)",
+	# photos of people whose scan failed (bpt/wajah_gagal.py): in no `BAWAAN`, a System Manager turns it on (Abel 2026-12-30)
+	"wajah_gagal": "Wajah Gagal (foto scan wajah)",
 	"dokumen_spbe": "Dokumen SPA/LO: lihat",
 	"dokumen_spbe_ubah": "Dokumen SPA/LO: buat, batalkan dan simulasi mySAP",
 	"dokumen_spbe_edit": "Dokumen SPA/LO: ubah",
@@ -124,7 +126,7 @@ GRUP = (
 	("Data BPT", ["retest", "stasiun", "stok", "kirim"]),
 	("Laporan", ["dasbor", "rekap", "status_stasiun", "unduh"]),
 	("Alokasi & SPK", ["alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah"]),
-	("SPBE", ["spbe", "data_kendaraan", "spbe_live", "cctv", "dokumen_spbe", "dokumen_spbe_ubah", "dokumen_spbe_edit"]),
+	("SPBE", ["spbe", "data_kendaraan", "spbe_live", "cctv", "wajah_gagal", "dokumen_spbe", "dokumen_spbe_ubah", "dokumen_spbe_edit"]),
 	("Kelola akun", ["pengguna_bengkel", "pengguna_pertamina"]),
 )
 # On a cloud with a copy connected (`ada_salinan`) the copy owns Alokasi and SPK and pushes them every minute: a cloud
@@ -146,16 +148,18 @@ _HANYA_MOR = {f: "hanya MOR dan Admin SPBE yang membuat SPA/LO" for f in _SPA_TU
 # customer rows an SPBE role would otherwise read (the owner of both keeps them through Pemilik BPT)
 _SPBE_TANPA = {"stok": "SPBE tidak pakai gudang", "kirim": "SPBE tidak pakai DO"}
 _CCTV = {"cctv": "hanya Pertamina Pusat dan MOR"}
+_WAJAH = {"wajah_gagal": "hanya Pertamina Pusat dan MOR"}
 # the package features outside `ADMIN_IKUT_PAKET` never reach an Admin SPBE: shown as unavailable, not as a dead switch
 _ADMIN_TANPA = {f: "tidak ada untuk Admin SPBE" for f in ("bpt_live", "beranda", "stasiun")}
 TANPA_CAKUPAN = {
 	peran.PERTAMINA_MOR: {"stok": "MOR tidak punya cakupan perusahaan", "kirim": "MOR tidak punya cakupan perusahaan"},
 	peran.PERTAMINA: dict(_HANYA_MOR),
-	akun.ADMIN: dict(_HANYA_MOR),
+	# Admin Pertamina always holds Pertamina too, whose switch it follows: its own would open no page (`HANYA`)
+	akun.ADMIN: {**_HANYA_MOR, "wajah_gagal": "ikut saklar Pertamina"},
 	# the gate camera shows drivers' faces (UU PDP): Pertamina's and the MOR's only, never an owner or operator
 	**{
 		r: {
-			**_PERTAMINA_SAJA, **({} if r == peran.ADMIN_SPBE else _HANYA_MOR), **_CCTV,
+			**_PERTAMINA_SAJA, **({} if r == peran.ADMIN_SPBE else _HANYA_MOR), **_CCTV, **_WAJAH,
 			**(_SPBE_TANPA if r in peran.PERAN_SPBE else {}), **(_ADMIN_TANPA if r == peran.ADMIN_SPBE else {}),
 		}
 		for r in peran.TERCAKUP
@@ -435,6 +439,7 @@ HALAMAN_FITUR = {
 	"spbe-live": {"spbe_live"}, "laporan-spbe": {"spbe_live"}, "dokumen-spa-lo": {"dokumen_spbe"},  # its sample scale recap rides the same switch
 	"master-spbe": {"dokumen_spbe"},  # the MOR's masters the SPA/LO are written against (2026-12-17)
 	"cctv-gate": {"cctv"},  # the gate camera live view (bpt/cctv.py, 2026-12-20)
+	"wajah-gagal": {"wajah_gagal"},
 	"pengguna-bengkel": {"pengguna_bengkel"}, "pengguna-pertamina": {"pengguna_pertamina"},
 }  # fmt: skip
 LAPORAN_FITUR = {
@@ -443,7 +448,7 @@ LAPORAN_FITUR = {
 }  # fmt: skip
 IKON_FITUR = {
 	"BPT": {"bpt_live", "beranda"}, "Laporan": {"retest", "dasbor", "rekap", "status_stasiun"},
-	"Alokasi": {"alokasi_lihat", "spk_lihat"}, "SPBE": {"spbe", "spbe_live", "dokumen_spbe", "cctv", "data_kendaraan"},
+	"Alokasi": {"alokasi_lihat", "spk_lihat"}, "SPBE": {"spbe", "spbe_live", "dokumen_spbe", "cctv", "data_kendaraan", "wajah_gagal"},
 	"Pengguna": {"pengguna_bengkel", "pengguna_pertamina"},
 }  # fmt: skip
 _DOCTYPE_DIATUR = tuple(sorted({t[0] for ts in (*DOCTYPE_FITUR.values(), *DASAR.values()) for t in ts}))
@@ -832,7 +837,7 @@ def simpan(aktif=None) -> dict:
 
 def _check() -> None:
 	"""Rolled back. The tables, `baris` (defaults, ignored junk), `boleh` (package, union, PC accounts)."""
-	assert len(FITUR) == 27, len(FITUR)
+	assert len(FITUR) == 28, len(FITUR)
 	# the cloud's OTP is off by default for every ATUR role (Abel 2026-12-20) and gates no screen
 	assert all("otp" not in f for f in (*BAWAAN.values(), *BAWAAN_ONPREM.values())), "otp on by default"
 	assert "otp" not in PERLU_MAX and all("otp" not in f for f in TANPA_CAKUPAN.values())
@@ -1223,7 +1228,7 @@ def _check_simpan(uji: dict, beri) -> None:
 	for r in peran.TERCAKUP:
 		spa = () if r == peran.ADMIN_SPBE else _SPA_TULIS  # an Admin SPBE writes its own SPBE's SPA/LO (Abel 2026-12-22)
 		tanpa = {*(_SPBE_TANPA if r in peran.PERAN_SPBE else ()), *(_ADMIN_TANPA if r == peran.ADMIN_SPBE else ())}
-		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *spa, *_CCTV, *tanpa}, r
+		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *spa, *_CCTV, *_WAJAH, *tanpa}, r
 	# an SPBE role has no stock or DOs, even when the stored rows say on (a PT with a BPT and an SPBE, 2026-12-17)
 	for r in peran.PERAN_SPBE:
 		assert {"stok", "kirim"} <= set(daftar()["terkunci_peran"][r]) and not {"stok", "kirim"} & BAWAAN[r], r
