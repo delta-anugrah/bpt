@@ -3066,11 +3066,12 @@ def _cek_pemantau(spbe: dict, minta) -> None:
 		assert frappe.has_permission(dt, "read", doc=milik) and not frappe.has_permission(dt, "read", doc=asing), dt
 		assert not any(frappe.has_permission(dt, h) for h in ("write", "create", "delete", "report", "export", "print")), dt
 	# nothing else about an SPBE, nor of a BPT
-	for dt in (*{*SPBE_DATA, *SPBE_LAIN} - {"Kunjungan SPBE", "Kejadian Gate SPBE"}, "Tag RFID SPBE", "Riwayat Dokumen SPBE", "Perangkat Lokasi",
+	for dt in (*{*SPBE_DATA, *SPBE_LAIN} - {"Kunjungan SPBE", "Kejadian Gate SPBE"}, "Tag RFID SPBE", "Riwayat Dokumen SPBE", "Wajah Gagal SPBE", "Perangkat Lokasi",
 			"Plant Floor", "Workstation", "Company", "Retest Tabung", "Tabung LPG", "Delivery Note", "Stock Entry", "Alokasi Tabung", "Activity Log"):
 		assert not frappe.has_permission(dt, "read"), f"a Pemantau SPBE reads {dt}"
 	for metode in ("bpt.spbe.data", "bpt.kejadian.lewat", "bpt.kejadian.laporan", "bpt.cctv.daftar", "bpt.cctv.tiket", "bpt.dokumen_spbe.daftar",
-			"bpt.master_spbe.daftar", "bpt.asisten.tanya", "bpt.suara.sesi", "bpt.spbe_live.kunjungan", "bpt.api.peta", "bpt.dasbor.data"):
+			"bpt.master_spbe.daftar", "bpt.asisten.tanya", "bpt.suara.sesi", "bpt.spbe_live.kunjungan", "bpt.api.peta", "bpt.dasbor.data",
+			"bpt.wajah_gagal.daftar", "bpt.wajah_gagal.foto"):
 		assert minta("/api/method/" + metode), f"a Pemantau SPBE calls {metode}"
 	for metode in ("bpt.pantau.ringkasan", "bpt.pantau.daftar", "bpt.kejadian.rinci"):
 		assert not minta("/api/method/" + metode), f"a Pemantau SPBE is refused {metode}"
