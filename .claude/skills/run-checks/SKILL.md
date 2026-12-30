@@ -159,6 +159,12 @@ points at.
 
 ## Mistakes already made
 
+- `["field", "in", [""]]` as "matches nothing" (wajah_gagal, 2026-12-31): Frappe reads `""` in an `in` list as NULL too, so a
+  search without a match listed the rows whose field is empty. Use a value no row holds (`"-"`); a check that searches
+  nonsense over a row with an empty field catches it.
+- A check that made a row "an hour ago" and read it back with today's default range failed just past midnight
+  (2026-12-31): pass the range from yesterday.
+
 - A new `_check` set a replicated row's field with `frappe.db.set_value` (Kendaraan SPBE, 2026-12-21): the write
   scanner in `spbe._check_kirim` / `replikasi.log._check` fails on it even inside a rolled-back check. Change a
   replicated row in a check through `doc.save()`; those two checks catch it.
