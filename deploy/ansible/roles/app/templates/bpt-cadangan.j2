@@ -30,7 +30,8 @@ DUMP=$(find "$BK" -maxdepth 1 -name '*-database.sql.gz' -mmin -30 | sort | tail 
 gzip -t "$DUMP"
 
 LANGKAH="restic backup"
-bpt-restic backup --quiet --tag bpt --host bpt "$DUMP" "$SITES/$SITE/site_config.json" \
+# never the photos of failed face scans (bpt/wajah_gagal.py): kept 30 days, a snapshot lives for months
+bpt-restic backup --quiet --tag bpt --host bpt --exclude 'wajah-*.webp' "$DUMP" "$SITES/$SITE/site_config.json" \
 	"$SITES/$SITE/private/files" "$SITES/$SITE/public/files"
 
 LANGKAH="restic forget"

@@ -11,6 +11,7 @@ import re
 import secrets
 import time
 from datetime import timedelta
+from pathlib import Path
 
 import frappe
 from frappe.utils import cint
@@ -25,6 +26,7 @@ BATAS_HARIAN = 500  # new rows per SPBE per day (site config `bpt_spbe_wajah_har
 BATAS_DAFTAR = 120  # `daftar` calls per user per minute
 BATAS_FOTO = 600  # `foto` calls per user per minute: a page shows up to 100
 POLA_ID = re.compile(r"[A-Za-z0-9_-]{8,100}", re.ASCII)
+BERKAS = "wajah-"  # every photo's file name starts so: `_sapu` and the backup (bpt-cadangan.j2) go by it
 KODE = ("pola", r"[A-Z_]{1,30}")
 TOLAK = "Tidak diizinkan."
 SERING = "Terlalu sering memuat wajah gagal. Coba lagi sebentar lagi."
@@ -60,6 +62,12 @@ def _batas_umur():
 
 
 # ---------- the PC's door ----------
+
+
+def _nama(kode: str, id_: str) -> str:
+	"""A scan's row: the same for a resend, and without its id, which says when and why it failed (the photo's address
+	is in the web server's log)."""
+	return f"{kode}:{hashlib.sha256(id_.encode()).hexdigest()[:32]}"
 
 
 def _kunci_harian(kode: str) -> str:
@@ -106,7 +114,7 @@ def _terima(id_, waktu, scan, alasan, petunjuk, sha256) -> dict:
 	if d["waktu"] > frappe.utils.now_datetime() + timedelta(minutes=spbe.MENIT_MAJU):
 		return jawab("tunda", "waktu-depan")
 	frappe.db.commit()  # a fresh snapshot
-	nama = f"{jaga.spbe}:{id_}"
+	nama = _nama(jaga.spbe, id_)
 	if frappe.db.exists(DT, nama):
 		return jawab("sudah")
 	kunci = _kunci_harian(jaga.spbe)
@@ -135,7 +143,7 @@ def _simpan(nama: str, d: dict, isi: bytes) -> None:
 	frappe.get_doc(
 		{
 			"doctype": "File",
-			"file_name": f"wajah-{secrets.token_hex(12)}.webp",  # says nothing about the scan
+			"file_name": f"{BERKAS}{secrets.token_hex(12)}.webp",  # says nothing about the scan
 			"attached_to_doctype": DT,
 			"attached_to_name": nama,
 			"is_private": 1,
@@ -164,8 +172,22 @@ def bersihkan() -> int:
 	):
 		_buang(nama)
 		n += len(nama)
-	if n:
-		spbe.audit(aksi="wajah-bersih", baris=n)
+	sisa = _sapu()
+	if n or sisa:
+		spbe.audit(aksi="wajah-bersih", baris=n, sisa=sisa)
+	return n
+
+
+def _sapu() -> int:
+	"""Photos past the age limit that no File row names (a worker killed between the commit and the delete, a restored
+	backup): off the disk; how many."""
+	batas, n = time.time() - (SIMPAN_HARI + 1) * 86400, 0
+	tua = [p for p in Path(frappe.get_site_path("private", "files")).glob(f"{BERKAS}*.webp") if p.stat().st_mtime < batas]
+	for i in range(0, len(tua), kejadian.BATAS_BERSIH):
+		url = {f"/private/files/{p.name}": p for p in tua[i : i + kejadian.BATAS_BERSIH]}
+		for u in set(url) - set(frappe.get_all("File", {"file_url": ("in", list(url))}, pluck="file_url")):
+			url[u].unlink(missing_ok=True)
+			n += 1
 	return n
 
 
@@ -235,7 +257,7 @@ def daftar(
 	]
 	atau = None
 	if kata := str(cari or "").strip().casefold():
-		cocok = lambda peta: [k for k, v in peta.items() if kata in v.casefold() or kata in k.casefold()] or [""]  # noqa: E731
+		cocok = lambda peta: [k for k, v in peta.items() if kata in v.casefold() or kata in k.casefold()] or ["-"]  # noqa: E731 ("" would also match an empty hint)
 		sebab = cocok(LABEL["alasan"])
 		atau = [["spbe", "in", cocok(situs)], ["alasan", "in", sebab], ["petunjuk", "in", sebab]]
 	hitung = lambda f, **k: frappe.get_all(DT, filters=f, or_filters=atau, fields=[*k.pop("kolom", ()), {"COUNT": "name", "as": "n"}], **k)  # noqa: E731
@@ -271,13 +293,17 @@ def foto(id: str) -> None:
 		and r.waktu >= _batas_umur()
 		and frappe.db.get_value("File", {"attached_to_doctype": DT, "attached_to_name": r.name}, "name")
 	)
-	if not berkas:
+	try:
+		isi = berkas and frappe.get_doc("File", berkas).get_content(encodings=[])
+	except OSError:  # its file is gone (a restored backup has none): an error would put the row into the Error Log
+		isi = None
+	if not isi:
 		frappe.throw(TOLAK, frappe.PermissionError)
 	# Frappe answers `no-store` unless told otherwise, so no copy stays in the browser's cache
 	frappe.local.response.update(
 		type="download",
 		filename="wajah-gagal.webp",
-		filecontent=frappe.get_doc("File", berkas).get_content(encodings=[]),
+		filecontent=isi,
 		content_type="image/webp",
 		display_content_as="inline",
 	)
@@ -301,11 +327,14 @@ def _webp_uji(warna: int | None = None) -> bytes:
 
 def isi_uji(kode: str, mor: str = "MOR 3", n: int = 30) -> int:
 	"""Sample rows of a test SPBE (`SPBE-UJI...`) for `tools/wajah_desk.mjs`, its old ones deleted first: grey pictures, no
-	person. `spbe.isi_uji`'s guards; committed. The newest is a minute old, then one every 20 hours, so the last ones are
+	person. A dev site only, tunggal or a test cloud; committed. The newest is a minute old, then one every 20 hours, so the last ones are
 	past 20 days.
 	bench --site bpt.localhost execute bpt.wajah_gagal.isi_uji --kwargs "{'kode': 'SPBE-UJI3'}" """
+	from bpt import perangkat
+
 	assert str(kode).startswith("SPBE-UJI"), "it deletes the SPBE's rows: a test SPBE only"
-	spbe._jaga_uji(kode, mor)
+	assert frappe.local.site.endswith(".localhost") and replikasi.mode() in ("tunggal", "sumber"), "a dev *.localhost site only"
+	perangkat._spbe_uji(kode, mor)
 	hapus_spbe(kode)
 	kini, scan, sebab = frappe.utils.now_datetime(), list(LABEL["scan"]), list(LABEL["alasan"])
 	for i in range(cint(n)):
@@ -325,7 +354,7 @@ def _check() -> str:
 	import os
 
 	from bpt import perangkat
-	from bpt.replikasi import log
+	from bpt.replikasi import konfig_uji, log
 
 	perangkat._boleh_cek(frappe.local.site, frappe.conf)
 	tabel = (DT, "File", "User", "Deleted Document", "Comment", perangkat.DOCTYPE)
@@ -334,7 +363,8 @@ def _check() -> str:
 	replikasi.reset_tolak()
 	akses.lupa()
 	try:
-		with perangkat._tanpa_commit():
+		# no copy connected: with one, the cloud refuses Pertamina's roles
+		with perangkat._tanpa_commit(), konfig_uji(bpt_replikasi_klien=None):
 			_uji(akun, berkas)
 	finally:
 		frappe.set_user("Administrator")
@@ -427,14 +457,16 @@ def _uji(akun: list, berkas: list) -> None:
 		with patch.object(spbe, "audit", lambda **k: audit.append(k)):
 			assert kirim(id=satu, petunjuk="DARK", isi=isi) == ("ok", None)
 		assert "NO_FACE" not in str(audit) and "wajah-" not in str(audit), f"the log says too much: {audit}"
-		nama = f"CEK-WA:{satu}"
+		nama = _nama("CEK-WA", satu)
+		assert "NO_FACE" not in nama and "17986" not in nama, "the photo's address says when and why"
 		f = file_dari(nama)
 		assert f.is_private and f.get_content(encodings=[]) == isi and "NO_FACE" not in f.file_url
 		assert frappe.db.get_value(DT, nama, ["spbe", "scan", "alasan", "petunjuk"]) == ("CEK-WA", "gate", "NO_FACE", "DARK")
 		assert not frappe.db.exists("Comment", {"reference_doctype": DT}), "Frappe's Attachment comment carries the URL"
 		assert kirim(id=satu) == ("sudah", None) and frappe.db.count(DT, {"spbe": "CEK-WA"}) == 1
 		# two at once: the row landed after this one looked
-		with patch.object(frappe.db, "exists", return_value=None), patch.object(frappe.db, "rollback", lambda *a, **k: None):
+		ada = frappe.db.exists
+		with patch.object(frappe.db, "exists", lambda dt, *a, **k: None if dt == DT else ada(dt, *a, **k)), patch.object(frappe.db, "rollback", lambda *a, **k: None):
 			assert kirim(id=satu) == ("sudah", None)
 		assert frappe.db.count("File", {"attached_to_doctype": DT, "attached_to_name": nama}) == 1
 		png = b"\x89PNG" + os.urandom(64)
@@ -480,6 +512,7 @@ def _uji(akun: list, berkas: list) -> None:
 	kelola = buat("kelola", ["System Manager"])
 	situs = frappe.db.get_value("Plant Floor", {"bpt_jenis": "SPBE", "bpt_data_contoh": 1}, ["name", "company"], as_dict=True)
 	assert situs, "no sample SPBE: run bpt.setup.seed_demo first"
+	frappe.db.set_value("SPBE", {"plant_floor": situs.name}, "plant_floor", None)  # its own gate row, back at the rollback
 	frappe.db.set_value("SPBE", "CEK-WA", "plant_floor", situs.name)
 	pemilik, operator, admin = (buat(t, [r]) for t, r in (("pemilik", peran.PEMILIK_SPBE), ("operator", peran.OPERATOR_SPBE), ("admin", peran.ADMIN_SPBE)))
 	peran.atur(pemilik, situs.company)
@@ -501,7 +534,7 @@ def _uji(akun: list, berkas: list) -> None:
 				except frappe.PermissionError:
 					pass
 			try:
-				d = daftar(per=100)
+				d = daftar(per=100, dari=frappe.utils.add_days(frappe.utils.today(), -1))
 				assert {b.spbe for b in d["baris"]} & {"CEK-WA", "CEK-WB"} == dapat, (user, dapat)
 				assert tua not in {b.id for b in d["baris"]} and "file" not in str(d["baris"][:1])
 				for s in {"CEK-WA", "CEK-WB"} - dapat:
@@ -510,12 +543,13 @@ def _uji(akun: list, berkas: list) -> None:
 				dapat = "-"
 			if user not in ("Administrator", kelola):
 				assert not frappe.has_permission(DT, "read"), user
-				assert find_file_by_url(f.file_url) is None, f"{user} downloads the photo by its URL"
-				assert not frappe.get_list("File", filters={"name": f.name}), f"{user} lists the photo's File"
+				if user != pc:  # it owns the File it sent; `auth._saring_pc` keeps the account to its own doors
+					assert find_file_by_url(f.file_url) is None, f"{user} downloads the photo by its URL"
+					assert not frappe.get_list("File", filters={"name": f.name}), f"{user} lists the photo's File"
 				for metode in ("getdoc", "get_docinfo"):
 					over = frappe.get_attr(frappe.get_hooks("override_whitelisted_methods")[f"frappe.desk.form.load.{metode}"][-1])
 					frappe.local.response = frappe._dict(docs=[])
-					perangkat._harus(lambda over=over: over(DT, nama), frappe.PermissionError)
+					perangkat._harus(lambda over=over: over(doctype=DT, name=nama), frappe.PermissionError)
 			return dapat
 		finally:
 			frappe.clear_messages()
@@ -540,16 +574,20 @@ def _uji(akun: list, berkas: list) -> None:
 				perangkat._harus(fn, frappe.PermissionError)
 	perangkat._harus(lambda: foto(tua), frappe.PermissionError, TOLAK)
 	perangkat._harus(lambda: foto("tidak-ada"), frappe.PermissionError, TOLAK)
+	with patch("frappe.core.doctype.file.file.File.get_content", side_effect=FileNotFoundError):
+		perangkat._harus(lambda: foto(nama), frappe.PermissionError, TOLAK)
 
 	# ---- the list
-	d = daftar(spbe="CEK-WA")
+	kemarin = frappe.utils.add_days(frappe.utils.today(), -1)  # just past midnight, an hour ago is yesterday
+	dua_hari = lambda spbe, **k: daftar(spbe=spbe, dari=kemarin, **k)  # noqa: E731
+	d = dua_hari("CEK-WA")
 	assert d["total"] == 2 and d["jumlah"] == {"NO_FACE": 1, "KODE_BARU": 1}, d
-	d = daftar(spbe="CEK-WA", alasan="NO_FACE")
+	d = dua_hari("CEK-WA", alasan="NO_FACE")
 	assert [b.id for b in d["baris"]] == [nama] and d["jumlah"] == {"NO_FACE": 1, "KODE_BARU": 1}, d
 	for cari, n in (("terlalu GELAP", 1), ("tidak ada wajah", 1), ("cek-wa", 2), ("kode_xx", 0), ("%", 0), ("'", 0)):
-		assert daftar(spbe="CEK-WA", cari=cari)["total"] == n, cari
-	assert daftar(spbe="CEK-WA", scan="test")["total"] == 1
-	d = daftar(spbe="CEK-WA", urut="name; drop table x", turun="x", mulai="-1", per=7)
+		assert dua_hari("CEK-WA", cari=cari)["total"] == n, cari
+	assert dua_hari("CEK-WA", scan="test")["total"] == 1
+	d = dua_hari("CEK-WA", urut="name; drop table x", turun="x", mulai="-1", per=7)
 	assert d["total"] == 2 and d["baris"][0].waktu <= d["baris"][1].waktu
 	assert daftar(spbe="CEK-WA", dari="2020-01-01", sampai=frappe.utils.today())["total"] == 2, "older than 30 days shown"
 
@@ -578,6 +616,14 @@ def _uji(akun: list, berkas: list) -> None:
 	setelah_commit()
 	assert not os.path.exists(f_tua.get_full_path()) and os.path.exists(f.get_full_path()) and bersihkan() == 0
 	assert not frappe.db.exists("Deleted Document", {"deleted_name": tua})
+	folder, lama = Path(frappe.get_site_path("private", "files")), time.time() - 32 * 86400
+	yatim, muda = folder / f"{BERKAS}cek-{sidik[:8]}.webp", folder / f"{BERKAS}cek-{sidik[8:16]}.webp"
+	berkas += [str(yatim), str(muda)]
+	for p in (yatim, muda):
+		p.write_bytes(b"x")
+	for p in (yatim, f.get_full_path()):
+		os.utime(p, (lama, lama))
+	assert _sapu() >= 1 and not yatim.exists() and muda.exists() and os.path.exists(f.get_full_path())
 	assert "bpt.wajah_gagal.bersihkan" in frappe.get_hooks("scheduler_events")["daily_long"], "restart bench, clear-cache"
 	assert bersihkan_spbe.rencana("CEK-WA")[DT] == 2 and hapus_spbe("CEK-WA") == 2
 	setelah_commit()

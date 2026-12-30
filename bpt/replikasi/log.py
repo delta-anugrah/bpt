@@ -352,6 +352,7 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"unggah_foto: a visit's (`tidak` in skema) or a gate event's (not replicated) photo field, update_modified=False",
 	),
 	("bpt/spbe.py", "frappe.db.set_value(kejadian.DT,"): (1, "_check_foto_lihat (rolled back): the event is not replicated"),
+	("bpt/wajah_gagal.py", 'frappe.db.set_value("SPBE"'): (2, "_uji: links its own test SPBE to a site, rolled back"),
 	("bpt/master_spbe.py", "update `tab{"): (
 		2,
 		"_uji_tarik: ages the check's own master rows past SETTLE, inside _check's rollback; segarkan: logged by"

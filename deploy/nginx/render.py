@@ -670,7 +670,7 @@ def periksa() -> int:
 			f"{nama}: Authorization 403",
 		)
 		cek(
-			'if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\\.|%2e)(replikasi(\\.|%2e)(?!akun(\\.|%2e|_pemilik(\\.|%2e)))|mesin|spbe|perangkat|retest(\\.|%2e)kirim|kamera(\\.|%2e)unggah)") {'
+			'if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\\.|%2e)(replikasi(\\.|%2e)(?!akun(\\.|%2e|_pemilik(\\.|%2e)))|mesin|spbe|perangkat|retest(\\.|%2e)kirim|kamera(\\.|%2e)unggah|(kejadian|wajah_gagal)(\\.|%2e)terima)") {'
 			in _baris(t),
 			f"{nama}: kueri cmd=bpt.replikasi (kecuali akun, akun_pemilik)/mesin/spbe/perangkat 404",
 		)

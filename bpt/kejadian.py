@@ -440,7 +440,7 @@ def _buang_berkas(berkas: list) -> None:
 			try:
 				f.delete_file_data_content()
 			except OSError as e:
-				spbe.audit(aksi="kejadian-bersih-gagal", berkas=f.file_url, sebab=type(e).__name__)
+				spbe.audit(aksi="kejadian-bersih-gagal", berkas=f.file_url if f.attached_to_doctype == DT else None, sebab=type(e).__name__)
 
 
 # untyped parameters, as spbe.kirim: Frappe's type check must never answer first

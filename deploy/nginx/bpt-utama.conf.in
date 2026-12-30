@@ -36,7 +36,7 @@
     # is the app's to refuse: layer 0
     # (`sumber.saring_gerbang`, `perangkat_gerbang.saring`) needs the gate secret this vhost empties, and these methods
     # need a token or a certificate
-    if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\.|%2e)(replikasi(\.|%2e)(?!akun(\.|%2e|_pemilik(\.|%2e)))|mesin|spbe|perangkat|retest(\.|%2e)kirim|kamera(\.|%2e)unggah)") {
+    if ($args ~* "(^|[&;])(c|%63)(m|%6d)(d|%64)=[^&;]*bpt(\.|%2e)(replikasi(\.|%2e)(?!akun(\.|%2e|_pemilik(\.|%2e)))|mesin|spbe|perangkat|retest(\.|%2e)kirim|kamera(\.|%2e)unggah|(kejadian|wajah_gagal)(\.|%2e)terima)") {
         return 404;
     }
 
