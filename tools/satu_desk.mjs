@@ -28,7 +28,7 @@ const DAFTAR = {
   'plant-floor': {bpt_mor: 'MOR'}, 'spbe': {mor: 'MOR'}, 'delivery-note': {company: 'Company'}, 'stock-entry': {company: 'Company'},
 };
 const LAPORAN = {'Rekap Harian': {plant_floor: 'BPT'}, 'Status Stasiun': {plant_floor: 'BPT'}, 'Stock Ledger': {company: 'Company', warehouse: 'Warehouse'}, 'Stock Projected Qty': {company: 'Company', warehouse: 'Warehouse'}};
-const HALAMAN = {'data-kendaraan': '.label-spbe', 'dokumen-spa-lo': 'label:has(.f-spbe)', 'laporan-spbe': '.ls-label-spbe'};
+const HALAMAN = {'data-kendaraan': '.label-spbe', 'kejadian-gate': '.kj-label-spbe', 'dokumen-spa-lo': 'label:has(.f-spbe)', 'laporan-spbe': '.ls-label-spbe'};
 // the kinds a role has one of; Pertamina and MOR 3 have several of each site
 const PERAN = {
   'operator@sumedang.test': ['Lokasi', 'BPT', 'Company', 'Warehouse', 'Alokasi Tabung', 'MOR'],
@@ -89,7 +89,7 @@ async function peran(user, satu) {
   }
   for (const [rute, sel] of Object.entries(HALAMAN)) {
     if (!boot.halaman.includes(rute)) continue;
-    const selesai = page.waitForResponse(r => /spbe\.data|spbe_laporan\.data|frappe\.client\.get_list/.test(r.url()), {timeout: 40000}).catch(() => fails.push(`${user}: ${rute} never asked for its data`));
+    const selesai = page.waitForResponse(r => /spbe\.data|spbe_laporan\.data|kejadian\.|frappe\.client\.get_list/.test(r.url()), {timeout: 40000}).catch(() => fails.push(`${user}: ${rute} never asked for its data`));
     await pergi([rute]);
     await selesai;
     await page.waitForTimeout(800);

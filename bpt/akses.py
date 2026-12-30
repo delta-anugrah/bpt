@@ -405,9 +405,9 @@ DOCTYPE_FITUR: dict[str, tuple[tuple[str, int, str], ...]] = {
 	# the SPA/LO page lists Dokumen SPBE and offers the SPBE's companies and vehicles; writes go through
 	# bpt.dokumen_spbe (no DocPerm write: its own scope check and feature gate)
 	"dokumen_spbe": tuple((dt, 0, "read report") for dt in ("SPBE", "Dokumen SPBE", "Perusahaan SPBE", "Kendaraan SPBE")),
-	# a gate visit's CCTV photos (`foto_masuk`, `foto_keluar`, permlevel 1): who sees the camera sees them; level 1
-	# only, so `cctv` never opens the visits themselves (_FITUR_DT counts level 0)
-	"cctv": (("Kunjungan SPBE", 1, "read"),),
+	# the gate photos of visits and gate events (permlevel 1): who sees the camera sees them; level 1 only, so `cctv`
+	# never opens the records themselves (_FITUR_DT counts level 0)
+	"cctv": (("Kunjungan SPBE", 1, "read"), ("Kejadian Gate SPBE", 1, "read")),
 }  # fmt: skip
 # never a switch (the data boundary): a BPT's owner and operator read their site and company, Pertamina the BPTs, an
 # SPBE role its company (setup.BACA_PRO / BACA_PERTAMINA until 2026-11-24)
@@ -431,7 +431,7 @@ KIRIM_TABUNG_PERAN = (peran.PEMILIK, peran.OPERATOR)
 KIRIM_TABUNG = tuple(t for t in DOCTYPE_FITUR["retest"] if t[0] == "Tabung LPG")
 # Page, Report and Desktop Icon -> the features that put a role on it (any one of them)
 HALAMAN_FITUR = {
-	"bpt-live": {"bpt_live"}, "dasbor-proses": {"dasbor"}, "data-kendaraan": {"data_kendaraan"},
+	"bpt-live": {"bpt_live"}, "dasbor-proses": {"dasbor"}, "data-kendaraan": {"data_kendaraan"}, "kejadian-gate": {"data_kendaraan"},
 	"spbe-live": {"spbe_live"}, "laporan-spbe": {"spbe_live"}, "dokumen-spa-lo": {"dokumen_spbe"},  # its sample scale recap rides the same switch
 	"master-spbe": {"dokumen_spbe"},  # the MOR's masters the SPA/LO are written against (2026-12-17)
 	"cctv-gate": {"cctv"},  # the gate camera live view (bpt/cctv.py, 2026-12-20)
@@ -1005,7 +1005,7 @@ _HARI_INI = {
 		"dt:Retest Tabung:0:read,report,export,print", "dt:SPBE:0:read,report",
 		"dt:Surat Perintah Kerja:0:read,write,create,report,export", "dt:Tabung LPG:0:read,report,print",
 		"dt:Transaksi SPBE:0:read,report", "icon:Alokasi", "icon:BPT", "icon:Laporan",
-		"page:bpt-live", "page:dasbor-proses", "page:data-kendaraan", "report:Rekap Harian", "report:Status Stasiun",
+		"page:bpt-live", "page:dasbor-proses", "page:data-kendaraan", "page:kejadian-gate", "report:Rekap Harian", "report:Status Stasiun",
 	],
 	peran.PERTAMINA_MOR: [
 		"dt:Alokasi Tabung:0:read,write,report", "dt:Alokasi Tabung:1:read", "dt:Awak SPBE:0:read,report",
@@ -1014,7 +1014,7 @@ _HARI_INI = {
 		"dt:Retest Tabung:0:read,report,export,print", "dt:SPBE:0:read,report",
 		"dt:Surat Perintah Kerja:0:read,write,create,report", "dt:Tabung LPG:0:read,report,print",
 		"dt:Transaksi SPBE:0:read,report", "icon:Alokasi", "icon:BPT", "icon:Laporan",
-		"page:bpt-live", "page:dasbor-proses", "page:data-kendaraan", "report:Rekap Harian", "report:Status Stasiun",
+		"page:bpt-live", "page:dasbor-proses", "page:data-kendaraan", "page:kejadian-gate", "report:Rekap Harian", "report:Status Stasiun",
 	],
 	akun.ADMIN: ["dt:Arsip Replikasi:0:read", "dt:Status Replikasi:0:read", "icon:Pengguna", "page:pengguna-pertamina"],
 	peran.PEMILIK: [
@@ -1038,7 +1038,7 @@ _HARI_INI = {
 # the cloud is `blokir.HALAMAN_MODE`'s, and Pertamina/MOR held Alokasi and SPK write already (`_HARI_INI`); on the
 # cloud `alokasi.cek_tulis` and `spk.cek_tulis` decide by `ubah_cloud`
 _BEDA = {
-	r: ["page:data-kendaraan", *(f"dt:{dt}:0:read,report" for dt in ("SPBE", *peran.SPBE_DATA, *peran.SPBE_LAIN))]
+	r: ["page:data-kendaraan", "page:kejadian-gate", *(f"dt:{dt}:0:read,report" for dt in ("SPBE", *peran.SPBE_DATA, *peran.SPBE_LAIN))]
 	for r in (peran.PEMILIK_SPBE, peran.OPERATOR_SPBE)
 }
 # SPBE Live (Abel 2026-11-30): its page for Pertamina, its MOR users and the SPBE roles (a page, no DocPerm: it reads
@@ -1056,7 +1056,7 @@ _BEDA[peran.PEMILIK_SPBE] += ["page:pengguna-bengkel", "icon:Pengguna"]
 for _r in (peran.PERTAMINA, peran.PERTAMINA_MOR):
 	_BEDA[_r] += [f"dt:{dt}:0:read,report" for dt in ("Ketidaksesuaian SPBE", "Event Palang SPBE", *peran.SPBE_LAIN)]
 	_BEDA[_r] += ["page:cctv-gate"]  # the gate camera live view (2026-12-20)
-	_BEDA[_r].append("dt:Kunjungan SPBE:1:read")  # the gate CCTV photos, by `cctv` (2026-12-21)
+	_BEDA[_r] += ["dt:Kunjungan SPBE:1:read", "dt:Kejadian Gate SPBE:1:read"]  # the gate photos, by `cctv`
 # Admin SPBE (Abel 2026-12-22): the SPA/LO page's DocTypes, that page and Master SPBE, and the SPBE tile (2026-12-25);
 # never Plant Floor, Company or any BPT screen
 _BEDA[peran.ADMIN_SPBE] = [

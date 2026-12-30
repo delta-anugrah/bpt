@@ -63,7 +63,7 @@ trap bersih EXIT
 
 M=/api/method/
 # the methods behind a client certificate (all but aktivasi) this script probes
-BERSERTIFIKAT=(bpt.spbe.kirim bpt.spbe.tarik_dokumen bpt.spbe.cek_dokumen bpt.spbe.tarik_master bpt.spbe.cari bpt.spbe.daftar_tag bpt.spbe.gi bpt.spbe.unggah_foto bpt.perangkat.lapor bpt.perangkat.perpanjang bpt.perangkat.unduh)
+BERSERTIFIKAT=(bpt.spbe.kirim bpt.spbe.tarik_dokumen bpt.spbe.cek_dokumen bpt.spbe.tarik_master bpt.spbe.cari bpt.spbe.daftar_tag bpt.spbe.gi bpt.spbe.unggah_foto bpt.kejadian.terima bpt.perangkat.lapor bpt.perangkat.perpanjang bpt.perangkat.unduh)
 AKTIVASI=${M}bpt.perangkat.aktivasi
 # "<public path> <upstream path>" of every device method under /api/v1 (deploy/nginx/render.py JALUR_V1)
 V1=$(PYTHONDONTWRITEBYTECODE=1 PYTHONPATH="$(dirname "$0")/../deploy/nginx" python3 -c '

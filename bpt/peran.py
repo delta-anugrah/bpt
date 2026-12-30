@@ -692,6 +692,7 @@ METODE_FITUR = {
 	"frappe.desk.query_report.export_query": "unduh",
 	"frappe.desk.reportview.export_query": "unduh",
 	"bpt.spbe.data": "data_kendaraan",
+	**{f"bpt.kejadian.{m}": "data_kendaraan" for m in ("lewat", "semua", "laporan", "rinci")},  # not `terima`, the PC's door
 	"bpt.unduh.buat": "unduh",  # a screen's report as Excel/PDF (bpt/unduh.py; each report also asks its screen's switch)
 	"bpt.spbe_laporan.data": "spbe_live",
 	"bpt.spbe_laporan.situs": "spbe_live",
@@ -877,7 +878,7 @@ def boot(bootinfo):
 		# and operator's alone: never Pertamina's, an Admin SPBE's or that of a role a System Manager gave one switch
 		fitur = {
 			"spbe-live": "spbe_live", "laporan-spbe": "spbe_live", "dokumen-spa-lo": "dokumen_spbe", "master-spbe": "dokumen_spbe",
-			"cctv-gate": "cctv", "data-kendaraan": "data_kendaraan", "SPBE": "data_kendaraan",
+			"cctv-gate": "cctv", "data-kendaraan": "data_kendaraan", "kejadian-gate": "data_kendaraan", "SPBE": "data_kendaraan",
 		}
 		buka = {h for h, f in fitur.items() if akses.boleh(f)}
 		penuh = bool(roles & set(PERAN_SPBE_SIDEBAR))
@@ -1200,8 +1201,9 @@ SPBE_DATA = (
 	"Ketidaksesuaian SPBE",
 	"Event Palang SPBE",
 )
-# per SPBE like SPBE_DATA but neither replicated nor named by a PC's UUID: the SPBE's stock book (GR/GI, bpt.spbe.gi)
-SPBE_LAIN = ("Mutasi Stok SPBE",)
+# per SPBE like SPBE_DATA but not replicated: the SPBE's stock book (GR/GI, bpt.spbe.gi) and its gate events
+# (bpt.kejadian)
+SPBE_LAIN = ("Mutasi Stok SPBE", "Kejadian Gate SPBE")
 # master data scoped by `mor`, not by one SPBE (Abel 2026-12-16): a MOR makes them on the cloud and every SPBE of that MOR
 # knows them. A gate-made row gets its SPBE's MOR (patch master_spbe_mor). Tag RFID SPBE is not gate data: System
 # Manager's DocPerm only, scoped the same way as a second layer
@@ -2871,7 +2873,7 @@ def _cek_spbe_contoh(minta):
 	assert bi.bpt_asisten_topik == ["spbe"], f"{spbe['operator']}'s panel topics: {bi.bpt_asisten_topik}"
 	links = [i.get("link_to") for i in bi.workspace_sidebar_item.get("spbe", {}).get("items") or []]
 	assert "cctv-gate" not in bi.page_info and "cctv-gate" not in links, f"{spbe['operator']} is offered CCTV Gate"
-	assert {"spbe-live", "data-kendaraan", "laporan-spbe", "dokumen-spa-lo", "Workstation", "SPBE"} <= set(links), f"{spbe['operator']}'s SPBE sidebar: {links}"
+	assert {"spbe-live", "data-kendaraan", "kejadian-gate", "laporan-spbe", "dokumen-spa-lo", "Workstation", "SPBE"} <= set(links), f"{spbe['operator']}'s SPBE sidebar: {links}"
 	assert not bi.ikon & _IKON_SPBE_LAMA, f"an old SPBE tile is left: {bi.ikon & _IKON_SPBE_LAMA}"
 	user = next(x["pemilik"] for x in setup.SITUS if x["kode"] == "MBD")
 	frappe.set_user(user)
@@ -2883,7 +2885,7 @@ def _cek_spbe_contoh(minta):
 	frappe.set_user(setup.PERTAMINA_USER)
 	bi = _boot()
 	items = [i.get("link_to") for i in bi.workspace_sidebar_item.get("spbe", {}).get("items") or [] if i.get("type") == "Link"]
-	assert items == ["spbe-live", "cctv-gate", "data-kendaraan", "laporan-spbe", "dokumen-spa-lo"] + ["master-spbe"] * 3 + ["SPBE"] and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
+	assert items == ["spbe-live", "cctv-gate", "data-kendaraan", "kejadian-gate", "laporan-spbe", "dokumen-spa-lo"] + ["master-spbe"] * 3 + ["SPBE"] and "SPBE" in bi.ikon, f"Pertamina's SPBE sidebar: {items}, icon {'SPBE' in bi.ikon}"
 	assert not bi.ikon & _IKON_SPBE_LAMA, f"an old SPBE tile is left: {bi.ikon & _IKON_SPBE_LAMA}"
 	frappe.set_user("Administrator")
 

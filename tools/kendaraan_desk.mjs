@@ -96,10 +96,22 @@ try {
   const lihat = (plat, status) => page.waitForFunction(([p, s]) => [...document.querySelectorAll('.bpt-kendaraan .kunjungan tr')]
     .some(r => r.cells[0]?.textContent === p && (!s || r.cells[4]?.textContent === s)), [plat, status], {timeout: 5000}).then(() => true, () => false);
   check(await lihat(baru), `the new visit ${baru} did not show within 5 s (socketio running?)`);
+  // a gate event reaches the room but does not refetch the visits; the visit after it does (below)
+  let muat = 0;
+  const hitung = r => /bpt\.spbe\.data/.test(r.url()) && muat++;
+  await page.evaluate(() => { window.__kabar = []; frappe.realtime.on('bpt_spbe', e => window.__kabar.push(e)); });
+  page.on('request', hitung);
+  py(SITE, 'from bpt import kejadian\nfrappe.set_user("Administrator"); kejadian.isi_uji("SPBE-UJI3", baru=1); print("ok")');
+  await page.waitForFunction(() => window.__kabar.length, null, {timeout: 5000}).catch(() => fails.push('no bpt_spbe message for a gate event'));
+  await page.waitForTimeout(1000);
+  const pesan = await page.evaluate(() => window.__kabar.map(e => `${e.spbe} ${e.kejadian}`).join());
+  check(pesan === 'SPBE-UJI3 1' && muat === 0, `a gate event: ${pesan}, spbe.data called ${muat} times`);
   check(await page.evaluate(() => window.__tanda === 1), 'the page reloaded');
   await page.screenshot({path: OUT + 'kendaraan_pertamina.jpg', type: 'jpeg', quality: 85});
   isi({kode: 'SPBE-UJI3', mor: 'MOR 3', perbarui: 1});
   check(await lihat(baru, 'Selesai'), `${baru} did not turn Selesai within 5 s`);
+  check(muat > 0, 'a visit did not refetch spbe.data');
+  page.off('request', hitung);
   check(await page.evaluate(() => window.__tanda === 1), 'the page reloaded');
   await page.screenshot({path: OUT + 'kendaraan_selesai.jpg', type: 'jpeg', quality: 85});
   await tutup(page, 'Pertamina');

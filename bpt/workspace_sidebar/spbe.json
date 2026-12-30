@@ -56,6 +56,18 @@
   {
    "child": 1,
    "collapsible": 1,
+   "icon": "shield-alert",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Kejadian Gate",
+   "link_to": "kejadian-gate",
+   "link_type": "Page",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
+   "child": 1,
+   "collapsible": 1,
    "icon": "chart-line",
    "indent": 0,
    "keep_closed": 0,
@@ -199,7 +211,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-25 17:00:00.000000",
+ "modified": "2026-12-29 15:00:00.000000",
  "modified_by": "Administrator",
  "module": "Desk",
  "name": "SPBE",

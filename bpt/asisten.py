@@ -50,7 +50,7 @@ JENIS_HALAMAN = ("daftar", "laporan", "dokumen", "halaman")
 # pages buka_halaman opens (jenis halaman), per topic; each also needs its Setelan Akses switch (akses.HALAMAN_FITUR)
 HALAMAN_TOPIK = {
 	"bpt": ("dasbor-proses",),
-	"spbe": ("spbe-live", "dokumen-spa-lo", "master-spbe", "cctv-gate", "data-kendaraan", "laporan-spbe"),
+	"spbe": ("spbe-live", "dokumen-spa-lo", "master-spbe", "cctv-gate", "data-kendaraan", "kejadian-gate", "laporan-spbe"),
 }
 HALAMAN_AKUN = ("pengguna-bengkel", "pengguna-pertamina")  # who manages accounts, whatever its topics (blokir._halaman_pengguna)
 # Desk lists an SPBE-only asker may open though the Asisten reads them only through ringkasan_spbe, per site: in no SPBE
@@ -439,7 +439,8 @@ with harian SPBE (tanggal only for a day the person named, lokasi only for an SP
 sections yourself only for another period or one subject: a count of name with one group_by per section, by day on \
 gate_in_at from 00:00:00 to 23:59:59. The scale recap is no part of a report (only ringkasan_spbe and Laporan SPBE have it).
 - SPBE screens open with buka_halaman jenis halaman; only the ones the context message lists: data-kendaraan (Kunjungan \
-Truk: the visits and vehicles of one SPBE; people may still say Data Kendaraan), laporan-spbe (Laporan SPBE: the daily scale recap), dokumen-spa-lo \
+Truk: the visits and vehicles of one SPBE; people may still say Data Kendaraan), kejadian-gate (Kejadian Gate: the vehicles that went through the gate \
+with or without the process, by period), laporan-spbe (Laporan SPBE: the daily scale recap), dokumen-spa-lo \
 (Dokumen SPA/LO: the documents the gate checks), master-spbe (Data SPBE; people may still say Master SPBE; with tab perusahaan = Transportir & Agen, \
 kendaraan or awak = AMT, the truck crews), spbe-live (SPBE Live: the 3D digital twin of an SPBE, with a map), cctv-gate (CCTV Gate: the live \
 gate camera). When the person means one SPBE, pass it in spbe (name or code) and the screen shows that one. "Buka SPA", \
@@ -2080,7 +2081,7 @@ def _dengan_label(nama) -> str:
 
 
 NAMA_HALAMAN = {
-	"dasbor-proses": "Dasbor Proses", "data-kendaraan": "Kunjungan Truk", "laporan-spbe": "Laporan SPBE", "spbe-live": "SPBE Live",
+	"dasbor-proses": "Dasbor Proses", "data-kendaraan": "Kunjungan Truk", "kejadian-gate": "Kejadian Gate", "laporan-spbe": "Laporan SPBE", "spbe-live": "SPBE Live",
 	"dokumen-spa-lo": "Dokumen SPA/LO", "master-spbe": "Data SPBE", "cctv-gate": "CCTV Gate",
 	"pengguna-bengkel": "Akun Operator", "pengguna-pertamina": "Akun Pertamina",
 }
@@ -2377,6 +2378,8 @@ def _cara_pakai() -> list[str]:
 		"spbe-live": "SPBE Live: SPBE dalam 3D; langsung terbuka kalau SPBE-nya cuma satu, selain itu pilih wilayah lalu titik SPBE di peta; tekan satu stasiun untuk penjelasannya. Angka tabungnya masih simulasi",
 		"data-kendaraan": "Kunjungan Truk: truk yang masuk dan keluar gate, plat, jam, dokumen dan alasan tertahan; pilih SPBE, yang belum keluar bertanda "
 			"\"Di dalam\" di kolom Status, tekan nomor dokumen untuk isinya, bagian Kendaraan untuk truk terdaftar",
+		"kejadian-gate": "Kejadian Gate: kendaraan yang lewat gate, mana yang lewat proses, tanpa proses atau belum pasti; pilih SPBE dan rentang tanggal, "
+			"tekan satu baris untuk foto dan kejadian di sekitarnya",
 		"laporan-spbe": "Laporan SPBE: rekap timbangan per hari; isi Dari, Sampai dan SPBE. Angkanya masih contoh",
 		"cctv-gate": "CCTV Gate: kamera gate langsung; pilih SPBE, tunggu tanda Langsung. Tidak terhubung berarti PC SPBE di lokasi mati atau internetnya putus: tekan Coba lagi",
 		"master-spbe": "Data SPBE: tiga daftar, Transportir & Agen, Kendaraan (dengan Riwayat tag RFID) dan AMT; cari lewat nama, kode atau plat",

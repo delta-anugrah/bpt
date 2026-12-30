@@ -33,6 +33,7 @@ METODE = (
 	"bpt.spbe.daftar_tag",
 	"bpt.spbe.gi",
 	"bpt.spbe.unggah_foto",
+	"bpt.kejadian.terima",
 	"bpt.retest.kirim",
 	"bpt.kamera.unggah",
 	"bpt.perangkat.lapor",
@@ -226,6 +227,7 @@ def _check():
 			"bpt.spbe.daftar_tag": "tolak:spbe:bukan-spbe",
 			"bpt.spbe.gi": "tolak:spbe:bukan-spbe",
 			"bpt.spbe.unggah_foto": "tolak:spbe:bukan-spbe",
+			"bpt.kejadian.terima": "tolak:spbe:bukan-spbe",
 			"bpt.retest.kirim": "tolak:retest:bukan-pc",
 			"bpt.kamera.unggah": "tolak:kamera:bukan-pc",
 		}.get(m, "tolak:perangkat:tidak-ada")

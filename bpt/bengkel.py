@@ -1982,6 +1982,13 @@ def _cek_spbe_ikut_lantai(pf: str, mor: str, lain: str):
 		frappe.local.conf.disable_global_search = cari
 		frappe.db.sql("delete from `__global_search` where name = %s", "Cek Bengkel SPBE")
 	frappe.db.savepoint("cek_spbe_data")
+	# gate events (SPBE_LAIN) alone are data too
+	frappe.get_doc(
+		{"doctype": "Kejadian Gate SPBE", "name": "cek-ds1-kejadian", "spbe": "CEK-DS1", "code": "SYSTEM"}
+	).db_insert()
+	assert frappe.get_doc("SPBE", "CEK-DS1")._punya_data(), "a gate row with only gate events counts as empty"
+	frappe.db.rollback(save_point="cek_spbe_data")
+	frappe.db.savepoint("cek_spbe_data")
 	frappe.get_doc(
 		{"doctype": "Perusahaan SPBE", "name": "cek-ds1-pt", "spbe": "CEK-DS1", "nama": "PT Cek", "code": "CEK"}
 	).db_insert()

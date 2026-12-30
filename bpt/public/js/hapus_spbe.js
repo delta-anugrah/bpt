@@ -5,7 +5,7 @@ const ISI = {
 	stasiun: "stasiun", pc: "PC", perusahaan: "perusahaan dari tablet", kendaraan: "kendaraan dari tablet", awak: "AMT dari tablet",
 	"Kunjungan SPBE": "kunjungan", "Dokumen SPBE": "dokumen", "Mutasi Stok SPBE": "mutasi stok",
 	"Override SPBE": "catatan truk ditahan", "Ketidaksesuaian SPBE": "ketidaksesuaian", "Event Palang SPBE": "catatan palang",
-	"Transaksi SPBE": "transaksi",
+	"Transaksi SPBE": "transaksi", "Kejadian Gate SPBE": "kejadian gate",
 };
 const aman = (t) => frappe.utils.escape_html(t);
 const panggil = (method, args, freeze) => frappe.call({ method: `bpt.hapus.${method}`, type: "POST", args, freeze });

@@ -35,6 +35,7 @@ const IKON = [
 	[/^(ya|ok|oke|aktifkan|setujui|terapkan|tandai|selesai|pilih|jadikan)\b/i, "check"],
 	[/^truk\b/i, "truck"],
 	[/^baca\b/i, "scan-text"],
+	[/^(hari ini|1 minggu|1 bulan)$/i, "calendar"],
 ];
 const TOMBOL = "button.btn, a.btn, .fio-tombol, button.tombol";
 const LEWATI = "[role=tab], [role=switch], .dropdown-item, .btn-link, .btn-paging, .saklar button";

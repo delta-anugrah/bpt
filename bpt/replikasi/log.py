@@ -343,10 +343,15 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"_uji_cek: flips belum_lengkap (`tidak` in skema, never sent) and back, inside _check_kirim's rollback",
 	),
 	("bpt/spbe.py", "frappe.db.set_value(INDUK,"): (
-		4,
-		"Kunjungan SPBE's foto_masuk/foto_keluar, `tidak` in skema (never sent), update_modified=False: "
-		"unggah_foto and _check_foto_lihat (rolled back); _check_foto sets and clears deleted_at inside its rollback",
+		3,
+		"Kunjungan SPBE's foto_masuk, `tidak` in skema (never sent): _check_foto_lihat (rolled back); _check_foto sets "
+		"and clears deleted_at inside its rollback",
 	),
+	("bpt/spbe.py", "frappe.db.set_value(dt,"): (
+		1,
+		"unggah_foto: a visit's (`tidak` in skema) or a gate event's (not replicated) photo field, update_modified=False",
+	),
+	("bpt/spbe.py", "frappe.db.set_value(kejadian.DT,"): (1, "_check_foto_lihat (rolled back): the event is not replicated"),
 	("bpt/master_spbe.py", "update `tab{"): (
 		2,
 		"_uji_tarik: ages the check's own master rows past SETTLE, inside _check's rollback; segarkan: logged by"
@@ -551,7 +556,7 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"_check and _check_lokasi (rolled back): Perangkat Lokasi is not replicated (skema)",
 	),
 	("bpt/perangkat.py", "frappe.db.set_value(DOCTYPE,"): (
-		8,
+		9,
 		"perpanjang, cabut; _check, _check_aktivasi and _check_umur (rolled back, the alarm's drain race included): Perangkat"
 		" Lokasi is not replicated (skema)",
 	),
@@ -592,6 +597,19 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 	("bpt/cctv.py", "frappe.db.set_value(perangkat.DOCTYPE,"): (
 		2,
 		"cctv's PC-state test helpers: a throwaway PC's terakhir_lapor; Perangkat Lokasi is not replicated (skema)",
+	),
+	("bpt/kejadian.py", "frappe.db.set_value(DT,"): (
+		3,
+		"bersihkan: photos past their age cleared; Kejadian Gate SPBE is not replicated (skema); isi_uji (bench only): two test rows",
+	),
+	("bpt/kejadian.py", "frappe.db.delete(DT,"): (
+		3,
+		"bersihkan: events past a year; not replicated, and no Deleted Document wanted; hapus_spbe: a deleted SPBE's, its"
+		" Deleted Document rows inserted; isi_uji (bench only): the test SPBE's old rows",
+	),
+	("bpt/hapus.py", "frappe.db.set_value(kejadian.DT,"): (
+		1,
+		"_kunjungan: a deleted visit's events keep, without the visit; Kejadian Gate SPBE is not replicated (skema)",
 	),
 }
 # --- allowlist end

@@ -7,9 +7,10 @@ Four ways, by what the site PC still holds:
   the PCs that pulled it take it off the tablet at their next pull. A hard delete would leave it valid at the gate.
   A company takes its vehicles and crews of the same MOR along; a vehicle's active tags are retired, so a sticker can be registered again.
 - a visit is really deleted (Deleted Document keeps a copy) with its stock, override, nonconformity and barrier rows;
-  `spbe._tulis` answers a PC's later copy `sudah`, so it never comes back.
-- a whole SPBE (`spbe`): its PCs, gate data and row, after typing its code; refused while one of its PCs is alive. The
-  masters its gate made go for good, except what other gates of the MOR hold or use: those become the MOR's.
+  `spbe._tulis` answers a PC's later copy `sudah`, so it never comes back. Its gate events (Kejadian Gate) stay,
+  without the visit: they prove a vehicle passed.
+- a whole SPBE (`spbe`): its PCs, gate data (gate events and their photos included) and row, after typing its code; refused while one of its PCs is alive. The
+  gate events go first, in committed rounds (`_kejadian`), then everything else or nothing. The masters its gate made go for good, except what other gates of the MOR hold or use: those become the MOR's.
 - an SPBE's site (`lokasi`, Abel 2026-12-27): its Plant Floor and stations, with the whole SPBE above. Its accounts are
   switched off, never deleted. A PT with no other site goes too, so its name can be registered again.
 
@@ -20,7 +21,7 @@ import json
 import frappe
 from frappe.utils import now_datetime
 
-from bpt import bengkel, bersihkan_spbe, master_spbe, peran, perangkat, replikasi, utils
+from bpt import bengkel, bersihkan_spbe, kejadian, master_spbe, peran, perangkat, replikasi, utils
 from bpt import spbe as spbe_mod
 from bpt.replikasi import akun
 
@@ -98,6 +99,7 @@ def _kunjungan(name: str) -> dict:
 		for n in frappe.get_all(dt, {"spbe": k.spbe, **saring}, pluck="name"):
 			frappe.delete_doc(dt, n, ignore_permissions=True, flags={"bpt_stok": True})
 	frappe.delete_doc("Kunjungan SPBE", name, ignore_permissions=True)
+	frappe.db.set_value(kejadian.DT, {"spbe": k.spbe, "visit_id": name}, "visit_id", None)
 	utils.publish_spbe(k.spbe)
 	return {"kunjungan": 1}
 
@@ -159,17 +161,26 @@ def rencana_spbe(kode) -> dict:
 def spbe(kode, yakin=None) -> dict:
 	"""Delete one SPBE's gate row with its PCs and gate data. Its Plant Floor, company and accounts stay (Lokasi page)."""
 	_jaga()
-	isi = _isi_spbe(kode)
+	_isi_spbe(kode)  # refuses an unknown code
 	if yakin != kode:
 		frappe.throw("Ketik ulang kode SPBE untuk memastikan.")
-	hasil = _spbe(kode, isi)
+	n = _kejadian([kode])
+	hasil = {**_spbe(kode, _isi_spbe(kode)), **n}
 	frappe.db.commit()
 	spbe_mod.audit(hasil="ok", aksi="hapus-spbe", user=frappe.session.user, spbe=kode, isi=hasil)
 	return hasil
 
 
-# shortcut: row by row in one web request; an SPBE with thousands of visits may time out (rolled back whole), then run
-# /bersihkan-spbe on the server first
+def _kejadian(gerbang: list) -> dict:
+	"""These SPBEs' gate events, in committed rounds, so before the caller's transaction and after its refusals: a live PC
+	is refused here too. A refusal or a timeout later has lost events only; deleting again goes on from there."""
+	for pc in frappe.get_all(perangkat.DOCTYPE, {"spbe": ("in", gerbang)}, ["name", "status"]) if gerbang else []:
+		perangkat.tolak_hidup(pc)
+	return {kejadian.DT: sum(kejadian.hapus_spbe(k) for k in gerbang)}
+
+
+# shortcut: row by row in one web request; an SPBE with thousands of visits may time out (rolled back whole, its gate
+# events apart), then run /bersihkan-spbe on the server first
 def _spbe(kode: str, isi: dict) -> dict:
 	for n in isi["pc"]:  # first: a live PC refuses here, before anything else is touched
 		frappe.delete_doc(perangkat.DOCTYPE, n, ignore_permissions=True)
@@ -220,6 +231,11 @@ def _dibatasi_tangan(pf) -> list[str]:
 	return sorted(u for u in izin if u not in akun.BEBAS and not aman & akun.peran_user(u))
 
 
+def _tolak_tangan(pf) -> None:
+	if tangan := _dibatasi_tangan(pf):
+		frappe.throw(f"Akun ini dibatasi ke lokasi ini lewat Izin Pengguna: {', '.join(tangan)}. Hapus batasannya dulu.")
+
+
 def _matikan(pengguna: list) -> None:
 	"""Switch accounts off and end their sessions; call inside `bengkel._TanpaLogout`."""
 	if pengguna:
@@ -249,19 +265,23 @@ def rencana_lokasi(plant_floor) -> dict:
 @frappe.whitelist(methods=["POST"])
 def lokasi(plant_floor, yakin=None) -> dict:
 	"""Delete one SPBE site after its code is typed: its gate rows (`_spbe`), stations and Plant Floor, and its PT when
-	nothing else uses it. All or nothing; a record that still points at it makes Frappe refuse."""
+	nothing else uses it. All or nothing but the gate events, which go first (`_kejadian`); a record that still points
+	at it makes Frappe refuse."""
 	_jaga()
 	pf = _isi_lokasi(plant_floor)
 	if yakin != pf.bpt_kode:
 		frappe.throw("Ketik ulang kode SPBE untuk memastikan.")
+	_tolak_tangan(pf)
+	if frappe.db.get_single_value("SPBE Demo", "lokasi") == pf.name:  # Frappe's link check would refuse after the events are gone
+		frappe.throw("Kosongkan Lokasi SPBE di SPBE Demo dulu.")
+	n = _kejadian(pf.gerbang)
 	# a new transaction that starts with the lock `bengkel` and the owner's screen take: a site or account another tab
 	# committed while this one waited is seen by every read below (leak hunt 2026-12-27; `_check_paralel`)
 	frappe.db.rollback()
 	frappe.db.sql("select name from tabCompany where name = %s for update", pf.company)
 	pf = _isi_lokasi(plant_floor)
-	if tangan := _dibatasi_tangan(pf):
-		frappe.throw(f"Akun ini dibatasi ke lokasi ini lewat Izin Pengguna: {', '.join(tangan)}. Hapus batasannya dulu.")
-	hasil = {"tetap": 0}
+	_tolak_tangan(pf)
+	hasil = {"tetap": 0, **n}
 	sasaran = bengkel._akun_bengkel(pf.company, pf.name)
 	for k in pf.gerbang:
 		_tambah(hasil, _spbe(k, _isi_spbe(k)))
@@ -461,11 +481,20 @@ def _check() -> str:
 			u.insert(ignore_permissions=True)
 			pc = baru(perangkat.DOCTYPE, name="PL-ZZHP1", jenis="SPBE", spbe=kode, status="Aktif", user=email, terakhir_lapor=now_datetime())
 			riw = baru("Riwayat Pembaruan PC", perangkat=pc)
+			for k in (kode, lain):
+				baru(kejadian.DT, spbe=k, code="LOOP", at=kini)
+
+			def utuh():
+				assert frappe.db.count(kejadian.DT, {"spbe": kode}) == 1, "a refusal deleted gate events"
+
 			ditolak(lambda: frappe.delete_doc(perangkat.DOCTYPE, pc))
+			utuh()
 			ditolak(lambda: spbe(kode, kode))
+			utuh()
 			assert frappe.db.exists("Kunjungan SPBE", kj[1][0]) and frappe.db.exists("User", email), "a refusal deleted something"
 			frappe.db.set_value(perangkat.DOCTYPE, pc, "terakhir_lapor", None)  # activated a moment ago, no report yet
 			ditolak(lambda: frappe.delete_doc(perangkat.DOCTYPE, pc))
+			utuh()
 			frappe.db.set_value(perangkat.DOCTYPE, pc, "status", "Dicabut")
 			frappe.db.savepoint("zzhp")
 			frappe.delete_doc(perangkat.DOCTYPE, pc)
@@ -477,7 +506,9 @@ def _check() -> str:
 
 			# the whole SPBE, only with its code typed; the other SPBE keeps everything
 			ditolak(lambda: spbe(kode, "zzhpa"))
+			utuh()
 			ditolak(lambda: spbe(["like", "%"], ["like", "%"]))
+			utuh()
 			sisa = baru("Kendaraan SPBE", spbe=kode, mor="MOR 3", plate_display="ZZ 3 HP", plate_key="ZZ3HP", type="AGENT_TRUCK", company_id="lain", status="ACTIVE", deleted_at=kini, created_at=kini, updated_at=kini)
 			# a company of this gate that another gate's truck uses, and a shared truck: both stay, the MOR's
 			pt2 = baru("Perusahaan SPBE", spbe=kode, mor="MOR 3", code="ZZH2", nama="PT ZZH2", kind="AGENT", status="ACTIVE", created_at=kini, updated_at=kini)
@@ -489,6 +520,7 @@ def _check() -> str:
 			assert (r["pc"], r["perusahaan"], r["kendaraan"], r["awak"], r["tetap"], r["Kunjungan SPBE"]) == (1, 1, 3, 1, 2, 1), r
 			h = spbe(kode, kode)
 			assert {k: h[k] for k in ("pc", "perusahaan", "kendaraan", "awak", "tetap")} == {k: r[k] for k in ("pc", "perusahaan", "kendaraan", "awak", "tetap")}, (h, r)
+			assert h[kejadian.DT] == r[kejadian.DT] == 1 and frappe.db.count(kejadian.DT, {"spbe": lain}) == 1, (h, r)
 			assert not frappe.db.exists("SPBE", kode) and not frappe.db.exists(perangkat.DOCTYPE, pc) and not frappe.db.exists("User", email)
 			assert not any(frappe.db.exists("Kendaraan SPBE", x) for x in (sisa, *truk)) and not frappe.db.exists("Tag RFID SPBE", tag)
 			for j, n in (("perusahaan", pt2), ("kendaraan", bagi)):
@@ -547,6 +579,10 @@ def _check_lokasi(baru, ditolak) -> None:
 	ws = frappe.get_all("Workstation", {"plant_floor": satu}, pluck="name")
 	baru("Downtime Entry", name="ZZHL-DT", workstation=ws[0], bpt_plant_floor=satu)
 	assert izin(op) >= {pt, satu, *ws} and spbe2 in izin(keduanya) and bpt in izin(keduanya)
+	baru(kejadian.DT, spbe="ZZHL1", code="LOOP", at=now_datetime())
+
+	def utuh():
+		assert frappe.db.count(kejadian.DT, {"spbe": "ZZHL1"}) == 1, "a refusal deleted gate events"
 
 	frappe.set_user("Guest")
 	for fn in (lambda: rencana_lokasi(satu), lambda: lokasi(satu, "ZZHL1")):
@@ -556,6 +592,12 @@ def _check_lokasi(baru, ditolak) -> None:
 		ditolak(lambda x=salah: rencana_lokasi(x))
 		ditolak(lambda x=salah: lokasi(x, "ZZHL2"))
 	ditolak(lambda: lokasi(satu, "zzhl1"))
+	utuh()
+	lama = frappe.db.get_single_value("SPBE Demo", "lokasi")
+	frappe.db.set_single_value("SPBE Demo", "lokasi", satu)
+	ditolak(lambda: lokasi(satu, "ZZHL1"))
+	utuh()
+	frappe.db.set_single_value("SPBE Demo", "lokasi", lama)
 	r = rencana_lokasi(satu)
 	assert (r["kode"], r["pt"], r["stasiun"], r["akun"], r["pc"]) == ("ZZHL1", pt, len(ws), 2, 0), r
 	assert rencana_lokasi(spbe2)["pt"] is None and rencana_lokasi(spbe2)["akun"] == 0
@@ -570,12 +612,14 @@ def _check_lokasi(baru, ditolak) -> None:
 		up = frappe.get_doc({"doctype": "User Permission", "user": tangan, "allow": allow, "for_value": nilai, "apply_to_all_doctypes": 1})
 		up.insert(ignore_permissions=True)
 		ditolak(lambda: lokasi(satu, "ZZHL1"))
+		utuh()
 		assert frappe.db.exists("SPBE", "ZZHL1") and _dibatasi_tangan(_isi_lokasi(satu)) == [tangan], allow
 		up.delete(ignore_permissions=True)
 
 	# a living PC refuses before anything is touched
 	pc = baru(perangkat.DOCTYPE, name="PL-ZZHL1", jenis="SPBE", spbe="ZZHL1", status="Aktif", terakhir_lapor=now_datetime())
 	ditolak(lambda: lokasi(satu, "ZZHL1"))
+	utuh()
 	assert frappe.db.exists("Plant Floor", satu) and frappe.db.get_value("User", op, "enabled")
 	frappe.db.set_value(perangkat.DOCTYPE, pc, "status", "Dicabut")
 
@@ -634,7 +678,10 @@ def _check_paralel() -> str:
 			(nama, pf.company),
 		)
 		db2.commit()
-		with patch(f"{__name__}._isi_lokasi", catat), patch.object(bengkel, "_akun_bengkel", henti):
+		with (
+			patch(f"{__name__}._isi_lokasi", catat), patch.object(bengkel, "_akun_bengkel", henti),
+			patch.object(kejadian, "hapus_spbe", lambda k: 0),  # it commits, and this is a real SPBE
+		):
 			try:
 				lokasi(pf.name, pf.bpt_kode)
 			except Cukup:

@@ -68,6 +68,7 @@ METODE_PERANGKAT_SAH = (
 	"bpt.spbe.daftar_tag",
 	"bpt.spbe.gi",
 	"bpt.spbe.unggah_foto",
+	"bpt.kejadian.terima",
 	"bpt.retest.kirim",
 	"bpt.kamera.unggah",
 	"bpt.perangkat.lapor",
@@ -87,6 +88,7 @@ JALUR_V1 = {
 	"bpt.spbe.daftar_tag": "/api/v1/spbe/rfid-tags",
 	"bpt.spbe.gi": "/api/v1/spbe/goods-issues",
 	"bpt.spbe.unggah_foto": "/api/v1/spbe/visit-photos",
+	"bpt.kejadian.terima": "/api/v1/spbe/site-events",
 	"bpt.retest.kirim": "/api/v1/bpt/retests",
 	"bpt.kamera.unggah": "/api/v1/bpt/retest-photos",
 	"bpt.perangkat.lapor": "/api/v1/devices/heartbeats",
@@ -194,7 +196,7 @@ def metode() -> tuple:
 
 
 def metode_perangkat() -> tuple:
-	"""The fourteen dotted device method names from perangkat_gerbang.py, refused unless exactly METODE_PERANGKAT_SAH."""
+	"""The fifteen dotted device method names from perangkat_gerbang.py, refused unless exactly METODE_PERANGKAT_SAH."""
 	nama = tuple("bpt." + n for n in _metode_dari(PERANGKAT_PY, "bpt."))
 	if sorted(nama) != sorted(METODE_PERANGKAT_SAH) or len(set(nama)) != len(nama):
 		raise Tolak(f"METODE di {PERANGKAT_PY} bukan tepat {METODE_PERANGKAT_SAH}: {nama}")
@@ -598,7 +600,7 @@ def periksa() -> int:
 	# main vhost
 	for nama, t in (("utama", u), ("utama --lokal", ul)):
 		lok = _blok(t, "location")
-		cek(len(lok) == 20, f"{nama}: dua puluh location")
+		cek(len(lok) == 21, f"{nama}: dua puluh satu location")
 		for k, isi in lok:
 			b = _baris(isi)
 			if k == "location = /__bpt_pemeliharaan.html":
@@ -633,13 +635,14 @@ def periksa() -> int:
 			"location = /api/method/bpt.spbe.daftar_tag",
 			"location = /api/method/bpt.spbe.gi",
 			"location = /api/method/bpt.spbe.unggah_foto",
+			"location = /api/method/bpt.kejadian.terima",
 			"location = /api/method/bpt.retest.kirim",
 			"location = /api/method/bpt.kamera.unggah",
 			"location ^~ /api/method/bpt.perangkat.aktivasi",
 			"location ^~ /api/method/bpt.perangkat.lapor",
 			"location ^~ /api/method/bpt.perangkat.perpanjang",
 			"location ^~ /api/method/bpt.perangkat.unduh",
-			"location ~* ^/api/(v[0-9]+/)?method/bpt\\.(replikasi\\.sumber\\.|mesin\\.kirim|spbe\\.(kirim|tarik_dokumen|cek_dokumen|tarik_master|cari|daftar_tag|gi|unggah_foto)|retest\\.kirim|kamera\\.unggah|perangkat\\.(aktivasi|lapor|perpanjang|unduh))",
+			"location ~* ^/api/(v[0-9]+/)?method/bpt\\.(replikasi\\.sumber\\.|mesin\\.kirim|spbe\\.(kirim|tarik_dokumen|cek_dokumen|tarik_master|cari|daftar_tag|gi|unggah_foto)|kejadian\\.terima|retest\\.kirim|kamera\\.unggah|perangkat\\.(aktivasi|lapor|perpanjang|unduh))",
 			"location /socket.io",
 			"location /",
 			"location = /__bpt_pemeliharaan.html",
@@ -726,7 +729,7 @@ def periksa() -> int:
 	mp = metode_perangkat()
 	cek(
 		sorted(mp) == sorted(METODE_PERANGKAT_SAH) and len(set(mp)) == len(mp),
-		"perangkat_gerbang.METODE = empat belas nama yang disematkan",
+		"perangkat_gerbang.METODE = lima belas nama yang disematkan",
 	)
 	v1 = list(JALUR_V1.values())
 	cek(sorted(JALUR_V1) == sorted(METODE_PERANGKAT_SAH), "JALUR_V1: satu jalur per METODE")
@@ -747,7 +750,7 @@ def periksa() -> int:
 		lok = _blok(t, "location")
 		persis = sorted(k for k, _ in lok if k.startswith("location ="))
 		harap = sorted(f"location = {j}" for m in METODE_PERANGKAT_SAH for j in jalur_perangkat(m))
-		cek(persis == harap, f"{nama}: tepat 28 `location =` (jalur v1 dan lama per METODE)")
+		cek(persis == harap, f"{nama}: tepat 30 `location =` (jalur v1 dan lama per METODE)")
 		cek(
 			sorted(k for k, _ in lok) == sorted([*harap, "location /"]),
 			f"{nama}: selain itu hanya `location /`",

@@ -258,12 +258,12 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
 BPT takes no retest data from bengkel machines (2026-11-17: `mesin.kirim`, `buat_mesin` and `tools/mesin_tiruan.py`
 removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT running the station camera software
 (nexio-pro-vision) and agen-lokasi (`lapor`, `perpanjang`); a **PC SPBE** is the spbe-gate mini server with agen-lokasi
-(also `spbe.kirim`, since 2026-12-16 `spbe.tarik_dokumen` and `spbe.cek_dokumen`, the SPA/LO the cloud issues, and since v0.0.102 `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag` and `spbe.gi`, and since 2026-12-21 `spbe.unggah_foto`, the gate CCTV photos). Rules: `.claude/rules/replikasi.md` (Site PCs; PC accounts and the retest core).
+(also `spbe.kirim`, since 2026-12-16 `spbe.tarik_dokumen` and `spbe.cek_dokumen`, the SPA/LO the cloud issues, and since v0.0.102 `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag` and `spbe.gi`, and since 2026-12-21 `spbe.unggah_foto`, the gate CCTV photos, and since v0.0.159 `kejadian.terima`, the gate events). Rules: `.claude/rules/replikasi.md` (Site PCs; PC accounts and the retest core).
 
 - Accounts: on the cloud, the Bengkel page's "Tambah PC" (a one-time activation code; the PC makes its own account and
   key, never a key file or a rotation) and "Cabut" (above, Onboarding a bengkel). There is no bench command for a PC
   account any more.
-- Site PCs on the cloud (`aktivasi`, `lapor`, `perpanjang`, `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, and since v0.0.102 `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag` and `spbe.gi`, since v0.0.116 `unduh`, since 2026-12-21 `spbe.unggah_foto`; Phase 2 and 4) need mode sumber,
+- Site PCs on the cloud (`aktivasi`, `lapor`, `perpanjang`, `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, and since v0.0.102 `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag` and `spbe.gi`, since v0.0.116 `unduh`, since 2026-12-21 `spbe.unggah_foto`, since v0.0.159 `kejadian.terima`; Phase 2 and 4) need mode sumber,
   `bpt_perangkat_gerbang` and `bpt_ca_perangkat` (the device intermediate's bundle, a 0600 file: key, intermediate
   certificate, root; the CA ceremony is in `deploy/droplet/README.md`, "CA perangkat"). `spbe.kirim` is up whenever
   mode sumber, the device gate and the CA are. A key-only account (made before Phase 2, no PC row) is refused on the
@@ -299,6 +299,14 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   edited. Upgrade the cloud and the on-prem copy together: a copy older than this refuses a page holding `sumber`
   "Import Excel" if it checks the Select's options. Deploy the cloud before spbe-gate PR #154 (migration 0030) reaches
   a PC SPBE.
+- Release note (v0.0.159, Kejadian Gate, 2026-12-29): `migrate` adds Kejadian Gate SPBE, its indexes and the page;
+  `bench build --app bpt`; `hooks.py` changed (scope hooks, daily_long `kejadian.bersihkan`, which needs a worker on the
+  long queue): restart the backend and workers, then `clear-cache`. Render nginx again (bptauto: role `app`), else
+  `/api/v1/spbe/site-events` answers 404. Deploy the cloud before spbe-gate and agen-lokasi send events. Optional site
+  config `bpt_spbe_batas_kejadian` (20), `bpt_spbe_harian_kejadian` (5000), `bpt_spbe_foto_kejadian_harian` (500),
+  `bpt_spbe_batas_foto_kejadian` (60); a malformed one refuses, and so does a malformed `bpt_spbe_batas_harian`. Events are kept 365 days, photos 90, deleted
+  without a Deleted Document. Rolling the app back: the older `unggah_foto` knows no `event_id` and answers `tolak`
+  (`parameter`), so every event photo a PC sends meanwhile is dropped for good; stop agen-lokasi first or accept the loss.
 - Release note (v0.0.154, Abel 2026-12-27): needs `migrate` (User form section "Peran & Akses", list column "Peran"),
   `build`, a restart of the backend and workers, then `clear-cache`. On the cloud the Developer sidebar gains "Perusahaan
   (Paket)", and merging two companies is refused. An Admin SPBE's Asisten stays off until Setelan Akses switches on
@@ -346,17 +354,17 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   `pc:gerbang`. The main vhost must not forward either header, and must keep refusing `Authorization`.
 - nginx (config source built, droplet install open, `.claude/rules/replikasi.md` P4 Still open): its own hostname
   `perangkat.<domain>` and a server block (`deploy/nginx/bpt-perangkat.conf.in`, `render.py perangkat`) that forwards
-  the fourteen device methods only, POST only, each under two paths (`/api/v1/...`, `render.py` `JALUR_V1`, and the old
+  the fifteen device methods only, POST only, each under two paths (`/api/v1/...`, `render.py` `JALUR_V1`, and the old
   `/api/method/<method>` for a PC with agen-lokasi older than 1.6.0), both to the fixed upstream `/api/method/<method>`:
   `bpt.spbe.kirim`, `bpt.spbe.tarik_dokumen`, `bpt.spbe.cek_dokumen`,
-  `bpt.spbe.tarik_master`, `bpt.spbe.cari`, `bpt.spbe.daftar_tag`, `bpt.spbe.gi`, `bpt.spbe.unggah_foto`, `bpt.retest.kirim`, `bpt.kamera.unggah`,
+  `bpt.spbe.tarik_master`, `bpt.spbe.cari`, `bpt.spbe.daftar_tag`, `bpt.spbe.gi`, `bpt.spbe.unggah_foto`, `bpt.kejadian.terima`, `bpt.retest.kirim`, `bpt.kamera.unggah`,
   `bpt.perangkat.lapor`, `bpt.perangkat.perpanjang`, `bpt.perangkat.aktivasi`, `bpt.perangkat.unduh` (a release bundle
   up to 1 GiB, `proxy_buffering off`; the cloud answers with `X-Accel-Redirect: /protected/...`, so the frappe_docker
   frontend must keep serving `/protected`) (everything else 404), with the two
   overwritten headers above plus `X-BPT-Sertifikat` (the verified client certificate from the device CA; all but
   `aktivasi` are refused by layer 0 without a PEM-shaped one, `0m:sertifikat`), TLS 1.3, and `client_max_body_size 1m`
   (12m on `kamera.unggah`: one WebP panorama of up to 10 MB). The main vhost never serves the PC's device doors (it 404s
-  `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `spbe.unggah_foto`, `retest.kirim`, `kamera.unggah` and `perangkat.aktivasi`/`lapor`/`perpanjang`/`unduh` by path; Desk's own `perangkat.tambah`
+  `spbe.kirim`, `spbe.tarik_dokumen`, `spbe.cek_dokumen`, `spbe.tarik_master`, `spbe.cari`, `spbe.daftar_tag`, `spbe.gi`, `spbe.unggah_foto`, `kejadian.terima`, `retest.kirim`, `kamera.unggah` and `perangkat.aktivasi`/`lapor`/`perpanjang`/`unduh` by path; Desk's own `perangkat.tambah`
   and `cabut`, the Bengkel page, reach the app), and still 404s the retired `bpt.mesin.kirim`. The
   `/api/v1` paths (v0.0.138) exist only once nginx is rendered again (bptauto: the Ansible role `app`); a new image alone does
   not add them, and until then agen-lokasi 1.6.0 uses the old paths. Dev checks: `tools/uji_perangkat.sh` and

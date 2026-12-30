@@ -106,7 +106,7 @@ function umpan(kode, tw, sim) {
 			}
 		}
 	}
-	const segar = (e) => e && e.spbe === kode && muat();
+	const segar = (e) => e && e.spbe === kode && !e.kejadian && muat(); // a gate event moves no truck
 	// Frappe drops a doc_subscribe within 1 s of the last one, so try again until the room is really joined (Data Kendaraan's)
 	const masuk = () => {
 		clearInterval(coba);

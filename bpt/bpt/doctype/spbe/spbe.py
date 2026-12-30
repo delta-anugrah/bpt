@@ -36,7 +36,7 @@ class SPBE(Document):
 	def _punya_data(self) -> bool:
 		from bpt import peran
 
-		return any(frappe.db.exists(dt, {"spbe": self.name}) for dt in peran.SPBE_DATA)
+		return any(frappe.db.exists(dt, {"spbe": self.name}) for dt in (*peran.SPBE_DATA, *peran.SPBE_LAIN))
 
 	def before_rename(self, old, new, merge=False):
 		from bpt import utils

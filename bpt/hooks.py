@@ -13,7 +13,7 @@ required_apps = ["erpnext"]
 # fiori_spbe: the SPBE screens in the look of SAP Fiori Horizon, as in Pertamina's mySAP (body.bpt-fiori only)
 app_include_js = ["warna.bundle.js", "asisten.bundle.js", "brand.bundle.js", "blokir.bundle.js", "fiori_spbe.bundle.js", "unduh.bundle.js", "ikon_tombol.bundle.js", "panduan.bundle.js", "tanggal.bundle.js"]
 app_include_css = ["bpt_theme.bundle.css", "panduan.bundle.css", "tanggal.bundle.css"] + [
-	f"fiori_{b}.bundle.css" for b in ("dasar", "shell", "dokumen", "master", "kendaraan", "laporan", "cctv", "developer")
+	f"fiori_{b}.bundle.css" for b in ("dasar", "shell", "dokumen", "master", "kendaraan", "laporan", "cctv", "developer", "kejadian")
 ]
 web_include_css = "bpt_theme.bundle.css"
 # /login: the OTP step in Indonesian and the first sign-in's QR on the copy (replikasi.akun._qr_login)
@@ -63,7 +63,8 @@ before_login = ["bpt.utils.relax_snapshot_isolation", "bpt.replikasi.akun.pasang
 _SPBE_DATA = (
 	*("Perusahaan SPBE", "Kendaraan SPBE", "Awak SPBE", "Dokumen SPBE"),
 	*("Kunjungan SPBE", "Transaksi SPBE", "Override SPBE", "Ketidaksesuaian SPBE", "Event Palang SPBE"),
-	"Mutasi Stok SPBE",  # SPBE_LAIN: scoped by its own `spbe`, read under Data Kendaraan
+	# SPBE_LAIN: scoped by its own `spbe`, read under Data Kendaraan
+	*("Mutasi Stok SPBE", "Kejadian Gate SPBE"),
 )
 # Setelan Akses (bpt/akses.py): every DocType a feature reads (akses._FITUR_DT; keep in step, akses._check asserts it)
 # gets "1=0" / a refusal when the user's switch is off: Paket Max's own DocPerms are never projected from the switches.
@@ -89,7 +90,8 @@ permission_query_conditions = {
 	**{dt: [*([_KONDISI[dt]] if dt in _KONDISI else []), "bpt.akses.kondisi"] for dt in _AKSES},
 	# both ANDed with Frappe's own: an SPK's file only for who reads that SPK, a Retest Tabung's (the station 12 camera's
 	# photo) only for who reads that retest (leak hunt 2026-11-15: Frappe checks the attached doctype only)
-	# and a gate CCTV photo (Kunjungan SPBE's foto_masuk/foto_keluar) only under the CCTV Gate rule (bpt/cctv.py)
+	# and a gate CCTV photo (Kunjungan SPBE's foto_masuk/foto_keluar,
+	# Kejadian Gate SPBE's foto_cctv/foto_plat) only under the CCTV Gate rule (bpt/cctv.py)
 	"File": ["bpt.spk.kondisi_berkas", "bpt.kamera.kondisi_file", "bpt.cctv.kondisi_foto"],
 	# a child list (parent_doctype given) is gated by the parent's read only, with no row condition of its own
 	"Langkah Kunjungan": "bpt.peran.kondisi_langkah",
@@ -286,7 +288,7 @@ doctype_list_js = {
 # the long queue (bpt/replikasi/cocok.py). Both are no-ops unless bpt_mode is salinan
 scheduler_events = {
 	"daily": ["bpt.stok.tutup_kemarin", "bpt.replikasi.log.bersihkan"],
-	"daily_long": ["bpt.replikasi.cocok.malam"],
+	"daily_long": ["bpt.replikasi.cocok.malam", "bpt.kejadian.bersihkan"],
 	"weekly_long": ["bpt.replikasi.cocok.penuh"],
 	"cron": {
 		"* * * * *": [

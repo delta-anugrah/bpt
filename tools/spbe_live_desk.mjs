@@ -108,7 +108,7 @@ try {
   // Pertamina
   let page = await open('pertamina@contoh.test', '/desk/spbe-live');
   check(await ikon(page), 'Pertamina has no SPBE icon');
-  check(JSON.stringify(await sidebar(page)) === '["spbe-live","cctv-gate","data-kendaraan","laporan-spbe","dokumen-spa-lo","master-spbe","master-spbe","master-spbe","SPBE"]', 'Pertamina SPBE sidebar: ' + JSON.stringify(await sidebar(page)));
+  check(JSON.stringify(await sidebar(page)) === '["spbe-live","cctv-gate","data-kendaraan","kejadian-gate","laporan-spbe","dokumen-spa-lo","master-spbe","master-spbe","master-spbe","SPBE"]', 'Pertamina SPBE sidebar: ' + JSON.stringify(await sidebar(page)));
   await peta(page);
   await page.waitForTimeout(4000);
   await page.screenshot({path: OUT + 'spbe_live_peta.jpg', type: 'jpeg', quality: 85});

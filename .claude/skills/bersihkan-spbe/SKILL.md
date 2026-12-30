@@ -15,7 +15,7 @@ Claude prepares the commands and reads the output.
 
 | Where | Deleted | Kept |
 | --- | --- | --- |
-| Cloud (`bpt/bersihkan_spbe.py`) | Dokumen SPBE and their Riwayat Dokumen SPBE, Kunjungan SPBE (with Langkah Kunjungan), Transaksi, Override, Ketidaksesuaian, Event Palang SPBE, Mutasi Stok SPBE of that SPBE | the SPBE gate row, Plant Floor, accounts, Perangkat Lokasi, Riwayat Pembaruan PC, Perusahaan/Kendaraan/Awak SPBE, Tag RFID SPBE |
+| Cloud (`bpt/bersihkan_spbe.py`) | Dokumen SPBE and their Riwayat Dokumen SPBE, Kunjungan SPBE (with Langkah Kunjungan), Transaksi, Override, Ketidaksesuaian, Event Palang SPBE, Kejadian Gate SPBE (with their photos), Mutasi Stok SPBE of that SPBE | the SPBE gate row, Plant Floor, accounts, Perangkat Lokasi, Riwayat Pembaruan PC, Perusahaan/Kendaraan/Awak SPBE, Tag RFID SPBE |
 | PC SPBE, database `spbe_edge` | `documents`, `document_edits`, `attempts`, `visits`, `gate_events`, `checklists`, `overrides`, `nonconformities`, `unloading_params`, `qc_samplings`, `transactions`, `outbox`, `device_heartbeats` | `face_templates` (faces exist only on the PC), `rfid_tags`, `companies`, `vehicles`, `crews`, `users`, `roles`, settings and device tables, `sync_state`, `audit_akses` |
 | PC SPBE, files | `/var/lib/spbe-gate/data/frames/` (pass photos), `signatures/` if present | everything else, certificates, the app |
 | PC SPBE, agen-lokasi `/var/lib/perta-pas/antrian.sqlite` | unsent rows of `antrian`, all of `karantina` | `kursor` (the SPA/LO and master pull cursors), sent rows |
@@ -38,16 +38,22 @@ Test masters (PT NEXIO, TESTING ...) are not deleted: the user deactivates them 
    for the yes.
 5. **Wipe the cloud:**
    `bench --site <site> execute bpt.bersihkan_spbe.jalankan --kwargs "{'kode': '<KODE>', 'yakin': '<KODE>'}"`.
-   One transaction; it answers the counts deleted and writes an audit line to `bpt.spbe.log`.
+   The gate events go first, 200 at a time, each round committed; everything else is one transaction after them. It
+   answers the counts deleted and writes an audit line to `bpt.spbe.log`. If it stops in between, run it again: only
+   events are gone and it takes what is left.
 6. **Wipe the PC database** (one statement, no CASCADE, so Postgres refuses if a kept table still points at a row):
    ```sql
    -- sudo -u postgres psql -d spbe_edge
    TRUNCATE documents, document_edits, attempts, visits, gate_events, checklists, overrides, nonconformities,
-     unloading_params, qc_samplings, transactions, outbox, device_heartbeats;
+     unloading_params, qc_samplings, transactions, outbox, device_heartbeats, gate_photos,
+     site_events, event_photos;
    ```
+   `site_events` and `event_photos` exist from migration 0039 on: leave them out on an older PC, else the statement
+   fails (nothing is deleted then).
    No `RESTART IDENTITY`: agen-lokasi takes the outbox by `seq`, which must keep counting up.
 7. **Wipe the PC files and queue:** `ls /var/lib/spbe-gate/data` first, then
-   `find /var/lib/spbe-gate/data/frames -type f -delete` (and `signatures/` the same way if it exists), and
+   `find /var/lib/spbe-gate/data/frames -type f -delete` (and `signatures/`, `foto-gate/` and `foto-kejadian/` the same way if they exist:
+   the last two hold unsent photos), and
    `python3 -c "import sqlite3; c=sqlite3.connect('/var/lib/perta-pas/antrian.sqlite'); c.execute('DELETE FROM antrian WHERE nasib IS NULL'); c.execute('DELETE FROM karantina'); c.commit()"`.
 8. **Start:** `systemctl start spbe-edge spbe-web agen-lokasi`, then `spbe-gate cek`.
 9. **Verify:** on the PC `SELECT count(*) FROM documents` and `FROM visits` are 0, `FROM face_templates` and

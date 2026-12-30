@@ -128,6 +128,42 @@ export default [
 		],
 	},
 	{
+		id: "kejadian-gate",
+		group: "SPBE",
+		when: (c) => c.page("kejadian-gate"),
+		title: "Baca Kejadian Gate",
+		about: "Lihat kendaraan yang lewat gate tanpa proses, jamnya, dan fotonya.",
+		done: "Mau tahu siapa yang lewat tanpa proses? Buka <b>Kejadian Gate</b>, pilih rentangnya, lalu baca daftar paling bawah.",
+		steps: (c) => [
+			{
+				id: "buka", route: ["kejadian-gate"], target: ".bpt-kejadian .fio-kepala",
+				title: "Semua yang lewat gate",
+				body: "Setiap kendaraan yang lewat palang tercatat di sini, juga yang lewat tanpa proses. Isinya bertambah sendiri.",
+			},
+			c.menu("kejadian-gate", "Kejadian Gate"),
+			{
+				id: "saring", target: ".bpt-kejadian .kj-saring",
+				title: c.one("SPBE") ? "Pilih rentangnya" : "Pilih rentang dan SPBE",
+				body: `Tekan <b>Hari ini</b>, <b>1 minggu</b>, atau <b>1 bulan</b>. Tanggalnya juga bisa diisi sendiri${c.one("SPBE") ? "" : ", lalu pilih SPBE"}.`,
+			},
+			{
+				id: "kartu", target: ".bpt-kejadian .kj-kartu",
+				title: "Angka pentingnya",
+				body: "Lihat <b>Tanpa proses</b> dulu. <b>Belum pasti</b> artinya gate tidak yakin, jadi belum tentu salah.",
+			},
+			{
+				id: "daftar", target: ".bpt-kejadian .kj-tanpa", optional: true,
+				title: "Kendaraan yang tanpa proses",
+				body: "Tekan satu baris untuk melihat foto dan kejadian di sekitarnya.",
+			},
+			{
+				id: "semua", target: '.bpt-kejadian .fio-tab [data-tab="semua"]', act: "tap",
+				title: "Catatan lengkap",
+				body: "Tekan <b>Semua kejadian</b> untuk melihat semuanya: tag, plat, wajah, palang, dan alat yang putus.",
+			},
+		],
+	},
+	{
 		id: "laporan-spbe",
 		group: "SPBE",
 		when: (c) => c.page("laporan-spbe"),

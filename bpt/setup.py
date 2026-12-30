@@ -380,7 +380,7 @@ PABRIKAN = ["DLC", "BRP", "RSPK", "WIK", "MKT"]
 
 def ensure_setup():
 	"""Custom fields, workstation types and read access for BPT users. Safe to run again (install and migrate)."""
-	from bpt import akses, akun_pc, cctv, hapus, perangkat, retest, rilis
+	from bpt import akses, akun_pc, cctv, hapus, kejadian, perangkat, retest, rilis
 	from bpt.replikasi import akun, cocok, pastikan_mode
 
 	pastikan_mode()  # an unknown bpt_mode stops migrate before anything is written
@@ -391,6 +391,7 @@ def ensure_setup():
 	retest.pastikan()  # Retest Tabung's daily-cap indexes (bpt/retest.py)
 	perangkat.pastikan()  # the role Gate SPBE (bpt/perangkat.py)
 	cocok.pastikan()  # the SPBE event DocTypes' date indexes for reconciliation (bpt/replikasi/cocok.py)
+	kejadian.pastikan()  # the gate events' list indexes (bpt/kejadian.py)
 	hapus.pastikan()  # Deleted Document's index, read for every new item a PC sends (bpt/hapus.py)
 	rilis.pastikan()  # Setelan Rilis's default update window, once (bpt/rilis.py)
 	create_custom_fields(
@@ -934,6 +935,7 @@ def _sidebar_sistem():
 
 # Labels Frappe/ERPNext pass through __() that still name them; the site language is Indonesian.
 TERJEMAHAN = {
+	"Kejadian Gate SPBE": "Kejadian Gate",
 	# the list Filter popover (Abel 2026-12-27): Frappe's id file reads "Aku S" for Is, "Suka" for Like
 	"Equals": "Sama dengan",
 	"Not Equals": "Tidak sama dengan",

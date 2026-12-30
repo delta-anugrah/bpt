@@ -2,6 +2,7 @@
 // scopes everything (Pertamina every SPBE, a MOR user its MOR's); this only draws. Every value goes in with textContent
 // or .text(): `&`, quotes and backtick are stored by design (company names, reasons). Calls are silent: an error is one
 // inline line, never a dialog (a kept screen).
+import { HOLD, foto, kosong, langsungSpbe, pasangan } from "./gate_spbe.js";
 import { alatHapus } from "./hapus.js";
 import { pilihUrut, urutkan } from "./urut.js";
 
@@ -9,42 +10,6 @@ frappe.provide("bpt.kendaraan");
 
 // The look is Fiori (fiori_kendaraan.bundle.css with the shared fio- blocks, Abel 2026-12-19).
 const STATUS_DOK = { OPEN: "Belum dipakai", IN_USE: "Sedang dipakai", CONSUMED: "Selesai", CANCELLED: "Batal" };
-// the gate's hold codes (spbe-gate) and override actions in plain words; an unknown code is shown as sent
-const HOLD = {
-	QTY_MISMATCH: "Selisih jumlah",
-	LICENSE_EXPIRED: "SIM AMT kedaluwarsa",
-	DOCUMENT_NOT_FOUND: "Dokumen tidak ditemukan",
-	DOC_NOT_FOUND: "Dokumen tidak ditemukan",
-	VEHICLE_BLOCKED: "Kendaraan diblokir",
-	PRODUCT_MISMATCH: "Produk tidak sesuai",
-	VEHICLE_COMPANY_MISMATCH: "Kendaraan bukan milik perusahaan",
-	UNLOADING_INCOMPLETE: "Bongkar belum selesai",
-	QC_MISSING: "QC belum dilakukan",
-	KIR_EXPIRED: "KIR kedaluwarsa",
-	FACE_MISMATCH: "Wajah tidak cocok",
-	DOC_EXPIRED: "Dokumen kedaluwarsa",
-	VEHICLE_UNKNOWN: "Kendaraan tidak dikenal",
-	RFID_MISSING: "Tag RFID tidak terbaca",
-	ANPR_MISS: "Plat tidak terbaca kamera",
-	PLATE_RFID_MISMATCH: "Plat tidak cocok dengan tag RFID",
-	TAG_CHOICE: "Beberapa truk terbaca sekaligus",
-	DOC_CONFLICT: "Nomor dokumen ganda",
-	DOC_CANCELLED: "Dokumen sudah dibatalkan",
-	DOC_USED: "Dokumen sudah dipakai",
-	DOC_NOT_YET: "Dokumen belum berlaku",
-	DOC_WRONG_TYPE: "Jenis dokumen salah",
-	DOC_WRONG_VEHICLE: "Dokumen untuk kendaraan lain",
-	DOC_WRONG_COMPANY: "Dokumen untuk perusahaan lain",
-	NO_DOCUMENT: "Tanpa dokumen",
-	FACE_TIMEOUT: "Wajah tidak terbaca",
-	LIVENESS_FAIL: "Wajah dikira foto atau layar",
-	NO_ENROLLED_CREW: "AMT belum terdaftar wajahnya",
-	CREW_SUBSTITUTE: "AMT dari PT lain",
-	NO_OPEN_VISIT: "Tidak ada catatan truk masuk",
-	CHECKLIST_TIMEOUT: "Checklist belum diisi",
-	CHECKLIST_FAIL: "Checklist tidak lengkap",
-	FACILITY_WAIT: "Menunggu fasilitas siap",
-};
 const AKSI = { ALLOW: "Diizinkan", REJECT: "Ditolak" };
 const KEADAAN = { IN_SITE: "Di dalam", COMPLETED: "Selesai", CANCELLED: "Batal" };
 const JENIS = { SKID_TANK: "Skid tank", AGENT_TRUCK: "Truk agen", OWNER: "Milik sendiri" };
@@ -103,23 +68,6 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 	let pilih = null; // the SPBE shown, whose doc room we join
 	let giliran = 0; // only the newest answer is drawn
 	let terakhir = null; // the last answer, drawn again when Urutkan changes
-	let tampak = true;
-	let coba = null;
-
-	// Frappe drops a doc_subscribe within 1 s of the last one, so try again until the room is really joined
-	const masuk = () => {
-		clearInterval(coba);
-		const tick = () => {
-			if (!pilih || !tampak || frappe.realtime.open_docs?.has(`SPBE:${pilih}`)) return clearInterval(coba);
-			frappe.realtime.doc_subscribe("SPBE", pilih);
-		};
-		coba = setInterval(tick, 1100);
-		tick();
-	};
-	const keluar = () => {
-		clearInterval(coba);
-		if (pilih) frappe.realtime.doc_unsubscribe("SPBE", pilih);
-	};
 
 	// `kelas`: one class per column (the plate bold)
 	function tabel(sel, kolom, baris, kelas = [], nama = null) {
@@ -154,28 +102,10 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 	function detail(k) {
 		const kotak = document.createElement("div");
 		kotak.className = "bpt-dok-detail";
-		const tabelKV = (baris) => {
-			const t = document.createElement("div");
-			t.className = "fio-pasang";
-			for (const [a, b] of baris) {
-				const sel = document.createElement("div");
-				const label = document.createElement("div");
-				label.className = "fio-pasang-label";
-				label.textContent = `${a}:`;
-				const nilai = document.createElement("div");
-				nilai.className = "fio-pasang-nilai";
-				if (b instanceof Node) nilai.appendChild(b);
-				else if (b === null || b === undefined || b === "") nilai.appendChild(kosong());
-				else nilai.textContent = b;
-				sel.append(label, nilai);
-				t.appendChild(sel);
-			}
-			return t;
-		};
 		// gate data only: no product, quantity or GR/GI (Samuel 2026-11-16, spbe.KOLOM_DOKUMEN)
 		const d = k.dokumen || {};
 		kotak.appendChild(
-			tabelKV([
+			pasangan([
 				["Jenis dokumen", d.type || k.document_type],
 				["Nomor", d.number || k.document_number],
 				["Status", pil(STATUS_DOK[d.status] || d.status)],
@@ -191,12 +121,6 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 
 	// coloured states (bpt.warna, Abel 2026-12-14): Di dalam blue, Selesai green, Batal gray; Aktif green, Diblokir
 	// red; an override green when allowed, red when refused. "-" in an empty cell, so a blank never reads as missing
-	const kosong = () => {
-		const s = document.createElement("span");
-		s.className = "text-muted";
-		s.textContent = "-";
-		return s;
-	};
 	// Fiori object status (coloured text with a dot), its state from bpt.warna's colour for the same word
 	const KEADAAN_FIO = { green: "positif", red: "negatif", blue: "info", orange: "kritis", yellow: "kritis" };
 	const status = (teks, warna, lembut) => {
@@ -217,24 +141,6 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 		return kotak;
 	}
 
-	// the gate's CCTV photo of a pass (Abel 2026-12-21): a thumbnail opening the full image. The server blanks it for a
-	// user outside the CCTV rule (cctv.boleh_lihat); only a file path of this site is used as a link
-	function foto(url, judul) {
-		if (typeof url !== "string" || !/^\/(private\/)?files\/[^"'<>\\]+$/.test(url)) return "";
-		const a = document.createElement("a");
-		a.href = url;
-		a.target = "_blank";
-		a.rel = "noopener";
-		a.className = "dk-foto";
-		a.title = judul;
-		const img = document.createElement("img");
-		img.src = url;
-		img.alt = judul;
-		img.loading = "lazy";
-		img.style.cssText = "width:64px;height:36px;object-fit:cover;border-radius:4px;display:block;background:#eef2fa";
-		a.appendChild(img);
-		return a;
-	}
 	// a simulated visit (SPBE Live's Simulasi truk) carries a "Simulasi" pill beside its state
 	function selStatus(k) {
 		const s = pil(KEADAAN[k.state] || k.state);
@@ -341,9 +247,8 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 				galat.text("").hide();
 				const baru = r.message.pilih || null;
 				if (baru !== pilih) {
-					keluar();
 					pilih = baru;
-					masuk();
+					ruang.pindah(baru);
 				}
 				gambar(r.message);
 			},
@@ -354,41 +259,17 @@ bpt.kendaraan.pasang = function (page, wrapper) {
 	const hapus = alatHapus({
 		judul: isi.find(".judul-tab"),
 		pesan: (_, nama) =>
-			`${nama.length} kunjungan akan dihapus dari BPT Auto, beserta catatan stok, penahanan, ketidaksesuaian dan palangnya. Catatan di tablet gate tidak ikut terhapus.`,
+			`${nama.length} kunjungan akan dihapus dari BPT Auto, beserta catatan stok, penahanan, ketidaksesuaian dan palangnya. Kejadian gate-nya tetap disimpan sebagai bukti truk lewat. Catatan di tablet gate tidak ikut terhapus.`,
 		sesudah: muat,
 	});
-	const segar = (e) => e && e.spbe === pilih && tampak && muat();
-	frappe.realtime.on("bpt_spbe", segar);
-	// a reconnect gives a new socket with no rooms while open_docs still says joined (as BPT Live, twin.md)
-	const sambung = () => {
-		if (!pilih || !tampak) return;
-		frappe.realtime.open_docs?.delete(`SPBE:${pilih}`);
-		masuk();
-		muat();
-	};
-	frappe.realtime.on("connect", sambung);
+	const ruang = langsungSpbe(wrapper, muat);
 	isi.find(".f-urut").on("change", () => terakhir && gambar(terakhir));
 	pilihan.on("change", () => {
 		const baru = pilihan.val() || null;
 		if (baru === pilih) return;
-		keluar();
 		pilih = baru;
-		masuk();
+		ruang.pindah(baru);
 		memuat();
-		muat();
-	});
-	$(wrapper).on("hide", () => {
-		tampak = false;
-		keluar();
-		frappe.realtime.off("bpt_spbe", segar);
-		frappe.realtime.off("connect", sambung);
-	});
-	$(wrapper).on("show", () => {
-		if (tampak) return;
-		tampak = true;
-		frappe.realtime.on("bpt_spbe", segar);
-		frappe.realtime.on("connect", sambung);
-		masuk();
 		muat();
 	});
 	muat();
