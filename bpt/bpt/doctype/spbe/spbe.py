@@ -34,9 +34,9 @@ class SPBE(Document):
 			frappe.throw("Pilih SPBE (lokasi) dulu.", title="Data tidak valid")
 
 	def _punya_data(self) -> bool:
-		from bpt import peran
+		from bpt import peran, wajah_gagal
 
-		return any(frappe.db.exists(dt, {"spbe": self.name}) for dt in (*peran.SPBE_DATA, *peran.SPBE_LAIN))
+		return any(frappe.db.exists(dt, {"spbe": self.name}) for dt in (*peran.SPBE_DATA, *peran.SPBE_LAIN, wajah_gagal.DT))
 
 	def before_rename(self, old, new, merge=False):
 		from bpt import utils

@@ -18,4 +18,4 @@ Design: `docs/superpowers/specs/2026-12-30-pantau-spbe-design.md`. System Manage
    list, `hooks.py` CSS, the Desk tests' lists. Setelan Akses gets its switch in phase 2 with the role.
 6. **Tests**: `bpt.pantau._check` (rolled back), `node tools/pantau_desk.mjs`; then `kejadian._check_laporan`,
    `blokir._check`, `laporan_layar._check`, `tools/kejadian_desk.mjs`, `tools/developer_desk.mjs`.
-7. Docs, version 0.0.160, `leak-hunter`, `docs-sync`. No push before Abel's OK.
+7. Docs, version 0.0.162, `leak-hunter`, `docs-sync`. No push before Abel's OK.

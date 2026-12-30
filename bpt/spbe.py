@@ -62,6 +62,8 @@ BATAS_PINTU = {
 	"foto_kejadian": ("bpt_spbe_batas_foto_kejadian", 60),
 	# gate events (bpt.kejadian.terima)
 	"kejadian": ("bpt_spbe_batas_kejadian", 20),
+	# failed face scans (bpt.wajah_gagal.terima)
+	"wajah": ("bpt_spbe_batas_wajah", 30),
 }
 TARIK_MAKS = 500  # documents per `tarik_dokumen` page
 SETTLE = 60  # seconds before the pull cursors pass a row (`potong_settle`): longer than any write transaction, lock waits included
@@ -1334,6 +1336,17 @@ def _saring_docinfo() -> None:
 		info["attachment_logs"] = []
 
 
+def _foto_ditolak(isi: bytes | None, sha256) -> str | None:
+	"""None for a photo this door may store, else the refusal code: its shape, size, SHA-256, then the WebP itself."""
+	if isi is None or type(sha256) is not str or not POLA_SHA.fullmatch(sha256):
+		return "parameter"
+	if len(isi) > FOTO_MAKS:
+		return "foto-besar"
+	if not hmac.compare_digest(hashlib.sha256(isi).hexdigest(), sha256):
+		return "foto-sidik"
+	return _foto_sah(isi)
+
+
 def _unggah_foto(visit_id, jenis, sha256, event_id) -> dict:
 	from bpt import kejadian
 
@@ -1361,18 +1374,10 @@ def _unggah_foto(visit_id, jenis, sha256, event_id) -> dict:
 		or not POLA_ID.fullmatch(induk)
 		or type(jenis) is not str
 		or jenis not in fields
-		or type(sha256) is not str
-		or not POLA_SHA.fullmatch(sha256)
-		or isi is None
 	):
 		# a permanent answer, not a 417: the agent acks it and logs it, never retries a broken item forever
 		return jawab("tolak", "parameter")
-	if len(isi) > FOTO_MAKS:
-		return jawab("tolak", "foto-besar")
-	if not hmac.compare_digest(hashlib.sha256(isi).hexdigest(), sha256):
-		return jawab("tolak", "foto-sidik")
-	salah = _foto_sah(isi)
-	if salah:
+	if salah := _foto_ditolak(isi, sha256):
 		return jawab("tolak", salah)
 	kunci = kunci_harian(jaga.spbe)
 	if int(frappe.cache.get(kunci) or 0) >= harian:

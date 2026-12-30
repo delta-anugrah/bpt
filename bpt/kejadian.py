@@ -404,12 +404,13 @@ def _putaran(batas, batas_foto) -> dict | None:
 	return {"foto": foto, "baris": len(tua)}
 
 
-def _lepas_foto(nama: list) -> int:
-	"""Commit, lock these events, and delete their photos' File rows (the files after the next commit); how many."""
+def _lepas_foto(nama: list, dt: str = DT) -> int:
+	"""Commit, lock these events (or `dt`'s rows, bpt.wajah_gagal), and delete their photos' File rows (the files after
+	the next commit); how many."""
 	# a fresh snapshot, then the rows locked (by name: `unggah_foto` takes the same lock), so no photo lands unseen
 	frappe.db.commit()
-	frappe.db.sql(f"select name from `tab{DT}` where name in %s for update", (nama,))
-	berkas = frappe.get_all("File", {"attached_to_doctype": DT, "attached_to_name": ("in", nama)}, ["*"])
+	frappe.db.sql(f"select name from `tab{dt}` where name in %s for update", (nama,))
+	berkas = frappe.get_all("File", {"attached_to_doctype": dt, "attached_to_name": ("in", nama)}, ["*"])
 	if berkas:
 		frappe.db.delete("File", {"name": ("in", [f.name for f in berkas])})
 		frappe.db.after_commit.add(partial(_buang_berkas, [frappe.get_doc({**f, "doctype": "File"}) for f in berkas]))
@@ -447,7 +448,7 @@ def _buang_berkas(berkas: list) -> None:
 			try:
 				f.delete_file_data_content()
 			except OSError as e:
-				spbe.audit(aksi="kejadian-bersih-gagal", berkas=f.file_url, sebab=type(e).__name__)
+				spbe.audit(aksi="kejadian-bersih-gagal", berkas=f.file_url if f.attached_to_doctype == DT else None, sebab=type(e).__name__)
 
 
 # untyped parameters, as spbe.kirim: Frappe's type check must never answer first

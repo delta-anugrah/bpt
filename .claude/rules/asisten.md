@@ -88,7 +88,7 @@ theirs, never "you can only read". Write a button there as it reads on screen, n
   answers as production will, no "data contoh" label spoken). `ringkasan_spbe` also gives `truk_simulasi` (SPBE Live's simulated trucks), the day's `ketidaksesuaian`
   and `stok_kg` (that day's GR and GI and the gate book's balance; an SPBE with no stock rows says so, never 0). `buka_halaman` jenis
   `halaman` opens a page of the asker's topics (`HALAMAN_TOPIK`: `dasbor-proses`; `spbe-live`, `dokumen-spa-lo`, `master-spbe` with `tab`,
-  `cctv-gate`, `data-kendaraan`, `kejadian-gate`, `laporan-spbe`), each behind its `akses.HALAMAN_FITUR` switch and `Page.is_permitted`
+  `cctv-gate`, `data-kendaraan`, `kejadian-gate`, `laporan-spbe`; never `wajah-gagal`, photos of people without consent), each behind its `akses.HALAMAN_FITUR` switch and `Page.is_permitted`
   (`halaman_boleh`), optionally on one `spbe` (`_satu_spbe`: the asker's own, by name or code). Those two arguments are added by
   `alat_model()` for the SPBE topic only: a BPT-only user's tools must not name an SPBE. The panel picks the SPBE in the page's own
   select (`PILIH_SPBE`, `pilihSpbe`; a new SPBE page with such a select needs a row). `cctv-gate` is refused with a reason where no relay is set.

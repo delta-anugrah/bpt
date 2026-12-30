@@ -21,7 +21,7 @@ import json
 import frappe
 from frappe.utils import now_datetime
 
-from bpt import bengkel, bersihkan_spbe, kejadian, master_spbe, peran, perangkat, replikasi, utils
+from bpt import bengkel, bersihkan_spbe, kejadian, master_spbe, peran, perangkat, replikasi, utils, wajah_gagal
 from bpt import spbe as spbe_mod
 from bpt.replikasi import akun
 
@@ -172,11 +172,11 @@ def spbe(kode, yakin=None) -> dict:
 
 
 def _kejadian(gerbang: list) -> dict:
-	"""These SPBEs' gate events, in committed rounds, so before the caller's transaction and after its refusals: a live PC
+	"""These SPBEs' gate events and failed face scans, in committed rounds, so before the caller's transaction and after its refusals: a live PC
 	is refused here too. A refusal or a timeout later has lost events only; deleting again goes on from there."""
 	for pc in frappe.get_all(perangkat.DOCTYPE, {"spbe": ("in", gerbang)}, ["name", "status"]) if gerbang else []:
 		perangkat.tolak_hidup(pc)
-	return {kejadian.DT: sum(kejadian.hapus_spbe(k) for k in gerbang)}
+	return {dt: sum(hapus(k) for k in gerbang) for dt, hapus in bersihkan_spbe.PUTARAN.items()}
 
 
 # shortcut: row by row in one web request; an SPBE with thousands of visits may time out (rolled back whole, its gate
@@ -484,9 +484,11 @@ def _check() -> str:
 			riw = baru("Riwayat Pembaruan PC", perangkat=pc)
 			for k in (kode, lain):
 				baru(kejadian.DT, spbe=k, code="LOOP", at=kini)
+				baru(wajah_gagal.DT, spbe=k, scan="gate", waktu=kini)
 
 			def utuh():
 				assert frappe.db.count(kejadian.DT, {"spbe": kode}) == 1, "a refusal deleted gate events"
+				assert frappe.db.count(wajah_gagal.DT, {"spbe": kode}) == 1, "a refusal deleted failed face scans"
 
 			ditolak(lambda: frappe.delete_doc(perangkat.DOCTYPE, pc))
 			utuh()
@@ -521,6 +523,7 @@ def _check() -> str:
 			assert (r["pc"], r["perusahaan"], r["kendaraan"], r["awak"], r["tetap"], r["Kunjungan SPBE"]) == (1, 1, 3, 1, 2, 1), r
 			h = spbe(kode, kode)
 			assert {k: h[k] for k in ("pc", "perusahaan", "kendaraan", "awak", "tetap")} == {k: r[k] for k in ("pc", "perusahaan", "kendaraan", "awak", "tetap")}, (h, r)
+			assert h[wajah_gagal.DT] == r[wajah_gagal.DT] == 1 and frappe.db.count(wajah_gagal.DT, {"spbe": lain}) == 1, (h, r)
 			assert h[kejadian.DT] == r[kejadian.DT] == 1 and frappe.db.count(kejadian.DT, {"spbe": lain}) == 1, (h, r)
 			assert not frappe.db.exists("SPBE", kode) and not frappe.db.exists(perangkat.DOCTYPE, pc) and not frappe.db.exists("User", email)
 			assert not any(frappe.db.exists("Kendaraan SPBE", x) for x in (sisa, *truk)) and not frappe.db.exists("Tag RFID SPBE", tag)
@@ -681,7 +684,7 @@ def _check_paralel() -> str:
 		db2.commit()
 		with (
 			patch(f"{__name__}._isi_lokasi", catat), patch.object(bengkel, "_akun_bengkel", henti),
-			patch.object(kejadian, "hapus_spbe", lambda k: 0),  # it commits, and this is a real SPBE
+			patch.dict(bersihkan_spbe.PUTARAN, dict.fromkeys(bersihkan_spbe.PUTARAN, lambda k: 0)),  # they commit, and this is a real SPBE
 		):
 			try:
 				lokasi(pf.name, pf.bpt_kode)
