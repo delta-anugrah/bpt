@@ -89,6 +89,7 @@ sign-in names a staff only when the code typed is one, at most one row a minute 
 `who`, and what was typed is never sent. A session that ends by itself after 8 hours sends nothing. The cloud shows
 these rows only to who may open Pantau SPBE, by the prefixes `SIGN_` and `STAFF_`: a new code about a staff member must
 start with one of them.
+Likewise a new code about a device or the PC must start with `DEVICE` or `SYSTEM`: a Pemantau SPBE is not shown those.
 
 The gate's `FAULT` (a relay fault) of a `BARRIER` is sent as `result` `unconfirmed` with `refusal` null.
 
