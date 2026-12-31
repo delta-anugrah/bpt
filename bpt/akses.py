@@ -352,33 +352,35 @@ def _boleh_dt(doctype, user) -> bool:
 def kondisi(user=None, doctype=None) -> str:
 	"""permission_query_conditions for every DocType a feature reads: "" when allowed, "1=0" when every feature that
 	reads it is off. Paket Max's own DocPerms (a KUNCI role, never projected) would otherwise keep a switched-off Max
-	feature open. Never raises. The gate's staff events (`kejadian.AWALAN_PETUGAS`) only for who may open Pantau SPBE."""
+	feature open. Never raises. The gate's staff and device events only for who may see them (`_kode_tutup`)."""
 	if not _boleh_dt(doctype, user):
 		return "1=0"
-	if doctype == "Kejadian Gate SPBE" and not _lihat_petugas(user):
-		from bpt import kejadian
-
+	if doctype == "Kejadian Gate SPBE" and (tutup := _kode_tutup(user)):
 		kode = f"`tab{doctype}`.`code`"
-		return "(" + " and ".join(f"left({kode}, {len(k)}) != {frappe.db.escape(k)}" for k in kejadian.AWALAN_PETUGAS) + ")"
+		return "(" + " and ".join(f"left({kode}, {len(k)}) != {frappe.db.escape(k)}" for k in tutup) + ")"
 	return ""
 
 
-def _lihat_petugas(user) -> bool:
-	try:
-		return boleh("pantau_spbe", user)
-	except Exception:
-		return False
+def _kode_tutup(user) -> tuple[str, ...]:
+	"""The gate event codes, by prefix, `user` may not read: who used the tablet without `pantau_spbe`, the devices without
+	`data_kendaraan` (a Pemantau SPBE read them around an event, 2026-12-31). On error, both."""
+	from bpt import kejadian
+
+	def boleh_(fitur):
+		try:
+			return boleh(fitur, user)
+		except Exception:
+			return False
+
+	return (() if boleh_("pantau_spbe") else kejadian.AWALAN_PETUGAS) + (() if boleh_("data_kendaraan") else kejadian.AWALAN_ALAT)
 
 
 def boleh_doc(doc, ptype=None, user=None) -> bool:
 	"""has_permission for the same DocTypes, per record. True when allowed: Frappe's has_controller_permissions reads a
 	falsy answer (None too) as a refusal, so "let Frappe decide" is True here, not None. Never raises."""
 	dt = getattr(doc, "doctype", None)
-	if dt == "Kejadian Gate SPBE" and doc.get("code"):
-		from bpt import kejadian
-
-		if str(doc.code).startswith(kejadian.AWALAN_PETUGAS) and not _lihat_petugas(user):
-			return False
+	if dt == "Kejadian Gate SPBE" and doc.get("code") and str(doc.code).startswith(_kode_tutup(user)):
+		return False
 	return _boleh_dt(dt, user)
 
 

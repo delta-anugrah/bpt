@@ -42,6 +42,8 @@ DIKENAL = frozenset(
 PETUGAS = ("SIGN_IN", "SIGN_OUT", "STAFF_ACTION")
 # hidden by prefix, so a staff code of a newer gate is not shown before this list knows it (leak hunt 2026-12-31)
 AWALAN_PETUGAS = ("SIGN_", "STAFF_")
+# the devices' own rows: Kejadian Gate's to show (`data_kendaraan`), never a Pemantau SPBE's (Abel 2026-12-31)
+AWALAN_ALAT = ("DEVICE", "SYSTEM")
 PLAT = ("pola", r"[A-Z0-9 ]{1,15}")
 # PASSAGE's enumerated columns: (values, required)
 PILIHAN = {

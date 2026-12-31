@@ -1106,6 +1106,9 @@ def _uji(kini) -> None:
 	# ---- a Pemantau SPBE of A: our own answers for A, nothing of B by any door, nothing at all with its site taken away
 	lain = gate("20:00:00", spbe=B, plate="B 9 LAIN")
 	milik = frappe.get_all(kejadian.DT, {"spbe": A}, pluck="name", limit=1)[0]
+	dekat = gate("13:00:30", "TAG", {})  # beside the relay that dropped at 13.00
+	alat = frappe.get_all(kejadian.DT, {"spbe": A, "code": ("in", kejadian.AWALAN_ALAT)}, pluck="name")
+	assert {"DEVICE"} <= {x["code"] for x in kejadian.rinci(dekat)["sekitar"]}, "no device beside the event to hide"
 	kami, isi_kami = ringkasan(A, H), {b: daftar(b, A, H, per=100) for b in BAGIAN}
 	assert kami["tanda"] and kami["pc"] and isi_kami["alat"]["total"] and any(b["jenis"] == "alat" for b in isi_kami["waktu"]["baris"]), "nothing to hide"
 	pantau = "cek-pantau@contoh.invalid"
@@ -1128,6 +1131,10 @@ def _uji(kini) -> None:
 	assert ringkasan(B, H)["kartu"] == [] and all(asing(daftar(b, B, H)) == ([], 0) for b in BAGIAN), "another SPBE's day"
 	assert frappe.get_list(kejadian.DT, filters={"spbe": A, "code": "SIGN_IN"}), "a Pemantau SPBE reads who used the tablet"
 	assert kejadian.rinci(milik)["kejadian"] and not kejadian.rinci(lain)["kejadian"], "rinci"
+	sekitar = {x["code"] for x in kejadian.rinci(dekat)["sekitar"]}
+	assert not sekitar & set(kejadian.AWALAN_ALAT), f"devices around an event: {sekitar}"
+	assert not frappe.get_list(kejadian.DT, filters={"code": ("in", kejadian.AWALAN_ALAT)}), "devices in a list"
+	assert alat and not any(frappe.has_permission(kejadian.DT, "read", x) or kejadian.rinci(x)["kejadian"] for x in alat), "a device's own row"
 	try:
 		laporan_layar.susun("pantau_spbe", {"spbe": B, "tanggal": H})
 		raise AssertionError("another SPBE's report")
