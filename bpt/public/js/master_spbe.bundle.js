@@ -23,6 +23,14 @@ function pil(k) {
 	s.textContent = lbl(k);
 	return s;
 }
+// a crew's Face ID over the gates this user sees; a gate that has not reported is never drawn as "Belum ada"
+const WAJAH = { ada: ["Terdaftar", "positif"], belum: ["Belum ada", "kritis"], tanpa: ["Belum diketahui", "netral"] };
+function pilWajah(k) {
+	const [teks, warna] = WAJAH[k || "tanpa"];
+	const s = el("span", `fio-status ${warna}`, teks);
+	if (!k) s.title = "Gate belum mengirim status Face ID AMT ini";
+	return s;
+}
 // Select options reach Frappe's `.html()`: company names and plates are typed by people, so escape them
 const opsi = (daftar) => daftar.map(([value, label]) => ({ value, label: frappe.utils.escape_html(label) }));
 const kode = (daftar) => opsi(daftar.map((k) => [k, LABEL[k]]));
@@ -112,6 +120,7 @@ bpt.master.pasang = function (page, wrapper) {
 		<div class="fio-filter atas">
 			<label class="pilih-mor" style="display: none">MOR:<select class="form-control input-sm f-mor"></select></label>
 			<label class="cari">Cari:<input type="search" class="form-control input-sm f-cari" autocomplete="off"></label>
+			<label class="pilih-wajah" style="display: none">Face ID:<select class="form-control input-sm f-wajah"><option value="">Semua</option>${Object.entries(WAJAH).map(([k, [t]]) => `<option value="${k}">${t}</option>`).join("")}</select></label>
 			${pilihUrut()}
 		</div>
 		<div class="fio-galat galat"></div>
@@ -164,22 +173,24 @@ bpt.master.pasang = function (page, wrapper) {
 			cari: (b) => [b.nama, b.company_name, b.company_code],
 			teks: (b) => b.nama,
 			petunjuk: "Nama AMT atau perusahaan",
-			kolom: ["Nama", "Perusahaan", "Persetujuan", "Dibuat", "Status", ""],
-			sel: (b) => [dariTablet(dua(b.nama, lbl(b.role), "nomor fio-utama"), b), b.company_name, tanggal(b.consent_at), waktu(b.dibuat), pil(b.status)],
+			kolom: ["Nama", "Perusahaan", "Persetujuan", "Face ID", "Dibuat", "Status", ""],
+			sel: (b) => [dariTablet(dua(b.nama, lbl(b.role), "nomor fio-utama"), b), b.company_name, tanggal(b.consent_at), pilWajah(b.wajah), waktu(b.dibuat), pil(b.status)],
 			aksi: [{ nama: "Ubah", kelas: "ubah", tulis: true, jalan: (b) => formAwak(b) }],
 			tambah: () => formAwak(),
 		},
 	};
 
+	const saringWajah = () => (tab === "awak" ? isi.find(".f-wajah").val() : "");
 	const kosong = (m) => $('<div class="kosong fio-kosong"></div>').text(m);
 	function gambar() {
 		const t = TABEL[tab];
 		const semua = data[tab] || [];
 		// search in the browser over what `daftar` sent (the MOR's whole list); spaces ignored, so "B1234" finds "B 1234 XY"
 		const q = rapat(cari);
-		const saring = q ? semua.filter((b) => t.cari(b).some((v) => rapat(v).includes(q))) : semua;
+		const wajah = saringWajah();
+		const saring = semua.filter((b) => (!q || t.cari(b).some((v) => rapat(v).includes(q))) && (!wajah || (b.wajah || "tanpa") === wajah));
 		const baris = urutkan(saring, isi.find(".f-urut").val(), (b) => b.dibuat, t.teks);
-		isi.find(".fio-toolbar-judul").text(!data.mor ? t.judul : q ? `${t.judul} (${baris.length} dari ${semua.length})` : `${t.judul} (${semua.length})`);
+		isi.find(".fio-toolbar-judul").text(!data.mor ? t.judul : q || wajah ? `${t.judul} (${baris.length} dari ${semua.length})` : `${t.judul} (${semua.length})`);
 		const tombolKepala = isi.find(".fio-kepala .fio-aksi").empty();
 		if (data.bisa_ubah && data.mor)
 			$('<button class="fio-tombol utama tambah-data"></button>').text("Tambah Data").on("click", tambahData).appendTo(tombolKepala);
@@ -191,7 +202,7 @@ bpt.master.pasang = function (page, wrapper) {
 		hapus.mulai(data.bisa_hapus, tab);
 		if (!data.mor) return tempat.append(kosong("Tidak ada MOR yang bisa Anda lihat."));
 		if (!semua.length) return tempat.append(kosong(`Belum ada ${t.nama} di ${data.mor}.`));
-		if (!baris.length) return tempat.append(kosong(`Tidak ada ${t.nama} yang cocok dengan "${cari.trim()}".`));
+		if (!baris.length) return tempat.append(kosong(q ? `Tidak ada ${t.nama} yang cocok dengan "${cari.trim()}".` : `Tidak ada ${t.nama} dengan status Face ID ini.`));
 		const tabel = document.createElement("table");
 		tabel.className = "fio-tabel";
 		const kepala = tabel.createTHead().insertRow();
@@ -261,9 +272,9 @@ bpt.master.pasang = function (page, wrapper) {
 	isi.find(".f-mor").on("change", () => muat());
 	bpt.unduh.pasang(isi.find(".ms-unduh"), {
 		laporan: () => tab,
-		saringan: () => ({ mor: data.mor, cari: cari.trim() }),
+		saringan: () => ({ mor: data.mor, cari: cari.trim(), wajah: saringWajah() }),
 	});
-	isi.find(".f-urut").on("change", () => gambar());
+	isi.find(".f-urut, .f-wajah").on("change", () => gambar());
 	isi.find(".f-cari").on("input", (e) => {
 		cari = e.target.value;
 		gambar();
@@ -283,8 +294,12 @@ bpt.master.pasang = function (page, wrapper) {
 		// refresh or a pasted link keeps it in the URL
 		const t = frappe.route_options?.tab || new URLSearchParams(location.search).get("tab");
 		const baru = TABEL[t] ? t : "perusahaan";
-		if (baru !== tab) cari = ""; // another list: the old search would hide it
+		if (baru !== tab) {
+			cari = ""; // another list: the old search would hide it
+			isi.find(".f-wajah").val("");
+		}
 		tab = baru;
+		isi.find(".pilih-wajah").toggle(tab === "awak");
 		isi.find(".f-cari").val(cari).attr("placeholder", TABEL[tab].petunjuk);
 		if (new URLSearchParams(location.search).get("tab") !== tab)
 			history.replaceState(history.state, "", `${location.pathname}?tab=${tab}`);

@@ -585,6 +585,9 @@ def dokumen(s) -> dict:
 # ---------- Master SPBE and the vehicle register ----------
 
 
+WAJAH = {"ada": "Terdaftar", "belum": "Belum ada", "tanpa": "Belum diketahui"}  # as the page's Face ID column
+
+
 def _master(s, jenis: str) -> dict:
 	from bpt import master_spbe
 
@@ -597,9 +600,14 @@ def _master(s, jenis: str) -> dict:
 		(x for x in m[jenis] if any(rapat(cari) in rapat(x.get(k)) for k in kolom)),
 		key=lambda x: (str(x.get("company_name") or ""), str(x.get("plate_display") or x.get("nama") or "")),
 	)
+	wajah = _filter(s, "wajah") if jenis == "awak" else None
+	if wajah:
+		if wajah not in WAJAH:
+			raise ValueError("Filter Face ID tidak dikenal.")
+		m["pakai"] = [x for x in m["pakai"] if (x.wajah or "tanpa") == wajah]
 	if not m["pakai"]:
 		raise ValueError("Tidak ada data yang cocok dengan filter ini.")
-	m["cakupan"] = " · ".join(x for x in (m["mor"], f"Cari: {cari}" if cari else "") if x)
+	m["cakupan"] = " · ".join(x for x in (m["mor"], f"Cari: {cari}" if cari else "", f"Face ID: {WAJAH[wajah]}" if wajah else "") if x)
 	return m
 
 
@@ -668,22 +676,24 @@ def kendaraan(s) -> dict:
 def awak(s) -> dict:
 	m = _master(s, "awak")
 	d = m["pakai"]
-	hitung = lambda r: [len(r), _n(r, lambda x: x.role == "AMT"), _n(r, lambda x: x.role == "DRIVER"), _n(r, lambda x: x.status == "ACTIVE"), _n(r, lambda x: x.consent_at)]  # noqa: E731
-	kolom = [("AMT", "n"), ("Skid tank", "n"), ("Truk agen", "n"), ("Aktif", "n"), ("Sudah setuju", "n")]
+	hitung = lambda r: [len(r), _n(r, lambda x: x.role == "AMT"), _n(r, lambda x: x.role == "DRIVER"), _n(r, lambda x: x.status == "ACTIVE"), _n(r, lambda x: x.consent_at), _n(r, lambda x: x.wajah == "ada"), _n(r, lambda x: x.wajah == "belum")]  # noqa: E731
+	kolom = [("AMT", "n"), ("Skid tank", "n"), ("Truk agen", "n"), ("Aktif", "n"), ("Sudah setuju", "n"), ("Face ID terdaftar", "n"), ("Belum ada Face ID", "n")]
 	per, semua = _rekap(d, lambda x: x.company_name, hitung), hitung(d)
 	return {
 		"judul": f"Daftar AMT {m['mor']}", "cakupan": m["cakupan"], "ringkas": [
 			f"{len(d)} AMT dari {len(per)} perusahaan: {semua[1]} untuk skid tank dan {semua[2]} untuk truk agen. {semua[3]} aktif.",
 			f"{semua[4]} orang ({_p(semua[4], len(d))}) sudah tercatat memberi persetujuan data pribadi, {len(d) - semua[4]} belum.",
+			f"Face ID: {semua[5]} terdaftar, {semua[6]} belum ada" + (f", {len(d) - semua[5] - semua[6]} belum diketahui (gate belum mengirim statusnya)." if semua[5] + semua[6] < len(d) else "."),
 		],
 		"kpi": [
 			_kpi("AMT", len(d), f"{len(per)} perusahaan"), _kpi("Aktif", semua[3], _p(semua[3], len(d)), "baik"),
 			_kpi("Sudah setuju", semua[4], "persetujuan data pribadi"), _kpi("Belum setuju", len(d) - semua[4], "", "awas" if semua[4] < len(d) else ""),
+			_kpi("Belum ada Face ID", semua[6], "", "awas" if semua[6] else ""),
 		],
 		"bagian": [
 			_bagian("Rekap per perusahaan", [("Perusahaan", ""), *kolom], per, f"Grafik: paling banyak {GRAFIK} perusahaan teratas.", "batang", [1]),
-			_rinci("Daftar AMT", [("Nama", ""), ("Perusahaan", ""), ("Jenis", ""), ("Status", ""), ("Persetujuan", ""), ("Didaftarkan", ""), ("Asal data", "")],
-				[[x.nama, x.company_name, _label(x.role), _label(x.status), getdate(x.consent_at) if x.consent_at else "Belum", getdate(x.dibuat), "Tablet" if x.dari_tablet else "BPT Auto"] for x in d]),
+			_rinci("Daftar AMT", [("Nama", ""), ("Perusahaan", ""), ("Jenis", ""), ("Status", ""), ("Persetujuan", ""), ("Face ID", ""), ("Didaftarkan", ""), ("Asal data", "")],
+				[[x.nama, x.company_name, _label(x.role), _label(x.status), getdate(x.consent_at) if x.consent_at else "Belum", WAJAH[x.wajah or "tanpa"], getdate(x.dibuat), "Tablet" if x.dari_tablet else "BPT Auto"] for x in d]),
 		],
 		"catatan": [CATATAN_MASTER, "Laporan ini memuat data pribadi. Simpan dan bagikan seperlunya."],
 	}

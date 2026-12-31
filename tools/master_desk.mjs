@@ -126,6 +126,14 @@ async function mor3() {
     }).catch(e => String(e));
     check(/^\d\d-\d\d-\d{4} \d\d:\d\d$/.test(isi), `mor3: Dibuat on ${t}: ${isi}`);
   }
+  // Face ID (2026-12-31): a crew no gate reported on reads "Belum diketahui", and the filter keeps or drops it
+  await tab(page, 'awak');
+  const barisAwak = `.bpt-master tr:has(.nomor:text-is("${AWAK}"))`;
+  check(/Belum diketahui/.test(await page.textContent(barisAwak)), 'mor3: no Face ID status on the new crew');
+  await page.selectOption('.bpt-master .f-wajah', 'ada');
+  check(!(await page.$(barisAwak)), 'mor3: the Face ID filter "Terdaftar" keeps a crew without a status');
+  await page.selectOption('.bpt-master .f-wajah', '');
+  await page.waitForSelector(barisAwak, {timeout: 5000}).catch(() => fails.push('mor3: clearing the Face ID filter does not bring the crew back'));
   await page.screenshot({path: OUT + 'master_mor3_awak.jpg', type: 'jpeg', quality: 85});
   await wizard(page);
   check(!RAW.test(await teks(page)), `mor3: a raw code on the page: ${RAW.exec(await teks(page))}`);
