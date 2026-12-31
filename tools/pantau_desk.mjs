@@ -201,12 +201,22 @@ frappe.set_user("Administrator"); spbe.isi_uji("${UJI}", "MOR 3")`);
   for (const x of ['RFID', 'Kamera plat', 'Face ID', 'Dokumen', 'Palang']) check(rinci.includes(x), `the truck's dialog never says ${x}`);
   // passed green, no record red, not certain amber: in the dialog and in the table
   const warna = sel => p.$$eval(sel + ' .fio-status', x => x.map(e => [e.textContent, e.className.replace('fio-status', '').trim()]));
-  const HARUS = {'Lolos': 'positif', 'Tidak tercatat': 'negatif', 'Belum pasti': 'kritis', 'Lewat proses': 'positif', 'Tanpa proses': 'negatif'};
+  const HARUS = {'Lolos': 'positif', 'Tidak tercatat': 'negatif', 'Belum pasti': 'kritis', 'Lewat proses': 'positif', 'Tanpa proses': 'negatif', 'Tag tidak terdaftar': 'negatif', 'Terbaca dari rekaman': 'info', 'Tidak dicek': 'netral', 'Tidak pasti': 'kritis'};
   const terlihat = [...await warna('.modal.show .fio-pasang'), ...await warna(AKTIF + ' .fio-tabel')];
   for (const [t, w] of terlihat) if (HARUS[t]) sama(w, HARUS[t], `the colour of ${t}`);
   check(['Lolos', 'Tidak tercatat', 'Lewat proses'].every(t => terlihat.some(x => x[0] === t)), 'colours not all seen');
   await p.waitForTimeout(500);
   await p.screenshot({path: `${OUT}/pantau-truk.png`});
+  // a truck whose process never began: an unregistered tag is no pass, the plate read later says so, with the reason
+  const lain = await buka('Administrator', alamat(kemarin, 'periksa')); await siap(lain);
+  await lain.selectOption(AKTIF + ' [data-saring="hasil"]', 'rekaman'); await siap(lain);
+  const baru = await lain.$$eval(AKTIF + ' .fio-tabel .fio-status', x => x.map(e => [e.textContent, e.className.replace('fio-status', '').trim()]));
+  for (const t of ['Tag tidak terdaftar', 'Terbaca dari rekaman', 'Tidak dicek', 'Tidak pasti', 'Belum pasti']) check(baru.some(x => x[0] === t && x[1] === HARUS[t]), `the table never shows ${t} in its colour`);
+  await lain.screenshot({path: `${OUT}/pantau-rekaman.png`});
+  await lain.locator(AKTIF + ' .kj-buka').first().click(); await lain.waitForSelector('.modal.show .fio-pasang'); await lain.waitForTimeout(500);
+  check((await lain.innerText('.modal.show')).includes('Belum pasti: terlalu dekat dengan truk sebelumnya'), 'the dialog never says why it is not certain');
+  await lain.screenshot({path: `${OUT}/pantau-rekaman-rinci.png`});
+  await tutup(lain, 'a truck without a process');
   await p.click('.modal.show .fio-tombol:has-text("Lihat kejadian gate")');
   await p.waitForSelector('.modal.show h4:has-text("Kejadian di sekitarnya")');
   await p.waitForTimeout(500);

@@ -59,7 +59,8 @@ Garis waktu | Pemeriksaan | Tanpa proses | Data dibuat | Pemakaian | Alat
    with its photos (`kejadian.rinci` for a gate event).
 2. **Pemeriksaan**: one row per truck: time, way, plate, company, driver, then RFID, Plat, Face ID, Dokumen, Palang.
    Each cell is one of: Lolos, Gagal, Diizinkan petugas (with name and reason), Tidak tercatat; Palang also "Dibuka petugas" and "Bukan dari aplikasi". "Dilewati" is shown
-   only where a source says so; a missing row is "Tidak tercatat", never "Dilewati".
+   only where a source says so; a missing row is "Tidak tercatat", never "Dilewati". Since 2026-12-31 also "Tag tidak terdaftar", "Terbaca dari rekaman",
+   "Tidak dicek" (the exit asks for the tag only) and "Tidak pasti".
 3. **Tanpa proses**: `kejadian.lewat` with `process=NO`: time, way, plate or "Plat tidak terbaca", opened by (Remote,
    Tombol tablet, Palang Darurat, Tidak diketahui), CCTV and plate photo.
 4. **Data dibuat**: kind, name, made or changed, by whom, where (Cloud, Tablet, Import Excel, Simulasi mySAP), time.

@@ -82,7 +82,7 @@ KOLOM_BARIS = (
 ALAT = {"edge": "Aplikasi gate", "io": "Alat palang dan loop", "anpr": "Kamera plat"}
 # the screen's words, sent to the page as `label` and used by the Excel/PDF: the only copy
 SEBAB = {
-	"EDGE_GAP": "aplikasi gate sedang mati",
+	"EDGE_GAP": "catatan gate sempat terputus",  # the edge was away, or the loop could not be read
 	"TURNED_BACK": "mungkin putar balik",
 	"CLOSE_BEHIND": "terlalu dekat dengan truk sebelumnya",
 	"PLATE_DIFFERS": "plat beda dengan data proses",
@@ -130,7 +130,7 @@ LABEL = {
 	},
 	"result": {"ok": "", "unconfirmed": "palang tidak menjawab", "refused": "ditolak alat"},
 	"what": {
-		"EDGE_GAP": "aplikasi gate mati",
+		"EDGE_GAP": "pencatatan gate berhenti",
 		"EVENTS_DROPPED": "catatan lama terbuang",
 		"RECORDING_MISSING": "rekaman kamera hilang",
 	},
@@ -884,7 +884,8 @@ def isi_uji(kode: str, mor: str = "MOR 3", baru: int = 0) -> dict:
 			("UNKNOWN", "UNKNOWN", "CLOSE_BEHIND"), ("NO", "UNKNOWN", None), ("YES", "PASS", None),
 		)[i % 7]  # fmt: skip
 		return catat("PASSAGE", at, at + timedelta(seconds=15), direction=("IN", "OUT", "IN", "OUT", None)[i % 5],
-			process=proses_, opened_by=buka, reason=sebab, plate=plate, **data)  # fmt: skip
+			process=proses_, opened_by=buka, reason=sebab, plate=plate,
+			**({"seen_by": ["loop", "camera", "tag"], "plate_by": "camera"} if proses_ == "UNKNOWN" else {}), **data)  # fmt: skip
 
 	def simpan():
 		tolak = [h for h in proses(jaga, kejadian) if h["hasil"] != "baru"]

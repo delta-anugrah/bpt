@@ -483,7 +483,7 @@ def pantau_spbe(s) -> dict:
 			_rinci("Kendaraan", [
 				("Jam", ""), ("Arah", ""), ("Plat", ""), ("Perusahaan", ""), ("AMT", ""), ("RFID", ""), ("Kamera plat", ""), ("Face ID", ""), ("Dokumen", ""),
 				("Palang", ""), ("Proses", ""), ("Catatan", ""),
-			], [[jam(r["at"]), r["arah"], r["plat"] or "Tidak terbaca", r["perusahaan"], r["amt"], *(sel(r[c]) for c in pantau.CEK), r["proses"], r["catatan"]] for r in urut("periksa")], d["catatan"]["periksa"]),
+			], [[jam(r["at"]), r["arah"], r["plat"] or "Tidak terbaca", r["perusahaan"], r["amt"], *(sel(r[c]) for c in pantau.CEK), r["proses"] + (f": {r['sebab']}" if r["sebab"] else ""), r["catatan"]] for r in urut("periksa")], d["catatan"]["periksa"]),
 			_rinci("Tanpa proses", [("Jam", ""), ("Plat", ""), ("Perusahaan", ""), ("Truk terdaftar", ""), ("Arah", ""), ("Cara palang dibuka", "")],
 				[[jam(r["at"]), r["plat"] or "Tidak terbaca", r["perusahaan"], "Ya" if r["terdaftar"] else "Tidak", r["arah"], r["cara"]] for r in urut("tanpa")], d["catatan"]["tanpa"]),
 			_rinci("Data", [("Jam", ""), ("Jenis", ""), ("Nama atau nomor", ""), ("Aksi", ""), ("Oleh", ""), ("Dari", "")],

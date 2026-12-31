@@ -441,6 +441,10 @@ on the diff.
   `pantau._untuk` takes them out for anyone but Administrator and a System Manager (Abel 2026-12-31), and `akses._kode_tutup` keeps the
   DEVICE and SYSTEM rows of Kejadian Gate SPBE (`kejadian.AWALAN_ALAT`) from who lacks `data_kendaraan` (list, form, `rinci`'s events around); the cards keep "tidak terpantau",
   and a barrier command the relay did not answer stays in the timeline ("Perintah palang: palang tidak menjawab"): it is what happened at the gate.
+  Tab Kendaraan's words (Abel 2026-12-31, `pantau._sel`, `_dari_lewat`): a tag of no registered truck is "Tag tidak terdaftar", never Lolos; a plate the
+  PC read from its recording is "Terbaca dari rekaman" with who read it (the PC, or the AI again); at the exit only the tag is asked, so a
+  plate, face or document cell with nothing recorded is "Tidak dicek", and the visit's flags (`penanda`, the entry's) are not repeated there
+  except `QTY_MISMATCH`; "Belum pasti" carries its reason.
   The tablet's staff events (`kejadian.PETUGAS`: `SIGN_IN`, `SIGN_OUT`, `STAFF_ACTION`, with a staff's code and name) are rows of
   Kejadian Gate SPBE, which an SPBE's owner and operator, a MOR and Pertamina read: `akses.kondisi`/`boleh_doc` hide those codes, by prefix
   (`AWALAN_PETUGAS`: every staff code starts with `SIGN_` or `STAFF_`, so a newer gate's is hidden before this cloud knows it),

@@ -10,7 +10,7 @@ frappe.provide("bpt.pantau");
 const TAB = { waktu: "Semua", periksa: "Kendaraan", tanpa: "Tanpa proses", data: "Data", pakai: "Login", alat: "Alat" };
 const SEGAR = 60000; // ms between two refreshes of today while the page is on screen
 const BASI = "stale"; // an answer to a question no longer asked
-const WARNA = { lolos: "positif", gagal: "negatif", izin: "kritis", lewati: "info", kosong: "negatif" }; // no record is red (Abel 2026-12-31)
+const WARNA = { lolos: "positif", gagal: "negatif", izin: "kritis", lewati: "info", rekaman: "info", ragu: "kritis", tidak: "netral", kosong: "negatif" }; // no record is red (Abel 2026-12-31)
 const WARNA_PROSES = { "Lewat proses": "positif", "Tanpa proses": "negatif", "Belum pasti": "kritis" };
 const WARNA_ALAT = { putus: "negatif", pulih: "kritis", aman: "positif", belum: "netral" };
 const NADA = { buruk: "negatif", awas: "kritis", baik: "positif", info: "info" };
@@ -46,7 +46,7 @@ const KOLOM = {
 	periksa: [
 		pukulBuka, { judul: "Arah", kunci: "arah", sel: (b) => isiAtau(["Masuk", "Keluar"].includes(b.arah) ? b.arah : "") }, { ...plat, sel: (b) => plat.sel(b) + kecil(b.perusahaan) }, // the crew is in the dialog
 		cek("RFID", "rfid"), cek("Kamera plat", "plat_"), cek("Face ID", "wajah"), cek("Dokumen", "dokumen"), cek("Palang", "palang"),
-		{ judul: "Catatan", sel: (b) => `<span class="kj-ket">${[b.proses && b.proses !== "Lewat proses" && status(b.proses, WARNA_PROSES[b.proses]), b.catatan && esc(b.catatan)].filter(Boolean).join("; ") || bpt.warna.kosong()}</span>` },
+		{ judul: "Catatan", sel: (b) => `<span class="kj-ket">${[b.proses && b.proses !== "Lewat proses" && status(b.proses, WARNA_PROSES[b.proses]) + kecil(b.sebab), b.catatan && esc(b.catatan)].filter(Boolean).join("; ") || bpt.warna.kosong()}</span>` },
 	],
 	tanpa: [
 		mini, pukulBuka, plat, { judul: "Perusahaan", kunci: "perusahaan", sel: (b) => isiAtau(b.perusahaan || (b.plat && !b.terdaftar ? "Kendaraan lain" : "")) },
@@ -260,7 +260,7 @@ bpt.pantau.pasang = function (page, wrapper) {
 		if (gambar.length) $('<div class="kj-foto"></div>').append(gambar.map((a) => $("<figure></figure>").append(a))).appendTo(kotak);
 		const satu = (c) => $(status([c.t, c.ket].filter(Boolean).join(": "), WARNA[c.s]))[0];
 		kotak.append(pasangan(b.rfid ? [
-			["Waktu", waktu(b.at)], ["Arah", b.arah], ["Perusahaan", b.perusahaan], ["AMT", b.amt], ["Proses", b.proses && $(status(b.proses, WARNA_PROSES[b.proses]))[0]],
+			["Waktu", waktu(b.at)], ["Arah", b.arah], ["Perusahaan", b.perusahaan], ["AMT", b.amt], ["Proses", b.proses && $(status([b.proses, b.sebab].filter(Boolean).join(": "), WARNA_PROSES[b.proses]))[0]],
 			...(b.catatan ? [["Catatan", b.catatan]] : []),
 		] : [["Waktu", waktu(b.at)], ["Kejadian", b.teks], ["Oleh", b.oleh]]));
 		if (b.rfid)
