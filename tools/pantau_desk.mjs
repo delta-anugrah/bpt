@@ -199,6 +199,12 @@ frappe.set_user("Administrator"); spbe.isi_uji("${UJI}", "MOR 3")`);
   await p.waitForSelector('.modal.show .fio-pasang');
   const rinci = await p.innerText('.modal.show');
   for (const x of ['RFID', 'Plat dibaca', 'Face ID', 'Dokumen', 'Palang']) check(rinci.includes(x), `the truck's dialog never says ${x}`);
+  // passed green, no record red, not certain amber: in the dialog and in the table
+  const warna = sel => p.$$eval(sel + ' .fio-status', x => x.map(e => [e.textContent, e.className.replace('fio-status', '').trim()]));
+  const HARUS = {'Lolos': 'positif', 'Tidak tercatat': 'negatif', 'Belum pasti': 'kritis', 'Lewat proses': 'positif', 'Tanpa proses': 'negatif'};
+  const terlihat = [...await warna('.modal.show .fio-pasang'), ...await warna(AKTIF + ' .fio-tabel')];
+  for (const [t, w] of terlihat) if (HARUS[t]) sama(w, HARUS[t], `the colour of ${t}`);
+  check(['Lolos', 'Tidak tercatat', 'Lewat proses'].every(t => terlihat.some(x => x[0] === t)), 'colours not all seen');
   await p.waitForTimeout(500);
   await p.screenshot({path: `${OUT}/pantau-truk.png`});
   await p.click('.modal.show .fio-tombol:has-text("Lihat kejadian gate")');

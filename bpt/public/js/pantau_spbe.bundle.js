@@ -10,7 +10,8 @@ frappe.provide("bpt.pantau");
 const TAB = { waktu: "Garis waktu", periksa: "Pemeriksaan", tanpa: "Tanpa proses", data: "Data dibuat", pakai: "Pemakaian", alat: "Alat" };
 const SEGAR = 60000; // ms between two refreshes of today while the page is on screen
 const BASI = "stale"; // an answer to a question no longer asked
-const WARNA = { lolos: "positif", gagal: "negatif", izin: "kritis", lewati: "info", kosong: "netral" };
+const WARNA = { lolos: "positif", gagal: "negatif", izin: "kritis", lewati: "info", kosong: "negatif" }; // no record is red (Abel 2026-12-31)
+const WARNA_PROSES = { "Lewat proses": "positif", "Tanpa proses": "negatif", "Belum pasti": "kritis" };
 const WARNA_ALAT = { putus: "negatif", pulih: "kritis", aman: "positif", belum: "netral" };
 const NADA = { buruk: "negatif", awas: "kritis", baik: "positif", info: "info" };
 const esc = (s) => frappe.utils.escape_html(String(s ?? ""));
@@ -19,6 +20,7 @@ const jam = (s) => (s ? s.slice(11, 19).replaceAll(":", ".") : "");
 const waktu = (s) => (s ? frappe.datetime.str_to_user(s) : "");
 const hariIni = () => frappe.datetime.system_datetime().slice(0, 10);
 const tanggalSah = (s) => /^20\d\d-\d\d-\d\d$/.test(s || "") && moment(s, "YYYY-MM-DD", true).isValid();
+const status = (teks, warna) => `<span class="fio-status ${warna || "netral"}">${esc(teks)}</span>`;
 const isiAtau = (s) => (s === null || s === undefined || s === "" ? bpt.warna.kosong() : esc(s));
 const kecil = (s) => (s ? `<span class="fio-kecil">${esc(s)}</span>` : "");
 const baca = (method, args) =>
@@ -31,7 +33,7 @@ const mini = { judul: "Foto", sel: (b) => {
 } };
 const polos = (judul, kunci) => ({ judul, kunci, sel: (b) => isiAtau(b[kunci]) });
 const bilang = (judul, kunci) => ({ judul, kunci, angka: true, sel: (b) => (b[kunci] === null ? bpt.warna.kosong() : angka(b[kunci])) });
-const cek = (judul, kunci) => ({ judul, kunci, sel: (b) => `<span class="fio-status ${WARNA[b[kunci].s]}">${esc(b[kunci].t)}</span>${kecil(b[kunci].ket)}` });
+const cek = (judul, kunci) => ({ judul, kunci, sel: (b) => status(b[kunci].t, WARNA[b[kunci].s]) + kecil(b[kunci].ket) });
 const pukul = (kunci = "at", judul = "Jam") => ({ judul, kunci, sel: (b) => (b[kunci] ? esc(jam(b[kunci])) : bpt.warna.kosong()) });
 const pukulBuka = { judul: "Jam", kunci: "at", sel: (b) => buka(b, jam(b.at)) };
 const plat = { judul: "Plat", kunci: "plat", sel: (b) => (b.plat ? `<span class="fio-utama">${esc(b.plat)}</span>` : '<span class="text-muted">Tidak terbaca</span>') };
@@ -45,7 +47,7 @@ const KOLOM = {
 	periksa: [
 		pukulBuka, polos("Arah", "arah"), plat, polos("Perusahaan", "perusahaan"), polos("AMT", "amt"),
 		cek("RFID", "rfid"), cek("Plat dibaca", "plat_"), cek("Face ID", "wajah"), cek("Dokumen", "dokumen"), cek("Palang", "palang"),
-		{ judul: "Catatan", sel: (b) => `<span class="kj-ket">${[b.proses !== "Lewat proses" && b.proses, b.catatan].filter(Boolean).map(esc).join("; ") || bpt.warna.kosong()}</span>` },
+		{ judul: "Catatan", sel: (b) => `<span class="kj-ket">${[b.proses && b.proses !== "Lewat proses" && status(b.proses, WARNA_PROSES[b.proses]), b.catatan && esc(b.catatan)].filter(Boolean).join("; ") || bpt.warna.kosong()}</span>` },
 	],
 	tanpa: [
 		mini, pukulBuka, plat, { judul: "Perusahaan", kunci: "perusahaan", sel: (b) => isiAtau(b.perusahaan || (b.plat && !b.terdaftar ? "Kendaraan lain" : "")) },
@@ -257,9 +259,9 @@ bpt.pantau.pasang = function (page, wrapper) {
 		});
 		const gambar = (b.foto || []).map((u) => foto(u, "Foto gate")).filter(Boolean);
 		if (gambar.length) $('<div class="kj-foto"></div>').append(gambar.map((a) => $("<figure></figure>").append(a))).appendTo(kotak);
-		const satu = (c) => c && [c.t, c.ket].filter(Boolean).join(": ");
+		const satu = (c) => $(status([c.t, c.ket].filter(Boolean).join(": "), WARNA[c.s]))[0];
 		kotak.append(pasangan(b.rfid ? [
-			["Waktu", waktu(b.at)], ["Arah", b.arah], ["Plat", b.plat || "Tidak terbaca"], ["Perusahaan", b.perusahaan], ["AMT", b.amt], ["Proses", b.proses],
+			["Waktu", waktu(b.at)], ["Arah", b.arah], ["Plat", b.plat || "Tidak terbaca"], ["Perusahaan", b.perusahaan], ["AMT", b.amt], ["Proses", b.proses && $(status(b.proses, WARNA_PROSES[b.proses]))[0]],
 			["RFID", satu(b.rfid)], ["Plat dibaca", satu(b.plat_)], ["Face ID", satu(b.wajah)], ["Dokumen", satu(b.dokumen)], ["Palang", satu(b.palang)], ["Catatan", b.catatan],
 		] : [["Waktu", waktu(b.at)], ["Kejadian", b.teks], ["Oleh", b.oleh]]));
 		if (b.kejadian)

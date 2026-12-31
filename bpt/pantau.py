@@ -1123,7 +1123,7 @@ def _uji(kini) -> None:
 	assert all(daftar(b, A, H, per=100) == isi_kami[b] for b in BAGIAN if b not in ("alat", "waktu")), "a Pemantau SPBE's rows are not ours"
 	lap = laporan_layar.susun("pantau_spbe", {"spbe": A, "tanggal": H})
 	assert [b["judul"] for b in lap["bagian"]] == ["Pemeriksaan", "Tanpa proses", "Data dibuat", "Pemakaian", "Garis waktu"], lap["bagian"]
-	assert not lap["ringkas"] and "Alat" not in json.dumps([lap["kpi"], lap["bagian"][-1]], default=str), "devices in its report"
+	assert not lap["poin"] and "Alat" not in json.dumps([lap["kpi"], lap["bagian"][-1]], default=str), "devices in its report"
 	assert len(laporan.xlsx(lap)) > 1000 and laporan.pdf(lap)[:5] == b"%PDF-"
 	assert ringkasan(B, H)["kartu"] == [] and all(asing(daftar(b, B, H)) == ([], 0) for b in BAGIAN), "another SPBE's day"
 	assert frappe.get_list(kejadian.DT, filters={"spbe": A, "code": "SIGN_IN"}), "a Pemantau SPBE reads who used the tablet"
