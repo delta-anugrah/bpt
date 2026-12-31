@@ -6,7 +6,8 @@ Pemantau SPBE on the SPBEs picked for it.
 
 No data is never shown as zero: a figure whose source is missing is None with the reason in `ket`. A check is a truck's
 only by its visit, its attempt, or its lane, time and plate together; otherwise it is "Tidak tercatat", never guessed.
-Never sent: what was typed in a failed sign-in, IP addresses, a tag's EPC, `baris_excel`, face scores."""
+Never sent: what was typed in a failed sign-in, IP addresses, a tag's EPC, `baris_excel`, face scores. The flags and the
+devices (card, tab, PC, their timeline rows) are our team's only (`_untuk`, Abel 2026-12-31)."""
 
 import json
 from bisect import bisect_left
@@ -17,6 +18,7 @@ import frappe
 from frappe.utils import cint, get_datetime, getdate, now_datetime
 
 from bpt import akses, cctv, ingatan, kejadian, peran, perangkat
+from bpt.replikasi.akun import peran_user
 
 BATAS = 120  # calls per user per minute, both methods together
 SERING = "Terlalu sering memuat. Coba lagi sebentar lagi."
@@ -111,6 +113,17 @@ def _jaga() -> list:
 	return frappe.get_list("SPBE", fields=["name", "nama_spbe", "mor"], order_by="name asc", limit_page_length=0)
 
 
+def _untuk(d: dict) -> dict:
+	"""`_hari`'s answer for the asker: whole for Administrator and a System Manager by its own Has Role rows; anyone else gets
+	no flags and nothing of the devices. The figures keep their "tidak terpantau" note, or a gap would read as a quiet gate."""
+	user = frappe.session.user
+	if user == "Administrator" or "System Manager" in peran_user(user):
+		return d
+	bagian = {k: v for k, v in d["bagian"].items() if k != "alat"}
+	bagian["waktu"] = [b for b in bagian["waktu"] if b["jenis"] != "alat"]
+	return {**d, "kartu": [k for k in d["kartu"] if k["kunci"] != "alat"], "tanda": [], "pc": [], "bagian": bagian}
+
+
 def _tanggal(v):
 	"""The day asked; today without one, and for a day still to come."""
 	try:
@@ -135,7 +148,7 @@ def ringkasan(spbe: str | None = None, tanggal: str | None = None) -> dict:
 	daftar_, hari = _jaga(), _tanggal(tanggal)
 	pilih = _pilih(daftar_, spbe)
 	kosong = {"kartu": [], "tanda": [], "pc": [], "gate": None}
-	d = _baca_hari(pilih, hari) if pilih else kosong
+	d = _untuk(_baca_hari(pilih, hari)) if pilih else kosong
 	return {"spbe": daftar_, "pilih": pilih, "tanggal": str(hari), **{k: d[k] for k in kosong}}
 
 
@@ -157,7 +170,9 @@ def daftar(
 	hasil = {"baris": [], "total": 0, "opsi": {}, "catatan": "", "boleh_foto": False}
 	if not pilih or bagian not in BAGIAN:
 		return hasil
-	d = _baca_hari(pilih, hari)
+	d = _untuk(_baca_hari(pilih, hari))
+	if bagian not in d["bagian"]:
+		return hasil
 	semua = d["bagian"][bagian]
 	try:
 		pilihan = json.loads(saring) if isinstance(saring, str) and saring and len(saring) < 1000 else {}
@@ -1091,7 +1106,8 @@ def _uji(kini) -> None:
 	# ---- a Pemantau SPBE of A: our own answers for A, nothing of B by any door, nothing at all with its site taken away
 	lain = gate("20:00:00", spbe=B, plate="B 9 LAIN")
 	milik = frappe.get_all(kejadian.DT, {"spbe": A}, pluck="name", limit=1)[0]
-	harap = json.dumps([ringkasan(A, H), *(daftar(b, A, H, per=100) for b in BAGIAN)], default=str)
+	kami, isi_kami = ringkasan(A, H), {b: daftar(b, A, H, per=100) for b in BAGIAN}
+	assert kami["tanda"] and kami["pc"] and isi_kami["alat"]["total"] and any(b["jenis"] == "alat" for b in isi_kami["waktu"]["baris"]), "nothing to hide"
 	pantau = "cek-pantau@contoh.invalid"
 	assert not frappe.db.exists("User", pantau), f"{pantau} exists: delete the leftover test user"
 	frappe.get_doc({"doctype": "User", "email": pantau, "first_name": "Cek Pantau", "send_welcome_email": 0, "roles": [{"role": peran.PEMANTAU_SPBE}]}).insert()
@@ -1100,12 +1116,18 @@ def _uji(kini) -> None:
 	akses.lupa()
 	d = ringkasan(None, H)
 	assert [s.name for s in d["spbe"]] == [A] and d["pilih"] == A, d["spbe"]
-	d["spbe"] = json.loads(harap)[0]["spbe"]
-	assert json.dumps([d, *(daftar(b, A, H, per=100) for b in BAGIAN)], default=str) == harap, "a Pemantau SPBE's day is not ours"
+	assert d["tanda"] == d["pc"] == [] and d["kartu"] == [k for k in kami["kartu"] if k["kunci"] != "alat"], "its cards, no flags, no devices"
+	assert asing(daftar("alat", A, H)) == ([], 0), "the devices' tab"
+	w = daftar("waktu", A, H, per=100)
+	assert w["baris"] == [b for b in isi_kami["waktu"]["baris"] if b["jenis"] != "alat"] and "alat" not in dict(w["opsi"]["jenis"]), "its timeline"
+	assert all(daftar(b, A, H, per=100) == isi_kami[b] for b in BAGIAN if b not in ("alat", "waktu")), "a Pemantau SPBE's rows are not ours"
+	lap = laporan_layar.susun("pantau_spbe", {"spbe": A, "tanggal": H})
+	assert [b["judul"] for b in lap["bagian"]] == ["Pemeriksaan", "Tanpa proses", "Data dibuat", "Pemakaian", "Garis waktu"], lap["bagian"]
+	assert not lap["ringkas"] and "Alat" not in json.dumps([lap["kpi"], lap["bagian"][-1]], default=str), "devices in its report"
+	assert len(laporan.xlsx(lap)) > 1000 and laporan.pdf(lap)[:5] == b"%PDF-"
 	assert ringkasan(B, H)["kartu"] == [] and all(asing(daftar(b, B, H)) == ([], 0) for b in BAGIAN), "another SPBE's day"
 	assert frappe.get_list(kejadian.DT, filters={"spbe": A, "code": "SIGN_IN"}), "a Pemantau SPBE reads who used the tablet"
 	assert kejadian.rinci(milik)["kejadian"] and not kejadian.rinci(lain)["kejadian"], "rinci"
-	assert laporan_layar.susun("pantau_spbe", {"spbe": A, "tanggal": H})
 	try:
 		laporan_layar.susun("pantau_spbe", {"spbe": B, "tanggal": H})
 		raise AssertionError("another SPBE's report")

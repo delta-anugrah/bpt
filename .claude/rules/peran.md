@@ -437,6 +437,8 @@ on the diff.
   shape (the report refuses with "Pilih SPBE dulu."); photos are sent only when `cctv.boleh_lihat(spbe)` says yes. The rows are then read with `get_all` for that one SPBE, so the list in `_jaga` is the scope.
   Never sent: what was typed in a failed sign-in (people type passwords there; only counted, for accounts of the site), IP
   addresses, a tag's EPC, `baris_excel`, face scores. The cache is read after the guard.
+  The flags and the devices (card Alat putus, tab Alat, the PC, their timeline rows, the report's summary and section) are ours only:
+  `pantau._untuk` takes them out for anyone but Administrator and a System Manager (Abel 2026-12-31); the cards keep "tidak terpantau".
   The tablet's staff events (`kejadian.PETUGAS`: `SIGN_IN`, `SIGN_OUT`, `STAFF_ACTION`, with a staff's code and name) are rows of
   Kejadian Gate SPBE, which an SPBE's owner and operator, a MOR and Pertamina read: `akses.kondisi`/`boleh_doc` hide those codes, by prefix
   (`AWALAN_PETUGAS`: every staff code starts with `SIGN_` or `STAFF_`, so a newer gate's is hidden before this cloud knows it),

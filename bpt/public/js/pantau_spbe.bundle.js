@@ -74,9 +74,11 @@ const NIHIL = {
 };
 
 bpt.pantau.pasang = function (page, wrapper) {
+	const tim = frappe.user.has_role("System Manager"); // the devices are our team's only (pantau._untuk)
+	if (!tim) delete TAB.alat;
 	const isi = $(`<div class="bpt-pantau bpt-kejadian fio-halaman">
 		<div class="fio-kepala"><div><h2 class="fio-judul">Pantau SPBE</h2>
-			<div class="fio-subjudul">Kegiatan satu SPBE dalam satu hari: siapa memakai aplikasi, truk yang lewat, dan alat yang putus.</div></div>
+			<div class="fio-subjudul">Kegiatan satu SPBE dalam satu hari: ${tim ? "siapa memakai aplikasi, truk yang lewat, dan alat yang putus" : "siapa memakai aplikasi, truk yang lewat, dan data yang dibuat"}.</div></div>
 			<div class="fio-aksi"><span class="fio-status info pt-langsung">Langsung</span></div></div>
 		<div class="fio-filter kj-saring">
 			<label class="kj-label-spbe">SPBE<select class="form-control input-sm pt-spbe"></select></label>

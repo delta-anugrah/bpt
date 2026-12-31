@@ -132,8 +132,8 @@ export default [
 		group: "SPBE",
 		when: (c) => c.page("pantau-spbe"),
 		title: "Pantau SPBE seharian",
-		about: "Lihat kegiatan satu SPBE dalam satu hari: truk, pemeriksaan, data baru, dan alat yang putus.",
-		done: "Mulai dari <b>tanda kuning atau merah</b> di atas. Tekan tandanya untuk langsung melihat barisnya.",
+		about: "Lihat kegiatan satu SPBE dalam satu hari: truk, pemeriksaan, dan data baru.",
+		done: "Mulai dari kartu <b>Tanpa proses</b>. Tekan kartunya untuk langsung melihat barisnya.",
 		steps: (c) => [
 			{
 				id: "buka", route: ["pantau-spbe"], target: ".bpt-pantau .fio-kepala",
