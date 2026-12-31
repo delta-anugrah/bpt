@@ -95,14 +95,14 @@ PERAN_SALINAN = (peran.PERTAMINA, peran.PERTAMINA_MOR, ADMIN)
 # refuses them like an owner and nobody signs in with a password. An SPBE's owner and operator (Jesse 2026-10-30)
 # are owners' accounts like a BPT's (peran.TERCAKUP)
 PERAN_PC = (akun_pc.PERAN, "Gate SPBE")
-PERAN_CLOUD = (*peran.TERCAKUP, peran.MAX, *PERAN_PC)
+PERAN_CLOUD = (*peran.TERCAKUP, peran.PEMANTAU_SPBE, peran.MAX, *PERAN_PC)
 SYSMAN = "System Manager"
 SEMUA = "All"  # the automatic role of every user, Website Users too: its flag turns 2FA on for everyone
 # the roles whose 2FA flag `pastikan` turns on, per mode: the copy's people and the cloud's (All covers every
 # user, the named ones keep it on if someone clears All's flag by hand)
 PERLU_2FA: dict[str, tuple[str, ...]] = {
 	"salinan": (*PERAN_SALINAN, SYSMAN, SEMUA),
-	"sumber": (*peran.TERCAKUP, peran.MAX, SYSMAN, SEMUA),
+	"sumber": (*peran.TERCAKUP, peran.PEMANTAU_SPBE, peran.MAX, SYSMAN, SEMUA),
 }
 # the name the OTP app shows next to the code: one per server, so a phone holding both accounts tells them
 # apart
@@ -198,7 +198,7 @@ def terlarang(roles) -> set[str]:
 def _tanpa_login(roles: set) -> set[str]:
 	"""The cloud's refused roles by Setelan Akses `login` (Abel 2026-11-24), judged per side: Pertamina's three
 	(`PERAN_SALINAN`) are refused unless one of them the user holds has `login` on (an Admin Pertamina also holds
-	Pertamina), the owners and operators (`peran.TERCAKUP`) likewise. One side's switch never lets the other side's
+	Pertamina), the owners and operators (`peran.TERCAKUP`) and a Pemantau SPBE likewise. One side's switch never lets the other side's
 	roles in. At `akses.BAWAAN` (on-prem pending) every side is let in; at `BAWAAN_ONPREM` Pertamina's three are refused
 	(the rule from before Setelan Akses). On a cloud with a copy connected (`akses.ada_salinan`) Pertamina's three are
 	refused whatever the switch says (leak hunt RISK 1: switches stored before the copy came would keep them signing in;
@@ -209,7 +209,7 @@ def _tanpa_login(roles: set) -> set[str]:
 	hasil = set()
 	if mode() == "sumber" and akses.ada_salinan():
 		hasil |= roles & set(PERAN_SALINAN)
-	for sisi in (PERAN_SALINAN, peran.TERCAKUP):
+	for sisi in (PERAN_SALINAN, peran.TERCAKUP, (peran.PEMANTAU_SPBE,)):
 		ada = roles & set(sisi)
 		if ada and not any(akses.peran_boleh(r, "login") for r in ada):
 			hasil |= ada
@@ -1714,6 +1714,19 @@ def _check():
 	)
 	# Admin SPBE (Abel 2026-12-22) is a cloud role: refused on the copy, 2FA-flagged and `otp`-switched on the cloud
 	assert peran.ADMIN_SPBE in PERAN_CLOUD and peran.ADMIN_SPBE in PERLU_2FA["sumber"], "Admin SPBE missing from akun's tables"
+	# Pemantau SPBE (Abel 2026-12-30) likewise, and its cloud sign-in needs the OTP at the defaults
+	pantau = peran.PEMANTAU_SPBE
+	assert pantau in PERAN_CLOUD and pantau in PERLU_2FA["sumber"], "Pemantau SPBE missing from akun's tables"
+	from bpt import akses
+
+	with konfig_uji(bpt_mode="sumber"):
+		asli_baris, akses.baris = akses.baris, lambda: akses.BAWAAN
+		try:
+			assert _otp_peran({pantau}) and not _otp_peran({peran.ADMIN_SPBE}) and not _tanpa_login({pantau})
+			akses.baris = lambda: {**akses.BAWAAN, pantau: frozenset()}
+			assert _tanpa_login({pantau}) == {pantau}, "Pemantau SPBE signs in with its login switch off"
+		finally:
+			akses.baris = asli_baris
 	hooks = frappe.get_hooks()
 	assert "bpt.replikasi.akun.cek_login" in hooks.get("on_session_creation", []), (
 		"on_session_creation lacks akun.cek_login: edit hooks.py, restart bench start, then clear-cache"

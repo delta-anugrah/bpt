@@ -616,6 +616,11 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		1,
 		"_kunjungan: a deleted visit's events keep, without the visit; Kejadian Gate SPBE is not replicated (skema)",
 	),
+	("bpt/pantau.py", "frappe.db.set_value(dt,"): (1, "_uji (rolled back): the test day's own rows"),
+	("bpt/pantau.py", "frappe.db.set_value(\"SPBE\""): (2, "_uji (rolled back): the bench gate row's site link moved to the test SPBE"),
+	("bpt/pantau.py", "frappe.db.set_value(kejadian.DT,"): (1, "_uji (rolled back): a test event; not replicated"),
+	("bpt/pantau.py", "frappe.db.set_value(perangkat.DOCTYPE,"): (2, "_uji (rolled back): a throwaway PC's report times; not replicated"),
+	("bpt/pantau.py", "frappe.db.delete(\"Override SPBE\""): (1, "_uji (rolled back): the test day's own row"),
 }
 # --- allowlist end
 

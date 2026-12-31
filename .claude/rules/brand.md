@@ -17,6 +17,7 @@ paths:
   - "bpt/public/js/fiori_spbe.bundle.js"  - "bpt/public/js/daftar.js"
   - "bpt/public/js/gate_spbe.js"
   - "bpt/public/js/kejadian_*.js"
+  - "bpt/public/js/pantau_spbe.bundle.js"
   - "bpt/public/fonts/**"
   - "tools/fiori_desk.mjs"
 ---
@@ -84,7 +85,7 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   keeps its own palette. SPBE and BPT screens: the Fiori look below.
 - SPBE, BPT and Developer screens in the SAP Fiori Horizon look (Abel 2026-12-19 for SPBE: Pertamina's staff use mySAP every
   day; BPT's since 2026-12-20, the Developer menu's since 2026-12-25): `public/js/fiori_spbe.bundle.js` (app_include_js; file name kept) sets
-  `body.bpt-fiori` on the pages `spbe-live`, `dokumen-spa-lo`, `master-spbe`, `data-kendaraan`, `kejadian-gate`, `wajah-gagal`, `laporan-spbe`,
+  `body.bpt-fiori` on the pages `spbe-live`, `dokumen-spa-lo`, `master-spbe`, `data-kendaraan`, `kejadian-gate`, `pantau-spbe`, `wajah-gagal`, `laporan-spbe`,
   `dasbor-proses`, `cctv-gate`, `bengkel`, `uji-model`, `setelan-akses`, `kunci-api`, `pengguna-pertamina`, `pengguna-bengkel` (these two
   since 2026-12-26) and on any route under the SPBE, BPT,
   Laporan, Alokasi, Manufacturing (Stasiun), Stock (Persediaan) or Developer sidebar (`bpt.fiori.aktif`, checked again at 150 and
@@ -92,8 +93,8 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   are not in a shadow root, so the Fiori rules would reach them). BPT's query reports' summary
   row becomes tiles (`.report-summary` in `fiori_laporan.bundle.css`); a list filter's empty Select placeholder sits
   below its label (`fiori_shell.bundle.css`). The home's own `.bpt-beranda` rules in the theme borrow only the 72 font and
-  the page grey. The look is the nine
-  `public/css/fiori_{dasar,shell,dokumen,master,kendaraan,laporan,cctv,developer,kejadian}.bundle.css` (app_include_css), all scoped under
+  the page grey. The look is the ten
+  `public/css/fiori_{dasar,shell,dokumen,master,kendaraan,laporan,cctv,developer,kejadian,pantau}.bundle.css` (app_include_css), all scoped under
   `body.bpt-fiori`: `dasar` holds the Horizon tokens (SAP's `@sap-theming/theming-base-content`, Apache-2.0), the
   shared `fio-` blocks and the 72 font (`public/fonts/72`, with its `LICENSE.txt`); the others are per screen (`cctv`'s
   video stage rules are not under `body.bpt-fiori`, so they hold in full screen).
@@ -119,7 +120,7 @@ No Frappe/ERPNext/AutoERP names or logos in the UI:
   on screen (Abel 2026-12-23). The "Unduh" button is `unduh.bundle.js` (`bpt.unduh.pasang`).
   Our own list pages share `public/js/daftar.js` (Abel 2026-12-26, an ES module, not a bundle: import it): `tabelDaftar`
   (sortable headers with `aria-sort`, "1 sampai 25 dari N", rows per page) and `saringDaftar` (search box, dropdowns,
-  Hapus saringan), over rows that arrive whole; used by Lokasi and the two Pengguna screens; `tabelServer` is the same table for a list the server sorts and pages (Kejadian Gate, Wajah Gagal). The Developer menu's
+  Hapus saringan), over rows that arrive whole; used by Lokasi and the two Pengguna screens; `tabelServer` is the same table for a list the server sorts and pages (Kejadian Gate, Pantau SPBE, Wajah Gagal). The Developer menu's
   settings forms (`SETELAN` in `brand.bundle.js`) hide the side panel, comments and timeline (`.bpt-setelan`).
   Colours apply in the light theme only; in dark mode these screens keep the shadcn colours. Never SAP's logo or name
   in the UI: PERTA PAS stays the brand. A new SPBE, BPT or Developer page or sidebar goes in `HALAMAN`/`SIDEBAR`; its title card is

@@ -101,6 +101,18 @@
    "type": "Link"
   },
   {
+   "child": 1,
+   "collapsible": 1,
+   "icon": "eye",
+   "indent": 0,
+   "keep_closed": 0,
+   "label": "Pantau SPBE",
+   "link_to": "pantau-spbe",
+   "link_type": "Page",
+   "show_arrow": 0,
+   "type": "Link"
+  },
+  {
    "child": 0,
    "collapsible": 1,
    "icon": "camera",
@@ -289,7 +301,7 @@
    "type": "Link"
   }
  ],
- "modified": "2026-12-26 01:40:00.000000",
+ "modified": "2026-12-30 21:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Developer",

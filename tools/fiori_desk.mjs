@@ -51,6 +51,7 @@ const SEMUA = [
   ['dev-setelan-kamera', 'Administrator', 'setelan-kamera', true],
   ['dev-baca-kamera', 'Administrator', 'baca-kamera', true],
   ['dev-uji-model', 'Administrator', 'uji-model', true],
+  ['dev-pantau', 'Administrator', 'pantau-spbe', true],
   ['dev-retest-demo', 'Administrator', 'retest-demo', true],
   ['dev-setelan-akses', 'Administrator', 'setelan-akses', true],
   ['dev-kunci-api', 'Administrator', 'kunci-api', true],

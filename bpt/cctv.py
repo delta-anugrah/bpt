@@ -22,6 +22,7 @@ from frappe.utils import now_datetime
 from jwt.algorithms import ECAlgorithm
 
 from bpt import akses, peran, replikasi
+from bpt.replikasi.akun import peran_user
 
 KUNCI = "bpt_cctv_kunci"  # site config: the EC P-256 private key, PEM (made by `pastikan`)
 BERLAKU = 600  # seconds a token lives; the page renews it before then
@@ -127,15 +128,27 @@ def _lingkup_lihat(user: str) -> None | str | bool:
 	return lingkup if isinstance(lingkup, str) and lingkup else False  # an SPBE owner's codes, or nothing
 
 
+def _lingkup_foto(user: str) -> None | str | bool | list[str]:
+	"""`_lingkup_lihat` for the stored photos: also a Pemantau SPBE, for the SPBEs picked for it (a list of codes; design
+	2026-12-30). The live camera stays `_lingkup_lihat`'s."""
+	lingkup = _lingkup_lihat(user)
+	if lingkup is not False or peran.PEMANTAU_SPBE not in peran_user(user) or not akses.boleh("pantau_spbe", user):
+		return lingkup
+	milik = peran.lingkup_spbe(user)
+	return milik if isinstance(milik, list) and milik else False
+
+
 def boleh_lihat(spbe: str, user: str | None = None) -> bool:
-	"""May `user` (the session's by default) see the gate CCTV pictures of SPBE `spbe`? Never raises: any error is no."""
+	"""May `user` (the session's by default) see the gate CCTV photos of SPBE `spbe`? Never raises: any error is no."""
 	try:
 		user = user or frappe.session.user
-		lingkup = _lingkup_lihat(user)
+		lingkup = _lingkup_foto(user)
 		if lingkup is False or not isinstance(spbe, str) or not spbe:
 			return False
 		if lingkup is None:
 			return True
+		if isinstance(lingkup, list):
+			return spbe in lingkup
 		return frappe.db.get_value("SPBE", spbe, "mor") == lingkup
 	except Exception:
 		return False
@@ -155,17 +168,17 @@ def kondisi_foto(user: str | None = None, doctype: str | None = None) -> str:
 		return ""
 	tanpa = f"ifnull(`tabFile`.`attached_to_doctype`, '') not in ({', '.join(frappe.db.escape(d) for d in FOTO_DT)})"
 	try:
-		lingkup = _lingkup_lihat(user)
+		lingkup = _lingkup_foto(user)
 	except Exception:
 		lingkup = False
 	if lingkup is None:
 		return ""
 	if lingkup is False:
 		return f"({tanpa})"
-	se_mor = f"(select `name` from `tabSPBE` where `mor` = {frappe.db.escape(lingkup)})"
+	milik = peran._spbe_di("`spbe`", lingkup)
 	boleh = " or ".join(
 		f"(`tabFile`.`attached_to_doctype` = {frappe.db.escape(d)} and `tabFile`.`attached_to_name` in "
-		f"(select `name` from `tab{d}` where `spbe` in {se_mor}))"
+		f"(select `name` from `tab{d}` where {milik}))"
 		for d in FOTO_DT
 	)
 	return f"({tanpa} or {boleh})"

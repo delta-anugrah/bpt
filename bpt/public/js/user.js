@@ -85,6 +85,7 @@ frappe.ui.form.on("User", {
 		frm.set_query("bpt_bpt", () => ({
 			filters: { company: frm.doc.bpt_perusahaan || "", bpt_kode: ["is", "set"] },
 		}));
+		frm.set_query("bpt_pantau", () => ({ filters: { bpt_jenis: "SPBE", bpt_kode: ["is", "set"] } }));
 		if (mode === "sumber") {
 			const df = frappe.meta.get_docfield("User", "bpt_peran", frm.doc.name);
 			// an existing owner keeps its value shown; the list offers no owner role

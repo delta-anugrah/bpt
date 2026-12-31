@@ -447,7 +447,10 @@ def ensure_setup():
 				dict(fieldname="bpt_bpt", fieldtype="Link", label="BPT", options="Plant Floor", insert_after="bpt_perusahaan",
 					permlevel=1, no_copy=1, ignore_user_permissions=1, depends_on='eval:["BPT User","SPBE User","Admin SPBE"].includes(doc.bpt_peran)',
 					mandatory_depends_on='eval:["BPT User","SPBE User","Admin SPBE"].includes(doc.bpt_peran)'),
-				dict(fieldname="bpt_peran_col", fieldtype="Column Break", insert_after="bpt_bpt"),
+				dict(fieldname="bpt_pantau", fieldtype="Table MultiSelect", label="SPBE yang Dipantau", options="SPBE Dipantau",
+					insert_after="bpt_bpt", permlevel=1, no_copy=1, depends_on='eval:doc.bpt_peran=="Pemantau SPBE"',
+					mandatory_depends_on='eval:doc.bpt_peran=="Pemantau SPBE"'),
+				dict(fieldname="bpt_peran_col", fieldtype="Column Break", insert_after="bpt_pantau"),
 				# never stored: pengguna.sebelum hands it to Frappe's own new_password (strength check included)
 				dict(fieldname="bpt_sandi", fieldtype="Password", label="Kata Sandi", insert_after="bpt_peran_col",
 					permlevel=1, no_copy=1, print_hide=1, report_hide=1, depends_on='eval:["tunggal","sumber"].includes(frappe.boot.bpt_mode)'),
@@ -588,7 +591,7 @@ def ensure_setup():
 	# stations, downtime, stock and DOs on the Max package (Paket Max), granted here. What the other roles (the ATUR
 	# roles: owners, operators, Pertamina's) read is Setelan Akses's, projected by akses.terapkan at the end.
 	# BPT Live and the Asisten read stations through their BPT (api.twin_snapshot, kendali_twin).
-	for role in (peran.PEMILIK, peran.PERTAMINA, peran.PERTAMINA_MOR, peran.MAX, *peran.PERAN_SPBE):
+	for role in (peran.PEMILIK, peran.PERTAMINA, peran.PERTAMINA_MOR, peran.MAX, *peran.PERAN_SPBE, peran.PEMANTAU_SPBE):
 		if not frappe.db.exists("Role", role):
 			frappe.get_doc({"doctype": "Role", "role_name": role, "desk_access": 1}).insert(ignore_permissions=True)
 	for role, baca, laporan in ((peran.MAX, BACA, LAPORAN),):

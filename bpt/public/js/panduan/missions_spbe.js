@@ -128,6 +128,42 @@ export default [
 		],
 	},
 	{
+		id: "pantau-spbe",
+		group: "SPBE",
+		when: (c) => c.page("pantau-spbe"),
+		title: "Pantau SPBE seharian",
+		about: "Lihat kegiatan satu SPBE dalam satu hari: truk, pemeriksaan, data baru, dan alat yang putus.",
+		done: "Mulai dari <b>tanda kuning atau merah</b> di atas. Tekan tandanya untuk langsung melihat barisnya.",
+		steps: (c) => [
+			{
+				id: "buka", route: ["pantau-spbe"], target: ".bpt-pantau .fio-kepala",
+				title: "Satu SPBE, satu hari",
+				body: "Semua yang terjadi di gate hari itu ada di satu halaman ini. Kalau tanggalnya hari ini, isinya bertambah sendiri.",
+			},
+			c.menu("pantau-spbe", "Pantau SPBE"),
+			{
+				id: "saring", target: ".bpt-pantau .kj-saring",
+				title: c.one("SPBE") ? "Pilih harinya" : "Pilih SPBE dan harinya",
+				body: "Tekan <b>Sebelumnya</b> atau <b>Berikutnya</b> untuk pindah hari, atau isi tanggalnya.",
+			},
+			{
+				id: "tanda", target: ".bpt-pantau .pt-bendera", optional: true,
+				title: "Yang perlu dilihat dulu",
+				body: "Tanda ini muncul kalau ada yang tidak biasa. Belum tentu salah, jadi cek dulu barisnya.",
+			},
+			{
+				id: "kartu", target: ".bpt-pantau .pt-kartu",
+				title: "Angka hari itu",
+				body: "<b>Belum ada data</b> artinya tidak tercatat, bukan nol.",
+			},
+			{
+				id: "periksa", target: '.bpt-pantau .fio-tab [data-tab="periksa"]', act: "tap",
+				title: "Pemeriksaan tiap truk",
+				body: "Tekan tab ini untuk melihat hasil RFID, plat, Face ID, dokumen, dan palang setiap truk.",
+			},
+		],
+	},
+	{
 		id: "kejadian-gate",
 		group: "SPBE",
 		when: (c) => c.page("kejadian-gate"),

@@ -74,10 +74,10 @@ const AKUN = ['Akun', 'User', 'setelan-akses', 'Activity Log'];
 const SISTEM = ['System Health Report', 'Error Log', 'RQ Job', 'Scheduled Job Type'];
 const BUKA = ['/desk/user', '/desk/activity-log', '/desk/system-health-report', '/desk/error-log', '/desk/rq-job', '/desk/scheduled-job-type'];
 const HARAP = {
-  tunggal: {sb: [...AKUN, 'Lokasi & PC', 'Company', 'Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Demo', 'Retest Demo', 'SPBE Demo', 'Sistem', 'kunci-api', ...SISTEM],
+  tunggal: {sb: [...AKUN, 'Lokasi & PC', 'Company', 'pantau-spbe', 'Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Demo', 'Retest Demo', 'SPBE Demo', 'Sistem', 'kunci-api', ...SISTEM],
     buka: ['/desk/baca-kamera', '/desk/retest-demo', '/desk/spbe-demo', '/desk/company', '/desk/setelan-akses', '/desk/kunci-api', ...BUKA],
     tile: /\/user(\/|$|\?)/, lain: 'pemilik@sumedang.test'},
-  sumber: {sb: [...AKUN, 'Lokasi & PC', 'bengkel', 'Perangkat Lokasi', 'Company', 'Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Sistem', 'kunci-api', ...SISTEM],
+  sumber: {sb: [...AKUN, 'Lokasi & PC', 'bengkel', 'Perangkat Lokasi', 'Company', 'pantau-spbe', 'Kamera', 'Setelan Kamera', 'Baca Kamera', 'uji-model', 'Sistem', 'kunci-api', ...SISTEM],
     buka: ['/desk/baca-kamera', '/desk/bengkel', '/desk/perangkat-lokasi', '/desk/company', '/desk/setelan-akses', '/desk/kunci-api', ...BUKA], tile: /\/user(\/|$|\?)/,
     lain: py('print((frappe.get_all("Has Role", {"role": "Pemilik BPT", "parenttype": "User"}, pluck="parent", limit=1) or [""])[0])')},
   salinan: {sb: ['Akun', 'User', 'Activity Log', 'Replikasi', 'Status Replikasi', 'Arsip Replikasi', 'Sistem', ...SISTEM],
@@ -141,18 +141,18 @@ try {
   }
   if (HARAP.sb.includes('setelan-akses')) {
     // Setelan Akses (bpt/akses.py): the page (not the Single DocType's form), nothing saved. It opens on "Per peran": one
-    // role's switches, its count and the save bar following a click; then "Semua peran", 27 rows x 12 columns, Max chips
+    // role's switches, its count and the save bar following a click; then "Semua peran", 29 rows x 13 columns, Max chips
     await pergi(page, '/desk/setelan-akses');
     const akar = '.page-container[data-page-route="setelan-akses"]';
     await page.waitForSelector(akar + ' .peran', {timeout: 15000}).catch(() => fails.push('Setelan Akses: no roles'));
-    check(await page.locator(akar + ' .peran').count() === 8, 'Setelan Akses: not 8 roles');
+    check(await page.locator(akar + ' .peran').count() === 9, 'Setelan Akses: not 9 roles');
     // the role Pertamina reads "Pertamina Pusat" (setup.TERJEMAHAN); the other two of Pertamina's keep their names
     const nama = await page.locator(akar + ' .peran > span').allTextContents();
     check(nama.slice(0, 3).join() === 'Pertamina Pusat,Pertamina MOR,Admin Pertamina', 'Setelan Akses: role names ' + nama);
     await page.locator(akar + ' .peran[data-peran="SPBE User"]').click();
     const tutup = Number(py('from bpt import akses\nprint(len(akses.TANPA_CAKUPAN.get("SPBE User", {})))'));
     const saklar = page.locator(akar + ' .isi-peran input[role="switch"]');
-    check(await saklar.count() === 27 - tutup, `Setelan Akses: SPBE User has ${await saklar.count()} switches, not ${27 - tutup}`);
+    check(await saklar.count() === 29 - tutup, `Setelan Akses: SPBE User has ${await saklar.count()} switches, not ${29 - tutup}`);
     const jumlah = () => page.textContent(akar + ' .peran[data-peran="SPBE User"] small');
     const bisa = page.locator(akar + ' .isi-peran input[role="switch"]:not([disabled])').first();
     const semula = await jumlah();
@@ -165,8 +165,8 @@ try {
     await page.locator(akar + ' .fio-tab button:has-text("Semua peran")').click();
     await page.waitForSelector(akar + ' .bpt-akses tbody input', {timeout: 15000}).catch(() => fails.push('Setelan Akses: no matrix'));
     const baris = await page.locator(akar + ' .bpt-akses tbody tr:not(.grup)').count();
-    check(baris === 27, `Setelan Akses: ${baris} feature rows, not 27`);
-    check(await page.locator(akar + ' .bpt-akses tbody input').count() === 27 * 12, 'Setelan Akses: not 27 x 12 checkboxes');
+    check(baris === 29, `Setelan Akses: ${baris} feature rows, not 29`);
+    check(await page.locator(akar + ' .bpt-akses tbody input').count() === 29 * 13, 'Setelan Akses: not 29 x 13 checkboxes');
     check(await page.locator(akar + ' .bpt-akses .chip').count() === 7, 'Setelan Akses: not 7 Max chips');
     check(await page.locator(akar + ' .bpt-akses td.kunci input:not([disabled])').count() === 0, 'Setelan Akses: a locked column is editable');
     const kunciMode = await page.locator(akar + ' .bpt-akses .catatan').count();

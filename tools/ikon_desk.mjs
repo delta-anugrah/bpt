@@ -20,7 +20,7 @@ frappe.local.login_manager.login_as(${JSON.stringify(USER)}); frappe.db.commit()
 mkdirSync(OUT, {recursive: true});
 const HALAMAN = process.env.IKON_HALAMAN?.split(',') || ['dokumen-spa-lo', 'master-spbe?tab=kendaraan', 'data-kendaraan', 'kejadian-gate', 'wajah-gagal', 'laporan-spbe', 'cctv-gate', 'dasbor-proses', 'spbe-live',
   'retest-tabung', 'kendaraan-spbe', 'alokasi-tabung/view/report', 'surat-perintah-kerja', 'delivery-note/new', 'user/new', 'query-report/Rekap Harian',
-  'setelan-akses', 'kunci-api', 'uji-model', 'setelan-kamera', 'retest-demo'];
+  'setelan-akses', 'kunci-api', 'uji-model', 'pantau-spbe', 'setelan-kamera', 'retest-demo'];
 const DIALOG = {'dokumen-spa-lo': ['.impor', '.buat', '.simulasi'], 'master-spbe?tab=kendaraan': ['.tambah', '.tambah-data']};
 const fails = [];
 const browser = await chromium.launch({executablePath: process.env.BPT_CHROME || undefined});

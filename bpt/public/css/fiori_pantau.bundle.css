@@ -1,0 +1,29 @@
+/* Pantau SPBE in the Fiori look (pantau_spbe.bundle.js). The lists, photos and dialogs are Kejadian Gate's (kj-,
+   fiori_kejadian.bundle.css); tokens and shared fio- blocks: fiori_dasar.bundle.css. */
+body.bpt-fiori .bpt-pantau .pt-tanda { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0 0 1rem; }
+body.bpt-fiori .bpt-pantau .pt-tanda:empty { display: none; }
+body.bpt-fiori .bpt-pantau .pt-bendera {
+	padding: 0.5rem 0.875rem;
+	border: 0;
+	border-inline-start: 4px solid var(--fio-info);
+	border-radius: var(--fio-radius-btn);
+	background: var(--fio-info-bg);
+	color: var(--fio-text);
+	font: inherit;
+	font-size: 0.875rem;
+	text-align: start;
+	cursor: pointer;
+}
+body.bpt-fiori .bpt-pantau .pt-bendera.negatif { border-color: var(--fio-negative); background: var(--fio-negative-bg); }
+body.bpt-fiori .bpt-pantau .pt-bendera.kritis { border-color: var(--fio-critical); background: var(--fio-critical-bg); }
+body.bpt-fiori .bpt-pantau .pt-bendera:hover { text-decoration: underline; }
+body.bpt-fiori .bpt-pantau :is(.pt-bendera, .pt-ubin):focus-visible { outline: 2px solid var(--fio-focus); outline-offset: 2px; }
+body.bpt-fiori .bpt-pantau .pt-kartu { grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr)); }
+body.bpt-fiori .bpt-pantau .pt-ubin { border: 0; font: inherit; color: inherit; text-align: start; cursor: pointer; gap: 0.25rem; justify-content: flex-start; }
+body.bpt-fiori .bpt-pantau .pt-ubin:hover { box-shadow: var(--fio-shadow2); }
+body.bpt-fiori .bpt-pantau .fio-ubin-angka small:first-child { margin: 0 0.25rem 0 0; }
+body.bpt-fiori .bpt-pantau .fio-ubin-angka.pt-belum { font-size: 1.125rem; color: var(--fio-label); }
+body.bpt-fiori .bpt-pantau .pt-pc { margin-bottom: 1rem; }
+body.bpt-fiori .bpt-pantau .kj-daftar .fio-kecil { white-space: normal; max-width: 14rem; }
+body.bpt-fiori .kj-rinci > .fio-tombol { margin-top: 1.25rem; } /* in a dialog, outside the page */
+body.bpt-fiori .bpt-pantau .kj-tgl { flex-basis: 11rem; }

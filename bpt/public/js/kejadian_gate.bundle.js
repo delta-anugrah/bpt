@@ -3,8 +3,9 @@
 // Semua kejadian, live per SPBE. The server scopes, sorts, pages and names everything (`label`); values reach the page through
 // textContent or escape_html. A failed read is one inline line, never a dialog. The URL holds the tab, SPBE and dates.
 import { saringDaftar, tabelServer } from "./daftar.js";
-import { HOLD, foto, fotoSah, kata, langsungSpbe, pasangan, teks } from "./gate_spbe.js";
+import { fotoSah, kata, langsungSpbe } from "./gate_spbe.js";
 import { gambarLaporan } from "./kejadian_laporan.js";
+import { baca, bukaKejadian, keterangan, waktu } from "./kejadian_rinci.js";
 
 frappe.provide("bpt.kejadian");
 
@@ -12,41 +13,9 @@ const TAB = { laporan: "Laporan", lewat: "Kendaraan lewat", semua: "Semua kejadi
 const CEPAT = [[1, "Hari ini"], [7, "1 minggu"], [30, "1 bulan"]]; // days, today included
 const BASI = "stale"; // an answer to a question no longer asked: dropped without a word
 const esc = (s) => frappe.utils.escape_html(String(s ?? ""));
-const waktu = (s) => (s ? frappe.datetime.str_to_user(s) : "");
 const redup = (teks) => `<span class="text-muted">${esc(teks)}</span>`;
 const hariIni = () => frappe.datetime.system_datetime().slice(0, 10); // the site's day, as the stored times
 const tanggalSah = (s) => /^20\d\d-\d\d-\d\d$/.test(s || "") && moment(s, "YYYY-MM-DD", true).isValid();
-const baca = (method, args) =>
-	new Promise((ok, gagal) => frappe.call({ method: `bpt.kejadian.${method}`, type: "GET", args, silent: true, callback: (r) => ok(r.message), error: gagal }));
-
-/** What an event says, in one line of text. A code this page does not know shows its data as it came, and so does a value
- * of an odd type: one strange event never blanks a list. */
-function keterangan(b, l) {
-	const d = b.data || {};
-	const jalur = () => [d.lanes].flat().map(teks).filter(Boolean).join(", ");
-	const sampai = () => (b.until ? `sampai ${waktu(b.until)}` : "belum tersambung lagi");
-	const isi = {
-		PASSAGE: () => [kata(l.process, b.process), kata(l.opened_by, b.opened_by), kata(l.reason, b.reason)],
-		TAG: () => [d.tag && `tag berakhiran ${teks(d.tag)}`, jalur()],
-		PLATE: () => [kata(l.by, d.by)],
-		FACE: () => [kata(l.face, d.result)],
-		LOOP: () => [jalur()],
-		BARRIER: () => [kata(l.action, d.action), kata(l.which, d.which), kata(l.why, d.why), kata(l.result, d.result)],
-		HOLD: () => [kata(HOLD, d.hold)],
-		TAILGATE: () => [],
-		DEVICE: () => {
-			const [jenis, ...kode] = teks(d.device).split(":");
-			return [[kata(l.device, jenis), kode.join(":")].filter(Boolean).join(" "), sampai()];
-		},
-		SYSTEM: () => [kata(l.what, d.what), d.what === "EDGE_GAP" ? sampai() : teks(d.count)],
-	};
-	try {
-		if (Object.hasOwn(isi, b.code)) return isi[b.code]().filter(Boolean).join(", ");
-	} catch (e) {
-		console.warn(e);
-	}
-	return JSON.stringify(d);
-}
 
 bpt.kejadian.pasang = function (page, wrapper) {
 	const isi = $(`<div class="bpt-kejadian fio-halaman">
@@ -238,57 +207,6 @@ bpt.kejadian.pasang = function (page, wrapper) {
 	};
 	for (const k of ["lewat", "semua"]) lembar(k).prepend(saring[k].el);
 
-	// ---- one event: its photos, its facts and what the gate saw around it
-	function rinci(id) {
-		const dlg = new frappe.ui.Dialog({ title: "Detail Kejadian", size: "large", fields: [{ fieldtype: "HTML", fieldname: "isi" }] });
-		const kotak = $('<div class="kj-rinci bpt-dok-detail"><div class="bpt-memuat">Memuat…</div></div>').appendTo(dlg.fields_dict.isi.$wrapper.empty());
-		dlg.onhide = () => {
-			dlg.$wrapper.one("hidden.bs.modal", () => {
-				dlg.$wrapper.remove();
-				isi.find(`.kj-lembar:not([hidden]) [data-id="${CSS.escape(id)}"]`).trigger("focus"); // back where the keyboard was
-			});
-		};
-		dlg.show();
-		baca("rinci", { id }).then((d) => {
-			const k = d.kejadian;
-			if (!k) return kotak.empty().append($('<div class="fio-kosong"></div>').text("Kejadian ini sudah tidak ada."));
-			const l = d.label;
-			dlg.set_title(esc(kata(l.code, k.code)));
-			kotak.empty();
-			const boleh = Object.keys(d.foto).length > 0;
-			const gambar = [["cctv", "Foto gate (CCTV)"], ["plat", "Foto plat"], ["kunjungan_masuk", "Kunjungan: masuk"], ["kunjungan_keluar", "Kunjungan: keluar"]]
-				.map(([f, judul]) => [foto(d.foto[f], judul), judul]).filter(([a]) => a);
-			if (gambar.length)
-				$('<div class="kj-foto"></div>').append(gambar.map(([a, judul]) => $("<figure></figure>").append(a, $("<figcaption></figcaption>").text(judul)))).appendTo(kotak);
-			const pesan = !boleh ? "Foto hanya untuk Pertamina" : kata(l.photo_note, k.photo_note) || (gambar.length || k.code !== "PASSAGE" ? "" : "Belum ada foto.");
-			if (pesan) $('<p class="kj-petunjuk"></p>').text(pesan).appendTo(kotak);
-			const lewat = k.code === "PASSAGE";
-			kotak.append(pasangan([
-				["Waktu", waktu(k.at)],
-				...(k.until ? [["Sampai", waktu(k.until)]] : []),
-				...(lewat ? [
-					["Proses", [kata(l.process, k.process), kata(l.reason, k.reason)].filter(Boolean).join(": ")],
-					["Cara palang dibuka", kata(l.opened_by, k.opened_by)],
-					["Arah", kata(l.direction, k.direction)],
-				] : [["Keterangan", keterangan(k, l)]]),
-				["Plat", k.plate || (lewat ? "Tidak terbaca" : "")],
-				...(k.tag_plate ? [["Plat dari tag RFID", k.tag_plate]] : []),
-				["Perusahaan", k.company_name],
-				["Terdaftar", k.plate ? (k.vehicle_id ? "Truk terdaftar" : "Kendaraan lain") : ""],
-				["Jalur", k.lane],
-			]));
-			$("<h4></h4>").text("Kejadian di sekitarnya").appendTo(kotak);
-			if (!d.sekitar.length) $('<p class="kj-petunjuk"></p>').text("Tidak ada kejadian lain dalam 2 menit sebelum dan sesudahnya.").appendTo(kotak);
-			else {
-				const ul = $('<ul class="kj-sekitar"></ul>').appendTo(kotak);
-				for (const x of d.sekitar)
-					$("<li></li>").append($("<time></time>").text(waktu(x.at)), $("<div></div>").append(
-						$("<b></b>").text(kata(l.code, x.code)), $("<span></span>").text([x.plate, keterangan(x, l)].filter(Boolean).join(", ")))).appendTo(ul);
-			}
-			if (d.terpotong) $('<p class="kj-petunjuk"></p>').text("Sebagian kejadian tidak ditampilkan karena terlalu banyak.").appendTo(kotak);
-		}).catch(() => kotak.empty().append($('<div class="fio-galat"></div>').text("Data belum bisa dimuat. Tutup, lalu coba lagi.")));
-	}
-
 	// ---- the controls
 	const dari = bpt.tanggal(isi.find(".kj-dari"), { nama: "dari", label: "Dari", ubah: () => tanggalDipilih("dari", dari) });
 	const sampai = bpt.tanggal(isi.find(".kj-sampai"), { nama: "sampai", label: "Sampai", ubah: () => tanggalDipilih("sampai", sampai) });
@@ -309,7 +227,7 @@ bpt.kejadian.pasang = function (page, wrapper) {
 		ubah({ spbe: this.value });
 	});
 	isi.on("click", ".kj-baris", function (e) {
-		if (e.target.closest("button") || !String(getSelection())) rinci(this.querySelector("[data-id]").dataset.id); // not while a plate is being copied
+		if (e.target.closest("button") || !String(getSelection())) bukaKejadian(this.querySelector("[data-id]").dataset.id, isi); // not while a plate is being copied
 	});
 	galat.find("button").on("click", () => muat(true));
 	const ruang = langsungSpbe(wrapper, frappe.utils.debounce(() => muat(), 500), true);
