@@ -185,7 +185,7 @@ export default [
 			{
 				id: "kartu", target: ".bpt-kejadian .kj-kartu",
 				title: "Angka pentingnya",
-				body: "Lihat <b>Tanpa proses</b> dulu. <b>Belum pasti</b> artinya gate tidak yakin, jadi belum tentu salah.",
+				body: "Lihat <b>Tanpa proses</b> dulu. <b>Belum pasti</b> artinya gate tidak yakin, jadi belum tentu salah. Orang dan motor di depan palang tidak dihitung.",
 			},
 			{
 				id: "daftar", target: ".bpt-kejadian .kj-tanpa", optional: true,

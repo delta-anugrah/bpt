@@ -90,7 +90,7 @@ and Alat.
 
 | Flag | Rule |
 |---|---|
-| Kendaraan lewat tanpa proses | `process` NO, 1 or more |
+| Kendaraan lewat tanpa proses | `process` NO, 1 or more (not one still "Sedang dicek") |
 | Truk lewat, tidak ada yang login | vehicles over 0, no sign-in by an account of the site or on the gate tablet; while the gate has sent no tablet sign-in the text says only "ke BPT Auto" |
 | Tidak ada kunjungan tercatat | vehicles over 0, no visit made that day |
 | Palang Darurat atau tombol tablet dipakai | `opened_by` EMERGENCY or HAND |

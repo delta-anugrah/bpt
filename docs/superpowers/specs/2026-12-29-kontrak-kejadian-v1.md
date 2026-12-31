@@ -100,6 +100,13 @@ when it is `[A-Z_]{1,30}`.
 
 The gate never sends `photo_note` `EXPIRED`: the cloud sets it when it deletes an event's photos, 90 days after `at`.
 
+Reasons the cloud reads (2026-12-31), all with `process` `UNKNOWN`, sent once the gate has compared the passing with its
+recording: `NO_VEHICLE` (nobody, or only people, at the post) and `MOTORCYCLE` stay in the lists under their own names and
+are in no figure, unless the row has a `plate`, `tag_plate` or `visit_id` (then the cloud drops the reason); `NOT_SEEN` (the recording neither shows nor excludes a vehicle) counts as "Belum pasti". A `NO` whose
+`photo_note` is `WAITING`, or whose `data` holds `checking: true` (only the loop saw it, and the gate has not compared it
+with its recording yet; the key is left out afterwards), shows as "Sedang dicek" and is in no figure until the next
+revision, at most 2 hours from `at`: after that it counts as "Tanpa proses". A cloud older than this shows the three as "Belum pasti" with the raw reason.
+
 An empty string is not a `reason`: it is refused (`reason-rentang`). Send null, or leave the key out.
 
 The gate's setting `event_log` switched off and on again needs a `SYSTEM` `EDGE_GAP` from off to on, as for an edge that
