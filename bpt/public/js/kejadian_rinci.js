@@ -15,7 +15,7 @@ export function keterangan(b, l) {
 	const sampai = () => (b.until ? `sampai ${waktu(b.until)}` : "belum tersambung lagi");
 	const isi = {
 		PASSAGE: () => [kata(l.process, b.process), kata(l.opened_by, b.opened_by), kata(l.reason, b.reason)],
-		TAG: () => [d.tag && `tag berakhiran ${teks(d.tag)}`, jalur()],
+		TAG: () => [d.tag && `tag berakhiran ${teks(d.tag)}`, !b.plate && "tidak terdaftar", jalur()],
 		PLATE: () => [kata(l.by, d.by)],
 		FACE: () => [kata(l.face, d.result)],
 		LOOP: () => [jalur()],

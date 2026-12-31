@@ -35,7 +35,10 @@ TERTAHAN_MENIT = 60
 
 BAGIAN = ("waktu", "periksa", "tanpa", "data", "pakai", "alat")
 CEK = ("rfid", "plat_", "wajah", "dokumen", "palang")  # `plat` is the plate itself
-HASIL = {"lolos": "Lolos", "gagal": "Gagal", "izin": "Diizinkan petugas", "lewati": "Dilewati", "kosong": "Tidak tercatat"}
+HASIL = {
+	"lolos": "Lolos", "gagal": "Gagal", "izin": "Diizinkan petugas", "lewati": "Dilewati", "rekaman": "Terbaca dari rekaman",
+	"ragu": "Tidak pasti", "tidak": "Tidak dicek", "kosong": "Tidak tercatat",
+}  # fmt: skip
 # which check a hold code belongs to; any other code goes to the row's note
 TAHAN = {
 	"rfid": ("RFID_MISSING", "TAG_CHOICE"),
@@ -46,6 +49,7 @@ TAHAN = {
 		"DOC_WRONG_TYPE", "DOC_WRONG_VEHICLE", "DOC_WRONG_COMPANY", "NO_DOCUMENT", "QTY_MISMATCH", "PRODUCT_MISMATCH",
 	),
 }  # fmt: skip
+TAG_ASING = "Tag tidak terdaftar"
 CEK_KODE = {kode: cek for cek, daftar in TAHAN.items() for kode in daftar}
 JENIS = {
 	"masuk": "Login", "data": "Data", "kendaraan": "Kendaraan", "periksa": "Pemeriksaan", "palang": "Palang",
@@ -435,8 +439,10 @@ def _angka(d) -> dict:
 		kendaraan = tanpa = (None, "", f"Tidak ada yang tercatat, {d.sebab_gate}.")
 	else:
 		awalan = "minimal" if buta else ""
-		kendaraan = (k["total"], awalan, d.sebab_gate or f"{k['proses']} lewat proses, {k['belum']} belum pasti")
-		tanpa = (k["tanpa"], awalan, "" if buta else f"{k['tanpa_terdaftar']} truk terdaftar")  # the card beside it says why "minimal"
+		ket = f"{k['proses']} lewat proses, {k['belum']} belum pasti"
+		kendaraan = (k["total"], awalan, f"{ket}, {d.sebab_gate}" if d.sebab_gate else ket)
+		# a low figure beside many uncertain ones is no good news: say so on this card too
+		tanpa = (k["tanpa"], awalan, f"{k['tanpa_terdaftar']} truk terdaftar" + (f", {k['belum']} lagi belum pasti" if k["belum"] else ""))
 	akun_ = {u for _, u in d.masuk}
 	tablet = [t for p in d.petugas.values() for t in p.berhasil]
 	orang = len(akun_) + sum(1 for p in d.petugas.values() if p.berhasil)
@@ -444,10 +450,10 @@ def _angka(d) -> dict:
 		pakai = (None, "", d.sebab_login)
 	else:
 		pertama = min([*(t for t, _ in d.masuk), *tablet], default=None)
-		ket = f"{sum(1 for p in d.petugas.values() if p.berhasil)} di tablet gate" if not d.sebab_petugas else f"dari {len(d.akun)} akun"
+		ket = f"{sum(1 for p in d.petugas.values() if p.berhasil)} di tablet gate" if not d.sebab_petugas else f"dari {len(d.akun)} akun BPT Auto"
 		pakai = (orang, "", f"pertama {_jam(pertama)}, {ket}" if pertama else ket)
 	n, lama = cint(d.di_dalam.n), cint(d.di_dalam.lama)
-	dalam = (n, "", f"{lama} masuk sebelum hari ini" if lama and d.hari_ini else f"{lama} masuk hari sebelumnya" if lama else "") if d.pernah else (None, "", "Belum pernah ada kunjungan tercatat.")
+	dalam = (n, "", f"{lama} masuk sebelum hari ini" if lama and d.hari_ini else f"{lama} masuk hari sebelumnya" if lama else "dari kunjungan yang tercatat") if d.pernah else (None, "", "Belum pernah ada kunjungan tercatat.")
 	buat = sum(1 for r in d.data if r.aksi == "Dibuat")
 	putus = _menit((a, b) for x in d.putus.values() for a, b, _ in x)
 	alat = (None, "", d.sebab_gate) if d.keadaan_gate == "belum" and not putus else (putus, "", f"{len(d.putus)} alat" if putus else "tidak ada catatan putus")
@@ -489,8 +495,10 @@ def _hari(spbe: str, hari) -> dict:
 		"catatan": {
 			"waktu": d.sebab_gate if belum else "",
 			"periksa": "Catatan gate belum ada, jadi hasilnya belum bisa dipastikan." if belum
-				else "Tidak tercatat: catatannya tidak ada, belum tentu dilewati.",
-			"tanpa": d.sebab_gate if belum else "Masih diuji, cek fotonya.",
+				else "Tidak tercatat: catatannya tidak ada, belum tentu dilewati. Tidak dicek: truk keluar cukup dengan tag RFID. "
+				"Terbaca dari rekaman: plat dibaca dari rekaman kamera, bukan saat proses gate.",
+			"tanpa": d.sebab_gate if belum else "Masih diuji, cek fotonya."
+				+ (f" {d.gate['kartu']['belum']} kendaraan lain belum pasti, lihat tab Kendaraan." if d.gate["kartu"]["belum"] else ""),
 			"data": "Tidak termasuk data dari MOR.",
 			"pakai": " ".join(x for x in (d.sebab_login or "Hanya login baru yang dihitung.", d.sebab_petugas) if x),
 			"alat": d.sebab_gate if belum else "",
@@ -594,9 +602,12 @@ def _baris_periksa(d, lewat, ujung, e, v, arah, at, upaya, foto) -> dict:
 		if (o.attempt_id == upaya if upaya else jalur and o.lane_code == jalur and plat and _plat(o.plate) == plat and awal <= o.created_at <= akhir)
 	]  # fmt: skip
 	tanda = [p.strip() for p in (v.penanda or "").split(",") if p.strip()] if v else []
-	sel = {k: _sel(k, bukti, izin, tanda) for k in ("rfid", "plat_", "wajah", "dokumen")}
-	if sel["rfid"]["s"] == "kosong" and e and e.tag_plate and _plat(e.tag_plate) == plat:
-		sel["rfid"] = _hasil("lolos")
+	# a visit's flags do not say at which gate: the entry's, but for the count at the exit
+	sel = {k: _sel(k, bukti, izin, [t for t in tanda if arah != "OUT" or t == "QTY_MISMATCH"]) for k in ("rfid", "plat_", "wajah", "dokumen")}
+	if e:
+		_dari_lewat(sel, e, plat)
+	if arah == "OUT":  # the exit asks for the tag only
+		sel |= {k: _hasil("tidak") for k in ("plat_", "wajah", "dokumen") if sel[k]["s"] == "kosong"}
 	if sel["dokumen"]["s"] == "kosong" and v and arah == "IN" and v.document_number:
 		sel["dokumen"] = _hasil("lolos", f"{v.document_type or ''} {v.document_number}".strip())
 	sel["palang"] = _sel_palang(d, e, v, arah, at)
@@ -608,13 +619,31 @@ def _baris_periksa(d, lewat, ujung, e, v, arah, at, upaya, foto) -> dict:
 	return {
 		"id": f"{v.name}:{arah}" if v else e.id, "kejadian": e.id if e else None, "at": str(at)[:19], "arah": label["direction"].get(arah or "", ""),
 		"plat": (v.plate if v else e.plate) or "", "perusahaan": (v.company_name if v else e.company_name) or "", "amt": (v.driver_name if v else "") or "",
-		**sel, "proses": label["process"].get(e.process, "") if e else "Lewat proses", "catatan": "; ".join(dict.fromkeys(lain)),
+		**sel, "proses": label["process"].get(e.process, "") if e else "Lewat proses",
+		"sebab": label["reason"].get(e.reason, "") if e and e.process == "UNKNOWN" else "", "catatan": "; ".join(dict.fromkeys(lain)),
 		"hasil": sorted({x["s"] for x in sel.values()}), "foto": [f for f in (foto, e and e.foto_cctv, e and e.foto_plat) if f],
 	}  # fmt: skip
 
 
 def _hasil(s: str, ket: str = "", teks: str = "") -> dict:
 	return {"s": s, "t": teks or HASIL[s], "ket": ket}
+
+
+def _dari_lewat(sel: dict, e, plat: str) -> None:
+	"""What the passing itself says of the tag and the plate, for a check no event of the process answers."""
+	if sel["rfid"]["s"] == "kosong":
+		if e.tag_plate and plat and _plat(e.tag_plate) != plat:
+			sel["rfid"] = _hasil("ragu", f"plat di tag {e.tag_plate}", "Beda dengan plat")
+		elif e.tag_plate:
+			sel["rfid"] = _hasil("lolos", "" if plat else f"plat di tag {e.tag_plate}")
+		elif isinstance(e.data.get("seen_by"), list) and "tag" in e.data["seen_by"]:
+			sel["rfid"] = _hasil("gagal", "", TAG_ASING)
+	if sel["plat_"]["s"] == "kosong" and plat and _plat(e.plate) == plat:
+		oleh = e.data.get("plate_by")
+		if oleh == "tag":
+			sel["plat_"] = _hasil("lewati", "plat diambil dari tag RFID")
+		elif oleh in ("camera", "claude"):
+			sel["plat_"] = _hasil("rekaman", kejadian.LABEL["by"]["local" if oleh == "camera" else "claude"])
 
 
 def _sel(cek: str, bukti: list, izin: list, tanda: list) -> dict:
@@ -625,7 +654,8 @@ def _sel(cek: str, bukti: list, izin: list, tanda: list) -> dict:
 			return _hasil("izin", ", ".join(x for x in (_kode(o.hold_code), o.user_code, o.reason) if x))
 	wajah = [x.data["result"] for x in bukti if x.code == "FACE" and isinstance(x.data.get("result"), str)]
 	plat = [x.data.get("by") for x in bukti if x.code == "PLATE"]
-	if cek == "rfid" and any(x.code == "TAG" for x in bukti):
+	tag = [x.plat for x in bukti if x.code == "TAG"]  # its truck's plate; none: a tag of no registered truck
+	if cek == "rfid" and any(tag):
 		return _hasil("lolos")
 	if cek == "plat_" and any(b in ("local", "claude") for b in plat):
 		return _hasil("lolos")
@@ -633,6 +663,8 @@ def _sel(cek: str, bukti: list, izin: list, tanda: list) -> dict:
 		return _hasil("lolos")
 	for o in izin:
 		return _hasil("gagal", ", ".join(x for x in (_kode(o.hold_code), "ditolak", o.user_code, o.reason) if x))
+	if cek == "rfid" and tag:
+		return _hasil("gagal", "", TAG_ASING)
 	if cek == "wajah" and wajah:
 		return _hasil("gagal", kejadian.LABEL["face"].get(wajah[-1], ""))
 	tahan = [x.data.get("hold") for x in bukti if x.code == "HOLD"]
@@ -663,7 +695,7 @@ def _sel_palang(d, e, v, arah, at) -> dict:
 		return _hasil("gagal", "kemungkinan remote", "Bukan dari aplikasi")
 	if not cara and p and p.basis in ("OVERRIDE", "MANUAL"):
 		return _hasil("izin", nama, "" if p.basis == "OVERRIDE" else "Dibuka petugas")
-	return _hasil("kosong")
+	return _hasil("ragu" if cara == "UNKNOWN" else "kosong")
 
 
 # ---------- the other tabs ----------
@@ -783,7 +815,9 @@ def _waktu(d, periksa) -> list:
 			b = per.get(e.id)
 			arah = {"IN": " masuk", "OUT": " keluar"}.get(e.direction, " lewat")
 			teks = f"Kendaraan {(b and b['plat']) or e.plate or 'tanpa plat terbaca'}{arah}: {label['process'].get(e.process, '').lower()}"
-			if e.process != "YES":
+			if e.process == "UNKNOWN" and e.reason in label["reason"]:
+				teks += f" ({label['reason'][e.reason]})"
+			if e.process != "YES" and e.opened_by != "UNKNOWN":
 				teks += f", palang {label['opened_by'].get(e.opened_by, '').lower()}"
 			catat(e.at, "kendaraan", teks, b["amt"] if b else "", "buruk" if e.process == "NO" else "", e.id, (e.foto_cctv, e.foto_plat))
 		elif e.code == "FACE":
@@ -970,7 +1004,7 @@ def _uji(kini) -> None:
 	s = lambda b: [b[c]["s"] for c in CEK]  # noqa: E731
 	assert len(r) == len(d["bagian"]["periksa"]) == 3, r.keys()
 	assert s(r["D 1 CEK", "Masuk"]) == ["lolos"] * 5, r["D 1 CEK", "Masuk"]
-	assert s(r["D 1 CEK", "Keluar"]) == ["kosong"] * 4 + ["lolos"], "the entry's checks are not the exit's"
+	assert s(r["D 1 CEK", "Keluar"]) == ["kosong", *["tidak"] * 3, "lolos"], "the entry's checks are not the exit's, which asks for the tag only"
 	assert s(r["D 2 CEK", "Masuk"]) == ["kosong", "gagal", "izin", "kosong", "izin"], r["D 2 CEK", "Masuk"]
 	assert "SP-01" in r["D 2 CEK", "Masuk"]["wajah"]["ket"] and "Budi" in r["D 2 CEK", "Masuk"]["palang"]["ket"] and "KIR" in r["D 2 CEK", "Masuk"]["catatan"]
 	k = kartu(d)
@@ -984,6 +1018,31 @@ def _uji(kini) -> None:
 	gate("10:59:30", "FACE", {"result": "MATCH"}, lane="IN-1")
 	r = {b["plat"]: b for b in _hari(A, hari)["bagian"]["periksa"]}
 	assert (r["D 3 CEK"]["rfid"]["s"], r["D 3 CEK"]["wajah"]["s"], r["D 4 CEK"]["rfid"]["s"], r["D 4 CEK"]["wajah"]["s"]) == ("lolos", "kosong", "kosong", "kosong"), r
+
+	# no process: a tag of no truck is no pass, the plate read from the recording says so, and why nothing is certain
+	def lewat_uji(plat, arah, tag=None, seen=("loop", "camera", "tag"), **k):
+		at = f"2026-12-22 {k.pop('jam')}"
+		k = {"process": "UNKNOWN", "opened_by": "UNKNOWN", "reason": "EDGE_GAP", **k}
+		return gate(at, data={"seen_by": list(seen), "plate_by": k.pop("oleh", "camera")}, plate=plat, tag_plate=tag, direction=arah, lane="IN-1", **k)
+
+	gate("2026-12-22 07:59:50", "TAG", {"plate": None}, lane="IN-1")
+	lewat_uji("D 1 REK", "IN", jam="08:00:00")
+	lewat_uji("D 2 REK", "IN", jam="09:00:00", oleh="claude", seen=["camera"])
+	lewat_uji("D 3 REK", "OUT", jam="10:00:00")  # the tag was first seen by another lane's reader: `seen_by` alone says it
+	lewat_uji("D 4 REK", "IN", "D 44 REK", jam="11:00:00")
+	lewat_uji(None, "IN", "D 5 REK", jam="12:00:00")
+	v6 = kunjungan("D 6 REK", "2026-12-22 06:00:00", "2026-12-22 13:00:00", penanda="ANPR_MISS,FACE_MISMATCH")
+	x = _hari(A, getdate("2026-12-22"))
+	r = {(b["plat"], b["arah"]): b for b in x["bagian"]["periksa"]}
+	teks = lambda *k: [r[k][c]["t"] for c in CEK]  # noqa: E731
+	assert teks("D 1 REK", "Masuk") == [TAG_ASING, "Terbaca dari rekaman", "Tidak tercatat", "Tidak tercatat", "Tidak pasti"], teks("D 1 REK", "Masuk")
+	assert (r["D 1 REK", "Masuk"]["rfid"]["s"], r["D 1 REK", "Masuk"]["sebab"]) == ("gagal", kejadian.SEBAB["EDGE_GAP"])
+	assert teks("D 2 REK", "Masuk")[:2] == ["Tidak tercatat", "Terbaca dari rekaman"] and "AI" in r["D 2 REK", "Masuk"]["plat_"]["ket"]
+	assert teks("D 3 REK", "Keluar") == [TAG_ASING, "Terbaca dari rekaman", "Tidak dicek", "Tidak dicek", "Tidak pasti"], teks("D 3 REK", "Keluar")
+	assert "D 44 REK" in r["D 4 REK", "Masuk"]["rfid"]["ket"] and r["D 4 REK", "Masuk"]["rfid"]["s"] == "ragu"
+	assert r["", "Masuk"]["rfid"]["s"] == "lolos" and "D 5 REK" in r["", "Masuk"]["rfid"]["ket"]
+	assert [r["D 6 REK", a]["plat_"]["s"] for a in ("Masuk", "Keluar")] == ["gagal", "tidak"], (v6, "the entry's flags are not the exit's")
+	assert "5 lagi belum pasti" in kartu(x)["tanpa"]["ket"] and "5 kendaraan lain belum pasti" in x["catatan"]["tanpa"], kartu(x)["tanpa"]
 
 	# without the process, at the day's edges; the figures are kejadian's own
 	foto_ = "/private/files/rahasia-pantau.webp"
