@@ -45,7 +45,7 @@ const KOLOM = {
 		polos("Oleh", "oleh"),
 	],
 	periksa: [
-		pukulBuka, polos("Arah", "arah"), { ...plat, sel: (b) => plat.sel(b) + kecil(b.perusahaan) }, // the crew is in the dialog
+		pukulBuka, { judul: "Arah", kunci: "arah", sel: (b) => isiAtau(["Masuk", "Keluar"].includes(b.arah) ? b.arah : "") }, { ...plat, sel: (b) => plat.sel(b) + kecil(b.perusahaan) }, // the crew is in the dialog
 		cek("RFID", "rfid"), cek("Kamera plat", "plat_"), cek("Face ID", "wajah"), cek("Dokumen", "dokumen"), cek("Palang", "palang"),
 		{ judul: "Catatan", sel: (b) => `<span class="kj-ket">${[b.proses && b.proses !== "Lewat proses" && status(b.proses, WARNA_PROSES[b.proses]), b.catatan && esc(b.catatan)].filter(Boolean).join("; ") || bpt.warna.kosong()}</span>` },
 	],
