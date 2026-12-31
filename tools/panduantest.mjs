@@ -121,7 +121,7 @@ await Promise.all([[1280, 800, 0], [390, 844, 1]].map(async ([w, h, gelap]) => {
     // the missions' own data, with every feature and with none
     if (w > 768) for (const f of await page.evaluate(() => { const galat = [], ids = ALL.map(m => m.id);
       if (new Set(ids).size !== ids.length) galat.push('two missions share an id');
-      for (const semua of [true, false]) for (const phone of [true, false]) { const c = { phone, page: () => semua, fitur: () => semua, role: () => semua, anyRole: () => semua, menu: () => false };
+      for (const semua of [true, false]) for (const phone of [true, false]) { const c = { phone, page: () => semua, fitur: () => semua, role: () => semua, anyRole: () => semua, one: () => semua, menu: () => false };
         for (const m of ALL) { const s = m.steps(c).flat(Infinity).filter(Boolean), kata = [m.title, m.about, typeof m.done === 'function' ? m.done(c) : m.done, ...s.flatMap(x => [x.title, x.body])];
           if (semua && (!s.length || !s[0].route)) galat.push(m.id + ': does not open its page first');
           if (new Set(s.map(x => x.id)).size !== s.length) galat.push(m.id + ': two steps share an id');
