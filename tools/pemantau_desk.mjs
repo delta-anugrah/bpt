@@ -3,7 +3,8 @@
 // `kejadian.isi_uji`'s rows) and deletes that site and the account afterwards.
 //   Administrator, on the User form: the role shows the SPBE field, its search offers SPBEs only, a save without one is
 //     refused, two SPBEs saved, shown again on reopening, one taken away; the User list names them; Setelan Akses shows the role.
-//   The account: one tile and one menu item; both SPBEs to choose from, then the one left; the cards and rows our own account gets;
+//   The account: one tile and one menu item; both SPBEs to choose from, then the one left; the cards and rows our own account gets,
+//     without the flags and the devices;
 //     an event's dialog with its photo; the download; a new event within 5 s; every other SPBE screen, list and method refused,
 //     another SPBE's event, photo and day empty or refused.
 //   Stills at 1440 and 390 px to out/pemantau-*.png (env PANTAU_OUT another folder).
@@ -52,7 +53,7 @@ async function buka(user, path, lebar = 1440) {
 const tutup = async (p, siapa) => { check(!p.errs.length, `${siapa}: ${p.errs.join(' | ').slice(0, 600)}`); await p.context().close(); };
 const siap = p => p.waitForTimeout(400).then(() => p.waitForFunction(() => {
   const r = document.querySelector('.bpt-pantau');
-  return r && !r.querySelector('.pt-kartu .bpt-memuat, .kj-lembar:not([hidden]) .bpt-memuat') && r.querySelectorAll('.pt-ubin').length === 6 && !frappe.request.ajax_count;
+  return r && !r.querySelector('.pt-kartu .bpt-memuat, .kj-lembar:not([hidden]) .bpt-memuat') && r.querySelectorAll('.pt-ubin').length === 5 && !frappe.request.ajax_count;
 }, null, {timeout: 60000}));
 const minta = (p, m, a = {}) => p.evaluate(([m, a]) => fetch('/api/method/' + m + '?' + new URLSearchParams(a)).then(async r => ({s: r.status, d: r.ok ? (await r.json()).message : null})), [m, a]);
 const chip = p => p.$$eval('[data-fieldname="bpt_pantau"] .tb-selected-value', x => x.map(e => e.innerText.trim()).filter(Boolean));
@@ -130,12 +131,23 @@ frappe.db.commit(); print(json.dumps({**hasil, "cnr": cnr.name, "foto": foto, "b
     const arg = {spbe: UJI, tanggal: kemarin, ...a[1]};
     const [x, y] = [await minta(q, 'bpt.pantau.' + a[0], arg), await minta(p, 'bpt.pantau.' + a[0], arg)];
     delete x.d?.spbe; delete y.d?.spbe;
+    // the flags and the devices are our team's only
+    if (a[0] === 'ringkasan') { check(y.d.tanda.length && y.d.pc.length + y.d.kartu.length > 5, 'nothing to hide'); Object.assign(y.d, {tanda: [], pc: [], kartu: y.d.kartu.filter(k => k.kunci !== 'alat')}); }
+    if (a[1].bagian === 'alat') { check(y.d.total > 0, 'no devices to hide'); sama([x.d.total, x.d.baris], [0, []], 'the devices'); continue; }
+    if (a[1].bagian === 'waktu') { y.d.baris = y.d.baris.filter(b => b.jenis !== 'alat'); y.d.opsi.jenis = y.d.opsi.jenis.filter(j => j[0] !== 'alat'); y.d.total = y.d.baris.length; }
     sama(x, y, `${a[0]} ${a[1].bagian || ''} against our own`);
   }
+  sama([await q.locator('.pt-bendera').count(), await q.locator('[data-kartu="alat"]').count(), await q.locator('[data-tab]').count()], [0, 0, 5], 'flags, device card, tabs');
+  await q.goto(`${WEB}/desk/pantau-spbe?spbe=${UJI}&tanggal=${kemarin}&tab=alat`); await siap(q);
+  check(await q.locator('[data-tab="waktu"].aktif').count() === 1, 'a link to the devices opens the timeline');
+  await q.goto(`${WEB}/desk/pantau-spbe?spbe=${UJI}&tanggal=${kemarin}&tab=tanpa`); await siap(q);
   // an event's dialog and its photo
   await q.locator('.bpt-pantau .kj-lembar:not([hidden]) .kj-baris').first().click();
   await q.locator('.modal.show .kj-rinci').waitFor(); await q.waitForTimeout(800);
   await q.screenshot({path: `${OUT}/pemantau-kejadian.png`});
+  const warna = sel => q.$$eval(sel + ' .fio-status', x => x.map(e => [e.textContent, e.className.replace('fio-status', '').trim()]));
+  check((await warna('.modal.show .fio-pasang')).some(([t, w]) => t.startsWith('Tanpa proses') && w === 'negatif'), 'the event dialog has no colour');
+  check((await warna('.bpt-pantau .kj-lembar:not([hidden]) .fio-tabel')).some(([t, w]) => t.startsWith('Bukan dari aplikasi') && w === 'negatif'), 'what opened the barrier has no colour');
   await q.keyboard.press('Escape');
   const ambil = u => q.evaluate(u => fetch(u).then(r => r.status), u);
   sama(await ambil(uji.foto.foto_cctv), 200, 'a gate photo of its own SPBE');

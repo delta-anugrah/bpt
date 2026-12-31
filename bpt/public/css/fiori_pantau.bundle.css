@@ -24,6 +24,14 @@ body.bpt-fiori .bpt-pantau .pt-ubin:hover { box-shadow: var(--fio-shadow2); }
 body.bpt-fiori .bpt-pantau .fio-ubin-angka small:first-child { margin: 0 0.25rem 0 0; }
 body.bpt-fiori .bpt-pantau .fio-ubin-angka.pt-belum { font-size: 1.125rem; color: var(--fio-label); }
 body.bpt-fiori .bpt-pantau .pt-pc { margin-bottom: 1rem; }
+body.bpt-fiori .bpt-pantau .pt-catatan { margin: 0 0 0.75rem; padding: 0; border: 0; background: none; color: var(--fio-label); font-size: 0.8125rem; }
 body.bpt-fiori .bpt-pantau .kj-daftar .fio-kecil { white-space: normal; max-width: 14rem; }
 body.bpt-fiori .kj-rinci > .fio-tombol { margin-top: 1.25rem; } /* in a dialog, outside the page */
 body.bpt-fiori .bpt-pantau .kj-tgl { flex-basis: 11rem; }
+body.bpt-fiori .bpt-pantau .fio-ubin-sub:empty { display: none; }
+/* nine columns without a sideways scroll at 1440 px */
+body.bpt-fiori .bpt-pantau [data-lembar="periksa"] table.fio-tabel :is(th, td) { padding-inline: 0.625rem; }
+body.bpt-fiori .bpt-pantau [data-lembar="periksa"] :is(th, td):first-child { padding-inline-start: 1rem; }
+body.bpt-fiori .bpt-pantau [data-lembar="periksa"] .kj-ket { min-width: 8rem; }
+body.bpt-fiori .bpt-pantau [data-lembar="periksa"] td:nth-child(3) .fio-kecil { min-width: 9rem; }
+body.bpt-fiori .kj-rinci > h4 + .fio-pasang { margin-top: 0.75rem; }

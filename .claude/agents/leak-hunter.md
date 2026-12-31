@@ -352,7 +352,8 @@ Check every change against the bypass classes found so far:
 35. Pantau SPBE (`pantau.ringkasan`/`daftar`, report `pantau_spbe`): anyone without Setelan Akses `pantau_spbe` by its own Has Role
     rows (System Manager, Pemantau SPBE) refused before any read or cache, the copy too; an owner, operator or Admin SPBE ever given it;
     a Pemantau SPBE reading an SPBE not picked for it, a company, a station, the live camera or the Asisten; a tablet staff event
-    (any `SIGN_`/`STAFF_` code, `kejadian.AWALAN_PETUGAS`) reaching anyone without `pantau_spbe` by a list, a form, a count, a filter or an export; the text of a failed sign-in, an IP address, a full tag, `baris_excel`
+    (any `SIGN_`/`STAFF_` code, `kejadian.AWALAN_PETUGAS`) reaching anyone without `pantau_spbe` by a list, a form, a count, a filter or an export; a device event
+    (`kejadian.AWALAN_ALAT`) reaching anyone without `data_kendaraan`, the events around another one in `kejadian.rinci` included; the text of a failed sign-in, an IP address, a full tag, `baris_excel`
     or a face score in any answer or file; `saring` or `urut` naming a key outside the fixed lists. Replayed in `pantau._check`.
 
 To confirm, from the bench (`${BPT_BENCH:-$HOME/Desktop/bpt-bench}`): `bench --site bpt.localhost execute

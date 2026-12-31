@@ -3031,7 +3031,7 @@ def _cek_pemantau(spbe: dict, minta) -> None:
 	for dt in ("Kunjungan SPBE", "Kejadian Gate SPBE"):
 		for kode in (gerbang, lain):
 			d = frappe.new_doc(dt)
-			d.update({"spbe": kode, "name": frappe.generate_hash(length=20)})
+			d.update({"spbe": kode, "name": frappe.generate_hash(length=20), **({"code": "PASSAGE"} if dt == "Kejadian Gate SPBE" else {})})
 			d.db_insert()
 			baris[dt, kode] = d.name
 	user = "cek-pemantau-spbe@contoh.invalid"

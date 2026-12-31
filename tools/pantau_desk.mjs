@@ -76,7 +76,7 @@ const kolom = (p, judul) => p.evaluate(([a, j]) => {
   const t = document.querySelector(a + ' .kj-tabel table');
   if (!t) return [];
   const i = [...t.querySelectorAll('th')].findIndex(h => h.textContent.trim() === j);
-  return [...t.tBodies[0].rows].map(r => r.cells[i].innerText.trim());
+  return [...t.tBodies[0].rows].map(r => r.cells[i].innerText.trim().split('\n')[0]);  // the plate's cell also names its company
 }, [AKTIF, judul]);
 const kaki = p => p.locator(AKTIF + ' .fio-kaki span').first().innerText();
 const tambah = (hari, n) => new Date(Date.parse(hari + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
@@ -198,7 +198,13 @@ frappe.set_user("Administrator"); spbe.isi_uji("${UJI}", "MOR 3")`);
   await pertama.focus(); await p.keyboard.press('Enter');
   await p.waitForSelector('.modal.show .fio-pasang');
   const rinci = await p.innerText('.modal.show');
-  for (const x of ['RFID', 'Plat dibaca', 'Face ID', 'Dokumen', 'Palang']) check(rinci.includes(x), `the truck's dialog never says ${x}`);
+  for (const x of ['RFID', 'Kamera plat', 'Face ID', 'Dokumen', 'Palang']) check(rinci.includes(x), `the truck's dialog never says ${x}`);
+  // passed green, no record red, not certain amber: in the dialog and in the table
+  const warna = sel => p.$$eval(sel + ' .fio-status', x => x.map(e => [e.textContent, e.className.replace('fio-status', '').trim()]));
+  const HARUS = {'Lolos': 'positif', 'Tidak tercatat': 'negatif', 'Belum pasti': 'kritis', 'Lewat proses': 'positif', 'Tanpa proses': 'negatif'};
+  const terlihat = [...await warna('.modal.show .fio-pasang'), ...await warna(AKTIF + ' .fio-tabel')];
+  for (const [t, w] of terlihat) if (HARUS[t]) sama(w, HARUS[t], `the colour of ${t}`);
+  check(['Lolos', 'Tidak tercatat', 'Lewat proses'].every(t => terlihat.some(x => x[0] === t)), 'colours not all seen');
   await p.waitForTimeout(500);
   await p.screenshot({path: `${OUT}/pantau-truk.png`});
   await p.click('.modal.show .fio-tombol:has-text("Lihat kejadian gate")');
@@ -286,6 +292,7 @@ frappe.set_user("Administrator"); spbe.isi_uji("${UJI}", "MOR 3")`);
       const siapa = `${tema} ${lebar} ${t}`;
       check(await p.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth), `${siapa}: the page scrolls sideways`);
       sama(await inset(p), [], `${siapa}: insets`);
+      if (lebar === 1440) check(await p.$eval(AKTIF + ' .kj-tabel table', t => t.scrollWidth <= t.closest('.kj-daftar').clientWidth), `${siapa}: the table is wider than its card`);
       await p.screenshot({path: `${OUT}/pantau-${t}-${tema}-${lebar}.png`, fullPage: true});
     }
     await tutup(p, `${tema} ${lebar}`);

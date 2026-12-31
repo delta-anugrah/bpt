@@ -6,7 +6,8 @@ Pemantau SPBE on the SPBEs picked for it.
 
 No data is never shown as zero: a figure whose source is missing is None with the reason in `ket`. A check is a truck's
 only by its visit, its attempt, or its lane, time and plate together; otherwise it is "Tidak tercatat", never guessed.
-Never sent: what was typed in a failed sign-in, IP addresses, a tag's EPC, `baris_excel`, face scores."""
+Never sent: what was typed in a failed sign-in, IP addresses, a tag's EPC, `baris_excel`, face scores. The flags and the
+devices (card, tab, PC, their timeline rows) are our team's only (`_untuk`, Abel 2026-12-31)."""
 
 import json
 from bisect import bisect_left
@@ -17,6 +18,7 @@ import frappe
 from frappe.utils import cint, get_datetime, getdate, now_datetime
 
 from bpt import akses, cctv, ingatan, kejadian, peran, perangkat
+from bpt.replikasi.akun import peran_user
 
 BATAS = 120  # calls per user per minute, both methods together
 SERING = "Terlalu sering memuat. Coba lagi sebentar lagi."
@@ -46,7 +48,7 @@ TAHAN = {
 }  # fmt: skip
 CEK_KODE = {kode: cek for cek, daftar in TAHAN.items() for kode in daftar}
 JENIS = {
-	"masuk": "Login", "data": "Data dibuat", "kendaraan": "Kendaraan", "periksa": "Pemeriksaan", "palang": "Palang",
+	"masuk": "Login", "data": "Data", "kendaraan": "Kendaraan", "periksa": "Pemeriksaan", "palang": "Palang",
 	"alat": "Alat",
 }  # fmt: skip
 KEADAAN_ALAT = {"putus": "Putus", "pulih": "Sudah tersambung lagi", "aman": "Tidak ada catatan putus", "belum": "Tidak diketahui"}
@@ -111,6 +113,17 @@ def _jaga() -> list:
 	return frappe.get_list("SPBE", fields=["name", "nama_spbe", "mor"], order_by="name asc", limit_page_length=0)
 
 
+def _untuk(d: dict) -> dict:
+	"""`_hari`'s answer for the asker: whole for Administrator and a System Manager by its own Has Role rows; anyone else gets
+	no flags and nothing of the devices. The figures keep their "tidak terpantau" note, or a gap would read as a quiet gate."""
+	user = frappe.session.user
+	if user == "Administrator" or "System Manager" in peran_user(user):
+		return d
+	bagian = {k: v for k, v in d["bagian"].items() if k != "alat"}
+	bagian["waktu"] = [b for b in bagian["waktu"] if b["jenis"] != "alat"]
+	return {**d, "kartu": [k for k in d["kartu"] if k["kunci"] != "alat"], "tanda": [], "pc": [], "bagian": bagian}
+
+
 def _tanggal(v):
 	"""The day asked; today without one, and for a day still to come."""
 	try:
@@ -135,7 +148,7 @@ def ringkasan(spbe: str | None = None, tanggal: str | None = None) -> dict:
 	daftar_, hari = _jaga(), _tanggal(tanggal)
 	pilih = _pilih(daftar_, spbe)
 	kosong = {"kartu": [], "tanda": [], "pc": [], "gate": None}
-	d = _baca_hari(pilih, hari) if pilih else kosong
+	d = _untuk(_baca_hari(pilih, hari)) if pilih else kosong
 	return {"spbe": daftar_, "pilih": pilih, "tanggal": str(hari), **{k: d[k] for k in kosong}}
 
 
@@ -157,7 +170,9 @@ def daftar(
 	hasil = {"baris": [], "total": 0, "opsi": {}, "catatan": "", "boleh_foto": False}
 	if not pilih or bagian not in BAGIAN:
 		return hasil
-	d = _baca_hari(pilih, hari)
+	d = _untuk(_baca_hari(pilih, hari))
+	if bagian not in d["bagian"]:
+		return hasil
 	semua = d["bagian"][bagian]
 	try:
 		pilihan = json.loads(saring) if isinstance(saring, str) and saring and len(saring) < 1000 else {}
@@ -421,7 +436,7 @@ def _angka(d) -> dict:
 	else:
 		awalan = "minimal" if buta else ""
 		kendaraan = (k["total"], awalan, d.sebab_gate or f"{k['proses']} lewat proses, {k['belum']} belum pasti")
-		tanpa = (k["tanpa"], awalan, d.sebab_gate or f"{k['tanpa_terdaftar']} truk terdaftar")
+		tanpa = (k["tanpa"], awalan, "" if buta else f"{k['tanpa_terdaftar']} truk terdaftar")  # the card beside it says why "minimal"
 	akun_ = {u for _, u in d.masuk}
 	tablet = [t for p in d.petugas.values() for t in p.berhasil]
 	orang = len(akun_) + sum(1 for p in d.petugas.values() if p.berhasil)
@@ -438,13 +453,13 @@ def _angka(d) -> dict:
 	alat = (None, "", d.sebab_gate) if d.keadaan_gate == "belum" and not putus else (putus, "", f"{len(d.putus)} alat" if putus else "tidak ada catatan putus")
 	return {
 		"pakai": pakai, "kendaraan": kendaraan, "tanpa": tanpa, "dalam": dalam,
-		"data": (buat, "", f"{len(d.data) - buat} diubah atau dilepas"), "alat": alat,
+		"data": (buat, "", f"{len(d.data) - buat} perubahan lain" if len(d.data) > buat else ""), "alat": alat,
 	}  # fmt: skip
 
 
 KARTU = (
-	("pakai", "Akun yang login", "akun", "pakai"), ("kendaraan", "Kendaraan lewat", "", "periksa"), ("tanpa", "Tanpa proses", "", "tanpa"),
-	("dalam", "Truk di dalam", "", "periksa"), ("data", "Data dibuat", "", "data"), ("alat", "Alat putus", "menit", "alat"),
+	("kendaraan", "Kendaraan lewat", "", "periksa"), ("dalam", "Truk di dalam", "", "periksa"), ("tanpa", "Tanpa proses", "", "tanpa"),
+	("data", "Data baru", "", "data"), ("pakai", "Login", "akun", "pakai"), ("alat", "Alat putus", "menit", "alat"),
 )  # fmt: skip
 
 
@@ -472,11 +487,11 @@ def _hari(spbe: str, hari) -> dict:
 		"gate": {"keadaan": d.keadaan_gate, "sebab": d.sebab_gate},
 		"bagian": bagian,
 		"catatan": {
-			"waktu": f"Kejadian gate: {d.sebab_gate}" if d.sebab_gate else "",
-			"periksa": "Catatan gate hari ini belum ada, jadi RFID, plat, dan wajah belum bisa dipastikan." if belum
-				else "Tidak tercatat berarti tidak ada catatannya, bukan berarti pemeriksaannya dilewati.",
+			"waktu": d.sebab_gate if belum else "",
+			"periksa": "Catatan gate belum ada, jadi hasilnya belum bisa dipastikan." if belum
+				else "Tidak tercatat: catatannya tidak ada, belum tentu dilewati.",
 			"tanpa": d.sebab_gate if belum else "Masih diuji, cek fotonya.",
-			"data": "Data yang dibuat MOR untuk semua SPBE tidak dihitung di sini.",
+			"data": "Tidak termasuk data dari MOR.",
 			"pakai": " ".join(x for x in (d.sebab_login or "Hanya login baru yang dihitung.", d.sebab_petugas) if x),
 			"alat": d.sebab_gate if belum else "",
 		},
@@ -811,17 +826,17 @@ def _tanda(d, periksa) -> list:
 	if k["tanpa"]:
 		tanda("tanpa-proses", f"{k['tanpa']} kendaraan lewat tanpa proses", "tanpa")
 	if kendaraan and not d.sebab_login and not d.masuk and not d.petugas:
-		tanda("tanpa-login", "Ada truk lewat, tapi tidak ada yang login ke BPT Auto atau tablet gate" if not d.sebab_petugas else "Ada truk lewat, tapi tidak ada akun lokasi yang login ke BPT Auto", "pakai", "awas")
+		tanda("tanpa-login", "Ada truk lewat, tapi tidak ada yang login" if not d.sebab_petugas else "Ada truk lewat, tapi tidak ada yang login ke BPT Auto", "pakai", "awas")
 	if k["total"] and not masuk:
-		tanda("tanpa-kunjungan", "Ada kendaraan lewat, tapi tidak ada kunjungan masuk yang tercatat", "periksa")
-	for cara, teks in (("HAND", "dibuka lewat tombol tablet"), ("EMERGENCY", "dibuka lewat Palang Darurat")):
+		tanda("tanpa-kunjungan", "Ada kendaraan lewat, tapi kunjungannya tidak tercatat", "periksa")
+	for cara, teks in (("HAND", "dibuka dari tombol tablet"), ("EMERGENCY", "dibuka lewat Palang Darurat")):
 		n = sum(1 for e in d.kejadian if e.code == "PASSAGE" and e.opened_by == cara and d.awal <= e.at < d.akhir)
 		if n:
-			tanda(f"palang-{cara.lower()}", f"{n} kendaraan lewat dengan palang {teks}", "tanpa", "awas", cara=cara)
+			tanda(f"palang-{cara.lower()}", f"{n} kali palang {teks}", "tanpa", "awas", cara=cara)
 	upaya = {a for v in d.kunjungan for a in (v.in_attempt_id, v.out_attempt_id) if a}
 	izin = {o.attempt_id or _plat(o.plate) for o in d.izin if o.action == "ALLOW" and d.awal <= o.created_at < d.akhir and (not o.attempt_id or o.attempt_id in upaya)}
 	if len(izin) >= IZIN_TRUK and len(izin) > IZIN_BAGIAN * len(d.kunjungan):
-		tanda("banyak-izin", f"{len(izin)} dari {len(d.kunjungan)} kunjungan diizinkan manual oleh petugas", "periksa", "awas", hasil="izin")
+		tanda("banyak-izin", f"{len(izin)} dari {len(d.kunjungan)} kunjungan diizinkan petugas", "periksa", "awas", hasil="izin")
 	putus = _menit((a, b) for x in d.putus.values() for a, b, _ in x)
 	mati = d.hari_ini and any(buka for x in d.putus.values() for *_, buka in x)
 	if putus >= PUTUS_MENIT or mati:
@@ -1083,7 +1098,7 @@ def _uji(kini) -> None:
 		x = daftar("tanpa", A, H)
 		assert not x["boleh_foto"] and foto_ not in json.dumps(x, default=str), "a photo without the CCTV right"
 	lap = laporan_layar.susun("pantau_spbe", {"spbe": A, "tanggal": H})
-	assert [b["judul"] for b in lap["bagian"]] == ["Pemeriksaan", "Tanpa proses", "Data dibuat", "Pemakaian", "Alat", "Garis waktu"]
+	assert [b["judul"] for b in lap["bagian"]] == ["Kendaraan", "Tanpa proses", "Data", "Login", "Alat", "Semua kejadian"]
 	assert len(laporan.xlsx(lap)) > 1000 and laporan.pdf(lap)[:5] == b"%PDF-"
 	semua = json.dumps([_hari(A, hari), ringkasan(A, H), *(daftar(b, A, H, per=100) for b in BAGIAN), lap], default=str)
 	assert rahasia not in semua and foto_ not in json.dumps(lap, default=str) and "epc" not in semua.lower()
@@ -1091,7 +1106,11 @@ def _uji(kini) -> None:
 	# ---- a Pemantau SPBE of A: our own answers for A, nothing of B by any door, nothing at all with its site taken away
 	lain = gate("20:00:00", spbe=B, plate="B 9 LAIN")
 	milik = frappe.get_all(kejadian.DT, {"spbe": A}, pluck="name", limit=1)[0]
-	harap = json.dumps([ringkasan(A, H), *(daftar(b, A, H, per=100) for b in BAGIAN)], default=str)
+	dekat = gate("13:00:30", "TAG", {})  # beside the relay that dropped at 13.00
+	alat = frappe.get_all(kejadian.DT, {"spbe": A, "code": ("in", kejadian.AWALAN_ALAT)}, pluck="name")
+	assert {"DEVICE"} <= {x["code"] for x in kejadian.rinci(dekat)["sekitar"]}, "no device beside the event to hide"
+	kami, isi_kami = ringkasan(A, H), {b: daftar(b, A, H, per=100) for b in BAGIAN}
+	assert kami["tanda"] and kami["pc"] and isi_kami["alat"]["total"] and any(b["jenis"] == "alat" for b in isi_kami["waktu"]["baris"]), "nothing to hide"
 	pantau = "cek-pantau@contoh.invalid"
 	assert not frappe.db.exists("User", pantau), f"{pantau} exists: delete the leftover test user"
 	frappe.get_doc({"doctype": "User", "email": pantau, "first_name": "Cek Pantau", "send_welcome_email": 0, "roles": [{"role": peran.PEMANTAU_SPBE}]}).insert()
@@ -1100,12 +1119,22 @@ def _uji(kini) -> None:
 	akses.lupa()
 	d = ringkasan(None, H)
 	assert [s.name for s in d["spbe"]] == [A] and d["pilih"] == A, d["spbe"]
-	d["spbe"] = json.loads(harap)[0]["spbe"]
-	assert json.dumps([d, *(daftar(b, A, H, per=100) for b in BAGIAN)], default=str) == harap, "a Pemantau SPBE's day is not ours"
+	assert d["tanda"] == d["pc"] == [] and d["kartu"] == [k for k in kami["kartu"] if k["kunci"] != "alat"], "its cards, no flags, no devices"
+	assert asing(daftar("alat", A, H)) == ([], 0), "the devices' tab"
+	w = daftar("waktu", A, H, per=100)
+	assert w["baris"] == [b for b in isi_kami["waktu"]["baris"] if b["jenis"] != "alat"] and "alat" not in dict(w["opsi"]["jenis"]), "its timeline"
+	assert all(daftar(b, A, H, per=100) == isi_kami[b] for b in BAGIAN if b not in ("alat", "waktu")), "a Pemantau SPBE's rows are not ours"
+	lap = laporan_layar.susun("pantau_spbe", {"spbe": A, "tanggal": H})
+	assert [b["judul"] for b in lap["bagian"]] == ["Kendaraan", "Tanpa proses", "Data", "Login", "Semua kejadian"], lap["bagian"]
+	assert not lap["poin"] and "Alat" not in json.dumps([lap["kpi"], lap["bagian"][-1]], default=str), "devices in its report"
+	assert len(laporan.xlsx(lap)) > 1000 and laporan.pdf(lap)[:5] == b"%PDF-"
 	assert ringkasan(B, H)["kartu"] == [] and all(asing(daftar(b, B, H)) == ([], 0) for b in BAGIAN), "another SPBE's day"
 	assert frappe.get_list(kejadian.DT, filters={"spbe": A, "code": "SIGN_IN"}), "a Pemantau SPBE reads who used the tablet"
 	assert kejadian.rinci(milik)["kejadian"] and not kejadian.rinci(lain)["kejadian"], "rinci"
-	assert laporan_layar.susun("pantau_spbe", {"spbe": A, "tanggal": H})
+	sekitar = {x["code"] for x in kejadian.rinci(dekat)["sekitar"]}
+	assert not sekitar & set(kejadian.AWALAN_ALAT), f"devices around an event: {sekitar}"
+	assert not frappe.get_list(kejadian.DT, filters={"code": ("in", kejadian.AWALAN_ALAT)}), "devices in a list"
+	assert alat and not any(frappe.has_permission(kejadian.DT, "read", x) or kejadian.rinci(x)["kejadian"] for x in alat), "a device's own row"
 	try:
 		laporan_layar.susun("pantau_spbe", {"spbe": B, "tanggal": H})
 		raise AssertionError("another SPBE's report")

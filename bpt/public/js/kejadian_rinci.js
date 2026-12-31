@@ -1,6 +1,6 @@
 // One gate event in words and in a dialog, shared by Kejadian Gate and Pantau SPBE (bpt/kejadian.py `rinci`). Values reach
 // the page through textContent or escape_html.
-import { HOLD, foto, kata, pasangan, teks } from "./gate_spbe.js";
+import { HOLD, foto, kata, pasangan, status, teks, WARNA_BUKA, WARNA_PROSES } from "./gate_spbe.js";
 
 const esc = (s) => frappe.utils.escape_html(String(s ?? ""));
 export const waktu = (s) => (s ? frappe.datetime.str_to_user(s) : "");
@@ -66,8 +66,8 @@ export function bukaKejadian(id, isi) {
 			["Waktu", waktu(k.at)],
 			...(k.until ? [["Sampai", waktu(k.until)]] : []),
 			...(lewat ? [
-				["Proses", [kata(l.process, k.process), kata(l.reason, k.reason)].filter(Boolean).join(": ")],
-				["Cara palang dibuka", kata(l.opened_by, k.opened_by)],
+				["Proses", k.process && $(status([kata(l.process, k.process), kata(l.reason, k.reason)].filter(Boolean).join(": "), WARNA_PROSES[k.process]))[0]],
+				["Palang dibuka", k.opened_by && $(status(kata(l.opened_by, k.opened_by), WARNA_BUKA[k.opened_by]))[0]],
 				["Arah", kata(l.direction, k.direction)],
 			] : [["Keterangan", keterangan(k, l)]]),
 			["Plat", k.plate || (lewat ? "Tidak terbaca" : "")],
