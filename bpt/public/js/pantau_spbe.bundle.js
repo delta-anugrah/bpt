@@ -7,7 +7,7 @@ import { bukaKejadian } from "./kejadian_rinci.js";
 
 frappe.provide("bpt.pantau");
 
-const TAB = { waktu: "Garis waktu", periksa: "Pemeriksaan", tanpa: "Tanpa proses", data: "Data dibuat", pakai: "Pemakaian", alat: "Alat" };
+const TAB = { waktu: "Semua", periksa: "Kendaraan", tanpa: "Tanpa proses", data: "Data", pakai: "Login", alat: "Alat" };
 const SEGAR = 60000; // ms between two refreshes of today while the page is on screen
 const BASI = "stale"; // an answer to a question no longer asked
 const WARNA = { lolos: "positif", gagal: "negatif", izin: "kritis", lewati: "info", kosong: "negatif" }; // no record is red (Abel 2026-12-31)
@@ -45,33 +45,33 @@ const KOLOM = {
 		polos("Oleh", "oleh"),
 	],
 	periksa: [
-		pukulBuka, polos("Arah", "arah"), plat, polos("Perusahaan", "perusahaan"), polos("AMT", "amt"),
-		cek("RFID", "rfid"), cek("Plat dibaca", "plat_"), cek("Face ID", "wajah"), cek("Dokumen", "dokumen"), cek("Palang", "palang"),
+		pukulBuka, polos("Arah", "arah"), { ...plat, sel: (b) => plat.sel(b) + kecil(b.perusahaan) }, // the crew is in the dialog
+		cek("RFID", "rfid"), cek("Kamera plat", "plat_"), cek("Face ID", "wajah"), cek("Dokumen", "dokumen"), cek("Palang", "palang"),
 		{ judul: "Catatan", sel: (b) => `<span class="kj-ket">${[b.proses && b.proses !== "Lewat proses" && status(b.proses, WARNA_PROSES[b.proses]), b.catatan && esc(b.catatan)].filter(Boolean).join("; ") || bpt.warna.kosong()}</span>` },
 	],
 	tanpa: [
 		mini, pukulBuka, plat, { judul: "Perusahaan", kunci: "perusahaan", sel: (b) => isiAtau(b.perusahaan || (b.plat && !b.terdaftar ? "Kendaraan lain" : "")) },
-		polos("Arah", "arah"), polos("Cara palang dibuka", "cara"),
+		polos("Arah", "arah"), polos("Palang dibuka", "cara"),
 	],
 	data: [pukul(), polos("Jenis", "jenis"), { judul: "Nama atau nomor", kunci: "nama", sel: (b) => `<span class="fio-utama">${isiAtau(b.nama)}</span>` },
-		polos("Dibuat atau diubah", "aksi"), polos("Oleh", "oleh"), polos("Lewat", "asal")],
-	pakai: [{ judul: "Nama", kunci: "nama", sel: (b) => `<span class="fio-utama">${esc(b.nama)}</span>${b.nama === b.id ? "" : kecil(b.id)}` }, polos("Peran", "peran"),
-		pukul("awal", "Login pertama"), pukul("akhir", "Login terakhir"), bilang("Berapa kali", "kali"), bilang("Gagal", "gagal"), bilang("Data dibuat atau diubah", "data")],
+		polos("Aksi", "aksi"), polos("Oleh", "oleh"), polos("Dari", "asal")],
+	pakai: [{ judul: "Nama", kunci: "nama", sel: (b) => `<span class="fio-utama">${esc(b.nama)}</span>${b.nama === b.id || b.id.startsWith("tablet:") ? "" : kecil(b.id)}` }, polos("Peran", "peran"),
+		pukul("awal", "Login pertama"), pukul("akhir", "Login terakhir"), bilang("Jumlah login", "kali"), bilang("Gagal", "gagal"), bilang("Data diisi", "data")],
 	alat: [{ judul: "Alat", kunci: "nama", sel: (b) => `<span class="fio-utama">${esc(b.nama)}</span>` },
 		{ judul: "Keadaan", kunci: "keadaan", sel: (b) => `<span class="fio-status ${WARNA_ALAT[b.kode_keadaan]}">${esc(b.keadaan)}</span>` },
 		bilang("Menit putus", "menit"), bilang("Berapa kali", "kali"), { judul: "Jam putus", kunci: "akhir", sel: (b) => `<span class="kj-ket">${isiAtau(b.rincian)}</span>` }],
 };
-const JENIS = { masuk: "Login", data: "Data dibuat", kendaraan: "Kendaraan", periksa: "Pemeriksaan", palang: "Palang", alat: "Alat" };
+const JENIS = { masuk: "Login", data: "Data", kendaraan: "Kendaraan", periksa: "Pemeriksaan", palang: "Palang", alat: "Alat" };
 const SARING = {
 	waktu: ["Plat, nama, atau kata", [["jenis", "Jenis", []]]],
-	periksa: ["Plat, perusahaan, atau AMT", [["arah", "Arah", []], ["hasil", "Hasil pemeriksaan", []]]],
-	tanpa: ["Plat atau perusahaan", [["cara", "Cara palang dibuka", []], ["arah", "Arah", []]]],
-	data: ["Nama, nomor, atau pembuat", [["jenis", "Jenis", []], ["aksi", "Dibuat atau diubah", []], ["asal", "Lewat", []]]],
+	periksa: ["Plat, perusahaan, atau AMT", [["arah", "Arah", []], ["hasil", "Hasil", []]]],
+	tanpa: ["Plat atau perusahaan", [["cara", "Palang dibuka", []], ["arah", "Arah", []]]],
+	data: ["Nama, nomor, atau pembuat", [["jenis", "Jenis", []], ["aksi", "Aksi", []], ["asal", "Dari", []]]],
 	pakai: ["Nama atau peran", []],
 	alat: ["Nama alat", []],
 };
 const NIHIL = {
-	waktu: "Belum ada kejadian pada hari ini.", periksa: "Belum ada truk yang tercatat lewat.", tanpa: "Tidak ada kendaraan tanpa proses yang tercatat.",
+	waktu: "Belum ada kejadian pada hari ini.", periksa: "Belum ada kendaraan yang tercatat lewat.", tanpa: "Tidak ada kendaraan tanpa proses yang tercatat.",
 	data: "Tidak ada data yang dibuat atau diubah.", pakai: "Belum ada akun untuk lokasi ini.", alat: "Belum ada catatan alat.",
 };
 
@@ -80,7 +80,7 @@ bpt.pantau.pasang = function (page, wrapper) {
 	if (!tim) delete TAB.alat;
 	const isi = $(`<div class="bpt-pantau bpt-kejadian fio-halaman">
 		<div class="fio-kepala"><div><h2 class="fio-judul">Pantau SPBE</h2>
-			<div class="fio-subjudul">Kegiatan satu SPBE dalam satu hari: ${tim ? "siapa memakai aplikasi, truk yang lewat, dan alat yang putus" : "siapa memakai aplikasi, truk yang lewat, dan data yang dibuat"}.</div></div>
+			<div class="fio-subjudul">Kegiatan satu SPBE dalam satu hari.</div></div>
 			<div class="fio-aksi"><span class="fio-status info pt-langsung">Langsung</span></div></div>
 		<div class="fio-filter kj-saring">
 			<label class="kj-label-spbe">SPBE<select class="form-control input-sm pt-spbe"></select></label>
@@ -251,7 +251,7 @@ bpt.pantau.pasang = function (page, wrapper) {
 
 	// ---- one truck's checks, or a photo of a visit without a gate event
 	function bukaTruk(b) {
-		const dlg = new frappe.ui.Dialog({ title: "Pemeriksaan Truk", size: "large", fields: [{ fieldtype: "HTML", fieldname: "isi" }] });
+		const dlg = new frappe.ui.Dialog({ title: esc(b.rfid ? b.plat || "Plat tidak terbaca" : "Kejadian"), size: "large", fields: [{ fieldtype: "HTML", fieldname: "isi" }] });
 		const kotak = $('<div class="kj-rinci bpt-dok-detail"></div>').appendTo(dlg.fields_dict.isi.$wrapper.empty());
 		dlg.onhide = () => dlg.$wrapper.one("hidden.bs.modal", () => {
 			dlg.$wrapper.remove();
@@ -261,9 +261,13 @@ bpt.pantau.pasang = function (page, wrapper) {
 		if (gambar.length) $('<div class="kj-foto"></div>').append(gambar.map((a) => $("<figure></figure>").append(a))).appendTo(kotak);
 		const satu = (c) => $(status([c.t, c.ket].filter(Boolean).join(": "), WARNA[c.s]))[0];
 		kotak.append(pasangan(b.rfid ? [
-			["Waktu", waktu(b.at)], ["Arah", b.arah], ["Plat", b.plat || "Tidak terbaca"], ["Perusahaan", b.perusahaan], ["AMT", b.amt], ["Proses", b.proses && $(status(b.proses, WARNA_PROSES[b.proses]))[0]],
-			["RFID", satu(b.rfid)], ["Plat dibaca", satu(b.plat_)], ["Face ID", satu(b.wajah)], ["Dokumen", satu(b.dokumen)], ["Palang", satu(b.palang)], ["Catatan", b.catatan],
+			["Waktu", waktu(b.at)], ["Arah", b.arah], ["Perusahaan", b.perusahaan], ["AMT", b.amt], ["Proses", b.proses && $(status(b.proses, WARNA_PROSES[b.proses]))[0]],
+			...(b.catatan ? [["Catatan", b.catatan]] : []),
 		] : [["Waktu", waktu(b.at)], ["Kejadian", b.teks], ["Oleh", b.oleh]]));
+		if (b.rfid)
+			kotak.append($("<h4></h4>").text("Hasil pemeriksaan"), pasangan([
+				["RFID", satu(b.rfid)], ["Kamera plat", satu(b.plat_)], ["Face ID", satu(b.wajah)], ["Dokumen", satu(b.dokumen)], ["Palang", satu(b.palang)],
+			]));
 		if (b.kejadian)
 			$('<button type="button" class="fio-tombol">Lihat kejadian gate</button>').appendTo(kotak).on("click", () => {
 				dlg.$wrapper.one("hidden.bs.modal", () => bukaKejadian(b.kejadian, isi));

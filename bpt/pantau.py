@@ -48,7 +48,7 @@ TAHAN = {
 }  # fmt: skip
 CEK_KODE = {kode: cek for cek, daftar in TAHAN.items() for kode in daftar}
 JENIS = {
-	"masuk": "Login", "data": "Data dibuat", "kendaraan": "Kendaraan", "periksa": "Pemeriksaan", "palang": "Palang",
+	"masuk": "Login", "data": "Data", "kendaraan": "Kendaraan", "periksa": "Pemeriksaan", "palang": "Palang",
 	"alat": "Alat",
 }  # fmt: skip
 KEADAAN_ALAT = {"putus": "Putus", "pulih": "Sudah tersambung lagi", "aman": "Tidak ada catatan putus", "belum": "Tidak diketahui"}
@@ -436,7 +436,7 @@ def _angka(d) -> dict:
 	else:
 		awalan = "minimal" if buta else ""
 		kendaraan = (k["total"], awalan, d.sebab_gate or f"{k['proses']} lewat proses, {k['belum']} belum pasti")
-		tanpa = (k["tanpa"], awalan, d.sebab_gate or f"{k['tanpa_terdaftar']} truk terdaftar")
+		tanpa = (k["tanpa"], awalan, "" if buta else f"{k['tanpa_terdaftar']} truk terdaftar")  # the card beside it says why "minimal"
 	akun_ = {u for _, u in d.masuk}
 	tablet = [t for p in d.petugas.values() for t in p.berhasil]
 	orang = len(akun_) + sum(1 for p in d.petugas.values() if p.berhasil)
@@ -453,13 +453,13 @@ def _angka(d) -> dict:
 	alat = (None, "", d.sebab_gate) if d.keadaan_gate == "belum" and not putus else (putus, "", f"{len(d.putus)} alat" if putus else "tidak ada catatan putus")
 	return {
 		"pakai": pakai, "kendaraan": kendaraan, "tanpa": tanpa, "dalam": dalam,
-		"data": (buat, "", f"{len(d.data) - buat} diubah atau dilepas"), "alat": alat,
+		"data": (buat, "", f"{len(d.data) - buat} perubahan lain" if len(d.data) > buat else ""), "alat": alat,
 	}  # fmt: skip
 
 
 KARTU = (
-	("pakai", "Akun yang login", "akun", "pakai"), ("kendaraan", "Kendaraan lewat", "", "periksa"), ("tanpa", "Tanpa proses", "", "tanpa"),
-	("dalam", "Truk di dalam", "", "periksa"), ("data", "Data dibuat", "", "data"), ("alat", "Alat putus", "menit", "alat"),
+	("kendaraan", "Kendaraan lewat", "", "periksa"), ("dalam", "Truk di dalam", "", "periksa"), ("tanpa", "Tanpa proses", "", "tanpa"),
+	("data", "Data baru", "", "data"), ("pakai", "Login", "akun", "pakai"), ("alat", "Alat putus", "menit", "alat"),
 )  # fmt: skip
 
 
@@ -487,11 +487,11 @@ def _hari(spbe: str, hari) -> dict:
 		"gate": {"keadaan": d.keadaan_gate, "sebab": d.sebab_gate},
 		"bagian": bagian,
 		"catatan": {
-			"waktu": f"Kejadian gate: {d.sebab_gate}" if d.sebab_gate else "",
-			"periksa": "Catatan gate hari ini belum ada, jadi RFID, plat, dan wajah belum bisa dipastikan." if belum
-				else "Tidak tercatat berarti tidak ada catatannya, bukan berarti pemeriksaannya dilewati.",
+			"waktu": d.sebab_gate if belum else "",
+			"periksa": "Catatan gate belum ada, jadi hasilnya belum bisa dipastikan." if belum
+				else "Tidak tercatat: catatannya tidak ada, belum tentu dilewati.",
 			"tanpa": d.sebab_gate if belum else "Masih diuji, cek fotonya.",
-			"data": "Data yang dibuat MOR untuk semua SPBE tidak dihitung di sini.",
+			"data": "Tidak termasuk data dari MOR.",
 			"pakai": " ".join(x for x in (d.sebab_login or "Hanya login baru yang dihitung.", d.sebab_petugas) if x),
 			"alat": d.sebab_gate if belum else "",
 		},
@@ -826,17 +826,17 @@ def _tanda(d, periksa) -> list:
 	if k["tanpa"]:
 		tanda("tanpa-proses", f"{k['tanpa']} kendaraan lewat tanpa proses", "tanpa")
 	if kendaraan and not d.sebab_login and not d.masuk and not d.petugas:
-		tanda("tanpa-login", "Ada truk lewat, tapi tidak ada yang login ke BPT Auto atau tablet gate" if not d.sebab_petugas else "Ada truk lewat, tapi tidak ada akun lokasi yang login ke BPT Auto", "pakai", "awas")
+		tanda("tanpa-login", "Ada truk lewat, tapi tidak ada yang login" if not d.sebab_petugas else "Ada truk lewat, tapi tidak ada yang login ke BPT Auto", "pakai", "awas")
 	if k["total"] and not masuk:
-		tanda("tanpa-kunjungan", "Ada kendaraan lewat, tapi tidak ada kunjungan masuk yang tercatat", "periksa")
-	for cara, teks in (("HAND", "dibuka lewat tombol tablet"), ("EMERGENCY", "dibuka lewat Palang Darurat")):
+		tanda("tanpa-kunjungan", "Ada kendaraan lewat, tapi kunjungannya tidak tercatat", "periksa")
+	for cara, teks in (("HAND", "dibuka dari tombol tablet"), ("EMERGENCY", "dibuka lewat Palang Darurat")):
 		n = sum(1 for e in d.kejadian if e.code == "PASSAGE" and e.opened_by == cara and d.awal <= e.at < d.akhir)
 		if n:
-			tanda(f"palang-{cara.lower()}", f"{n} kendaraan lewat dengan palang {teks}", "tanpa", "awas", cara=cara)
+			tanda(f"palang-{cara.lower()}", f"{n} kali palang {teks}", "tanpa", "awas", cara=cara)
 	upaya = {a for v in d.kunjungan for a in (v.in_attempt_id, v.out_attempt_id) if a}
 	izin = {o.attempt_id or _plat(o.plate) for o in d.izin if o.action == "ALLOW" and d.awal <= o.created_at < d.akhir and (not o.attempt_id or o.attempt_id in upaya)}
 	if len(izin) >= IZIN_TRUK and len(izin) > IZIN_BAGIAN * len(d.kunjungan):
-		tanda("banyak-izin", f"{len(izin)} dari {len(d.kunjungan)} kunjungan diizinkan manual oleh petugas", "periksa", "awas", hasil="izin")
+		tanda("banyak-izin", f"{len(izin)} dari {len(d.kunjungan)} kunjungan diizinkan petugas", "periksa", "awas", hasil="izin")
 	putus = _menit((a, b) for x in d.putus.values() for a, b, _ in x)
 	mati = d.hari_ini and any(buka for x in d.putus.values() for *_, buka in x)
 	if putus >= PUTUS_MENIT or mati:
@@ -1098,7 +1098,7 @@ def _uji(kini) -> None:
 		x = daftar("tanpa", A, H)
 		assert not x["boleh_foto"] and foto_ not in json.dumps(x, default=str), "a photo without the CCTV right"
 	lap = laporan_layar.susun("pantau_spbe", {"spbe": A, "tanggal": H})
-	assert [b["judul"] for b in lap["bagian"]] == ["Pemeriksaan", "Tanpa proses", "Data dibuat", "Pemakaian", "Alat", "Garis waktu"]
+	assert [b["judul"] for b in lap["bagian"]] == ["Kendaraan", "Tanpa proses", "Data", "Login", "Alat", "Semua kejadian"]
 	assert len(laporan.xlsx(lap)) > 1000 and laporan.pdf(lap)[:5] == b"%PDF-"
 	semua = json.dumps([_hari(A, hari), ringkasan(A, H), *(daftar(b, A, H, per=100) for b in BAGIAN), lap], default=str)
 	assert rahasia not in semua and foto_ not in json.dumps(lap, default=str) and "epc" not in semua.lower()
@@ -1122,7 +1122,7 @@ def _uji(kini) -> None:
 	assert w["baris"] == [b for b in isi_kami["waktu"]["baris"] if b["jenis"] != "alat"] and "alat" not in dict(w["opsi"]["jenis"]), "its timeline"
 	assert all(daftar(b, A, H, per=100) == isi_kami[b] for b in BAGIAN if b not in ("alat", "waktu")), "a Pemantau SPBE's rows are not ours"
 	lap = laporan_layar.susun("pantau_spbe", {"spbe": A, "tanggal": H})
-	assert [b["judul"] for b in lap["bagian"]] == ["Pemeriksaan", "Tanpa proses", "Data dibuat", "Pemakaian", "Garis waktu"], lap["bagian"]
+	assert [b["judul"] for b in lap["bagian"]] == ["Kendaraan", "Tanpa proses", "Data", "Login", "Semua kejadian"], lap["bagian"]
 	assert not lap["poin"] and "Alat" not in json.dumps([lap["kpi"], lap["bagian"][-1]], default=str), "devices in its report"
 	assert len(laporan.xlsx(lap)) > 1000 and laporan.pdf(lap)[:5] == b"%PDF-"
 	assert ringkasan(B, H)["kartu"] == [] and all(asing(daftar(b, B, H)) == ([], 0) for b in BAGIAN), "another SPBE's day"

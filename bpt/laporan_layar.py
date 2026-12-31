@@ -480,19 +480,19 @@ def pantau_spbe(s) -> dict:
 			for k in d["kartu"]
 		],
 		"bagian": [
-			_rinci("Pemeriksaan", [
-				("Jam", ""), ("Arah", ""), ("Plat", ""), ("Perusahaan", ""), ("AMT", ""), ("RFID", ""), ("Plat dibaca", ""), ("Face ID", ""), ("Dokumen", ""),
+			_rinci("Kendaraan", [
+				("Jam", ""), ("Arah", ""), ("Plat", ""), ("Perusahaan", ""), ("AMT", ""), ("RFID", ""), ("Kamera plat", ""), ("Face ID", ""), ("Dokumen", ""),
 				("Palang", ""), ("Proses", ""), ("Catatan", ""),
 			], [[jam(r["at"]), r["arah"], r["plat"] or "Tidak terbaca", r["perusahaan"], r["amt"], *(sel(r[c]) for c in pantau.CEK), r["proses"], r["catatan"]] for r in urut("periksa")], d["catatan"]["periksa"]),
 			_rinci("Tanpa proses", [("Jam", ""), ("Plat", ""), ("Perusahaan", ""), ("Truk terdaftar", ""), ("Arah", ""), ("Cara palang dibuka", "")],
 				[[jam(r["at"]), r["plat"] or "Tidak terbaca", r["perusahaan"], "Ya" if r["terdaftar"] else "Tidak", r["arah"], r["cara"]] for r in urut("tanpa")], d["catatan"]["tanpa"]),
-			_rinci("Data dibuat", [("Jam", ""), ("Jenis", ""), ("Nama atau nomor", ""), ("Dibuat atau diubah", ""), ("Oleh", ""), ("Lewat", "")],
+			_rinci("Data", [("Jam", ""), ("Jenis", ""), ("Nama atau nomor", ""), ("Aksi", ""), ("Oleh", ""), ("Dari", "")],
 				[[jam(r["at"]), r["jenis"], r["nama"], r["aksi"], r["oleh"], r["asal"]] for r in urut("data")], d["catatan"]["data"]),
-			_rinci("Pemakaian", [("Nama", ""), ("Peran", ""), ("Login pertama", ""), ("Login terakhir", ""), ("Berapa kali", "n"), ("Gagal", "n"), ("Data dibuat atau diubah", "n")],
+			_rinci("Login", [("Nama", ""), ("Peran", ""), ("Login pertama", ""), ("Login terakhir", ""), ("Jumlah login", "n"), ("Gagal", "n"), ("Data diisi", "n")],
 				[[r["nama"], r["peran"], jam(r["awal"]), jam(r["akhir"]), r["kali"], r["gagal"], r["data"]] for r in b["pakai"]], d["catatan"]["pakai"], total=False),
 			*([_rinci("Alat", [("Alat", ""), ("Keadaan", ""), ("Menit putus", "x"), ("Berapa kali", "x"), ("Jam putus", "")],
 				[[r["nama"], r["keadaan"], r["menit"], r["kali"], r["rincian"]] for r in b["alat"]], d["catatan"]["alat"])] if alat else []),
-			_rinci("Garis waktu", [("Jam", ""), ("Jenis", ""), ("Kejadian", ""), ("Oleh", "")],
+			_rinci("Semua kejadian", [("Jam", ""), ("Jenis", ""), ("Kejadian", ""), ("Oleh", "")],
 				[[jam(r["at"]), pantau.JENIS[r["jenis"]], r["teks"], r["oleh"]] for r in urut("waktu")], d["catatan"]["waktu"]),
 		],
 		"catatan": [
