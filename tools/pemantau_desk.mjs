@@ -145,6 +145,9 @@ frappe.db.commit(); print(json.dumps({**hasil, "cnr": cnr.name, "foto": foto, "b
   await q.locator('.bpt-pantau .kj-lembar:not([hidden]) .kj-baris').first().click();
   await q.locator('.modal.show .kj-rinci').waitFor(); await q.waitForTimeout(800);
   await q.screenshot({path: `${OUT}/pemantau-kejadian.png`});
+  const warna = sel => q.$$eval(sel + ' .fio-status', x => x.map(e => [e.textContent, e.className.replace('fio-status', '').trim()]));
+  check((await warna('.modal.show .fio-pasang')).some(([t, w]) => t.startsWith('Tanpa proses') && w === 'negatif'), 'the event dialog has no colour');
+  check((await warna('.bpt-pantau .kj-lembar:not([hidden]) .fio-tabel')).some(([t, w]) => t.startsWith('Bukan dari aplikasi') && w === 'negatif'), 'what opened the barrier has no colour');
   await q.keyboard.press('Escape');
   const ambil = u => q.evaluate(u => fetch(u).then(r => r.status), u);
   sama(await ambil(uji.foto.foto_cctv), 200, 'a gate photo of its own SPBE');

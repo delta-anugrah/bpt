@@ -2,7 +2,7 @@
 // sorts, pages and words everything. Values reach the page through textContent or escape_html, a failed read is one inline
 // line, never a dialog. The URL holds the SPBE, the day and the tab. Today refreshes live.
 import { saringDaftar, tabelServer } from "./daftar.js";
-import { foto, fotoSah, langsungSpbe, pasangan } from "./gate_spbe.js";
+import { foto, fotoSah, langsungSpbe, pasangan, status, WARNA_BUKA } from "./gate_spbe.js";
 import { bukaKejadian } from "./kejadian_rinci.js";
 
 frappe.provide("bpt.pantau");
@@ -20,7 +20,6 @@ const jam = (s) => (s ? s.slice(11, 19).replaceAll(":", ".") : "");
 const waktu = (s) => (s ? frappe.datetime.str_to_user(s) : "");
 const hariIni = () => frappe.datetime.system_datetime().slice(0, 10);
 const tanggalSah = (s) => /^20\d\d-\d\d-\d\d$/.test(s || "") && moment(s, "YYYY-MM-DD", true).isValid();
-const status = (teks, warna) => `<span class="fio-status ${warna || "netral"}">${esc(teks)}</span>`;
 const isiAtau = (s) => (s === null || s === undefined || s === "" ? bpt.warna.kosong() : esc(s));
 const kecil = (s) => (s ? `<span class="fio-kecil">${esc(s)}</span>` : "");
 const baca = (method, args) =>
@@ -51,7 +50,7 @@ const KOLOM = {
 	],
 	tanpa: [
 		mini, pukulBuka, plat, { judul: "Perusahaan", kunci: "perusahaan", sel: (b) => isiAtau(b.perusahaan || (b.plat && !b.terdaftar ? "Kendaraan lain" : "")) },
-		polos("Arah", "arah"), polos("Palang dibuka", "cara"),
+		polos("Arah", "arah"), { judul: "Palang dibuka", kunci: "cara", sel: (b) => (b.cara ? status(b.cara, WARNA_BUKA[b.kode_cara]) : bpt.warna.kosong()) },
 	],
 	data: [pukul(), polos("Jenis", "jenis"), { judul: "Nama atau nomor", kunci: "nama", sel: (b) => `<span class="fio-utama">${isiAtau(b.nama)}</span>` },
 		polos("Aksi", "aksi"), polos("Oleh", "oleh"), polos("Dari", "asal")],

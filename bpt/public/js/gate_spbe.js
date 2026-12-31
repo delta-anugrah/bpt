@@ -50,6 +50,11 @@ export const kosong = () => {
 	return s;
 };
 
+/** A word in its colour, for everyone who sees it: how a vehicle went through, and what opened the barrier (Abel 2026-12-31). */
+export const status = (teks, warna) => `<span class="fio-status ${warna || "netral"}">${frappe.utils.escape_html(String(teks ?? ""))}</span>`;
+export const WARNA_PROSES = { YES: "positif", NO: "negatif", UNKNOWN: "kritis" };
+export const WARNA_BUKA = { PASS: "positif", HAND: "kritis", EMERGENCY: "kritis", NOT_APP: "negatif", UNKNOWN: "kritis" };
+
 /** [label, value] pairs as Fiori Object Page fields: the label over its value (text, or a node). */
 export const pasangan = (baris) => {
 	const t = document.createElement("div");
