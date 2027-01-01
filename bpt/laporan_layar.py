@@ -400,7 +400,7 @@ def kejadian_gate(s) -> dict:
 	tanpa = frappe.get_list(
 		kejadian.DT,
 		filters=[
-			["spbe", "=", g.name], ["code", "=", "PASSAGE"], ["process_state", "=", "NO"],
+			["spbe", "=", g.name], ["code", "=", "PASSAGE"], *kejadian._saring_keadaan("NO", kejadian._dicek(g.name)),
 			["at", ">=", f"{dari} 00:00:00"], ["at", "<", f"{add_days(sampai, 1)} 00:00:00"],
 		],
 		fields=["at", "plate", "tag_plate", "company_name", "vehicle_id", "direction", "opened_by"],
@@ -443,6 +443,7 @@ def kejadian_gate(s) -> dict:
 		],
 		"catatan": [
 			"Sumber: catatan gate SPBE yang sudah terkirim ke BPT Auto saat laporan dibuat.",
+			"Orang, motor, dan kejadian yang masih dicek PC gate tidak dihitung.",
 			"Tanpa proses: kendaraan lewat tanpa proses di aplikasi gate. Bukan dari aplikasi: palang tidak dibuka oleh aplikasi gate.",
 			f"Periode paling lama {kejadian.HARI_MAKS} hari; yang lebih panjang dipotong ke hari-hari terakhirnya.",
 			"Foto hanya ada di layar Kejadian Gate.",

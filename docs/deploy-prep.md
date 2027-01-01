@@ -307,6 +307,7 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   unchanged; restart the backend and workers, then `clear-cache`. Rollback: the earlier image; the extra rows then count for nothing
   (that role's features are locked there). No account may hold Pemantau SPBE beside another role any more: check the User list's
   Peran BPT column first and give such a person two accounts.
+- Release note (v0.0.165, 2026-12-31): Kejadian Gate and Pantau SPBE leave "Tidak ada kendaraan", "Motor" and "Sedang dicek" passings out of every figure; `bench build --app bpt`, restart the backend and workers, no migrate step or config. Deploy the cloud before the spbe-gate release that sends these reasons: an older cloud shows them as "Belum pasti" with the raw reason. Rollback: the earlier image (same effect).
 - Release note (v0.0.164, 2026-12-31): Pantau SPBE and Kejadian Gate wording and check results only; `bench build --app bpt`, restart the backend and workers, no migrate step or config. Rollback: the earlier image.
 - Release note (v0.0.163, 2026-12-31): Pantau SPBE's flags and devices for System Managers only; `bench build --app bpt`, no migrate step or config. Rollback: the earlier image.
 - Release note (v0.0.162, Pantau SPBE, 2026-12-30): `migrate` adds the page `pantau-spbe` and its Developer and SPBE sidebar links;

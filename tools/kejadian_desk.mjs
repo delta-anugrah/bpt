@@ -107,7 +107,7 @@ try {
   check(k.url.tab === 'laporan' && k.url.dari === k.hariIni && k.url.spbe, `the URL follows: ${JSON.stringify(k.url)}`);
   await p.selectOption('.bpt-kejadian .kj-spbe', UJI);
   await siap(p);
-  sama((await kosong(p)), [0, 'Belum ada kejadian di rentang ini.'], 'a range without rows');
+  sama((await kosong(p)), [0, 'Belum ada kendaraan lewat di rentang ini.'], 'a range without rows');
   sama(await p.locator('.kj-mulai').count(), 0, 'the start line of a gate recording long before');
   check(!await p.locator('.kj-putus').count(), 'the incomplete-data line without an outage');
   for (const [hari, n] of [['7', 7], ['30', 30]]) {
