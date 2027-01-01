@@ -93,7 +93,7 @@ Field codes as in the retest core (`retest.periksa_retest`, formerly `mesin.kiri
    - a row the cloud deleted (no row but a Deleted Document, or a master, document or visit marked `deleted_at` while the
      item has none), or a `ketidaksesuaian` or `palang` of such a visit: nothing stored -> `sudah`;
    - a row of **another SPBE** with that name: `tolak` `id-spbe-lain` (permanent; a PC never writes another site's
-     row);
+     row; except an `awak` another gate of the same MOR has shared, 4.9);
    - a row of this SPBE: compare `(updated_at, seq)` of the item with the row's stored `(updated_at, seq)`. Item
      greater -> overwrite every field from the item -> `baru`; equal or smaller -> nothing written -> `sudah` (a
      resend, or an older state arriving after a newer one: Review Focus 4).
@@ -365,7 +365,7 @@ audit line holds the type and the result, never the number.
 
 A crew the gate's tablet made or edited (design `2026-12-22-daftar-tablet-design.md`, C3). Stored in Awak SPBE by
 `data.id` (newest `(updated_at, seq)` wins), `spbe` the caller's SPBE, `mor` its MOR, like a gate-made `perusahaan`.
-An id naming a MOR-made crew (no `spbe`, Master SPBE) answers `sudah` and changes nothing. Accepted whatever the
+An id naming a MOR-made crew (no `spbe`, Master SPBE) changes nothing but its face status (below). Accepted whatever the
 SPBE's "Daftar dari tablet" switch (a crew made while it was on must still sync its edits).
 
 | Key | Type | R/O | Rule |
@@ -381,6 +381,13 @@ SPBE's "Daftar dari tablet" switch (a crew made while it was on must still sync 
 | `license_valid_until` | date | O | |
 | `company_code` | code | O | display, ignored: the stored company's code is kept |
 | `company_name` | text 1..100 | O | display, ignored: the stored company's name is kept |
+| `face_registered` | boolean | O | since 2026-12-31: whether this PC holds a registered face of the crew; a status, no face data |
+| `face_at` | timestamp | O | when the PC said so; without both keys the status stays as it was (unknown for a new crew) |
+
+The face status is kept per sending SPBE, because a face never leaves the PC that took it. The newest `face_at` wins,
+apart from the crew's own `(updated_at, seq)`, so it also lands on a MOR-made crew and on another gate's shared crew of
+the same MOR (the rest of such an item changes nothing); it then answers `baru`, else `sudah`. **Cloud first:** a cloud
+before v0.0.165 refuses both keys as `field-asing`, which parks the crew on the PC.
 
 Excluded (`field-asing`): `license_no` and every face key (`face_templates`, `embedding_enc`, ...): face templates
 never leave the PC (UU PDP).
@@ -522,7 +529,7 @@ with 3 decimals (they are display figures, not money).
 | `kendaraan` | `vehicles` | Kendaraan SPBE | `data.id` |
 | `perusahaan` | `companies` | Perusahaan SPBE | `data.id` |
 | `dokumen` | `documents` | Dokumen SPBE | `data.id` |
-| `awak` | `crews` | **Awak SPBE** (code, name since 2026-12-22, role, company, licence validity, consent; never a licence number or face data) | `data.id` |
+| `awak` | `crews` | **Awak SPBE** (code, name since 2026-12-22, role, company, licence validity, consent; face status per SPBE in `wajah_di`; never a licence number or face data) | `data.id` |
 
 Langkah Kunjungan fields: `jenis`, `id_sumber`, `created_at`, `updated_at`, `deleted_at`, `seq`, `user_id`,
 `user_code`, and per jenis `phase`, `level_pct`, `pressure_kgcm2`, `temp_c`, `source`, `ts` (bongkar) or `samples`
@@ -828,7 +835,9 @@ after `valid_from`, decimals > 0, real dates, `teks-tidak-aman` on lone surrogat
         "status": {"enum": ["ACTIVE", "INACTIVE"]},
         "consent_at": {"$ref": "#/$defs/waktu_n"},
         "company_code": {"$ref": "#/$defs/kode"},
-        "company_name": {"$ref": "#/$defs/nama_pt"}
+        "company_name": {"$ref": "#/$defs/nama_pt"},
+        "face_registered": {"type": ["boolean", "null"]},
+        "face_at": {"$ref": "#/$defs/waktu_n"}
       }
     },
     "jawaban": {

@@ -184,6 +184,9 @@ SPEK = {
 		# display, replaced by the stored company's (`_pt_awak`)
 		"company_code": (("kode",), False),
 		"company_name": (NAMA_PT, False),
+		# whether this PC holds a registered face, and when it said so (`_wajah`): a status, never face data
+		"face_registered": (("bool", (0, 1)), False),
+		"face_at": (("waktu",), False),
 	},
 	"dokumen": {
 		"type": (DOK, True),
@@ -236,6 +239,7 @@ SPEK = {
 	},
 }
 EDIT = ("edited_by_name", "edit_reason", "edited_at", "edit_id")
+WAJAH = ("face_registered", "face_at")  # kept per SPBE in Awak SPBE's `wajah_di`, not in fields of their own
 # a document's status never goes down, whatever the clocks say (final review 2026-12-16): a use on site is physical truth
 # and outranks a cloud cancel; a cancel is never undone by a stale OPEN. The gate keeps the same rank.
 RANG_STATUS = {"OPEN": 0, "CANCELLED": 1, "IN_USE": 2, "CONSUMED": 3}
@@ -666,6 +670,33 @@ def _pt_awak(jaga: frappe._dict, company_id: str) -> dict:
 	return {"company_code": pt.code, "company_name": pt.nama}
 
 
+def _wajah(jaga: frappe._dict, d: dict, ada) -> bool:
+	"""Whether the sending SPBE's PC has the crew's face, in `wajah_di` {spbe: {ada, pada}}: faces stay on each PC, so
+	each gate of the MOR has its own answer. The newest report wins, apart from the crew's own `(updated_at, seq)`: a
+	face changes without the crew changing, and a MOR-made or shared crew is not the PC's to write. True: changed."""
+	punya, pada = (d["nilai"].get(k) for k in WAJAH)
+	if punya is None or pada is None or ada.deleted_at:
+		return False
+	pada = str(min(pada, frappe.utils.now_datetime()))  # a clock ahead must not outrank every later report
+	semua = frappe.parse_json(ada.wajah_di or "{}")
+	lama = semua.get(jaga.spbe)
+	if lama and lama["pada"] >= pada:
+		return False
+	semua[jaga.spbe] = {"ada": punya, "pada": pada}
+	# not a change of the crew: `modified` stays, so no PC pulls it again
+	frappe.db.set_value("Awak SPBE", d["id"], "wajah_di", json.dumps(semua), update_modified=False)
+	return True
+
+
+def lupa_wajah(kode: str) -> None:
+	"""An SPBE's word on every crew's face goes when its PC does: the SPBE deleted (its code may be used again), or
+	another PC activated, which may hold no face at all. Unknown until the PC reports again."""
+	for n in frappe.get_all("Awak SPBE", {"wajah_di": ("like", f'%"{kode}"%')}, pluck="name"):
+		semua = frappe.parse_json(frappe.db.get_value("Awak SPBE", n, "wajah_di", for_update=True) or "{}")
+		semua.pop(kode, None)
+		frappe.db.set_value("Awak SPBE", n, "wajah_di", json.dumps(semua), update_modified=False)
+
+
 def _terhapus(dt: str, name) -> bool:
 	"""Deleted on the cloud (bpt.hapus, bpt.bersihkan_spbe)? A locking read: a delete committed after this request's
 	snapshot opened must be seen."""
@@ -678,8 +709,10 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 
 	dt = JENIS[d["jenis"]]
 	dok = dt == "Dokumen SPBE"
-	nilai = {k: v for k, v in d["nilai"].items() if k not in EDIT}  # a gate's edit fields live in the history only
+	awak = dt == "Awak SPBE"
+	nilai = {k: v for k, v in d["nilai"].items() if k not in (*EDIT, *WAJAH)}  # the history's and `_wajah`'s
 	kolom = ["spbe", "updated_at", "seq", *(["status"] if dok else []), *(["deleted_at"] if dok or dt == INDUK or dt in MASTER else [])]
+	kolom += ["mor", "dibagi_mor", "wajah_di"] if awak else []
 	ada = frappe.db.get_value(dt, d["id"], kolom, as_dict=True, for_update=True)
 	if not ada:
 		if _terhapus(dt, d["id"]) or (dt in ("Ketidaksesuaian SPBE", "Event Palang SPBE") and _terhapus(INDUK, nilai.get("visit_id"))):
@@ -708,22 +741,35 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 			tandai_bentrok(d["id"])
 		if dt == INDUK:
 			catat_gr(jaga, doc)
+		if awak:
+			_wajah(jaga, d, frappe._dict())
 		return "baru"
+	wajah = False
+	if awak and ada.mor and ada.mor == frappe.db.get_value("SPBE", jaga.spbe, "mor") and master_spbe._boleh_baca(ada.spbe, jaga, ada.mor, ada.dibagi_mor):
+		wajah = _wajah(jaga, d, ada)
+		if ada.spbe and ada.spbe != jaga.spbe:
+			return "baru" if wajah else "sudah"  # another gate's shared crew: its face here, its data stays that gate's
 	if not ada.spbe and dt in MASTER:
-		return "sudah"  # a MOR-made master (bpt.master_spbe): the cloud's row wins, a PC's older copy changes nothing
+		# a MOR-made master (bpt.master_spbe): the cloud's row wins, a PC's older copy changes nothing but its face status
+		return "baru" if wajah else "sudah"
 	if ada.spbe != jaga.spbe:
 		raise _Tolak("id-spbe-lain")  # a PC never writes another site's row
 	if ada.get("deleted_at") and not nilai.get("deleted_at"):
 		# a document or master deleted on the cloud (bpt.hapus), or a visit deleted at the gate (its stock rows are gone):
 		# a later copy does not revive it
 		return "sudah"
-	doc = frappe.get_doc(dt, d["id"], for_update=dok)
+	# a crew locked too: another gate's `_wajah` moves no `modified`, a save of the older read would undo it
+	doc = frappe.get_doc(dt, d["id"], for_update=dok or awak)
+	if awak and not ada.seq and all(v is None or v == doc.get(k) for k, v in nilai.items() if k not in ("code", "company_code", "company_name", "created_at", "updated_at")):
+		# a crew the cloud made for this gate (an Admin SPBE's, or handed over), resent for its face alone: the PC stamps
+		# its own pull time and code, and a save would turn the row into a tablet's
+		return "baru" if wajah else "sudah"
 	# before the race: a losing edit stays recorded
 	catat = dok and _riwayat_gate(d, {f: doc.get(f) for f in (*RIWAYAT_FIELD, "company_id", "company_code")})
 	naik = dok and RANG_STATUS[nilai["status"]] > RANG_STATUS.get(ada.status, 0)
 	if not _lebih_baru(d, ada):
 		if not naik:
-			return "sudah"
+			return "baru" if wajah else "sudah"
 		# the race is lost, the status rank wins: only the status moves, every other field stays the stored one
 		doc.status = nilai["status"]
 		doc.save(ignore_permissions=True)
@@ -1952,8 +1998,8 @@ def _check() -> str:
 	for j, dt in JENIS.items():
 		meta = frappe.get_meta(dt)
 		for k in (*UMUM, *SPEK[j]):
-			if k == "id" or k in EDIT:
-				continue  # EDIT: kept in the history, not on the row
+			if k == "id" or k in EDIT or k in WAJAH:
+				continue  # EDIT: kept in the history, not on the row; WAJAH: in `wajah_di`
 			f = {**GANTI_NAMA, **NAMA_JENIS.get(j, {})}.get(k, k)
 			assert meta.has_field(f), f"{dt} has no field {f} (wire key {k} of {j}): run migrate"
 		assert meta.has_field("spbe") and meta.has_field("seq"), dt
@@ -2493,6 +2539,35 @@ def _uji_awak(ja, jb, contoh, lagi, pt_a: str):
 	)
 	x = contoh("awak", id=mor_w, company_id=mor_pt, name="Diganti PC", updated_at=t)
 	assert kode(proses(ja, [x])) == ["sudah"] and frappe.db.get_value("Awak SPBE", mor_w, "nama") == "Awak MOR"
+	# Face ID status (2026-12-31): per SPBE, also for a MOR-made or shared crew; the newest report wins, nothing else moves
+	di = lambda n: {k: v["ada"] for k, v in json.loads(frappe.db.get_value("Awak SPBE", n, "wajah_di") or "{}").items()}  # noqa: E731
+	jam = lambda detik: (datetime.now(UTC) - timedelta(seconds=detik)).isoformat()  # noqa: E731
+	assert di(mor_w) == {}, "an older PC sends no face status: unknown, not none"
+	modified = frappe.db.get_value("Awak SPBE", mor_w, "modified")
+	punya = lagi(x, face_registered=True, face_at=jam(60))
+	assert kode(proses(ja, [punya])) == ["baru"] and di(mor_w) == {"CEK-A": 1}
+	assert kode(proses(ja, [punya])) == ["sudah"], "a resent status"
+	assert kode(proses(ja, [lagi(x, face_registered=False, face_at=jam(90))])) == ["sudah"] and di(mor_w) == {"CEK-A": 1}, "older"
+	assert kode(proses(jc, [lagi(x, face_registered=False, face_at=jam(50))])) == ["baru"] and di(mor_w) == {"CEK-A": 1, "CEK-C": 0}
+	assert kode(proses(ja, [lagi(x, face_registered=False, face_at=jam(40))])) == ["baru"] and di(mor_w) == {"CEK-A": 0, "CEK-C": 0}
+	assert frappe.db.get_value("Awak SPBE", mor_w, ["nama", "modified"]) == ("Awak MOR", modified), "a face status moved the crew"
+	assert kode(proses(jb, [lagi(x, face_registered=True, face_at=jam(30))])) == ["sudah"] and "CEK-B" not in di(mor_w), "another MOR's PC"
+	sendiri = contoh("awak", company_id=mor_pt, face_registered=False, face_at=jam(60))
+	assert kode(proses(ja, [sendiri])) == ["baru"] and di(sendiri["data"]["id"]) == {"CEK-A": 0}
+	assert kode(proses(ja, [lagi(sendiri, face_registered=True, face_at=jam(20))])) == ["baru"] and di(sendiri["data"]["id"]) == {"CEK-A": 1}
+	titip = lagi(sendiri, name="Bukan Milik C", face_registered=True, face_at=jam(10))
+	assert kode(proses(jc, [titip])) == ["id-spbe-lain"], "another gate's unshared crew"
+	frappe.db.set_value("Awak SPBE", sendiri["data"]["id"], "dibagi_mor", 1)
+	assert kode(proses(jc, [titip])) == ["baru"] and di(sendiri["data"]["id"]) == {"CEK-A": 1, "CEK-C": 1}
+	assert frappe.db.get_value("Awak SPBE", sendiri["data"]["id"], "nama") == sendiri["data"]["name"]
+	assert kode(proses(ja, [contoh("awak", company_id=mor_pt, face_registered="ya")])) == ["face_registered-tipe"]
+	# a cloud-made crew of this gate (seq 0): its face alone leaves the row the cloud's, a real edit makes it the gate's
+	frappe.db.set_value("Awak SPBE", mor_w, {"spbe": "CEK-A", "code": None})
+	muka = contoh("awak", id=mor_w, company_id=mor_pt, name="Awak MOR", role="DRIVER", status="ACTIVE", consent_at=None, license_valid_until=None, updated_at=jam(0), face_registered=True, face_at=jam(0))
+	assert kode(proses(ja, [muka])) == ["baru"] and di(mor_w)["CEK-A"] == 1
+	assert not any(frappe.db.get_value("Awak SPBE", mor_w, ["seq", "code"])), "a face made the cloud's crew a tablet's"
+	assert kode(proses(ja, [lagi(muka, name="Awak MOR Dua", updated_at=jam(0))])) == ["baru"]
+	assert frappe.db.get_value("Awak SPBE", mor_w, "nama") == "Awak MOR Dua"
 	# a crew of a MOR-made company is fine; another SPBE's crew id is id-spbe-lain
 	assert kode(proses(ja, [contoh("awak", company_id=mor_pt)])) == ["baru"]
 	assert kode(proses(jb, [lagi(a, updated_at=datetime.now(UTC).isoformat())])) == ["id-spbe-lain"]
