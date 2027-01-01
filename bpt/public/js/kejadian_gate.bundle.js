@@ -3,7 +3,7 @@
 // Semua kejadian, live per SPBE. The server scopes, sorts, pages and names everything (`label`); values reach the page through
 // textContent or escape_html. A failed read is one inline line, never a dialog. The URL holds the tab, SPBE and dates.
 import { saringDaftar, tabelServer } from "./daftar.js";
-import { fotoSah, kata, langsungSpbe } from "./gate_spbe.js";
+import { fotoSah, kata, langsungSpbe, WARNA_PROSES } from "./gate_spbe.js";
 import { gambarLaporan } from "./kejadian_laporan.js";
 import { baca, bukaKejadian, keterangan, waktu } from "./kejadian_rinci.js";
 
@@ -11,6 +11,7 @@ frappe.provide("bpt.kejadian");
 
 const TAB = { laporan: "Laporan", lewat: "Kendaraan lewat", semua: "Semua kejadian" };
 const CEPAT = [[1, "Hari ini"], [7, "1 minggu"], [30, "1 bulan"]]; // days, today included
+const BUKAN = ["NO_VEHICLE", "MOTORCYCLE"]; // nothing passed: no plate to miss (bpt/kejadian.py)
 const BASI = "stale"; // an answer to a question no longer asked: dropped without a word
 const esc = (s) => frappe.utils.escape_html(String(s ?? ""));
 const redup = (teks) => `<span class="text-muted">${esc(teks)}</span>`;
@@ -171,14 +172,13 @@ bpt.kejadian.pasang = function (page, wrapper) {
 			return url ? `<img class="kj-mini" src="${esc(url)}" alt="" loading="lazy">` : bpt.warna.kosong();
 		} },
 		waktu: { judul: "Waktu", kunci: "at", sel: bukaRinci },
-		plat: { judul: "Plat", kunci: "plate", sel: (b) => (b.plate ? `<span class="fio-utama">${esc(b.plate)}</span>` : b.code === "PASSAGE" ? redup("Tidak terbaca") : bpt.warna.kosong())
+		plat: { judul: "Plat", kunci: "plate", sel: (b) => (b.plate ? `<span class="fio-utama">${esc(b.plate)}</span>` : b.code === "PASSAGE" && !BUKAN.includes(b.process) ? redup("Tidak terbaca") : bpt.warna.kosong())
 			+ (b.tag_plate && b.tag_plate !== b.plate ? `<span class="fio-kecil">tag: ${esc(b.tag_plate)}</span>` : "") },
 		perusahaan: { judul: "Perusahaan", kunci: "company_name", sel: (b) => (b.company_name ? esc(b.company_name) : b.plate && !b.vehicle_id ? redup("Kendaraan lain") : bpt.warna.kosong()) },
 		arah: { judul: "Arah", kunci: "direction", sel: (b) => (b.direction ? esc(kata(label.direction, b.direction)) : redup(label.direction[""])) },
-		cara: { judul: "Cara palang dibuka", kunci: "opened_by", sel: (b) => esc(kata(label.opened_by, b.opened_by)) },
+		cara: { judul: "Cara palang dibuka", kunci: "opened_by", sel: (b) => esc(kata(label.opened_by, b.opened_by)) || bpt.warna.kosong() },
 		proses: { judul: "Proses", kunci: "process", sel: (b) => {
-			const warna = { YES: "positif", NO: "negatif" }[b.process] || "kritis";
-			return `<span class="fio-status ${warna}">${esc(kata(label.process, b.process))}</span>${b.reason ? `<span class="fio-kecil">${esc(kata(label.reason, b.reason))}</span>` : ""}`;
+			return `<span class="fio-status ${WARNA_PROSES[b.process] || "kritis"}">${esc(kata(label.process, b.process))}</span>${b.reason ? `<span class="fio-kecil">${esc(kata(label.reason, b.reason))}</span>` : ""}`;
 		} },
 		kode: { judul: "Kejadian", kunci: "code", sel: (b) => `<span class="fio-utama">${esc(kata(label.code, b.code))}</span>` },
 		isi: { judul: "Keterangan", sel: (b) => `<span class="kj-ket">${esc(keterangan(b, label)) || bpt.warna.kosong()}</span>` },

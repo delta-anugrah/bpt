@@ -149,7 +149,7 @@ export function gambarLaporan(tempat, d, hari) {
 	const buka = [...tempat.querySelectorAll("details[open]")].map((x) => x.dataset.buka);
 	const bagian = [d.sejak && ubin(d), catatan(d)]; // zeros of a gate that never recorded are no figures
 	const n = d.label.process;
-	if (!d.kartu.total) bagian.push(el("div", "fio-kartu fio-kosong kj-hampa", d.sejak ? "Belum ada kejadian di rentang ini." : "Gate ini belum mengirim kejadian."));
+	if (!d.kartu.total) bagian.push(el("div", "fio-kartu fio-kosong kj-hampa", d.sejak ? "Belum ada kendaraan lewat di rentang ini." : "Gate ini belum mengirim kejadian."));
 	else {
 		const jam = d.per === "jam";
 		const seri = TIGA.map(([k, p]) => [k, n[p]]);

@@ -11,7 +11,7 @@ const TAB = { waktu: "Semua", periksa: "Kendaraan", tanpa: "Tanpa proses", data:
 const SEGAR = 60000; // ms between two refreshes of today while the page is on screen
 const BASI = "stale"; // an answer to a question no longer asked
 const WARNA = { lolos: "positif", gagal: "negatif", izin: "kritis", lewati: "info", rekaman: "info", ragu: "kritis", tidak: "netral", kosong: "negatif" }; // no record is red (Abel 2026-12-31)
-const WARNA_PROSES = { "Lewat proses": "positif", "Tanpa proses": "negatif", "Belum pasti": "kritis" };
+const WARNA_PROSES = { "Lewat proses": "positif", "Tanpa proses": "negatif", "Belum pasti": "kritis", "Sedang dicek": "info" };
 const WARNA_ALAT = { putus: "negatif", pulih: "kritis", aman: "positif", belum: "netral" };
 const NADA = { buruk: "negatif", awas: "kritis", baik: "positif", info: "info" };
 const esc = (s) => frappe.utils.escape_html(String(s ?? ""));
