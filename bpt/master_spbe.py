@@ -1166,7 +1166,7 @@ def _uji_admin(a: str, cnr: dict, pt_mor: str, k_mor: str, tag: str, sebagai, di
 	adm = ADMIN_UJI
 	assert peran.gerbang_admin(adm) == [a], f"Admin SPBE's gate: {peran.gerbang_admin(adm)}, want [{a}] (peran.atur)"
 	assert peran.MAX not in frappe.get_roles(adm), "Admin SPBE got Paket Max (peran.PERAN_PAKET)"
-	assert not akses.boleh("cctv", adm), "Admin SPBE got cctv (akses.TANPA_CAKUPAN)"
+	assert "cctv" not in akses.BAWAAN[peran.ADMIN_SPBE], "Admin SPBE's cctv is off by default (Abel 2026-12-31)"
 	assert akses.boleh("dokumen_spbe", adm), "Admin SPBE has no dokumen_spbe: run bench migrate (patch akses_admin_spbe)"
 	lain = frappe.get_doc({"doctype": "SPBE", "kode": "CEK-M3C", "nama_spbe": "SPBE Uji M3 C", "mor": m3})
 	lain.flags.tanpa_lokasi = True

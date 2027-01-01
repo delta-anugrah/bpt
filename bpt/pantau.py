@@ -1195,6 +1195,8 @@ def _uji(kini) -> None:
 	assert not frappe.db.exists("User", pantau), f"{pantau} exists: delete the leftover test user"
 	frappe.get_doc({"doctype": "User", "email": pantau, "first_name": "Cek Pantau", "send_welcome_email": 0, "roles": [{"role": peran.PEMANTAU_SPBE}]}).insert()
 	peran.atur_pantau(pantau, [pf])
+	# first with Pantau SPBE alone: the devices' own rows are Kejadian Gate's (`data_kendaraan`)
+	akses._tulis({**akses.BAWAAN, peran.PEMANTAU_SPBE: frozenset({"login", "unduh", "pantau_spbe"})})
 	frappe.set_user(pantau)
 	akses.lupa()
 	d = ringkasan(None, H)
@@ -1226,6 +1228,14 @@ def _uji(kini) -> None:
 			raise AssertionError("a Pemantau SPBE read another screen")
 		except frappe.PermissionError:
 			frappe.clear_messages()
+	# with SPBE's whole menu (the defaults since 2026-12-31): Kejadian Gate with its devices, still A alone
+	frappe.set_user("Administrator")
+	akses._tulis(akses.BAWAAN)
+	frappe.set_user(pantau)
+	assert set(frappe.get_list(kejadian.DT, filters={"code": ("in", kejadian.AWALAN_ALAT)}, pluck="spbe")) == {A}, "devices in Kejadian Gate"
+	assert [s.name for s in kejadian.lewat(A, H, H)["spbe"]] == [A], "Kejadian Gate's SPBEs"
+	assert not kejadian.lewat(B, H, H)["total"] and not kejadian.rinci(lain)["kejadian"], "another SPBE's Kejadian Gate"
+	assert ringkasan(A, H)["tanda"] == [], "the flags are our System Managers' only"
 	frappe.set_user("Administrator")
 	peran._tulis(pantau, [])
 	frappe.set_user(pantau)

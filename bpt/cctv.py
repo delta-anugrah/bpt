@@ -2,8 +2,9 @@
 
 The cloud relay (MediaMTX) plays an SPBE gate camera only for a request carrying a short-lived ES256 JWT that this
 module signs and the relay verifies against `jwks`. A token allows `read` on exactly one camera path
-`spbe/<KODE>/<kamera>`. The video shows drivers' faces (UU PDP): only System Manager, Pertamina and Pertamina MOR
-(its own MOR's SPBEs), Setelan Akses `cctv` on, and every token issue is logged, never the token itself.
+`spbe/<KODE>/<kamera>`. The video shows drivers' faces (UU PDP): only System Manager and, with Setelan Akses `cctv` on,
+Pertamina, Pertamina MOR (its own MOR's SPBEs), Pemantau SPBE (the SPBEs picked for it) and an SPBE's own roles (theirs;
+off by default, Abel 2026-12-31). Every token issue is logged, never the token itself.
 """
 
 import hashlib
@@ -27,7 +28,7 @@ from bpt.replikasi.akun import peran_user
 KUNCI = "bpt_cctv_kunci"  # site config: the EC P-256 private key, PEM (made by `pastikan`)
 BERLAKU = 600  # seconds a token lives; the page renews it before then
 TOLAK = "Kamera tidak tersedia untuk Anda."  # one text for every refusal: no hint which SPBE or camera exists
-PERAN = ("System Manager", peran.PERTAMINA, peran.PERTAMINA_MOR)
+PERAN_SITUS = (*peran.PERAN_SPBE, peran.PEMANTAU_SPBE)  # they see the SPBEs of their own Plant Floor permissions
 BATAS = 60  # tiket calls per user per 60 s (the page renews once per ~10 min); a loop would flood the audit log
 SERING = "Terlalu sering meminta akses kamera. Coba lagi sebentar lagi."
 POLA_KODE = re.compile(r"[A-Z0-9-]{1,32}")  # fullmatch: an SPBE gate code in the relay path
@@ -112,27 +113,30 @@ def _terbuka() -> bool:
 	return bool(_url()) and (m == "sumber" or dev)
 
 
-def _lingkup_lihat(user: str) -> None | str | bool:
+def _lingkup_lihat(user: str) -> None | str | bool | list[str]:
 	"""Who sees a gate camera's picture, live or a stored gate photo (Abel 2026-12-21): None every SPBE, a MOR ("MOR 3")
-	that MOR's SPBEs, False none. System Manager, Pertamina and Pertamina MOR (its own MOR) with Setelan Akses `cctv`;
-	an SPBE's owner and operator never (`cctv` is in `akses.TANPA_CAKUPAN` for them), whatever visits they read."""
+	that MOR's SPBEs, a list those SPBE codes, False none. Judged per role that holds the `cctv` switch: a mixed account
+	never gets one role's scope through another role's switch."""
 	if not user or user == "Guest":
 		return False
-	if user != "Administrator" and not set(frappe.get_roles(user)) & set(PERAN):
-		return False
-	if not akses.boleh("cctv", user):
-		return False
-	lingkup = peran.lingkup_spbe(user)
-	if lingkup is None:
+	if user == "Administrator":
 		return None
-	return lingkup if isinstance(lingkup, str) and lingkup else False  # an SPBE owner's codes, or nothing
+	roles = akses.tanpa_campur(peran_user(user))
+	if "System Manager" in roles or akses.boleh_peran("cctv", roles & {peran.PERTAMINA}):
+		return None
+	if peran.PERTAMINA_MOR in roles:  # its region or nothing, whatever site role was added by hand
+		mor = frappe.db.get_value("User", user, "bpt_mor")
+		return mor if mor in {f"MOR {n}" for n in peran.MOR} and akses.boleh_peran("cctv", {peran.PERTAMINA_MOR}) else False
+	if not akses.boleh_peran("cctv", roles & set(PERAN_SITUS)):
+		return False
+	return peran.kode_situs(user) or False
 
 
 def _lingkup_foto(user: str) -> None | str | bool | list[str]:
 	"""`_lingkup_lihat` for the stored photos: also a Pemantau SPBE, for the SPBEs picked for it (a list of codes; design
-	2026-12-30). The live camera stays `_lingkup_lihat`'s."""
+	2026-12-30), even with its `cctv` off. The live camera stays `_lingkup_lihat`'s."""
 	lingkup = _lingkup_lihat(user)
-	if lingkup is not False or peran.PEMANTAU_SPBE not in peran_user(user) or not akses.boleh("pantau_spbe", user):
+	if lingkup is not False or peran.PEMANTAU_SPBE not in akses.tanpa_campur(peran_user(user)) or not akses.boleh("pantau_spbe", user):
 		return lingkup
 	milik = peran.lingkup_spbe(user)
 	return milik if isinstance(milik, list) and milik else False
@@ -212,7 +216,9 @@ def daftar() -> list[dict]:
 	if not isinstance(kamera, dict) or not kamera:
 		return []
 	filters = {"name": ("in", list(kamera))}
-	if lingkup is not None:
+	if isinstance(lingkup, list):
+		filters["name"] = ("in", [k for k in kamera if k in lingkup])
+	elif lingkup is not None:
 		filters["mor"] = lingkup
 	rows = frappe.get_all("SPBE", filters=filters, fields=["kode", "nama_spbe"], order_by="kode asc")
 	# the code and camera become the relay path `spbe/<kode>/<kamera>`: a shape that could leave that path is left out
@@ -501,12 +507,14 @@ def _uji() -> None:
 			frappe.set_user("Administrator")
 			akses._tulis(akses.BAWAAN)
 			assert len(baris) == n + 1, "a refusal wrote a token line"
-			# owners and operators: `cctv` forced on in the stored rows still counts for nothing (TANPA_CAKUPAN), and
-			# Setelan Akses refuses switching it on
+			# a BPT's owner: `cctv` forced on in the stored rows still counts for nothing (TANPA_CAKUPAN), and Setelan
+			# Akses refuses switching it on; an SPBE User with the switch on but no SPBE of its own sees none
 			frappe.set_user("Administrator")
 			akses._tulis({**akses.BAWAAN, **{r: akses.BAWAAN[r] | {"cctv"} for r in (peran.OPERATOR_SPBE, peran.PEMILIK)}})
 			akses.terapkan()
-			for u in (op_spbe, pemilik):
+			assert sebagai(op_spbe, daftar) == [], "an SPBE User without a site"
+			ditolak(op_spbe, a)
+			for u in (pemilik,):
 				assert not sebagai(u, akses.boleh, "cctv"), u
 				assert sebagai(u, daftar) == [], u
 				ditolak(u, a)
@@ -514,13 +522,40 @@ def _uji() -> None:
 				items = [i.get("link_to") for s in bi.workspace_sidebar_item.values() for i in (s or {}).get("items") or []]
 				assert "cctv-gate" not in bi.page_info and "cctv-gate" not in items, (u, "offered cctv-gate")
 			akses._tulis(akses.BAWAAN)
-			for r in (peran.OPERATOR_SPBE, peran.PEMILIK):
+			for r in (peran.OPERATOR, peran.PEMILIK):
 				try:
 					akses.simpan(json.dumps({r: sorted(akses.BAWAAN[r] | {"cctv"})}))
 					raise AssertionError(f"akses.simpan switched cctv on for {r}")
 				except frappe.ValidationError as e:
-					assert "hanya Pertamina Pusat dan MOR" in str(e), e
+					assert "kamera gate hanya ada di SPBE" in str(e), e
 			frappe.local.message_log = []
+			# the SPBE's own roles, switched on: `a` alone (Abel 2026-12-31); a Pemantau SPBE by default
+			pf = frappe.get_doc({"doctype": "Plant Floor", "floor_name": "Uji CCTV SPBE", "bpt_kode": "UCCTV", "bpt_jenis": "SPBE", "bpt_mor": "MOR 3",
+				"company": frappe.get_all("Company", pluck="name", limit=1)[0]}).insert(ignore_permissions=True)
+			frappe.db.set_value("SPBE", a, "plant_floor", pf.name)
+			situs_a = [akun(f"situs-{i}", [r]) for i, r in enumerate(peran.PERAN_SPBE)]
+			for u in situs_a:
+				peran.atur(u, pf.company, pf.name)
+			pantau = akun("pantau", [peran.PEMANTAU_SPBE])
+			peran.atur_pantau(pantau, [pf.name])
+			# a hand-made mix never borrows a switch: Pertamina's (every SPBE) off, the SPBE User's on
+			campur = akun("campur", [peran.PERTAMINA, peran.OPERATOR_SPBE])
+			peran.atur(campur, pf.company, pf.name)
+			akses._tulis(akses.BAWAAN)
+			akses.terapkan()
+			for u in situs_a:
+				assert sebagai(u, daftar) == [] and not sebagai(u, boleh_lihat, a), (u, "cctv is off by default")
+				ditolak(u, a)
+			nyala = {r: akses.BAWAAN[r] | {"cctv"} for r in peran.PERAN_SPBE}
+			akses._tulis({**akses.BAWAAN, **nyala, peran.PERTAMINA: akses.BAWAAN[peran.PERTAMINA] - {"cctv"}})
+			akses.terapkan()
+			for u in (*situs_a, pantau, campur):
+				assert [r["kode"] for r in sebagai(u, daftar)] == [a], (u, sebagai(u, daftar))
+				assert "token" in sebagai(u, tiket, a), u
+				ditolak(u, b)
+				assert sebagai(u, boleh_lihat, a) and not sebagai(u, boleh_lihat, b), u
+			assert "cctv-gate" in sebagai(situs_a[1], peran._boot).page_info, "cctv on: no CCTV Gate page for an SPBE User"
+			frappe.db.set_value("SPBE", a, "plant_floor", None)
 			akses._tulis(akses.BAWAAN)
 			akses.terapkan()
 			# the relay path's shape: a gate code with "/" and a camera "../x" are left out, silently

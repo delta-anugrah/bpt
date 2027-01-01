@@ -29,3 +29,4 @@ bpt.patches.cctv_kunci
 bpt.patches.akses_cctv
 bpt.patches.akses_admin_spbe
 bpt.patches.akses_pemantau_spbe
+bpt.patches.akses_pemantau_menu

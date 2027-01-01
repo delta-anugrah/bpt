@@ -3,10 +3,10 @@
 // `kejadian.isi_uji`'s rows) and deletes that site and the account afterwards.
 //   Administrator, on the User form: the role shows the SPBE field, its search offers SPBEs only, a save without one is
 //     refused, two SPBEs saved, shown again on reopening, one taken away; the User list names them; Setelan Akses shows the role.
-//   The account: one tile and one menu item; both SPBEs to choose from, then the one left; the cards and rows our own account gets,
-//     without the flags and the devices;
-//     an event's dialog with its photo; the download; a new event within 5 s; every other SPBE screen, list and method refused,
-//     another SPBE's event, photo and day empty or refused.
+//   The account: one tile, SPBE's whole menu and every item of it opening; both SPBEs to choose from, then the one left; the cards
+//     and rows our own account gets on Pantau SPBE, without the flags and the devices;
+//     an event's dialog with its photo; the download; a new event within 5 s; no button that writes, every write and every
+//     BPT or Developer screen refused, another SPBE's event, photo, document and day empty or refused.
 //   Stills at 1440 and 390 px to out/pemantau-*.png (env PANTAU_OUT another folder).
 // Fails on any dialog, JS or console error, or HTTP 4xx/5xx it did not ask for. Last line `pemantau_desk: lulus`.
 import {chromium} from 'playwright-core';
@@ -40,7 +40,7 @@ async function buka(user, path, lebar = 1440) {
   const ctx = await browser.newContext({viewport: {width: lebar, height: 900}, acceptDownloads: true});
   await ctx.addCookies([{name: 'sid', value: sid, url: WEB}]);
   const p = await ctx.newPage();
-  p.setDefaultTimeout(20000); p.setDefaultNavigationTimeout(60000);
+  p.setDefaultTimeout(20000); p.setDefaultNavigationTimeout(Number(process.env.DESK_NAV_MS) || 60000);
   p.errs = []; p.boleh = null;  // `boleh`: a failure this test makes on purpose
   p.on('pageerror', e => p.errs.push('js: ' + e.message));
   p.on('console', m => m.type() === 'error' && !/socket\.io|Failed to load resource/.test(m.text()) && p.errs.push('console: ' + m.text()));
@@ -113,7 +113,7 @@ frappe.db.commit(); print(json.dumps({**hasil, "cnr": cnr.name, "foto": foto, "b
   await p.locator('.peran[data-peran="Pemantau SPBE"]').click(); await p.waitForTimeout(400);
   await p.screenshot({path: `${OUT}/pemantau-akses.png`, fullPage: true});
   const saklar = await p.evaluate(() => [...document.querySelectorAll('input[type=checkbox]')].filter(c => /^Pemantau SPBE: /.test(c.title) && c.checked).map(c => c.title.slice(15)));
-  sama(saklar, ['Boleh login BPT Auto', 'Wajib OTP (login BPT Auto)', 'Unduh Excel/PDF', 'Pantau SPBE (satu hari penuh)'], 'its switches');
+  sama(saklar, JSON.parse(py(`from bpt import akses\nprint(json.dumps([v for k, v in akses.FITUR.items() if k in akses.BAWAAN["Pemantau SPBE"]]))`)), 'its switches');
 
   // ---- the account: home, tile, page
   let q = await buka(AKUN, '/desk');
@@ -121,8 +121,19 @@ frappe.db.commit(); print(json.dumps({**hasil, "cnr": cnr.name, "foto": foto, "b
   sama(await q.evaluate(() => frappe.boot.desktop_icons.filter(i => !i.hidden).map(i => i.label)), ['SPBE'], 'its tiles');
   await q.screenshot({path: `${OUT}/pemantau-beranda.png`});
   await q.locator('a:visible, .desktop-icon:visible', {hasText: 'SPBE'}).first().click();
-  await q.waitForFunction(() => frappe.get_route()[0] === 'pantau-spbe'); await siap(q);
-  sama(await q.evaluate(() => Object.values(frappe.boot.workspace_sidebar_item).flatMap(s => s.items).filter(i => i.type === 'Link').map(i => i.link_to)), ['pantau-spbe'], 'its menus');
+  await q.waitForFunction(() => frappe.get_route()[0] === 'spbe-live');
+  const menu = await q.evaluate(() => Object.values(frappe.boot.workspace_sidebar_item).flatMap(s => s.items).filter(i => i.type === 'Link').map(i => i.link_to));
+  sama(menu, ['spbe-live', 'cctv-gate', 'data-kendaraan', 'kejadian-gate', 'wajah-gagal', 'laporan-spbe', 'pantau-spbe', 'dokumen-spa-lo', 'master-spbe', 'master-spbe', 'master-spbe', 'Plant Floor', 'SPBE', 'Workstation', 'Downtime Entry'], 'its menus');
+  // each opens without an error, and offers nothing that writes
+  for (const m of new Set(menu)) {
+    const jalur = {'Plant Floor': 'plant-floor/view/list', SPBE: 'spbe', Workstation: 'workstation/view/list', 'Downtime Entry': 'downtime-entry'}[m] || m;
+    await q.goto(`${WEB}/desk/${jalur}`); await q.waitForFunction(() => window.frappe?.boot?.user && document.querySelector('.page-container') && !frappe.request.ajax_count); await q.waitForTimeout(1500);
+    check(await q.evaluate(m => (frappe.get_route()[0] === m || frappe.get_route()[1] === m), m), `/desk/${jalur} went to ${await q.evaluate(() => frappe.get_route_str())}`);
+    const tulis = await q.$$eval('button:visible, .btn:visible', x => x.map(e => e.innerText.trim()).filter(t => /^(Tambah|Buat|Import|Simulasi|Batalkan|Ubah|Hapus|Tandai)\b/.test(t))).catch(() => []);
+    sama(tulis, [], `/desk/${jalur}: buttons that write`);
+    await q.screenshot({path: `${OUT}/pemantau-menu-${m.replace(/ /g, '-')}.png`});
+  }
+  await q.goto(`${WEB}/desk/pantau-spbe`); await siap(q);
   sama((await q.$$eval('.pt-spbe option', o => o.map(x => x.value))).sort(), [uji.gerbang, UJI].sort(), 'its SPBEs');
   await q.goto(`${WEB}/desk/pantau-spbe?spbe=${UJI}&tanggal=${kemarin}&tab=tanpa`); await siap(q);
   await q.screenshot({path: `${OUT}/pemantau-1440.png`, fullPage: true});
@@ -167,14 +178,22 @@ frappe.db.commit(); print(json.dumps({**hasil, "cnr": cnr.name, "foto": foto, "b
   // ---- nothing else
   q.boleh = /./;
   sama((await minta(q, 'bpt.pantau.ringkasan', {spbe: uji.lain, tanggal: kemarin})).d?.kartu, [], `the day of ${uji.lain}`);
-  for (const [m, a] of [['bpt.spbe.data', {spbe: UJI}], ['bpt.kejadian.lewat', {spbe: UJI}], ['bpt.kejadian.semua', {spbe: UJI}], ['bpt.cctv.daftar', {}], ['bpt.dokumen_spbe.daftar', {spbe: UJI}],
-    ['bpt.master_spbe.daftar', {}], ['bpt.spbe_live.kunjungan', {spbe: 'UJBS'}], ['bpt.api.peta', {}], ['bpt.dasbor.data', {}], ['bpt.akses.daftar', {}], ['bpt.pengguna.daftar', {users: '[]'}],
-    ['frappe.client.get_list', {doctype: 'Dokumen SPBE'}], ['frappe.client.get_list', {doctype: 'Awak SPBE'}], ['frappe.client.get_list', {doctype: 'Activity Log'}], ['frappe.client.get_list', {doctype: 'Retest Tabung'}],
+  const visit = (await minta(q, 'bpt.spbe.data', {spbe: uji.lain})).d;
+  check(visit && !visit.kunjungan?.length && !visit.kendaraan?.length, `the visits of ${uji.lain}: ${JSON.stringify(visit).slice(0, 200)}`);
+  for (const [m, a] of [['bpt.api.peta', {}], ['bpt.dasbor.data', {}], ['bpt.akses.daftar', {}], ['bpt.pengguna.daftar', {users: '[]'}],
+    ['frappe.client.get_list', {doctype: 'Activity Log'}], ['frappe.client.get_list', {doctype: 'Retest Tabung'}], ['frappe.client.get_list', {doctype: 'Company'}], ['frappe.client.get_list', {doctype: 'Wajah Gagal SPBE'}],
     ['frappe.desk.reportview.export_query', {doctype: 'Kejadian Gate SPBE', file_format_type: 'CSV', fields: '["name"]'}]])
     check((await minta(q, m, a)).s === 403, `${m} ${JSON.stringify(a)} answers ${(await minta(q, m, a)).s}`);
   const asing = (await minta(q, 'frappe.client.get_list', {doctype: 'Kejadian Gate SPBE', fields: '["spbe"]', limit_page_length: 0})).d;
   check(asing.length && asing.every(x => [UJI, uji.gerbang].includes(x.spbe)), 'its event list holds another SPBE');
-  for (const h of ['kejadian-gate', 'data-kendaraan', 'spbe-live', 'bpt-live', 'setelan-akses', 'user']) {
+  for (const [m, a] of [['bpt.dokumen_spbe.buat', {spbe: UJI, type: 'LO', number: 'X/1', company_id: 'x', product: 'LPG_3KG', valid_from: '2026-01-01', valid_to: '2026-01-02'}], ['bpt.dokumen_spbe.batal', {name: 'x', alasan: 'uji tolak'}],
+    ['bpt.spbe_live.simulasi', {spbe: 'UJBS'}], ['frappe.client.set_value', {doctype: 'SPBE', name: UJI, fieldname: 'nama_spbe', value: 'x'}]]) {
+    const s = await q.evaluate(([m, a]) => fetch('/api/method/' + m, {method: 'POST', headers: {'X-Frappe-CSRF-Token': frappe.csrf_token}, body: new URLSearchParams(a)}).then(r => r.status), [m, a]);
+    check(s === 403, `${m} answers ${s}`);
+  }
+  const dok = (await minta(q, 'frappe.client.get_list', {doctype: 'Dokumen SPBE', fields: '["spbe"]', limit_page_length: 0})).d;
+  check(dok && dok.every(x => [UJI, uji.gerbang].includes(x.spbe)), 'its document list holds another SPBE');
+  for (const h of ['bpt-live', 'setelan-akses', 'user', 'retest-tabung', 'alokasi-tabung']) {
     await q.goto(`${WEB}/desk/${h}`); await q.waitForFunction(() => window.frappe?.boot?.user); await q.waitForTimeout(1500);
     check(!await q.locator('.bpt-kejadian:not(.bpt-pantau):visible, .bpt-kendaraan:visible, .spbe-live-host:visible, .list-row:visible').count(), `/desk/${h} opens`);
   }

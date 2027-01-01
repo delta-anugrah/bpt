@@ -18,6 +18,7 @@ const CATATAN = {
 	login: "Dimatikan: penggunanya langsung keluar.",
 	asisten: "Untuk SPBE, Kunjungan Truk harus menyala juga.",
 	otp: "Dinyalakan: pengguna yang masuk tanpa OTP langsung keluar.",
+	cctv: "Termasuk foto gate yang tersimpan; wajah AMT terlihat.",
 };
 
 function galatDari(r, bawaan) {
@@ -87,8 +88,8 @@ bpt.akses.pasang = function (page) {
 	function saklar(r, f, label) {
 		const c = el("input");
 		c.type = "checkbox";
-		c.checked = pilih[r].has(f);
 		const kunciPeran = data.terkunci_peran?.[r]?.[f];
+		c.checked = pilih[r].has(f) && !kunciPeran; // a stored row the server refuses anyway is no tick
 		c.disabled = !!(data.terkunci[f] || kunciPeran);
 		c.title = kunciPeran ? `${__(r)}: ${label} (${kunciPeran})` : `${__(r)}: ${label}`;
 		c.setAttribute("aria-label", c.title);
@@ -192,6 +193,13 @@ bpt.akses.pasang = function (page) {
 		tandai();
 	}
 
+	// a locked box of the matrix says why when clicked (Abel 2026-12-31); the click lands on the cell, never on the box
+	const terkunci = (sel, kenapa) => {
+		sel.classList.add("terkunci");
+		sel.title = kenapa;
+		sel.onclick = () => frappe.show_alert({ message: frappe.utils.escape_html(kenapa), indicator: "orange" }, 6);
+	};
+
 	// "Semua peran": features down, roles across; the last columns are the roles nobody switches
 	function matriks(label, perluMax) {
 		const gulir = el("div", "gulir");
@@ -224,7 +232,9 @@ bpt.akses.pasang = function (page) {
 				baris.append(nama);
 				for (const r of data.atur) {
 					const sel = el("td");
-					sel.append(saklar(r, f, label[f]));
+					const c = saklar(r, f, label[f]);
+					sel.append(c);
+					if (c.disabled) terkunci(sel, `${__(r)}, ${label[f]}: ${data.terkunci_peran?.[r]?.[f] || kunciMode}.`);
 					baris.append(sel);
 				}
 				for (const r of data.kunci) {
@@ -236,6 +246,7 @@ bpt.akses.pasang = function (page) {
 					c.checked = r === "System Manager";
 					c.setAttribute("aria-label", `${r}: ${label[f]} (terkunci)`);
 					sel.append(c);
+					terkunci(sel, `${r} tidak diatur di sini. ${KUNCI_KET[r] || "Terkunci"}.`);
 					baris.append(sel);
 				}
 				badan.append(baris);

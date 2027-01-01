@@ -38,7 +38,7 @@ async function buka(user, path, {lebar = 1440, tema = 'light', sentuh = false} =
   const ctx = await browser.newContext({viewport: {width: lebar, height: 900}, ...(sentuh ? {hasTouch: true, isMobile: true} : {})});
   await ctx.addCookies([{name: 'sid', value: sid, url: WEB}]);
   const p = await ctx.newPage();
-  p.setDefaultTimeout(20000); p.setDefaultNavigationTimeout(60000);
+  p.setDefaultTimeout(20000); p.setDefaultNavigationTimeout(Number(process.env.DESK_NAV_MS) || 60000);
   p.errs = []; p.foto = []; p.boleh = null;  // `boleh`: a failure this test makes on purpose
   p.on('pageerror', e => p.errs.push('js: ' + e.message));
   p.on('console', m => m.type() === 'error' && !/socket\.io|Failed to load resource/.test(m.text()) && p.errs.push('console: ' + m.text()));

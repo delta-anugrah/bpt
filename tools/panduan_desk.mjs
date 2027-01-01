@@ -53,7 +53,7 @@ Object.assign(AKUN, CLOUD ? {
   'admin.pertamina@panduan.test': [['kenalan', 'akun-pertamina'], ['stok', 'impor-excel']],
   'mor.cloud@panduan.test': [['kenalan', 'spk', 'alokasi', 'spa-lo'], ['stok', 'akun-pertamina']],
 } : {
-  'pemantau@panduan.test': [['kenalan', 'pantau-spbe'], ['kunjungan', 'kejadian-gate', 'data-master', 'spa-lo', 'bpt-live', 'spbe-live', 'cctv', 'stok', 'laporan', 'akun-operator']],
+  'pemantau@panduan.test': [['kenalan', 'pantau-spbe', 'spbe-live', 'kunjungan', 'kejadian-gate', 'laporan-spbe', 'cctv', 'data-master', 'spa-lo'], ['tambah-data', 'buat-spa-lo', 'ubah-spa-lo', 'impor-excel', 'blokir-truk', 'tag-rfid', 'bpt-live', 'stasiun', 'stok', 'laporan', 'akun-operator']],
   'admin.spbe@panduan.test': [['kenalan', 'data-master', 'tambah-data', 'spa-lo', 'buat-spa-lo', 'impor-excel', 'ubah-spa-lo', 'blokir-truk'], ['tag-rfid', 'stasiun-spbe', 'bpt-live', 'spbe-live', 'cctv', 'stok', 'laporan', 'akun-operator']],
   'pemilik.spbe@panduan.test': [['kenalan', 'spbe-live', 'kunjungan', 'stasiun-spbe'], ['ubah-spa-lo', 'blokir-truk', 'tag-rfid', 'bpt-live', 'laporan', 'alokasi', 'stok', 'surat-jalan', 'tambah-data', 'cctv']],
   'pemilik.pro@panduan.test': [['kenalan', 'laporan', 'alokasi'], ['bpt-live', 'stok', 'surat-jalan', 'stasiun', 'spbe-live']],
