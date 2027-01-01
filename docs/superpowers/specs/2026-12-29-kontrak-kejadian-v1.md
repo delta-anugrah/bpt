@@ -82,7 +82,7 @@ Each item is judged alone: one refused item never fails the others.
 | `SYSTEM` | `what` (`EDGE_GAP` with `at` to `until`, `EVENTS_DROPPED`, `RECORDING_MISSING`), `count` |
 | `SIGN_IN` | `result` (`ok`, `wrong`), `who` (staff code), `name`, `role` (its name on the gate) |
 | `SIGN_OUT` | `who`, `name`, `role` |
-| `STAFF_ACTION` | `what` (`COMPANY`, `VEHICLE`, `CREW`, `TAG`, `DOCUMENT`, `SCAN`, `RESET`), `act` (`ADD`, `CHANGE`, `REMOVE`; left out for `SCAN` and `RESET`, whose `lane` is set), `who`, `name`, `role` |
+| `STAFF_ACTION` | `what` (`COMPANY`, `VEHICLE`, `CREW`, `TAG`, `DOCUMENT`, `SCAN`, `RESET`, `SKIP_REST`), `act` (`ADD`, `CHANGE`, `REMOVE`; left out for `SCAN`, `RESET` and `SKIP_REST`, whose `lane` is set), `who`, `name`, `role` |
 
 The last three (2026-12-30, Pantau SPBE phase 3) are written by the gate's web server under the same switch. A `wrong`
 sign-in names a staff only when the code typed is one, at most one row a minute each; a code of nobody comes without
