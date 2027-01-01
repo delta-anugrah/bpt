@@ -2311,7 +2311,9 @@ def _bisa_ubah() -> list[str]:
 	if "spbe" in t and "SPBE" in allowed() and akses._lolos("dokumen_spbe"):
 		gerbang = frappe.get_list("SPBE", fields=["name", "mor"], limit_page_length=0)
 		buat, ubah = akses._lolos("dokumen_spbe_ubah"), akses._lolos("dokumen_spbe_edit")
-		if (buat or ubah) and any(dokumen_spbe._boleh_tulis(g.name) for g in gerbang):
+		buat = buat and any(dokumen_spbe._boleh_tulis(g.name) for g in gerbang)
+		ubah = ubah and any(dokumen_spbe._boleh_tulis(g.name, fitur="dokumen_spbe_edit") for g in gerbang)
+		if buat or ubah:
 			if buat:
 				out.append(
 					'buat SPA/LO (halaman Dokumen SPA/LO, tombol "Buat SPA/LO": pilih SPBE dulu, jenis dan nomor, perusahaan, truk (wajib untuk SPA), masa '

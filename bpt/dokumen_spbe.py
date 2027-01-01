@@ -1,8 +1,8 @@
 """SPA/LO issued in the cloud (page "Dokumen SPA/LO", Abel 2026-12-15; plan 2026-12-15-spa-lo-dari-cloud).
 
-Pertamina, a MOR user or an SPBE's owner lists, and only the SPBE's MOR (or a System Manager) creates, edits and
-cancels (Abel 2026-12-16), the Dokumen SPBE rows the SPBE gate checks a
-truck against. These are Desk methods for a person; the PC's own door is `bpt.spbe.kirim` (kept apart: that is a
+Pertamina, a MOR user or an SPBE's owner lists the Dokumen SPBE rows the SPBE gate checks a truck against. The SPBE's MOR,
+its Admin SPBE and a System Manager create, edit and cancel them (Abel 2026-12-16); so does Pertamina at every SPBE once
+Setelan Akses switches it on (off by default, Abel 2026-12-31). These are Desk methods for a person; the PC's own door is `bpt.spbe.kirim` (kept apart: that is a
 device contract). A write here is judged twice: the feature switch (`akses.wajib`, Setelan Akses) and the SPBE's scope
 (`peran.lingkup_spbe`), on the STORED row for a cancel (the `peran.tersimpan` lesson: never on what the client sends).
 Creating and cancelling are refused on the read-only copy (mode salinan); the rows are replicated like any other
@@ -26,6 +26,7 @@ from frappe.utils import add_days, get_datetime, getdate, now_datetime
 
 from bpt import akses, peran, replikasi, retest
 from bpt import spbe as spbe_mod
+from bpt.replikasi import akun
 
 DT = "Dokumen SPBE"
 HALAMAN = 100
@@ -141,10 +142,16 @@ def _spbe_boleh(kode) -> bool:
 	return bool(lingkup) and frappe.db.get_value("SPBE", kode, "mor") == lingkup
 
 
-def _boleh_tulis(kode, admin: bool = True) -> bool:
-	"""A write is judged by the MOR alone: a user holding Pertamina beside Pertamina MOR (a hand-made mix) would read
-	every SPBE through `lingkup_spbe`, but writes only at its own MOR's (leak hunt 2026-12-16). An Admin SPBE writes
-	at its own gate rows only (`peran.gerbang_admin`, Abel 2026-12-22); `admin=False` (Simulasi mySAP) leaves it out."""
+def _pusat_tulis(user: str, fitur: str) -> bool:
+	"""Pertamina or Admin Pertamina with its OWN switch on: every SPBE (Abel 2026-12-31)."""
+	return akses.boleh_peran(fitur, akses._peran_user(user) & {peran.PERTAMINA, akun.ADMIN})
+
+
+def _boleh_tulis(kode, admin: bool = True, fitur: str = "dokumen_spbe_ubah") -> bool:
+	"""A MOR user writes at its own MOR's SPBEs. One holding Pertamina too (a hand-made mix) reads every SPBE through
+	`lingkup_spbe`, but writes outside its MOR only when Pertamina's own switch for `fitur` is on (leak hunt
+	2026-12-16). An Admin SPBE writes at its own gate rows only (`peran.gerbang_admin`, Abel 2026-12-22). `admin=False`
+	(Simulasi mySAP) leaves Pertamina and the Admin SPBE out."""
 	user = frappe.session.user
 	roles = set(frappe.get_roles(user))
 	if user == "Administrator" or "System Manager" in roles:
@@ -154,7 +161,7 @@ def _boleh_tulis(kode, admin: bool = True) -> bool:
 	mor = (frappe.db.get_value("User", user, "bpt_mor") or "") if peran.PERTAMINA_MOR in roles else ""
 	if mor in {f"MOR {n}" for n in peran.MOR} and frappe.db.get_value("SPBE", kode, "mor") == mor:
 		return True
-	return admin and kode in peran.gerbang_admin(user)
+	return admin and (_pusat_tulis(user, fitur) or kode in peran.gerbang_admin(user))
 
 
 # a spreadsheet reads a cell starting with these as a formula: Desk's list export would hand a Pertamina user a file
@@ -168,19 +175,20 @@ def _mor(spbe: str) -> str:
 
 def _terlihat(spbe: str, rows: list) -> list:
 	"""The master rows (with `spbe`, `dibagi_mor`) a document at `spbe` may name: every row of the MOR for its MOR
-	writer, else only those the gate's own PC may read (`master_spbe._boleh_baca`): an Admin SPBE never names another
+	writer and a Pertamina that may write here, else only those the gate's own PC may read (`master_spbe._boleh_baca`): an Admin SPBE never names another
 	gate's unshared company or truck (leak hunt 2026-12-22)."""
 	from bpt import master_spbe
 
 	mor = _mor(spbe)
-	if master_spbe.penulis_mor(mor):
+	user = frappe.session.user
+	if master_spbe.penulis_mor(mor) or any(_pusat_tulis(user, f) for f in ("dokumen_spbe_ubah", "dokumen_spbe_edit")):
 		return rows
 	jaga = frappe._dict(spbe=spbe)
 	return [x for x in rows if master_spbe._boleh_baca(x.get("spbe"), jaga, mor, x.get("dibagi_mor"))]
 
 
-def _wajib_spbe(kode, tulis: bool = False, admin: bool = True) -> None:
-	if not (_boleh_tulis(kode, admin) if tulis else _spbe_boleh(kode)):
+def _wajib_spbe(kode, tulis: bool = False, admin: bool = True, fitur: str = "dokumen_spbe_ubah") -> None:
+	if not (_boleh_tulis(kode, admin, fitur) if tulis else _spbe_boleh(kode)):
 		frappe.throw(TOLAK, frappe.PermissionError)  # one answer for missing and foreign: no oracle
 
 
@@ -484,7 +492,7 @@ def simulasi(spbe, jumlah) -> dict:
 	only the SPBEs in `SIMULASI_SPBE` take them."""
 	akses.wajib("dokumen_spbe_ubah")
 	_jaga_mode()
-	_wajib_spbe(spbe, tulis=True, admin=False)  # never an Admin SPBE: a simulated SPA is a real pass
+	_wajib_spbe(spbe, tulis=True, admin=False)  # the MOR and our team alone: a simulated SPA is a real pass
 	if spbe not in SIMULASI_SPBE:
 		frappe.throw("Simulasi mySAP tidak dibuka untuk SPBE ini.")
 	if isinstance(jumlah, str):
@@ -586,7 +594,7 @@ def ubah(
 	awal = frappe.db.get_value(DT, name, ["spbe", "nomor_kunci", "number"], as_dict=True)  # spbe and number never change
 	if not awal:
 		frappe.throw(TOLAK, frappe.PermissionError)
-	_wajib_spbe(awal.spbe, tulis=True)
+	_wajib_spbe(awal.spbe, tulis=True, fitur="dokumen_spbe_edit")
 	if not alasan_jelas(alasan):
 		frappe.throw(f"Alasan harus minimal {ALASAN_EDIT_MIN} karakter dan bukan satu huruf yang diulang.")
 	alasan = _teks("Alasan", alasan, ALASAN_EDIT_MIN, 500)
@@ -1323,21 +1331,53 @@ def _uji(tpm, setup):
 	_uji_simulasi(a, b, sebagai, ditolak, adm, mor, pert, pemilik, operator)
 	_uji_admin_spbe(a, b, tpm, isi, sebagai, ditolak)
 	_uji_impor(a, b, master, sebagai, ditolak, adm, mor, pert, pemilik, operator)
-	# Setelan Akses: the MOR's creating switched off; a stored "on" for Pertamina pusat is refused anyway
 	baris = akses.baris()
+	_uji_pusat(a, b, baris, isi, sebagai, ditolak, pert, mor, operator)
+	# Setelan Akses: the MOR's creating switched off; a stored "on" for an SPBE User is refused anyway
 	akses._tulis({
 		**baris,
 		peran.PERTAMINA_MOR: baris[peran.PERTAMINA_MOR] - {"dokumen_spbe_ubah"},
-		peran.PERTAMINA: baris[peran.PERTAMINA] | {"dokumen_spbe_ubah"},
+		peran.OPERATOR_SPBE: baris[peran.OPERATOR_SPBE] | {"dokumen_spbe_ubah"},
 	})
 	try:
 		ditolak(mor, buat, **isi(a, number="LO/CEK/5"), jenis=frappe.PermissionError)
-		ditolak(pert, buat, **isi(a, number="LO/CEK/5"), jenis=frappe.PermissionError)
+		ditolak(operator, buat, **isi(a, number="LO/CEK/5"), jenis=frappe.PermissionError)
 		assert sebagai(mor, daftar, spbe=a)["baris"], "MOR still lists"
 	finally:
 		akses.lupa()
 	with contextlib.suppress(Exception):
 		frappe.clear_messages()
+
+
+def _uji_pusat(a, b, baris, isi, sebagai, ditolak, pert, mor, operator):
+	"""Pertamina with its SPA/LO switches (Abel 2026-12-31): off, it only views (`_uji`); on, it writes at every SPBE, each
+	switch its own right, never Simulasi mySAP or a master row. Inside `_uji`'s rollback."""
+	from bpt import master_spbe
+
+	nyala = lambda *f: akses._tulis({**baris, peran.PERTAMINA: baris[peran.PERTAMINA] | set(f)})  # noqa: E731
+	try:
+		nyala("dokumen_spbe_ubah")
+		assert sebagai(pert, daftar)["bisa_ubah"] and not sebagai(pert, daftar)["bisa_edit"]
+		dok = {s: sebagai(pert, buat, **isi(s, number=f"LO/PUSAT/{s}"))["name"] for s in (a, b)}
+		ditolak(pert, ubah, dok[a], "salah ketik jumlah", qty=7, jenis=frappe.PermissionError)
+		assert not sebagai(pert, daftar)["bisa_simulasi"] and not sebagai(pert, master_spbe.boleh_tulis, "MOR 3")
+		ditolak(pert, simulasi, a, '{"LO": 1}', jenis=frappe.PermissionError)
+		# a MOR user given Pertamina by hand writes past its MOR only through Pertamina's own switch
+		frappe.get_doc({"doctype": "Has Role", "parent": mor, "parenttype": "User", "parentfield": "roles", "role": peran.PERTAMINA}).db_insert()
+		frappe.clear_cache(user=mor)
+		akses.lupa()
+		ditolak(mor, ubah, dok[b], "salah ketik jumlah", qty=7, jenis=frappe.PermissionError)
+		sebagai(mor, batal, dok[b], "salah ketik nomor")
+		frappe.db.delete("Has Role", {"parent": mor, "role": peran.PERTAMINA})
+		frappe.clear_cache(user=mor)
+		nyala("dokumen_spbe_edit")
+		ditolak(pert, batal, dok[a], "salah ketik nomor", jenis=frappe.PermissionError)
+		sebagai(pert, ubah, dok[a], "salah ketik jumlah", qty=7)
+		assert frappe.db.get_value(DT, dok[a], "qty") == 7
+		ditolak(operator, ubah, dok[a], "salah ketik jumlah", qty=8, jenis=frappe.PermissionError)
+	finally:
+		frappe.set_user("Administrator")
+		akses._tulis(baris)
 
 
 def _uji_admin_spbe(a, b, tpm, isi, sebagai, ditolak):
@@ -1357,7 +1397,7 @@ def _uji_admin_spbe(a, b, tpm, isi, sebagai, ditolak):
 	assert akses.boleh("dokumen_spbe_ubah", adm) and akses.boleh("dokumen_spbe_edit", adm), (
 		"Admin SPBE cannot write SPA/LO: run bench migrate (patch akses_admin_spbe)"
 	)
-	assert not akses.boleh("cctv", adm), "Admin SPBE got cctv (akses.TANPA_CAKUPAN)"
+	assert not akses.boleh("cctv", adm), "Admin SPBE has cctv: off by default (akses.BAWAAN), or switched on here in Setelan Akses"
 	r = sebagai(adm, buat, **isi(a, number="LO/CEK/ADM"))["name"]
 	assert frappe.db.get_value(DT, r, ["spbe", "sumber"]) == (a, "Cloud"), "Admin SPBE's SPA/LO not at its SPBE"
 	sebagai(adm, ubah, r, "jumlah tabung salah ketik", qty=7)
@@ -1578,14 +1618,6 @@ def _uji_aturan_gate(a, master, isi, sebagai, ditolak, pert):
 	"""The gate skips an item outside its rules (qty numeric(14,3), dates 2000..2200, text without control
 	characters), so the cloud never stores one; a row the gate deleted is neither cancelled nor edited (review and
 	leak hunt 2026-12-16)."""
-	akses._tulis({**akses.baris(), peran.PERTAMINA: akses.baris()[peran.PERTAMINA] | {"dokumen_spbe_edit"}})
-	try:
-		_uji_aturan_gate_isi(a, master, isi, sebagai, ditolak, pert)
-	finally:
-		akses.lupa()
-
-
-def _uji_aturan_gate_isi(a, master, isi, sebagai, ditolak, pert):
 	spa = dict(type="SPA", product="LPG_BULK", vehicle_id=master[a][1])
 	maks = str(spbe_mod.QTY_MAKS)
 	assert "terlalu besar" in ditolak(pert, buat, **isi(a, number="SPA/QTY/1", **spa, qty="100000000000"))

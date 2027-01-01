@@ -1440,9 +1440,9 @@ def unggah_foto(visit_id=None, jenis=None, sha256=None, event_id=None, **kwargs)
 
 # ---------- Data Kendaraan (the page `data-kendaraan`) ----------
 
-# the page's roles; every SPBE-site role (owner, operator, Admin SPBE) reads its own SPBE's (Task 7, 2026-11-24). Taken
+# the page's roles; a Pemantau SPBE reads the SPBEs picked for it (2026-12-31), every SPBE-site role (owner, operator, Admin SPBE) reads its own SPBE's (Task 7, 2026-11-24). Taken
 # from `peran.PERAN_SPBE`: a list typed here left Admin SPBE out until v0.0.155
-PERAN_DATA = ("System Manager", peran.PERTAMINA, peran.PERTAMINA_MOR, *peran.PERAN_SPBE)
+PERAN_DATA = ("System Manager", peran.PERTAMINA, peran.PERTAMINA_MOR, *peran.PERAN_SPBE, peran.PEMANTAU_SPBE)
 KUNJUNGAN_MAKS = 200  # newest visits by gate_in_at
 KENDARAAN_MAKS = 500
 HIDUP = {"deleted_at": ("is", "not set")}  # a row the PC deleted (contract 4) is no live data
@@ -3416,6 +3416,24 @@ def _check_foto_lihat() -> str:
 			assert lihat(user) == (True, None, False, False, False), (user, lihat(user))
 			assert not cctv.boleh_lihat("UJBS", user), user
 			assert jalur_lain(user) == ((True, True), False, None, None), (user, jalur_lain(user))
+		# the SPBE roles with `cctv` switched on: their own SPBE's photos, nobody else's (Abel 2026-12-31)
+		akses._tulis({**akses.BAWAAN, **{r: akses.BAWAAN[r] | {"cctv"} for r in peran.PERAN_SPBE}})
+		akses.terapkan()
+		for user in (op_ujb, pemilik_ujb):
+			assert lihat(user) == (True, f.file_url, True, True, True), (user, lihat(user))
+			# its own File row on that URL would outlive the switch and the age limit (leak hunt 2027-01-01)
+			for tempel in ({}, {"attached_to_doctype": INDUK, "attached_to_name": VISIT[1]}):
+				frappe.set_user(user)
+				try:
+					frappe.get_doc({"doctype": "File", "file_url": f.file_url, "is_private": 1, **tempel}).insert()
+					raise AssertionError(f"{user} planted a File row on a gate photo {tempel}")
+				except frappe.PermissionError:
+					frappe.clear_messages()
+				finally:
+					frappe.set_user("Administrator")
+		assert lihat(cnr["operator"])[1:] == (None, False, False, False), "another SPBE's operator with cctv on"
+		akses._tulis(akses.BAWAAN)
+		akses.terapkan()
 		# the Asisten never reads the photo fields: they would go to Anthropic or Google
 		from bpt import asisten
 

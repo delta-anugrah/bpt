@@ -282,7 +282,7 @@ def _uji_pemantau(ada, situs: str, bpt: str) -> None:
 	lain = frappe.get_doc({"doctype": "Plant Floor", "floor_name": "SPBE Uji Pantau", "company": frappe.db.get_value("Plant Floor", situs, "company"),
 		"bpt_kode": "UJPTU", "bpt_jenis": "SPBE", "bpt_mor": "MOR 3"}).insert(ignore_permissions=True).name
 	email, ada_pt = "uji-pemantau@contoh.test", frappe.db.get_value("Plant Floor", situs, "company")
-	izin = lambda: {(i.allow, i.for_value) for i in frappe.get_all("User Permission", {"user": email}, ["allow", "for_value"])}  # noqa: E731
+	izin = lambda: {(i.allow, i.for_value) for i in frappe.get_all("User Permission", {"user": email, "allow": ("!=", "Workstation")}, ["allow", "for_value"])}  # noqa: E731
 	baru = lambda *s: frappe.get_doc({"doctype": "User", "email": email, "first_name": "Uji", "send_welcome_email": 0,  # noqa: E731
 		"bpt_peran": peran.PEMANTAU_SPBE, "bpt_pantau": [{"lokasi": x} for x in s]})
 
@@ -324,13 +324,15 @@ def _uji_pemantau(ada, situs: str, bpt: str) -> None:
 	u.first_name = "Uji Dua"
 	u.save()
 	assert izin() == {("Plant Floor", situs)}, izin()
+	ws = lambda: set(frappe.get_all("User Permission", {"user": email, "allow": "Workstation"}, pluck="for_value"))  # noqa: E731
+	assert ws() == set(frappe.get_all("Workstation", {"plant_floor": situs}, pluck="name")), "its SPBE's stations, no other"
 	u = frappe.get_doc("User", email)
 	u.run_method("onload")
 	assert _dipantau(u) == [situs], _dipantau(u)
 	# another role: the scope goes with it
 	u.bpt_peran = peran.PERTAMINA
 	u.save()
-	assert not izin() and not frappe.db.exists("SPBE Dipantau", {"parent": email}), izin()
+	assert not izin() and not ws() and not frappe.db.exists("SPBE Dipantau", {"parent": email}), izin()
 
 
 def _check():

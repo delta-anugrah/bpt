@@ -114,7 +114,7 @@ has_permission = {
 	**{dt: [*([_BOLEH[dt]] if dt in _BOLEH else []), "bpt.akses.boleh_doc"] for dt in _AKSES},
 	"Langkah Kunjungan": "bpt.peran.boleh_spbe",
 	"Tag RFID SPBE": "bpt.peran.boleh_spbe",
-	# a gate CCTV photo: the CCTV Gate rule, not the visit's read (an SPBE's owner reads its visits, never their photos)
+	# a gate CCTV photo: the CCTV Gate rule, not the visit's read (an SPBE's owner reads its visits, their photos only with `cctv` on)
 	"File": "bpt.cctv.boleh_foto",
 	**{dt: "bpt.peran.boleh_alamat" for dt in ("Address", "Contact")},
 	# the menus: Frappe's DocPerm lets any Desk user rewrite them for everyone (leak hunt 2026-12-25)

@@ -181,6 +181,9 @@ body.bpt-fiori .bpt-akses th.nama { z-index: 3; }
 body.bpt-fiori .bpt-akses tr.grup td { text-align: left; position: sticky; left: 0; }
 body.bpt-fiori .bpt-akses .catatan { display: block; font-size: 0.75rem; color: var(--fio-label); }
 body.bpt-fiori .bpt-akses td input[type="checkbox"] { width: 16px; height: 16px; margin: 0; cursor: pointer; }
+body.bpt-fiori .bpt-akses td.terkunci { cursor: help; }
+/* a disabled input swallows the click that shows why it is locked */
+body.bpt-fiori .bpt-akses td.terkunci input { pointer-events: none; }
 /* padding-right keeps Simpan clear of the Asisten's floating button in the corner (Abel 2026-11-28) */
 body.bpt-fiori .bpt-akses .tombol {
 	position: sticky;

@@ -207,7 +207,7 @@ Check every change against the bypass classes found so far:
     file (a subfolder URL `/files/x/<another's file>` with is_private 1 -> 0 makes Frappe move that private file to
     public). `kunci.jaga_url` (via `BerkasKunci`) must keep refusing those unless the caller can already download the
     URL, refuse non-flat URLs and a `file_url` change together with an `is_private` change; `spk.jaga_berkas` refuses
-    any second row on an SPK's URL or content, and a File attached to an SPK the caller cannot write. The File list by `attached_to_doctype`
+    any second row on an SPK's URL or content (`jaga_url` any on a gate photo's or failed face scan's URL), and a File attached to an SPK the caller cannot write. The File list by `attached_to_doctype`
     (Frappe lets every row attached to a readable DocType through) must hold to `spk.kondisi_berkas` and `kamera.kondisi_file`. A new private
     document type needs the same: its `has_permission` is its download fence, and its File rows need a list condition.
     Also a count is data: `get_open_count`'s `items` (`peran._hitung_boleh`) must drop DocTypes the user may not read,
@@ -318,12 +318,11 @@ Check every change against the bypass classes found so far:
     key is missing or broken, and at most one such line a minute: `jwks` is unthrottled); the live view only in mode
     sumber or tunggal on a dev `*.localhost` site (`_terbuka`; the demo droplet is tunggal); `tiket` answers one refusal text (`TOLAK`) for every refused role, SPBE, camera, mode or
     switch (no oracle of which SPBE or camera exists), the per-user cap (`BATAS` a minute, refused calls counted) before anything else, a token bound to exactly `spbe/<kode>/<kamera>` with `daftar`'s shapes (`POLA_KODE`, `POLA_KAMERA`),
-    the audit line written before signing and never the token; `cctv` locked for every owner and operator role
-    (`TANPA_CAKUPAN`) and a MOR user limited to its MOR (`lingkup_spbe`). Replayed in `cctv._check`, `cctv._check_halaman`.
+    the audit line written before signing and never the token; `cctv` locked for the BPT owner and operator (`TANPA_CAKUPAN`), off by default for the
+    SPBE roles, and each role that holds the switch judged by its own scope (`cctv._lingkup_lihat`), so a hand-made mix never borrows a wider one. Replayed in `cctv._check`, `cctv._check_halaman`.
 30. Gate CCTV photos (`spbe.unggah_foto`, Kunjungan SPBE `foto_masuk`/`foto_keluar`, 2026-12-21, and Kejadian Gate SPBE `foto_cctv`/`foto_plat`/`photo_note`, by `event_id`; the driver's face):
-    they reach only who `cctv.boleh_lihat(spbe)` allows, never every reader of the visit. As an SPBE owner, an SPBE
-    operator, a MOR 1 user (another MOR), a MOR user with Setelan Akses `cctv` off and a Pemantau SPBE of another SPBE (it gets the
-    stored photos of its picked SPBEs, never the live view), try: the File list
+    they reach only who `cctv.boleh_lihat(spbe)` allows, never every reader of the visit. As an SPBE owner or
+    operator with `cctv` off (with it on: its own SPBE's only), a MOR 1 user (another MOR), a MOR user with Setelan Akses `cctv` off and a Pemantau SPBE of another SPBE (it gets only its picked SPBEs' photos and live view), try: the File list
     (`cctv.kondisi_foto`), the download URL (`BerkasKunci.is_downloadable` -> `cctv.boleh_foto`), `zip_files`
     (`frappe.core.api.file.zip_files` and the `file.file` path, `blokir.TULIS_TOLAK`), `communication.email.make`,
     `getdoc`/`get_docinfo` attachments (`spbe.form_muat`/`form_info`), the "Attachment" comment and its realtime
@@ -351,7 +350,7 @@ Check every change against the bypass classes found so far:
     row past 30 days still served, a row left after its SPBE is deleted. Replayed in `wajah_gagal._check`.
 35. Pantau SPBE (`pantau.ringkasan`/`daftar`, report `pantau_spbe`): anyone without Setelan Akses `pantau_spbe` by its own Has Role
     rows (System Manager, Pemantau SPBE) refused before any read or cache, the copy too; an owner, operator or Admin SPBE ever given it;
-    a Pemantau SPBE reading an SPBE not picked for it, a company, a station, the live camera or the Asisten; a tablet staff event
+    a Pemantau SPBE writing anything, or reading an SPBE not picked for it (its visits, events, documents, failed face scans, stations, live camera and photos included), a company, stock, a BPT or the Asisten; a tablet staff event
     (any `SIGN_`/`STAFF_` code, `kejadian.AWALAN_PETUGAS`) reaching anyone without `pantau_spbe` by a list, a form, a count, a filter or an export; a device event
     (`kejadian.AWALAN_ALAT`) reaching anyone without `data_kendaraan`, the events around another one in `kejadian.rinci` included; the text of a failed sign-in, an IP address, a full tag, `baris_excel`
     or a face score in any answer or file; `saring` or `urut` naming a key outside the fixed lists. Replayed in `pantau._check`.

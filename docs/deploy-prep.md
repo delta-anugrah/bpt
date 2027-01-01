@@ -248,7 +248,8 @@ backups and a monthly restore test), which applies the items below: `deploy/ansi
   vault. The cameras come in a second run, once each PC SPBE has the relay's tailnet IP the first run prints
   (`relay_ip`): then each PC's read password goes in the vault's `live_kamera_pass` and its tailnet IP in
   `live_kamera` (`deploy/ansible/README.md`, CCTV relay, Order). Set `bpt_cctv_url` to `https://<live_domain>`.
-- UU PDP: the stream shows drivers' faces (personal data). Only System Manager and Pertamina's three roles may open it (owners and
+- UU PDP: the stream shows drivers' faces (personal data). By default System Manager, Pertamina's three roles and
+  Pemantau SPBE (our developers, its picked SPBEs) may open it; a System Manager may switch it on for the SPBE roles, own SPBE only, stored gate photos included (BPT owners and
   operators are locked in Setelan Akses; on the demo, mode tunggal, the server serves no live view), and every token issued is a line (user, SPBE, camera, expiry; never the token) in `logs/bpt.cctv.log`; keep that
   log under the same retention as the other audit logs.
 - The page needs hls.js from `package.json`: `bench setup requirements --node` (yarn), then `bench build --app bpt`.
@@ -299,6 +300,13 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   edited. Upgrade the cloud and the on-prem copy together: a copy older than this refuses a page holding `sumber`
   "Import Excel" if it checks the Select's options. Deploy the cloud before spbe-gate PR #154 (migration 0030) reaches
   a PC SPBE.
+- Release note (v0.0.166, Setelan Akses, 2026-12-31): `migrate` runs patch `akses_pemantau_menu`: every Pemantau SPBE account
+  views SPBE's whole sidebar for its picked SPBEs from then on, live camera and failed face scans included. So review who holds the
+  role first; anyone outside our team should not, or a System Manager switches those features off for it. `cctv` for the SPBE
+  roles and SPA/LO writing for Pertamina and Admin Pertamina become switchable and stay off. `bench build --app bpt`; `hooks.py`
+  unchanged; restart the backend and workers, then `clear-cache`. Rollback: the earlier image; the extra rows then count for nothing
+  (that role's features are locked there). No account may hold Pemantau SPBE beside another role any more: check the User list's
+  Peran BPT column first and give such a person two accounts.
 - Release note (v0.0.164, 2026-12-31): Pantau SPBE and Kejadian Gate wording and check results only; `bench build --app bpt`, restart the backend and workers, no migrate step or config. Rollback: the earlier image.
 - Release note (v0.0.163, 2026-12-31): Pantau SPBE's flags and devices for System Managers only; `bench build --app bpt`, no migrate step or config. Rollback: the earlier image.
 - Release note (v0.0.162, Pantau SPBE, 2026-12-30): `migrate` adds the page `pantau-spbe` and its Developer and SPBE sidebar links;

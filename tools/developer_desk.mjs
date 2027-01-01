@@ -169,6 +169,12 @@ try {
     check(await page.locator(akar + ' .bpt-akses tbody input').count() === 29 * 13, 'Setelan Akses: not 29 x 13 checkboxes');
     check(await page.locator(akar + ' .bpt-akses .chip').count() === 7, 'Setelan Akses: not 7 Max chips');
     check(await page.locator(akar + ' .bpt-akses td.kunci input:not([disabled])').count() === 0, 'Setelan Akses: a locked column is editable');
+    // a locked box shows no tick, and says why when clicked (Abel 2026-12-31)
+    const sel = f => page.locator(`${akar} .bpt-akses tbody td:has(> input[aria-label^="SPBE User: ${f}"])`);
+    check(!await sel('Stok, Barang, Gudang').locator('input').isChecked(), 'Setelan Akses: a locked box is ticked');
+    await sel('Stok, Barang, Gudang').click();
+    check(await page.locator('.desk-alert', {hasText: 'SPBE tidak pakai gudang'}).first().waitFor({timeout: 5000}).then(() => true, () => false), 'Setelan Akses: a locked box does not say why');
+    check(await sel('CCTV Gate').locator('input').isEnabled(), 'Setelan Akses: CCTV Gate is locked for the SPBE User');
     const kunciMode = await page.locator(akar + ' .bpt-akses .catatan').count();
     check(kunciMode === (MODE === 'sumber' ? 2 : 0), `Setelan Akses: ${kunciMode} rows locked in ${MODE}`);
     check(await page.locator(akar + ' button:has-text("Kembalikan bawaan")').count() === 1 &&

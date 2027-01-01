@@ -39,7 +39,7 @@ async function buka(user, path, {lebar = 1440, tema = 'light'} = {}) {
   const ctx = await browser.newContext({viewport: {width: lebar, height: 900}, ...(lebar < 1000 ? {hasTouch: true, isMobile: true} : {})});
   await ctx.addCookies([{name: 'sid', value: sid, url: WEB}]);
   const p = await ctx.newPage();
-  p.setDefaultTimeout(20000); p.setDefaultNavigationTimeout(60000);
+  p.setDefaultTimeout(20000); p.setDefaultNavigationTimeout(Number(process.env.DESK_NAV_MS) || 60000);
   p.errs = []; p.boleh = null;  // `boleh`: a failure this test makes on purpose
   p.on('pageerror', e => p.errs.push('js: ' + e.message));
   p.on('console', m => m.type() === 'error' && !/socket\.io|Failed to load resource/.test(m.text()) && p.errs.push('console: ' + m.text()));
@@ -302,7 +302,7 @@ frappe.set_user("Administrator"); spbe.isi_uji("${UJI}", "MOR 3")`);
       const siapa = `${tema} ${lebar} ${t}`;
       check(await p.evaluate(() => document.scrollingElement.scrollWidth <= innerWidth), `${siapa}: the page scrolls sideways`);
       sama(await inset(p), [], `${siapa}: insets`);
-      if (lebar === 1440) check(await p.$eval(AKTIF + ' .kj-tabel table', t => t.scrollWidth <= t.closest('.kj-daftar').clientWidth), `${siapa}: the table is wider than its card`);
+      if (lebar === 1440) check(await p.$$eval(AKTIF + ' .kj-tabel table', x => x.every(t => t.scrollWidth <= t.closest('.kj-daftar').clientWidth)), `${siapa}: the table is wider than its card`);
       await p.screenshot({path: `${OUT}/pantau-${t}-${tema}-${lebar}.png`, fullPage: true});
     }
     await tutup(p, `${tema} ${lebar}`);

@@ -4,7 +4,7 @@ A feature is a screen or a right (`FITUR`); a role's switches are stored as rows
 (`Akses Peran`: one row = one feature on for one role). A site with no rows, or with the DocType not migrated yet, runs
 on `bawaan()`: `BAWAAN` (on-prem pending: what every role had before, plus Pertamina's three signing in on the cloud
 and the SPBE roles' Data Kendaraan), or `BAWAAN_ONPREM` on a cloud with a copy connected (Pertamina's three without
-cloud `login`, the rule from before Setelan Akses). Only the eight `ATUR` roles can be changed; the four
+cloud `login`, the rule from before Setelan Akses). Only the nine `ATUR` roles can be changed; the four
 `KUNCI` roles are shown locked. The data boundary (own site, own MOR, own companies), the Developer menu, Administrator,
 Administrator's and System Manager's OTP and the copy's OTP are never switches; `otp` switches the cloud's OTP per
 `ATUR` role (Abel 2026-12-20, `akun.perlu_otp`). `boleh` is the one question the rest of the app asks.
@@ -46,7 +46,8 @@ FITUR = {
 	"spbe_live": "SPBE Live (3D) + Laporan SPBE",
 	"pantau_spbe": "Pantau SPBE (satu hari penuh)",
 	"cctv": "CCTV Gate (live)",
-	# photos of people whose scan failed (bpt/wajah_gagal.py): in no `BAWAAN`, a System Manager turns it on (Abel 2026-12-30)
+	# photos of people whose scan failed (bpt/wajah_gagal.py): on by default for Pemantau SPBE alone, our own team's role
+	# (Abel 2026-12-31); a System Manager turns it on for the others (Abel 2026-12-30)
 	"wajah_gagal": "Wajah Gagal (foto scan wajah)",
 	"dokumen_spbe": "Dokumen SPA/LO: lihat",
 	"dokumen_spbe_ubah": "Dokumen SPA/LO: buat, batalkan dan simulasi mySAP",
@@ -91,7 +92,8 @@ _PERTAMINA = {
 	"login", "bpt_live", "asisten", "suara", "retest", "dasbor", "rekap", "status_stasiun", "unduh",
 	"alokasi_lihat", "alokasi_ubah", "spk_lihat", "spk_ubah", "data_kendaraan", "spbe_live", "cctv", "dokumen_spbe",
 }  # fmt: skip
-# SPA/LO are made, edited and cancelled by the MOR of the SPBE only (Abel 2026-12-16); everyone else views
+# SPA/LO are made, edited and cancelled by the MOR of the SPBE (Abel 2026-12-16) and an Admin SPBE at its own; since
+# 2026-12-31 a System Manager may switch it on for Pertamina and Admin Pertamina too (every SPBE), off by default
 _SPA_TULIS = {"dokumen_spbe_ubah", "dokumen_spbe_edit"}
 # an SPBE role: its Plant Floor and (Max) stations (no BPT Live, Beranda, retests, reports or Alokasi: peran.md, SPBE
 # roles), and `unduh`: list export and the DO / stock PDFs were theirs on main (final review I1). No `stok` or `kirim`
@@ -112,8 +114,11 @@ BAWAAN: dict[str, frozenset[str]] = {
 	# one SPBE's admin (Abel 2026-12-22): its SPA/LO (view, create, cancel, edit) and Master SPBE, its downloads
 	peran.ADMIN_SPBE: frozenset({"login", "unduh", "dokumen_spbe", *_SPA_TULIS}),
 	# watches the SPBEs our team picked (Abel 2026-12-30): the one role with the OTP on by default, since it reads names and
-	# gate photos of several sites
-	peran.PEMANTAU_SPBE: frozenset({"login", "otp", "unduh", "pantau_spbe"}),
+	# gate photos of several sites. Our internal developers hold it, so it views SPBE's whole menu (Abel 2026-12-31)
+	peran.PEMANTAU_SPBE: frozenset({
+		"login", "otp", "unduh", "pantau_spbe", "spbe", "stasiun", "data_kendaraan", "spbe_live", "cctv", "wajah_gagal",
+		"dokumen_spbe",
+	}),
 }
 # Pertamina's three sign in where Pertamina's data lives: on the copy once it is installed. A cloud with a copy
 # connected seeds this table (`bawaan`) and refuses them whatever is stored (`akun._tanpa_login`, `terkunci_peran`), so
@@ -146,30 +151,30 @@ TERKUNCI_SUMBER = {"alokasi_ubah": "diisi di server Pertamina", "spk_ubah": "dii
 # Owners and operators never write Alokasi or SPK (Pertamina's; fix round 1, 2026-11-24): never projected (no write
 # DocPerm), never `boleh`, so `ubah_cloud` and the cloud's fences never let them in either.
 _PERTAMINA_SAJA = {"alokasi_ubah": "hanya Pertamina yang mengisi", "spk_ubah": "hanya Pertamina yang mengisi"}
-# SPA/LO writes are the MOR's alone (Abel 2026-12-16), and since 2026-12-22 an Admin SPBE's at its own SPBE
-# (`dokumen_spbe._boleh_tulis`): locked for every other role, whatever a System Manager stores
-_HANYA_MOR = {f: "hanya MOR dan Admin SPBE yang membuat SPA/LO" for f in _SPA_TULIS}
+# SPA/LO writes are the MOR's, an Admin SPBE's at its own SPBE and, once switched on, Pertamina's
+# (`dokumen_spbe._boleh_tulis`): locked for the owners and operators, whatever a System Manager stores
+_TANPA_SPA = {f: "hanya Pertamina, MOR dan Admin SPBE yang membuat SPA/LO" for f in _SPA_TULIS}
 # Stock and DOs are a BPT's: an SPBE has no gudang, and one PT may own a BPT and an SPBE, whose Company-wide stock, DO and
 # customer rows an SPBE role would otherwise read (the owner of both keeps them through Pemilik BPT)
 _SPBE_TANPA = {"stok": "SPBE tidak pakai gudang", "kirim": "SPBE tidak pakai DO"}
-_CCTV = {"cctv": "hanya Pertamina Pusat dan MOR"}
+_CCTV = {"cctv": "kamera gate hanya ada di SPBE"}
 _WAJAH = {"wajah_gagal": "hanya Pertamina Pusat dan MOR"}
 # the package features outside `ADMIN_IKUT_PAKET` never reach an Admin SPBE: shown as unavailable, not as a dead switch
 _ADMIN_TANPA = {f: "tidak ada untuk Admin SPBE" for f in ("bpt_live", "beranda", "stasiun")}
 # the watched must not see the flags raised on them (design 2026-12-30, section 7)
 _PANTAU = {"pantau_spbe": "yang dipantau tidak melihat tandanya"}
 TANPA_CAKUPAN = {
-	# this role has no other screen, and no scope that would narrow one (no company, no station)
-	peran.PEMANTAU_SPBE: {f: "Pemantau hanya membuka Pantau SPBE" for f in FITUR if f not in BAWAAN[peran.PEMANTAU_SPBE]},
+	# it views SPBE's menu and nothing else: no writes, and no company that would narrow a BPT screen
+	peran.PEMANTAU_SPBE: {f: "Pemantau hanya melihat menu SPBE" for f in FITUR if f not in BAWAAN[peran.PEMANTAU_SPBE]},
 	peran.PERTAMINA_MOR: {"stok": "MOR tidak punya cakupan perusahaan", "kirim": "MOR tidak punya cakupan perusahaan"},
-	peran.PERTAMINA: dict(_HANYA_MOR),
 	# Admin Pertamina always holds Pertamina too, whose switch it follows: its own would open no page (`HANYA`)
-	akun.ADMIN: {**_HANYA_MOR, "wajah_gagal": "ikut saklar Pertamina"},
-	# the gate camera shows drivers' faces (UU PDP): Pertamina's and the MOR's only, never an owner or operator
+	akun.ADMIN: {"wajah_gagal": "ikut saklar Pertamina"},
+	# the gate camera shows drivers' faces (UU PDP): off by default for the SPBE roles, which see their own SPBE's only
+	# once switched on (Abel 2026-12-31, `cctv._lingkup_lihat`)
 	**{
 		r: {
-			**_PERTAMINA_SAJA, **({} if r == peran.ADMIN_SPBE else _HANYA_MOR), **_CCTV, **_PANTAU, **_WAJAH,
-			**(_SPBE_TANPA if r in peran.PERAN_SPBE else {}), **(_ADMIN_TANPA if r == peran.ADMIN_SPBE else {}),
+			**_PERTAMINA_SAJA, **({} if r == peran.ADMIN_SPBE else _TANPA_SPA), **_PANTAU, **_WAJAH,
+			**(_SPBE_TANPA if r in peran.PERAN_SPBE else _CCTV), **(_ADMIN_TANPA if r == peran.ADMIN_SPBE else {}),
 		}
 		for r in peran.TERCAKUP
 	},
@@ -276,6 +281,14 @@ def paket_admin(user: str) -> bool:
 	return memo[user]
 
 
+def tanpa_campur(roles) -> frozenset[str]:
+	"""`roles` without Pemantau SPBE when another Setelan Akses role sits beside it, a hand-made mix (`akun.cek_user`
+	refuses a new one): the other role's scope is the wider or the watched one's, so the monitoring role's many switches
+	never open it. Ask it before narrowing the roles to one side's (leak hunt 2026-12-31)."""
+	roles = frozenset(roles)
+	return roles - {peran.PEMANTAU_SPBE} if roles & (set(ATUR) - {peran.PEMANTAU_SPBE}) else roles
+
+
 def boleh_peran(fitur: str, roles, tabel: dict | None = None, paket_admin: bool = False) -> bool:
 	"""`boleh` over the given own roles only (one side's: the Asisten's BPT or SPBE topic, `asisten.topik`); Paket Max
 	still counts when it is among them, and `paket_admin` (the function above) for an Admin SPBE's `ADMIN_IKUT_PAKET`.
@@ -283,6 +296,7 @@ def boleh_peran(fitur: str, roles, tabel: dict | None = None, paket_admin: bool 
 	roles = frozenset(roles)
 	if fitur == "pantau_spbe" and roles & set(peran.TERCAKUP):
 		return False  # the watched, whatever other role was added by hand (leak hunt 2026-12-31)
+	roles = tanpa_campur(roles)
 	tabel = baris() if tabel is None else tabel
 	max_ = peran.MAX in roles
 	return any(
@@ -363,7 +377,7 @@ def kondisi(user=None, doctype=None) -> str:
 
 def _kode_tutup(user) -> tuple[str, ...]:
 	"""The gate event codes, by prefix, `user` may not read: who used the tablet without `pantau_spbe`, the devices without
-	`data_kendaraan` (a Pemantau SPBE read them around an event, 2026-12-31). On error, both."""
+	`data_kendaraan`. On error, both."""
 	from bpt import kejadian
 
 	def boleh_(fitur):
@@ -906,10 +920,14 @@ def _check() -> None:
 	# Admin SPBE (Abel 2026-12-22): its SPA/LO and Master SPBE only; the camera, stock and DOs never, and no package
 	adm = peran.ADMIN_SPBE
 	assert BAWAAN[adm] == {"login", "unduh", "dokumen_spbe", *_SPA_TULIS}, f"Admin SPBE's defaults: {BAWAAN[adm]}"
-	assert {"cctv", "stok", "kirim"} <= set(TANPA_CAKUPAN[adm]) and not _SPA_TULIS & set(TANPA_CAKUPAN[adm]), (
-		"Admin SPBE: cctv, stok and kirim must be locked, its SPA/LO writes not (akses.TANPA_CAKUPAN)"
+	assert {"stok", "kirim"} <= set(TANPA_CAKUPAN[adm]) and not _SPA_TULIS & set(TANPA_CAKUPAN[adm]), (
+		"Admin SPBE: stok and kirim must be locked, its SPA/LO writes not (akses.TANPA_CAKUPAN)"
 	)
-	assert not boleh_peran("cctv", {adm}, {**BAWAAN, adm: BAWAAN[adm] | {"cctv"}}), "Admin SPBE got cctv by a stored row"
+	# the gate camera: a switch for the SPBE roles, off by default; never a BPT owner's or operator's (Abel 2026-12-31)
+	for r in peran.TERCAKUP:
+		assert "cctv" not in BAWAAN[r], f"{r}: cctv on by default"
+		assert boleh_peran("cctv", {r}, {r: frozenset({"cctv"})}) == (r in peran.PERAN_SPBE), f"{r}: cctv switch"
+	assert not any("wajah_gagal" in BAWAAN[r] for r in ATUR if r != pantau), "wajah_gagal is on by default for another role"
 	assert boleh_peran("dokumen_spbe_ubah", {adm}) and boleh_peran("dokumen_spbe_edit", {adm}), "Admin SPBE lost SPA/LO"
 	assert adm not in peran.PERAN_PAKET, "Admin SPBE must never get Paket Max (peran.PERAN_PAKET)"
 	# its PT's package opens the Asisten and its voice alone, and only with the switch on (Abel 2026-12-27)
@@ -1114,9 +1132,14 @@ _BEDA[peran.ADMIN_SPBE] = [
 	*(f"dt:{dt}:0:read,report" for dt in ("SPBE", "Dokumen SPBE", "Perusahaan SPBE", "Kendaraan SPBE")),
 	"page:dokumen-spa-lo", "page:master-spbe", "icon:SPBE",
 ]  # fmt: skip
+# Pemantau SPBE (2026-12-30; SPBE's whole menu since 2026-12-31): every read right, no write one
 _BEDA[peran.PEMANTAU_SPBE] = [
-	*(f"dt:{dt}:0:read" for dt in ("SPBE", "Kunjungan SPBE", "Kejadian Gate SPBE")),
-	"dt:Kunjungan SPBE:1:read", "dt:Kejadian Gate SPBE:1:read", "page:pantau-spbe", "icon:SPBE",
+	*(f"dt:{dt}:0:read,report" for dt in ("SPBE", *peran.SPBE_DATA, *peran.SPBE_LAIN)),
+	"dt:Kunjungan SPBE:1:read", "dt:Kejadian Gate SPBE:1:read", "dt:Plant Floor:0:read,export",
+	"dt:Workstation:0:read,export", "dt:Workstation:1:read", "dt:Workstation Type:0:read,export",
+	"dt:Downtime Entry:0:read,report,export", "report:Downtime Analysis", "icon:SPBE",
+	*(f"page:{p}" for p in ("pantau-spbe", "data-kendaraan", "kejadian-gate", "spbe-live", "laporan-spbe", "cctv-gate",
+		"wajah-gagal", "dokumen-spa-lo", "master-spbe")),
 ]  # fmt: skip
 
 
@@ -1277,8 +1300,8 @@ def _check_simpan(uji: dict, beri) -> None:
 	# owners and operators never get Alokasi/SPK edits, in any mode (fix round 1): locked, refused, never projected
 	for r in peran.TERCAKUP:
 		spa = () if r == peran.ADMIN_SPBE else _SPA_TULIS  # an Admin SPBE writes its own SPBE's SPA/LO (Abel 2026-12-22)
-		tanpa = {*(_SPBE_TANPA if r in peran.PERAN_SPBE else ()), *(_ADMIN_TANPA if r == peran.ADMIN_SPBE else ())}
-		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *spa, *_CCTV, *_PANTAU, *_WAJAH, *tanpa}, r
+		tanpa = {*(_SPBE_TANPA if r in peran.PERAN_SPBE else _CCTV), *(_ADMIN_TANPA if r == peran.ADMIN_SPBE else ())}
+		assert set(daftar()["terkunci_peran"][r]) == {"alokasi_ubah", "spk_ubah", *spa, *_PANTAU, *_WAJAH, *tanpa}, r
 	# an SPBE role has no stock or DOs, even when the stored rows say on (a PT with a BPT and an SPBE, 2026-12-17)
 	for r in peran.PERAN_SPBE:
 		assert {"stok", "kirim"} <= set(daftar()["terkunci_peran"][r]) and not {"stok", "kirim"} & BAWAAN[r], r
@@ -1286,9 +1309,15 @@ def _check_simpan(uji: dict, beri) -> None:
 			assert not boleh_peran(f, {r, peran.MAX}, {**BAWAAN, r: BAWAAN[r] | {f}}), f"{r} has {f} with a stored row on"
 	assert not {"stok", "kirim"} & set(daftar()["terkunci_peran"][peran.PEMILIK]), "an owner of a BPT lost stok or kirim"
 	assert boleh_peran("stok", {peran.PEMILIK, peran.PEMILIK_SPBE, peran.MAX}), "an owner of both lost stok"
-	# SPA/LO writes are the MOR's alone (Abel 2026-12-16): locked for Pertamina pusat and Admin Pertamina too
+	# SPA/LO writes: a switch for Pertamina and Admin Pertamina, off by default (Abel 2026-12-31)
 	for r in (peran.PERTAMINA, akun.ADMIN):
-		assert _SPA_TULIS <= set(daftar()["terkunci_peran"][r]), r
+		assert not _SPA_TULIS & set(daftar()["terkunci_peran"].get(r, {})), r
+	with konfig_uji(bpt_mode="tunggal"):
+		d = simpan.__wrapped__(json.dumps({peran.PERTAMINA: [*sorted(sebelum[peran.PERTAMINA]), *_SPA_TULIS], peran.OPERATOR_SPBE: [*sorted(sebelum[peran.OPERATOR_SPBE]), "cctv"]}))
+	assert _SPA_TULIS <= set(d["aktif"][peran.PERTAMINA]) and "cctv" in d["aktif"][peran.OPERATOR_SPBE], d["aktif"]
+	assert "page:cctv-gate" in potret()[peran.OPERATOR_SPBE], "cctv on gave the SPBE User no CCTV Gate page"
+	_tulis(sebelum)
+	terapkan()
 	assert not _SPA_TULIS & set(daftar()["terkunci_peran"].get(peran.PERTAMINA_MOR, {})), "MOR's SPA/LO locked"
 	penulis = (peran.PERTAMINA_MOR, peran.ADMIN_SPBE)
 	assert _SPA_TULIS <= BAWAAN[peran.PERTAMINA_MOR] and not any(_SPA_TULIS & BAWAAN[r] for r in ATUR if r not in penulis)

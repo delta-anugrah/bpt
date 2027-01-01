@@ -310,6 +310,17 @@ def _cek_dibuat_pemilik(doc):
 		frappe.throw(TIDAK, frappe.ValidationError)
 
 
+TOLAK_CAMPUR = "Peran Pemantau SPBE tidak bisa digabung dengan peran lain. Buat akun baru."
+
+
+def _campur_pemantau(roles: set) -> bool:
+	"""Pemantau SPBE beside another role of Setelan Akses or Paket Max: its DocPerms (stations, downtime) would open under
+	the other role's scope (leak hunt 2026-12-31)."""
+	from bpt import akses
+
+	return peran.PEMANTAU_SPBE in roles and bool(roles & ({*akses.ATUR, peran.MAX} - {peran.PEMANTAU_SPBE}))
+
+
 def cek_user(doc, method=None):
 	"""doc_events User `validate` and `on_update` (`ignore_validate` skips the first). `validate` runs after the
 	controller's, which has already turned Role Profiles into roles, so `doc.roles` is the final list."""
@@ -317,6 +328,13 @@ def cek_user(doc, method=None):
 		_cek_dibuat_pemilik(doc)
 	if doc.name in BEBAS:
 		return
+	baru = {r.role for r in doc.get("roles") or []}
+	if doc.enabled and _campur_pemantau(baru):
+		# an old mix can still be disabled, and saved enabled when nothing is added: else it blocks its company's package
+		# change (`peran._paket`, whose save sets the flag) and migrate (leak hunt 2027-01-01)
+		lama = doc.get_doc_before_save()
+		if not frappe.flags.bpt_peran and not (lama and lama.enabled and baru <= {r.role for r in lama.get("roles") or []}):
+			frappe.throw(TOLAK_CAMPUR, frappe.ValidationError)
 	ini = terlarang(r.role for r in doc.get("roles") or [])
 	if not ini:
 		return
@@ -339,6 +357,9 @@ def cek_peran_baru(doc, method=None):
 		frappe.throw(TIDAK, frappe.ValidationError)  # an owner-created account stays an operator (H1)
 	if terlarang([doc.get("role")]):
 		frappe.throw(TOLAK, frappe.ValidationError)
+	ada = frappe.get_all("Has Role", filters={"parent": doc.get("parent"), "parenttype": "User"}, pluck="role")
+	if _campur_pemantau({doc.get("role"), *ada}):
+		frappe.throw(TOLAK_CAMPUR, frappe.ValidationError)
 
 
 def _tolak_user(user: str, jenis: str, peran_ini: set, alasan: str = "akun-mode"):

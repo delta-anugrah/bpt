@@ -3,7 +3,7 @@
 
 A photo here may show anyone who stood at the gate, without their consent: no name, plate or embedding comes along, the
 DocType has no DocPerm but System Manager's, and every other reader goes through `daftar` and `foto`, behind the Setelan
-Akses switch `wajah_gagal` (off for every role until a System Manager turns it on). `terima` is the PC's door,
+Akses switch `wajah_gagal` (off for every role but Pemantau SPBE until a System Manager turns it on). `terima` is the PC's door,
 `bersihkan` the age limit. Never log a photo's name or a reason beside a person."""
 
 import hashlib
@@ -205,15 +205,19 @@ def hapus_spbe(kode: str) -> int:
 
 def _cakupan(user: str) -> dict | None:
 	"""The `SPBE` filters of what `user` may see, None for nothing. Judged per role that holds the switch: a mixed
-	account never gets one role's scope through another role's switch. The SPBE roles are locked (`TANPA_CAKUPAN`)."""
+	account never gets one role's scope through another role's switch. The SPBE roles are locked (`TANPA_CAKUPAN`), so an
+	account of the site that is also a Pemantau SPBE by hand gets nothing either (as `pantau_spbe`)."""
 	if user == "Administrator":
 		return {}
-	roles = akses._peran_user(user)
+	roles = akses.tanpa_campur(akses._peran_user(user))
 	if "System Manager" in roles or akses.boleh_peran("wajah_gagal", roles & {peran.PERTAMINA}):
 		return {}
 	if akses.boleh_peran("wajah_gagal", roles & {peran.PERTAMINA_MOR}):
 		mor = frappe.db.get_value("User", user, "bpt_mor")
 		return {"mor": mor} if mor in {f"MOR {n}" for n in peran.MOR} else None
+	if akses.boleh_peran("wajah_gagal", roles & {peran.PEMANTAU_SPBE}):
+		kode = peran.kode_situs(user)
+		return {"name": ("in", kode)} if kode else None
 	return None
 
 
@@ -518,6 +522,8 @@ def _uji(akun: list, berkas: list) -> None:
 	peran.atur(pemilik, situs.company)
 	peran.atur(operator, situs.company, situs.name)
 	peran.atur(admin, situs.company, situs.name)
+	pantau = buat("pantau", [peran.PEMANTAU_SPBE])
+	peran.atur_pantau(pantau, [situs.name])
 
 	def lihat(user):
 		"""The test SPBEs whose rows and photos `user` gets, "-" when refused; every File side door must stay shut."""
@@ -558,12 +564,14 @@ def _uji(akun: list, berkas: list) -> None:
 
 	dua, semua = {"CEK-WA", "CEK-WB"}, (pusat, mor3, campur, pemilik, operator, admin, pc)
 	akses._tulis(akses.BAWAAN)
-	assert not any("wajah_gagal" in b for b in akses.BAWAAN.values()), "the switch must be off by default"
+	assert lihat(pantau) == {"CEK-WA"}, "a Pemantau SPBE sees the SPBEs picked for it, by default"
 	assert lihat("Administrator") == lihat(kelola) == dua
 	assert [lihat(u) for u in semua] == ["-"] * len(semua)
 	nyala = lambda *r: akses._tulis({k: b | {"wajah_gagal"} if k in r else b for k, b in akses.BAWAAN.items()})  # noqa: E731
 	nyala(*akses.ATUR)
 	assert [lihat(u) for u in semua] == [dua, {"CEK-WA"}, dua, "-", "-", "-", "-"]
+	akses._tulis({**akses.BAWAAN, peran.PEMANTAU_SPBE: akses.BAWAAN[peran.PEMANTAU_SPBE] - {"wajah_gagal"}})
+	assert lihat(pantau) == "-", "a Pemantau SPBE with the switch off"
 	nyala(peran.PERTAMINA_MOR)
 	assert [lihat(u) for u in semua] == ["-", {"CEK-WA"}, {"CEK-WA"}, "-", "-", "-", "-"], "MOR's switch gave Pertamina's scope"
 	frappe.db.set_value("User", mor3, "bpt_mor", None)
