@@ -781,8 +781,8 @@ def _kalimat_petugas(e) -> tuple[str, str]:
 	if e.code == "SIGN_OUT":
 		return "Keluar dari tablet gate", ""
 	lajur = f" di {e.lane}" if e.lane else ""
-	if khusus := kata({"SCAN": "Menekan Mulai scan", "RESET": "Menekan Reset"}, "what"):
-		return khusus + lajur, "awas" if e.data["what"] == "RESET" else ""
+	if khusus := kata({"SCAN": "Menekan Mulai scan", "RESET": "Menekan Reset", "SKIP_REST": "Melewati jeda tag"}, "what"):
+		return khusus + lajur, "awas" if e.data["what"] in ("RESET", "SKIP_REST") else ""
 	return f"{kata(PERBUATAN, 'act') or 'Mengerjakan'} {kata(HAL, 'what') or 'data'} di tablet gate", ""
 
 

@@ -196,6 +196,7 @@ def _spbe(kode: str, isi: dict) -> dict:
 					frappe.delete_doc("Tag RFID SPBE", t, ignore_permissions=True, flags={"bpt_master": True})
 			frappe.delete_doc(master_spbe.DT[j], n, ignore_permissions=True)
 			_tambah(hasil, {j: 1})
+	spbe_mod.lupa_wajah(kode)
 	frappe.delete_doc("SPBE", kode, ignore_permissions=True)
 	return hasil
 
@@ -518,6 +519,7 @@ def _check() -> str:
 			truk_lain = baru("Kendaraan SPBE", spbe=lain, mor="MOR 3", plate_display="ZZ 4 HP", plate_key="ZZ4HP", type="AGENT_TRUCK", company_id=pt2, status="ACTIVE", created_at=kini, updated_at=kini)
 			tag_lain = baru("Tag RFID SPBE", mor="MOR 3", vehicle_id=truk_lain, epc="AB12CD34EF57", status="ACTIVE", didaftar_pada=kini)
 			bagi = baru("Kendaraan SPBE", spbe=kode, dibagi_mor=1, mor="MOR 3", plate_display="ZZ 5 HP", plate_key="ZZ5HP", type="AGENT_TRUCK", company_id="lain", status="ACTIVE", created_at=kini, updated_at=kini)
+			awak_mor = baru("Awak SPBE", mor="MOR 3", nama="Awak ZZ", role="DRIVER", company_id="lain", status="ACTIVE", wajah_di=json.dumps({kode: {"ada": True, "pada": "x"}, lain: {"ada": False, "pada": "x"}}), created_at=kini, updated_at=kini)
 			r = rencana_spbe(kode)
 			# trucks: the two deleted above and `sisa`
 			assert (r["pc"], r["perusahaan"], r["kendaraan"], r["awak"], r["tetap"], r["Kunjungan SPBE"]) == (1, 1, 3, 1, 2, 1), r
@@ -531,6 +533,7 @@ def _check() -> str:
 				assert frappe.db.get_value(master_spbe.DT[j], n, ["spbe", "deleted_at"]) == (None, None), (j, n)
 			assert frappe.db.get_value("Kendaraan SPBE", truk_lain, ["spbe", "deleted_at"]) == (lain, None), "another gate's truck went"
 			assert frappe.db.get_value("Tag RFID SPBE", tag_lain, "status") == "ACTIVE"
+			assert set(json.loads(frappe.db.get_value("Awak SPBE", awak_mor, "wajah_di"))) == {lain}, "the deleted SPBE's face status stayed"
 			assert frappe.db.exists("SPBE", lain) and frappe.db.exists("Dokumen SPBE", dok[1]), "another SPBE lost data"
 			_check_lokasi(baru, ditolak)
 		assert frappe.db.has_index("tabDeleted Document", "deleted_name_index"), "run bench migrate (hapus.pastikan)"

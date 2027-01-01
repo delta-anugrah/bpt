@@ -211,6 +211,13 @@ def _kunci(nama: str):
 # ---------- page methods ----------
 
 
+def _status_wajah(wajah_di, lingkup) -> str | None:
+	"""A crew's Face ID over the gates the user reads (an SPBE role: its own only): "ada" when one holds the face,
+	"belum" when every report says none, None when no gate has reported yet (never shown as "belum")."""
+	lapor = [v["ada"] for k, v in frappe.parse_json(wajah_di or "{}").items() if not isinstance(lingkup, list) or k in lingkup]
+	return ("ada" if any(lapor) else "belum") if lapor else None
+
+
 @frappe.whitelist(methods=["POST"])
 def daftar(mor=None) -> dict:
 	"""Companies, vehicles and crews of one MOR the user reads (default its first), and whether it may write there."""
@@ -229,13 +236,15 @@ def daftar(mor=None) -> dict:
 		# newest first; the page sorts them again by its Urutkan choice (`dibuat`, Abel 2026-12-22)
 		hasil[jenis] = frappe.get_all(
 			DT[jenis], filters={"mor": mor, "deleted_at": ("is", "not set")},
-			fields=[*KOLOM[jenis][:-1], "spbe", "seq", "dibagi_mor", "creation as dibuat"], order_by="creation desc, name desc",
+			fields=[*KOLOM[jenis][:-1], "spbe", "seq", "dibagi_mor", "creation as dibuat", *(["wajah_di"] if jenis == "awak" else [])], order_by="creation desc, name desc",
 			limit_page_length=0,
 		)
 		if jenis == "awak" and isinstance(lingkup, list):  # an SPBE role: another gate's unshared crew stays its own
 			hasil[jenis] = [x for x in hasil[jenis] if peran.awak_boleh(x.spbe, x.dibagi_mor, lingkup)]
 		for x in hasil[jenis]:
 			x.pop("dibagi_mor")
+			if jenis == "awak":
+				x["wajah"] = _status_wajah(x.pop("wajah_di"), lingkup)
 			milik, seq = x.pop("spbe"), x.pop("seq")
 			# gate-made ("Dari tablet" pill); the maker's code stays off the page. An Admin SPBE's row carries its gate too,
 			# but a PC's seq starts at 1; the copy receives no seq and cannot tell them apart
@@ -290,7 +299,7 @@ def _tulis_perusahaan(name, isi: dict) -> str:
 	if name:  # the label copies on its vehicles and crews follow
 		for dt in ("Kendaraan SPBE", "Awak SPBE"):
 			for n in frappe.get_all(dt, {"company_id": name}, pluck="name"):
-				d = frappe.get_doc(dt, n)
+				d = frappe.get_doc(dt, n, for_update=True)
 				d.update({"company_name": isi["nama"], "company_code": isi["code"]})  # both carry the code
 				d.updated_at = now_datetime()
 				d.save(ignore_permissions=True)
@@ -1063,6 +1072,16 @@ def _uji(cnr, setup):
 	sebagai(mor, simpan_kendaraan, m3, "ZZ 9111 UJ", "SKID_TANK", pt, status="BLOCKED", name=k)
 	assert frappe.db.get_value(DT["tag"], t1["id"], "plate") == "ZZ 9111 UJ"
 	assert frappe.db.get_value(DT["kendaraan"], k, "status") == "BLOCKED"
+
+	# Face ID per crew (2026-12-31): the MOR and Pertamina over every gate, an SPBE role its own gate's word only
+	cnr_kode = frappe.db.get_value("SPBE", {"plant_floor": cnr["pf"]})
+	kini = str(now_datetime())
+	for x, isi in ((w, {"LAIN": {"ada": True, "pada": kini}}), (w2, {cnr_kode: {"ada": False, "pada": kini}, "LAIN": {"ada": False, "pada": kini}})):
+		frappe.db.set_value(DT["awak"], x, "wajah_di", frappe.as_json(isi), update_modified=False)
+	for u, harap in ((mor, ["ada", "belum", None]), (pert, ["ada", "belum", None]), (operator, [None, "belum", None])):
+		awak = {x.name: x for x in sebagai(u, daftar, m3)["awak"]}
+		assert [awak[x]["wajah"] for x in (w, w2, w3)] == harap, (u, [awak[x]["wajah"] for x in (w, w2, w3)])
+		assert all("wajah_di" not in x for x in awak.values()), "the gates' codes reached the page"
 
 	# readers: Pertamina, CNR's owner and operator list MOR 3 but write nothing
 	for u in (pert, pemilik, operator):

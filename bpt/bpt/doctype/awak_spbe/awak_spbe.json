@@ -13,6 +13,7 @@
   "plate",
   "seq",
   "dibagi_mor",
+  "wajah_di",
   "created_at",
   "updated_at",
   "deleted_at",
@@ -43,6 +44,15 @@
    "fieldtype": "Check",
    "hidden": 1,
    "label": "Dibagi se-MOR",
+   "permlevel": 1,
+   "read_only": 1
+  },
+  {
+   "description": "SPBE mana yang sudah punya wajah AMT ini. Hanya status, tanpa data wajah.",
+   "fieldname": "wajah_di",
+   "fieldtype": "Small Text",
+   "hidden": 1,
+   "label": "Status Face ID per SPBE",
    "permlevel": 1,
    "read_only": 1
   },
@@ -155,7 +165,7 @@
  ],
  "in_create": 1,
  "links": [],
- "modified": "2026-12-25 09:00:00.000000",
+ "modified": "2026-12-31 16:00:00.000000",
  "modified_by": "Administrator",
  "module": "BPT",
  "name": "Awak SPBE",

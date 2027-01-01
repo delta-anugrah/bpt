@@ -143,7 +143,7 @@ REPLIKA = {
 			*("license_valid_until", "status", "consent_at", "company_code", "company_name"),
 			*("mor", "nama", "vehicle_id", "plate"),
 		),
-		"tidak": ("seq", "dibagi_mor"),
+		"tidak": ("seq", "dibagi_mor", "wajah_di"),
 	},
 	"Dokumen SPBE": {
 		"field": (

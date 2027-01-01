@@ -352,6 +352,11 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		1,
 		"unggah_foto: a visit's (`tidak` in skema) or a gate event's (not replicated) photo field, update_modified=False",
 	),
+	("bpt/spbe.py", 'frappe.db.set_value("Awak SPBE"'): (
+		4,
+		"_wajah and lupa_wajah: the Face ID status `wajah_di` (`tidak` in skema), update_modified=False; _uji_awak sets dibagi_mor "
+		"(`tidak`), inside _check_kirim's rollback",
+	),
 	("bpt/spbe.py", "frappe.db.set_value(kejadian.DT,"): (1, "_check_foto_lihat (rolled back): the event is not replicated"),
 	("bpt/wajah_gagal.py", 'frappe.db.set_value("SPBE"'): (2, "_uji: links its own test SPBE to a site, rolled back"),
 	("bpt/master_spbe.py", "update `tab{"): (
