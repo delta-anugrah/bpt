@@ -387,7 +387,7 @@ SPBE's "Daftar dari tablet" switch (a crew made while it was on must still sync 
 The face status is kept per sending SPBE, because a face never leaves the PC that took it. The newest `face_at` wins,
 apart from the crew's own `(updated_at, seq)`, so it also lands on a MOR-made crew and on another gate's shared crew of
 the same MOR (the rest of such an item changes nothing); it then answers `baru`, else `sudah`. **Cloud first:** a cloud
-before v0.0.165 refuses both keys as `field-asing`, which parks the crew on the PC.
+before v0.0.166 refuses both keys as `field-asing`, which parks the crew on the PC.
 
 Excluded (`field-asing`): `license_no` and every face key (`face_templates`, `embedding_enc`, ...): face templates
 never leave the PC (UU PDP).
