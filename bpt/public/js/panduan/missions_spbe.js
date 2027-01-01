@@ -183,9 +183,9 @@ export default [
 				body: `Tekan <b>Hari ini</b>, <b>1 minggu</b>, atau <b>1 bulan</b>. Tanggalnya juga bisa diisi sendiri${c.one("SPBE") ? "" : ", lalu pilih SPBE"}.`,
 			},
 			{
-				id: "kartu", target: ".bpt-kejadian .kj-kartu",
+				id: "kartu", target: ".bpt-kejadian .kj-kartu", optional: true, // a gate that never sent an event has no cards
 				title: "Angka pentingnya",
-				body: "Lihat <b>Tanpa proses</b> dulu. <b>Belum pasti</b> artinya gate tidak yakin, jadi belum tentu salah.",
+				body: "Lihat <b>Tanpa proses</b> dulu. <b>Belum pasti</b> artinya gate tidak yakin, jadi belum tentu salah. Orang dan motor di depan palang tidak dihitung.",
 			},
 			{
 				id: "daftar", target: ".bpt-kejadian .kj-tanpa", optional: true,

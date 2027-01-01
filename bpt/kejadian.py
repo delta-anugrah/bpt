@@ -89,9 +89,14 @@ SEBAB = {
 	"CAMERA_ONLY": "baru terlihat kamera saja",
 	"RAISE_UNCONFIRMED": "palang tidak menjawab",
 	"ARM_MAY_BE_UP": "palang mungkin masih terbuka dari sebelumnya",
+	"NOT_SEEN": "tidak bisa dipastikan dari rekaman",  # the loop alone, and the recording neither shows nor excludes a vehicle
 }
+# reasons of an UNKNOWN: the gate looked at its recording and no truck or car set the loop off. No vehicle: in no figure
+BUKAN = ("NO_VEHICLE", "MOTORCYCLE")
+DICEK = "CHECKING"  # a NO that the gate's PC still compares with its recording: in no figure yet
+DICEK_JAM = 2  # from `at`; after that it counts as it is: a PC that never finishes must not hide a truck
 LABEL = {
-	"process": {"YES": "Lewat proses", "NO": "Tanpa proses", "UNKNOWN": "Belum pasti"},
+	"process": {"YES": "Lewat proses", "NO": "Tanpa proses", "UNKNOWN": "Belum pasti", DICEK: "Sedang dicek", "NO_VEHICLE": "Tidak ada kendaraan", "MOTORCYCLE": "Motor"},
 	"opened_by": {
 		"PASS": "Otomatis dari proses",
 		"HAND": "Tombol di tablet",
@@ -220,6 +225,8 @@ def periksa(k) -> dict:
 		"visit_id": ambil("visit_id", ("id",)),
 	}
 	kolom, d["data"] = _data(d["code"], k["data"])
+	if kolom["reason"] in BUKAN and (kolom["plate"] or kolom["tag_plate"] or d["visit_id"]):
+		kolom["reason"] = None  # a truck was read: it stays in the figures, as "Belum pasti"
 	return {**d, **kolom}
 
 
@@ -529,6 +536,40 @@ def _kunci_batas(user: str) -> str:
 	return frappe.cache.make_key(f"bpt_kejadian_daftar:{user}")
 
 
+def _dicek(spbe: str | None) -> list:
+	"""The passings of one SPBE that are `DICEK` now. The gate's CCTV photo ends WAITING before the recording is
+	compared, so its `checking` counts too; `_data` stores the JSON without spaces."""
+	kini = frappe.utils.now_datetime()
+	return frappe.db.sql_list(
+		f"select name from `tab{DT}` where spbe = %s and code = 'PASSAGE' and `at` >= %s and process_state = 'NO'"
+		" and (photo_note = 'WAITING' or data like %s)",
+		(spbe, kini - timedelta(hours=DICEK_JAM), '%"checking":true%'),
+	)
+
+
+def _keadaan(r: dict, dicek) -> dict:
+	"""A row with the state the screens show as its `process`: the gate's own, or `DICEK`, or one of `BUKAN` (nothing
+	passed, so nothing about the barrier)."""
+	if r.process == "UNKNOWN" and r.reason in BUKAN:
+		r.update(process=r.reason, reason=None, opened_by=None)
+	elif r.process == "NO" and r.id in dicek:
+		r.process = DICEK
+	return r
+
+
+def _saring_keadaan(process, dicek: list) -> list:
+	"""The filters of one of `_keadaan`'s states."""
+	if process in BUKAN:
+		return [["process_state", "=", "UNKNOWN"], ["reason", "=", process]]
+	if process == DICEK:
+		return [["name", "in", dicek or [""]]]
+	return [
+		["process_state", "=", process],
+		*([["name", "not in", dicek]] if process == "NO" and dicek else []),
+		*([["reason", "not in", BUKAN]] if process == "UNKNOWN" else []),
+	]
+
+
 def _daftar(spbe, dari, sampai, saring: dict, cari, urut, turun, mulai, per, kolom: tuple) -> dict:
 	"""One page of the events in the range. `saring` {column: value}, empty values left out; `kolom` the columns only
 	this list has, which are also its extra sort keys."""
@@ -550,11 +591,14 @@ def _daftar(spbe, dari, sampai, saring: dict, cari, urut, turun, mulai, per, kol
 	hasil["boleh_foto"] = lihat = cctv.boleh_lihat(pilih)
 	if not akses.boleh("pantau_spbe"):  # no choice for rows this user never gets
 		hasil["label"] = {**LABEL, "code": {k: v for k, v in LABEL["code"].items() if k not in PETUGAS}}
+	dicek, proses_ = _dicek(pilih), saring.pop("process_state", None)
 	filters = [
 		["spbe", "=", pilih],
 		["at", ">=", f"{dari} 00:00:00"],
 		["at", "<", f"{sampai + timedelta(days=1)} 00:00:00"],
 		*([k, "=", v] for k, v in saring.items() if v),
+		*(_saring_keadaan(proses_, dicek) if proses_ else []),
+		*([["reason", "not in", BUKAN]] if saring.get("opened_by") else []),  # their barrier is not shown
 	]
 	atau = None
 	if len(kunci := _rapat(cari)) >= CARI_MIN:
@@ -585,7 +629,7 @@ def _daftar(spbe, dari, sampai, saring: dict, cari, urut, turun, mulai, per, kol
 		limit_page_length=per if per in PER else PER[1],
 	)
 	total = frappe.get_list(DT, filters=filters, or_filters=atau, fields=[{"COUNT": "name", "as": "n"}])[0].n
-	return {**hasil, "baris": [_baris(r, lihat) for r in baris], "total": total}
+	return {**hasil, "baris": [_baris(_keadaan(r, dicek), lihat) for r in baris], "total": total}
 
 
 def _rapat(teks) -> str:
@@ -667,7 +711,8 @@ def rinci(id: str) -> dict:
 		ada = di((">=", a), ("<=", b), maks=SEKITAR_MAKS + 1)
 		terpotong |= len(ada) > SEKITAR_MAKS
 		sekitar += ada[:SEKITAR_MAKS]
-	urai = lambda x: {**x, "data": json.loads(x.data or "{}")}  # noqa: E731
+	dicek = _dicek(r.spbe)
+	urai = lambda x: {**_keadaan(x, dicek), "data": json.loads(x.data or "{}")}  # noqa: E731
 	return {
 		"kejadian": urai(r),
 		"foto": foto,
@@ -696,17 +741,18 @@ def _hitung(spbe: str | None, dari, sampai) -> dict:
 
 
 def _angka(spbe: str | None, dari, sampai) -> dict:
-	"""The figures the events alone decide, and the outages (`putus`) for `_lengkapi`. The SQL holds only `spbe`."""
+	"""The figures the events alone decide (without `BUKAN` and `DICEK`), and the outages (`putus`) for `_lengkapi`. The SQL holds only `spbe`."""
 	awal = frappe.utils.get_datetime(f"{dari} 00:00:00")
 	lama = timedelta(days=(sampai - dari).days + 1)
-	v = {"spbe": spbe, "awal": awal, "akhir": awal + lama}
+	v = {"spbe": spbe, "awal": awal, "akhir": awal + lama, "bukan": BUKAN, "dicek": _dicek(spbe) or [""]}
 	TANPA = "process_state = 'NO'"
 	PROSES = "sum(process_state = 'YES') proses, sum(process_state = 'NO') tanpa, sum(process_state = 'UNKNOWN') belum"
 
 	def baca(kolom, syarat="1=1", ekor="", v=v):
 		return frappe.db.sql(
 			f"select {kolom} from `tab{DT}` where spbe = %(spbe)s and code = 'PASSAGE' and `at` >= %(awal)s"
-			f" and `at` < %(akhir)s and {syarat} {ekor}",
+			f" and `at` < %(akhir)s and not (process_state = 'UNKNOWN' and ifnull(reason, '') in %(bukan)s)"
+			f" and name not in %(dicek)s and {syarat} {ekor}",
 			v,
 			as_dict=True,
 		)
@@ -1523,7 +1569,7 @@ def _uji_laporan():
 
 	def baris(at, code="PASSAGE", spbe=A, data=None, **k):
 		doc = frappe.new_doc(DT)
-		doc.update({"spbe": spbe, "code": code, "at": at, "revision": 1, "data": json.dumps(data or {}), **k})
+		doc.update({"spbe": spbe, "code": code, "at": at, "revision": 1, "data": data if isinstance(data, str) else json.dumps(data or {}), **k})
 		doc.name = str(uuid.uuid4())
 		doc.db_insert()
 		return doc.name
@@ -1588,7 +1634,8 @@ def _uji_laporan():
 	assert len(pilihan) >= 7, dijalankan
 	for q, v in pilihan:
 		for r in frappe.db.sql(f"explain {q}", v, as_dict=True):
-			assert r.key == "bpt_spbe_code_at" or r.table.startswith("<derived"), (r, q)
+			hari_ini = q.startswith("select name") and r.key == "bpt_spbe_at"  # `_dicek`: a day of either index
+			assert r.key == "bpt_spbe_code_at" or hari_ini or r.table.startswith("<derived"), (r, q)
 
 	d = laporan(A, H, H)
 	assert (d["spbe"], d["dari"], d["sampai"]) == (A, H, H)
@@ -1709,6 +1756,7 @@ def _uji_laporan():
 		and lewat(A, H, H, process="NO", opened_by="HAND")["total"] == 1
 	)
 	assert lewat(A, H, H, process="MAYBE")["total"] == 0
+	_uji_bukan(A, lewat_)
 	for cari, n in (("d8129zv", 3), ("D 8129", 3), ("pt uji", 1), ("%%", 0), ("xx", 0), ("  ", 6), ("d", 6), (" D ", 6)):
 		assert lewat(A, H, H, cari=cari)["total"] == n, (cari, lewat(A, H, H, cari=cari)["total"])
 	lewat_("2026-12-15 08:00:00", "YES", "PASS")
@@ -1928,6 +1976,51 @@ def _uji_laporan():
 		frappe.clear_messages()
 	else:
 		raise AssertionError("mor3 downloaded another MOR's report")
+
+
+def _uji_bukan(A: str, lewat_):
+	"""A person or a motorcycle on the loop, and a passing the gate's PC still looks at, are listed and in no figure."""
+	import uuid
+	from unittest.mock import patch
+
+	from bpt import laporan_layar
+
+	H = "2026-12-03"
+	lewat_(f"{H} 08:00:00", "UNKNOWN", "NOT_APP", reason="NO_VEHICLE")
+	lewat_(f"{H} 08:10:00", "UNKNOWN", "NOT_APP", reason="MOTORCYCLE")
+	lewat_(f"{H} 08:20:00", "UNKNOWN", "NOT_APP", reason="NOT_SEEN")
+	lewat_(f"{H} 08:30:00", "UNKNOWN", "NOT_APP")  # no reason given: still one that is not certain
+	lewat_(f"{H} 08:40:00", "NO", "NOT_APP", photo_note="NO_PLATE")
+	for data, sebab in (({}, "NO_VEHICLE"), ({"plate": "D 8129 ZV"}, None), ({"tag_plate": "D 8129 ZV"}, None)):
+		d = periksa({"id": str(uuid.uuid4()), "revision": 2, "code": "PASSAGE", "at": f"{H}T08:00:00+07:00",
+			"data": {"process": "UNKNOWN", "opened_by": "HAND", "reason": "NO_VEHICLE", **data}})  # fmt: skip
+		assert d["reason"] == sebab, (data, d["reason"])
+	dicek = lewat_(f"{H} 09:00:00", "NO", "NOT_APP", until=f"{H} 09:05:00", photo_note="WAITING")
+	data = _data("PASSAGE", {"direction": None, "process": "NO", "opened_by": "NOT_APP", "photo_note": "OK", "checking": True})[1]
+	foto_ada = lewat_(f"{H} 07:59:00", "NO", "NOT_APP", until=f"{H} 09:05:00", photo_note="OK", data=data)
+	keadaan = lambda **k: [r["process"] for r in lewat(A, H, H, turun=0, **k)["baris"]]  # noqa: E731
+
+	def pada(jam):
+		return patch("frappe.utils.now_datetime", lambda: frappe.utils.get_datetime(f"{H} {jam}"))
+
+	with pada("09:10:00"):
+		assert keadaan() == [DICEK, "NO_VEHICLE", "MOTORCYCLE", "UNKNOWN", "UNKNOWN", "NO", DICEK], keadaan()
+		for p, n in (("NO_VEHICLE", 1), ("MOTORCYCLE", 1), ("UNKNOWN", 2), ("NO", 1), (DICEK, 2), ("YES", 0)):
+			assert keadaan(process=p) == [p] * n, (p, keadaan(process=p))
+		assert keadaan(opened_by="NOT_APP") == [DICEK, "UNKNOWN", "UNKNOWN", "NO", DICEK], "a barrier no column shows"
+		assert [r["opened_by"] for r in lewat(A, H, H, turun=0)["baris"]][:4] == ["NOT_APP", None, None, "NOT_APP"]
+		assert rinci(dicek)["kejadian"]["process"] == rinci(foto_ada)["kejadian"]["process"] == DICEK
+		d = _hitung(A, H_ := getdate(H), H_)
+		assert d["kartu"] == {"total": 3, "proses": 0, "tanpa": 1, "belum": 2, "tanpa_terdaftar": 0}, d["kartu"]
+		assert sum(d["jam"]) == d["cara"]["NOT_APP"] == d["tanpa_plat"] == 1 and d["arah"][""]["belum"] == 2
+		assert {x["reason"]: x["n"] for x in d["sebab"]} == {"": 1, "NOT_SEEN": 1}, d["sebab"]
+		isi = laporan_layar.kejadian_gate({"spbe": A, "dari": H, "sampai": H})
+		tanpa = next(b for b in isi["bagian"] if b and b["judul"] == "Daftar kendaraan tanpa proses")
+		assert len(tanpa["baris"]) == 1, tanpa
+	with pada("09:58:00"):
+		assert keadaan(process=DICEK) == [DICEK, DICEK]
+	with pada("11:01:00"):  # the PC never came back to it: it is told as it is
+		assert keadaan(process="NO") == ["NO"] * 3 and _hitung(A, H_, H_)["kartu"]["tanpa"] == 3
 
 
 def _uji_kata():

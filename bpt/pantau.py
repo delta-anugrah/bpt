@@ -254,7 +254,9 @@ def _dasar(spbe: str, hari) -> frappe._dict:
 		kejadian.DT, filters=[["spbe", "=", spbe], *_di("at", awal - JENDELA, akhir + SESUDAH)],
 		fields=list(kejadian.KOLOM_BARIS), order_by="at asc, name asc", limit_page_length=MAKS,
 	)  # fmt: skip
+	dicek = kejadian._dicek(spbe)
 	for e in d.kejadian:
+		kejadian._keadaan(e, dicek)
 		data = json.loads(e.data or "{}")
 		e.data = data if isinstance(data, dict) else {}
 		# only PASSAGE keeps the plate in its column for sure; the others have it in `data`
@@ -530,7 +532,7 @@ def _pc(d) -> list:
 def _periksa(d) -> list:
 	"""One row per visit side and per passing without a visit."""
 	# shortcut: visits times passings, fine for a day of hundreds; index the passings by lane and plate for thousands
-	lewat = [e for e in d.kejadian if e.code == "PASSAGE"]
+	lewat = [e for e in d.kejadian if e.code == "PASSAGE" and e.process not in kejadian.BUKAN]
 	ujung = lambda e: max(e.until or e.at, e.at)  # noqa: E731
 	pakai, hasil = set(), []
 
@@ -814,6 +816,9 @@ def _waktu(d, periksa) -> list:
 		if e.code == "PASSAGE":
 			b = per.get(e.id)
 			arah = {"IN": " masuk", "OUT": " keluar"}.get(e.direction, " lewat")
+			if e.process in kejadian.BUKAN:
+				catat(e.at, "kendaraan", "Motor di depan palang" if e.process == "MOTORCYCLE" else "Loop menyala, tidak ada kendaraan", kejadian_=e.id, foto=(e.foto_cctv, e.foto_plat))
+				continue
 			teks = f"Kendaraan {(b and b['plat']) or e.plate or 'tanpa plat terbaca'}{arah}: {label['process'].get(e.process, '').lower()}"
 			if e.process == "UNKNOWN" and e.reason in label["reason"]:
 				teks += f" ({label['reason'][e.reason]})"
@@ -864,7 +869,7 @@ def _tanda(d, periksa) -> list:
 	if k["total"] and not masuk:
 		tanda("tanpa-kunjungan", "Ada kendaraan lewat, tapi kunjungannya tidak tercatat", "periksa")
 	for cara, teks in (("HAND", "dibuka dari tombol tablet"), ("EMERGENCY", "dibuka lewat Palang Darurat")):
-		n = sum(1 for e in d.kejadian if e.code == "PASSAGE" and e.opened_by == cara and d.awal <= e.at < d.akhir)
+		n = sum(1 for e in d.kejadian if e.code == "PASSAGE" and e.process != kejadian.DICEK and e.opened_by == cara and d.awal <= e.at < d.akhir)
 		if n:
 			tanda(f"palang-{cara.lower()}", f"{n} kali palang {teks}", "tanpa", "awas", cara=cara)
 	upaya = {a for v in d.kunjungan for a in (v.in_attempt_id, v.out_attempt_id) if a}
@@ -1043,6 +1048,22 @@ def _uji(kini) -> None:
 	assert r["", "Masuk"]["rfid"]["s"] == "lolos" and "D 5 REK" in r["", "Masuk"]["rfid"]["ket"]
 	assert [r["D 6 REK", a]["plat_"]["s"] for a in ("Masuk", "Keluar")] == ["gagal", "tidak"], (v6, "the entry's flags are not the exit's")
 	assert "5 lagi belum pasti" in kartu(x)["tanpa"]["ket"] and "5 kendaraan lain belum pasti" in x["catatan"]["tanpa"], kartu(x)["tanpa"]
+
+	# a person or a motorcycle at the post, and a passing still being checked: told in the timeline, no vehicle, no flag
+	D = "2026-12-21"
+	lama, kini[0] = kini[0], get_datetime(f"{D} 09:00:00")
+	gate(f"{D} 08:00:00", process="UNKNOWN", opened_by="HAND", reason="NO_VEHICLE", lane="IN-1")
+	gate(f"{D} 08:10:00", process="UNKNOWN", opened_by="NOT_APP", reason="MOTORCYCLE", lane="IN-1")
+	gate(f"{D} 08:20:00", process="NO", opened_by="HAND", photo_note="WAITING", lane="IN-1")
+	x = _hari(A, getdate(D))
+	assert (kartu(x)["kendaraan"]["nilai"], kartu(x)["tanpa"]["nilai"]) == (0, 0) and not tanda(x) and not x["bagian"]["tanpa"], (kartu(x), x["tanda"])
+	assert [b["proses"] for b in x["bagian"]["periksa"]] == ["Sedang dicek"], x["bagian"]["periksa"]
+	t = [(b["teks"], b["nada"]) for b in x["bagian"]["waktu"]]
+	assert ("Loop menyala, tidak ada kendaraan", "") in t and ("Motor di depan palang", "") in t, t
+	assert any("sedang dicek" in a and not n for a, n in t), t
+	kini[0] = get_datetime(f"{D} 12:00:00")
+	assert {"tanpa-proses", "palang-hand"} <= tanda(_hari(A, getdate(D))), "a PC that never finished hides a passing"
+	kini[0] = lama
 
 	# without the process, at the day's edges; the figures are kejadian's own
 	foto_ = "/private/files/rahasia-pantau.webp"
