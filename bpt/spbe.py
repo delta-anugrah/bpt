@@ -689,7 +689,8 @@ def _wajah(jaga: frappe._dict, d: dict, ada) -> bool:
 
 
 def lupa_wajah(kode: str) -> None:
-	"""A deleted SPBE's word on every crew's face goes with it: its PC is gone, and its code may be used again."""
+	"""An SPBE's word on every crew's face goes when its PC does: the SPBE deleted (its code may be used again), or
+	another PC activated, which may hold no face at all. Unknown until the PC reports again."""
 	for n in frappe.get_all("Awak SPBE", {"wajah_di": ("like", f'%"{kode}"%')}, pluck="name"):
 		semua = frappe.parse_json(frappe.db.get_value("Awak SPBE", n, "wajah_di", for_update=True) or "{}")
 		semua.pop(kode, None)
@@ -759,6 +760,10 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 		return "sudah"
 	# a crew locked too: another gate's `_wajah` moves no `modified`, a save of the older read would undo it
 	doc = frappe.get_doc(dt, d["id"], for_update=dok or awak)
+	if awak and not ada.seq and all(v is None or v == doc.get(k) for k, v in nilai.items() if k not in ("code", "company_code", "company_name", "created_at", "updated_at")):
+		# a crew the cloud made for this gate (an Admin SPBE's, or handed over), resent for its face alone: the PC stamps
+		# its own pull time and code, and a save would turn the row into a tablet's
+		return "baru" if wajah else "sudah"
 	# before the race: a losing edit stays recorded
 	catat = dok and _riwayat_gate(d, {f: doc.get(f) for f in (*RIWAYAT_FIELD, "company_id", "company_code")})
 	naik = dok and RANG_STATUS[nilai["status"]] > RANG_STATUS.get(ada.status, 0)
@@ -2556,6 +2561,13 @@ def _uji_awak(ja, jb, contoh, lagi, pt_a: str):
 	assert kode(proses(jc, [titip])) == ["baru"] and di(sendiri["data"]["id"]) == {"CEK-A": 1, "CEK-C": 1}
 	assert frappe.db.get_value("Awak SPBE", sendiri["data"]["id"], "nama") == sendiri["data"]["name"]
 	assert kode(proses(ja, [contoh("awak", company_id=mor_pt, face_registered="ya")])) == ["face_registered-tipe"]
+	# a cloud-made crew of this gate (seq 0): its face alone leaves the row the cloud's, a real edit makes it the gate's
+	frappe.db.set_value("Awak SPBE", mor_w, {"spbe": "CEK-A", "code": None})
+	muka = contoh("awak", id=mor_w, company_id=mor_pt, name="Awak MOR", role="DRIVER", status="ACTIVE", consent_at=None, license_valid_until=None, updated_at=jam(0), face_registered=True, face_at=jam(0))
+	assert kode(proses(ja, [muka])) == ["baru"] and di(mor_w)["CEK-A"] == 1
+	assert not any(frappe.db.get_value("Awak SPBE", mor_w, ["seq", "code"])), "a face made the cloud's crew a tablet's"
+	assert kode(proses(ja, [lagi(muka, name="Awak MOR Dua", updated_at=jam(0))])) == ["baru"]
+	assert frappe.db.get_value("Awak SPBE", mor_w, "nama") == "Awak MOR Dua"
 	# a crew of a MOR-made company is fine; another SPBE's crew id is id-spbe-lain
 	assert kode(proses(ja, [contoh("awak", company_id=mor_pt)])) == ["baru"]
 	assert kode(proses(jb, [lagi(a, updated_at=datetime.now(UTC).isoformat())])) == ["id-spbe-lain"]

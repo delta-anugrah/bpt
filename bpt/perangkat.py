@@ -546,6 +546,10 @@ def _aktivasi(kode, jenis, csr, versi_agen, info: dict, baris: dict):
 		audit(hasil="tolak:csr", **baris)
 		raise
 	jawab, email = _aktifkan(pl, jenis, permintaan, versi_agen, ca, baris)
+	if jenis == "SPBE":
+		from bpt.spbe import lupa_wajah
+
+		lupa_wajah(pl.spbe)
 	kabar(pl.name)
 	frappe.db.commit()
 	audit(hasil="ok", user=email, **baris)
@@ -2112,7 +2116,11 @@ def _uji_aktivasi(pf: str, folder: str, bundel: str, gerbang: str) -> None:
 	t4 = baru("SPBE", kode_spbe)
 	row = frappe.db.get_value(DOCTYPE, t4.nama, "*", as_dict=True)
 	assert (row.jenis, row.spbe, row.plant_floor) == ("SPBE", kode_spbe, None), row
+	muka = frappe.get_doc({"doctype": "Awak SPBE", "name": "cek-awak-muka", "nama": "Uji", "wajah_di": json.dumps({kode_spbe: {"ada": True, "pada": "2026-12-31"}, "LAIN": {"ada": True, "pada": "2026-12-31"}})})
+	muka.db_insert()
 	a4 = panggil(kode=t4.kode, jenis="SPBE", csr=_csr_uji("ec")[1])
+	# a new PC holds no face: the old one's word goes, another SPBE's stays
+	assert list(json.loads(frappe.db.get_value("Awak SPBE", muka.name, "wajah_di"))) == ["LAIN"]
 	pengguna = frappe.db.get_value(DOCTYPE, t4.nama, "user")
 	# the PC SPBE's identity for its installer (Abel 2026-12-14)
 	assert set(a4) == kunci_jawab | {"spbe"}, f"aktivasi SPBE answered {set(a4)}"
