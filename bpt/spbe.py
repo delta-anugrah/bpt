@@ -760,9 +760,10 @@ def _tulis(jaga: frappe._dict, d: dict) -> str:
 		return "sudah"
 	# a crew locked too: another gate's `_wajah` moves no `modified`, a save of the older read would undo it
 	doc = frappe.get_doc(dt, d["id"], for_update=dok or awak)
-	if awak and not ada.seq and all(v is None or v == doc.get(k) for k, v in nilai.items() if k not in ("code", "company_code", "company_name", "created_at", "updated_at")):
+	if awak and not ada.seq and all((v is None and k != "consent_at") or v == doc.get(k) for k, v in nilai.items() if k not in ("code", "company_code", "company_name", "created_at", "updated_at")):
 		# a crew the cloud made for this gate (an Admin SPBE's, or handed over), resent for its face alone: the PC stamps
 		# its own pull time and code, and a save would turn the row into a tablet's
+		# (null is "not known here", but a null consent_at is a withdrawal: the PC got the stored one by `tarik`)
 		return "baru" if wajah else "sudah"
 	# before the race: a losing edit stays recorded
 	catat = dok and _riwayat_gate(d, {f: doc.get(f) for f in (*RIWAYAT_FIELD, "company_id", "company_code")})
@@ -2568,6 +2569,11 @@ def _uji_awak(ja, jb, contoh, lagi, pt_a: str):
 	assert not any(frappe.db.get_value("Awak SPBE", mor_w, ["seq", "code"])), "a face made the cloud's crew a tablet's"
 	assert kode(proses(ja, [lagi(muka, name="Awak MOR Dua", updated_at=jam(0))])) == ["baru"]
 	assert frappe.db.get_value("Awak SPBE", mor_w, "nama") == "Awak MOR Dua"
+	# consent withdrawn at the gate (null, contract 4.9) is a real edit too, never taken for a face-only resend
+	frappe.db.set_value("Awak SPBE", mor_w, {"seq": 0, "consent_at": "2026-12-17 00:00:00"})
+	cabut = lagi(muka, name="Awak MOR Dua", updated_at=jam(0), face_registered=False, face_at=jam(0))
+	assert kode(proses(ja, [cabut])) == ["baru"] and di(mor_w)["CEK-A"] == 0
+	assert frappe.db.get_value("Awak SPBE", mor_w, "consent_at") is None, "a withdrawn consent stayed on the cloud"
 	# a crew of a MOR-made company is fine; another SPBE's crew id is id-spbe-lain
 	assert kode(proses(ja, [contoh("awak", company_id=mor_pt)])) == ["baru"]
 	assert kode(proses(jb, [lagi(a, updated_at=datetime.now(UTC).isoformat())])) == ["id-spbe-lain"]
