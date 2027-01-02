@@ -21,12 +21,15 @@ def pasang():
 
 	def _validate_and_parse_field_for_clause(self, field_name, clause_name):
 		if self.apply_permissions and (field_name in self.field_aliases or field_name in self.function_aliases):
+			nama = field_name.lower()  # MariaDB reads a column's name in any case
+			if not nama.isascii():  # its own folding of other letters is not Python's
+				frappe.throw(frappe._("Invalid field format in {0}: {1}").format(clause_name, field_name), frappe.PermissionError)
 			meta = frappe.get_meta(self.doctype)
 			lain = [(f.options, None) for f in meta.get_link_fields()] + [(f.options, self.doctype) for f in meta.get_table_fields()]
 			for dt, induk in dict.fromkeys([(self.doctype, self.parent_doctype), *lain]):
-				f = frappe.get_meta(dt).get_field(field_name)
-				if f and f.permlevel:
-					self._check_field_permission(dt, field_name, induk)
+				for f in frappe.get_meta(dt).fields:
+					if f.permlevel and f.fieldname.lower() == nama:
+						self._check_field_permission(dt, f.fieldname, induk)
 		return asli(self, field_name, clause_name)
 
 	_validate_and_parse_field_for_clause._bpt = True
@@ -47,6 +50,8 @@ def _check():
 			for cara in (
 				{"fields": ["spbe as plate_reader", hitung], "group_by": "plate_reader"},
 				{"fields": ["name", "plate_reader as plate_reader"], "order_by": "plate_reader desc"},
+				{"fields": ["spbe as Plate_READER", hitung], "group_by": "Plate_READER"},
+				{"fields": ["spbe as plate_reaſer", hitung], "group_by": "plate_reaſer"},
 				{"fields": [{"COUNT": "name", "as": "plate_reader"}], "group_by": "plate_reader"},
 			):
 				try:
