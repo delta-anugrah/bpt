@@ -49,7 +49,10 @@ function sumber(k) {
 function kamera(k) {
 	const d = k.data || {};
 	const plat = teks(d.camera_plate) || (d.plate_by === "camera" ? k.plate : "");
-	return plat ? lencana(plat, k.pembaca ? [k.pembaca] : []) : d.checking || k.photo_note === "WAITING" ? "Masih dibaca" : "Tidak terbaca";
+	if (plat) return lencana(plat, k.pembaca ? [k.pembaca] : []);
+	if (d.checking || k.photo_note === "WAITING") return "Masih dibaca";
+	// a gate older than `camera_plate` does not say what the camera read beside the tag
+	return "camera_plate" in d || k.photo_note === "NO_PLATE" || !k.plate ? "Tidak terbaca" : "Tidak tercatat";
 }
 
 /** One event in a dialog: its photos, its facts and what the gate saw around it. Closing gives the focus back to the
