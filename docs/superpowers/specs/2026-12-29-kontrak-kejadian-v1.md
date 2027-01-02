@@ -78,7 +78,7 @@ Each item is judged alone: one refused item never fails the others.
 | `HOLD` | `hold` |
 | `TAILGATE` | `plate` |
 | `DEVICE` | `device`, the gate's own id `<kind>:<code>`, kinds `io` (relay and loop board, the ESP32), `anpr` (plate camera), `rfid` (tag reader), `cameras` (face camera); `until` null while it is still down |
-| `PASSAGE` | `direction` (`IN`, `OUT`, null), `seen_by` (of `loop`, `camera`, `tag`), `process` (`YES`, `NO`, `UNKNOWN`), `opened_by` (`PASS`, `HAND`, `EMERGENCY`, `NOT_APP`, `UNKNOWN`), `reason` (1 to 40 characters, or null), `allowed` (boolean), `plate`, `plate_by` (`camera`, `claude`, `tag`, null), `tag_plate`, `photo_note` (`WAITING`, `OK`, `NO_PLATE`, `NO_RECORDING`) |
+| `PASSAGE` | `direction` (`IN`, `OUT`, null), `seen_by` (of `loop`, `camera`, `tag`), `process` (`YES`, `NO`, `UNKNOWN`), `opened_by` (`PASS`, `HAND`, `EMERGENCY`, `NOT_APP`, `UNKNOWN`), `reason` (1 to 40 characters, or null), `allowed` (boolean), `plate`, `plate_by` (`camera`, `claude`, `tag`, null), `tag_plate`, `camera_plate` (what the plate camera alone read, or null) and `camera_by` (`local`, `claude`, null), both optional, `photo_note` (`WAITING`, `OK`, `NO_PLATE`, `NO_RECORDING`) |
 | `SYSTEM` | `what` (`EDGE_GAP` with `at` to `until`, `EVENTS_DROPPED`, `RECORDING_MISSING`), `count` |
 | `SIGN_IN` | `result` (`ok`, `wrong`), `who` (staff code), `name`, `role` (its name on the gate) |
 | `SIGN_OUT` | `who`, `name`, `role` |
@@ -94,6 +94,10 @@ Likewise a new code about a device or the PC must start with `DEVICE` or `SYSTEM
 The gate's `FAULT` (a relay fault) of a `BARRIER` is sent as `result` `unconfirmed` with `refusal` null.
 
 A `tag` string is cut to its last 4 characters for every code, unknown codes included; the cloud keeps no more.
+
+A `claude` in `plate_by`, `by` or `camera_by` is for our developers only (2027-01-03): the cloud stores `camera`, `local`
+and `local` in its place, and the truth in its own column `plate_reader`. A gate may send `camera_by` only to a cloud of
+v0.0.169 or newer: an older one stores the word in `data`, which Pertamina and a MOR can read.
 
 `photo_note` is stored apart from `data`, readable only with the photos themselves (the CCTV right); the cloud keeps it
 when it is `[A-Z_]{1,30}`.

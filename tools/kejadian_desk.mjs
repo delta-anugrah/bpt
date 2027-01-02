@@ -244,6 +244,28 @@ try {
   await p.unroute(/bpt\.kejadian\.rinci/);
   await p.waitForTimeout(500);
   await p.keyboard.press('Escape'); await p.waitForSelector('.modal.show', {state: 'detached'}); await p.waitForTimeout(400);
+  // where the plate comes from, and the camera's own read; the model's name only when the server tells it (`pembaca`)
+  const sumber = [
+    [{plate: 'D 1 UJI', tag_plate: 'D 1 UJI', data: {plate_by: 'camera', camera_plate: 'D 1 UJI'}}, 'D 1 UJI dari RFID dari kamera', null, 'D 1 UJI'],
+    [{plate: null, tag_plate: 'D 1 UJI', data: {camera_plate: null}}, 'D 1 UJI dari RFID', null, 'Tidak terbaca'],
+    [{plate: 'D 2 UJI', tag_plate: 'D 1 UJI', data: {plate_by: 'camera'}}, 'D 2 UJI dari kamera', 'D 1 UJI', 'D 2 UJI'],
+    [{plate: 'D 2 UJI', tag_plate: null, pembaca: 'Claude', data: {plate_by: 'camera'}}, 'D 2 UJI dari kamera', null, 'D 2 UJI Claude'],
+    [{plate: null, tag_plate: null, photo_note: 'NO_PLATE', data: {}}, 'Tidak terbaca', null, 'Tidak terbaca'],
+  ];
+  for (const [i, [ubah, ...harap]] of sumber.entries()) {
+    await p.route(/bpt\.kejadian\.rinci/, async r => { const j = await r.fetch(), b = await j.json(); Object.assign(b.message.kejadian, ubah); await r.fulfill({response: j, json: b}); });
+    await tabel(p).locator('.kj-buka').first().click();
+    await p.waitForSelector('.modal.show .fio-pasang');
+    const isi = await p.$$eval('.modal.show .fio-pasang-label', l => Object.fromEntries(l.map(x => [x.textContent.replace(/:$/, ''), x.nextElementSibling.textContent.replace(/\s+/g, ' ').trim()])));
+    sama(['Plat', 'Plat dari tag RFID', 'Kamera plat'].map(k => isi[k] ?? null), harap, `the plate's source ${i}`);
+    if (process.env.KEJADIAN_OUT) await p.screenshot({path: `${OUT}/kejadian-plat-${i}.png`});
+    await p.unroute(/bpt\.kejadian\.rinci/);
+    await p.waitForTimeout(500);
+    await p.keyboard.press('Escape'); await p.waitForSelector('.modal.show', {state: 'detached'}); await p.waitForTimeout(400);
+  }
+  await tabel(p).locator('.kj-buka').first().click(); await p.waitForSelector('.modal.show .kj-sekitar li');
+  await p.waitForTimeout(500);
+  await p.keyboard.press('Escape'); await p.waitForSelector('.modal.show', {state: 'detached'}); await p.waitForTimeout(400);
 
   // sort by plate over all the rows, both ways; a filter on page 2 starts at page 1; Hapus saringan
   await p.click('.bpt-kejadian [data-hari="30"]'); await siap(p);

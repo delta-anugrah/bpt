@@ -1,6 +1,6 @@
 // One gate event in words and in a dialog, shared by Kejadian Gate and Pantau SPBE (bpt/kejadian.py `rinci`). Values reach
 // the page through textContent or escape_html.
-import { HOLD, foto, kata, pasangan, status, teks, WARNA_BUKA, WARNA_PROSES } from "./gate_spbe.js";
+import { BUKAN, HOLD, foto, kata, pasangan, status, teks, WARNA_BUKA, WARNA_PROSES } from "./gate_spbe.js";
 
 const esc = (s) => frappe.utils.escape_html(String(s ?? ""));
 export const waktu = (s) => (s ? frappe.datetime.str_to_user(s) : "");
@@ -36,6 +36,22 @@ export function keterangan(b, l) {
 	return JSON.stringify(d);
 }
 
+const lencana = (isi, tanda) => $("<span></span>").append(document.createTextNode(`${isi} `), tanda.map((t) => [status(t, "info"), " "]).flat())[0];
+
+/** Where an event's plate comes from: the truck of the RFID tag, the camera, or both when they say the same. */
+function sumber(k) {
+	const d = k.data || {};
+	const tag = k.code === "TAG" || d.by === "tag" || d.plate_by === "tag" || !k.plate || k.plate === k.tag_plate;
+	return [tag && "dari RFID", (d.plate_by === "camera" || d.by === "local") && "dari kamera"].filter(Boolean);
+}
+
+/** What the plate camera alone read. `k.pembaca` (which model) comes to a developer only. */
+function kamera(k) {
+	const d = k.data || {};
+	const plat = teks(d.camera_plate) || (d.plate_by === "camera" ? k.plate : "");
+	return plat ? lencana(plat, k.pembaca ? [k.pembaca] : []) : d.checking || k.photo_note === "WAITING" ? "Masih dibaca" : "Tidak terbaca";
+}
+
 /** One event in a dialog: its photos, its facts and what the gate saw around it. Closing gives the focus back to the
  * event's `data-id` in `isi`. */
 export function bukaKejadian(id, isi) {
@@ -62,6 +78,7 @@ export function bukaKejadian(id, isi) {
 		const pesan = !boleh ? "Foto hanya untuk Pertamina" : kata(l.photo_note, k.photo_note) || (gambar.length || k.code !== "PASSAGE" ? "" : "Belum ada foto.");
 		if (pesan) $('<p class="kj-petunjuk"></p>').text(pesan).appendTo(kotak);
 		const lewat = k.code === "PASSAGE";
+		const plat = k.plate || k.tag_plate;
 		kotak.append(pasangan([
 			["Waktu", waktu(k.at)],
 			...(k.until ? [["Sampai", waktu(k.until)]] : []),
@@ -70,10 +87,11 @@ export function bukaKejadian(id, isi) {
 				["Palang dibuka", k.opened_by && $(status(kata(l.opened_by, k.opened_by), WARNA_BUKA[k.opened_by]))[0]],
 				["Arah", kata(l.direction, k.direction)],
 			] : [["Keterangan", keterangan(k, l)]]),
-			["Plat", k.plate || (lewat ? "Tidak terbaca" : "")],
-			...(k.tag_plate ? [["Plat dari tag RFID", k.tag_plate]] : []),
+			["Plat", plat ? lencana(plat, sumber(k)) : lewat && !BUKAN.includes(k.process) ? "Tidak terbaca" : ""],
+			...(k.tag_plate && k.tag_plate !== plat ? [["Plat dari tag RFID", k.tag_plate]] : []),
+			...(k.code === "PASSAGE" && !BUKAN.includes(k.process) ? [["Kamera plat", kamera(k)]] : []),
 			["Perusahaan", k.company_name],
-			["Terdaftar", k.plate ? (k.vehicle_id ? "Truk terdaftar" : "Kendaraan lain") : ""],
+			["Terdaftar", plat ? (k.vehicle_id ? "Truk terdaftar" : "Kendaraan lain") : ""],
 			["Jalur", k.lane],
 		]));
 		$("<h4></h4>").text("Kejadian di sekitarnya").appendTo(kotak);

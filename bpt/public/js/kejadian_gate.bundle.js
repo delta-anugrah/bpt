@@ -3,7 +3,7 @@
 // Semua kejadian, live per SPBE. The server scopes, sorts, pages and names everything (`label`); values reach the page through
 // textContent or escape_html. A failed read is one inline line, never a dialog. The URL holds the tab, SPBE and dates.
 import { saringDaftar, tabelServer } from "./daftar.js";
-import { fotoSah, kata, langsungSpbe, WARNA_PROSES } from "./gate_spbe.js";
+import { BUKAN, fotoSah, kata, langsungSpbe, WARNA_PROSES } from "./gate_spbe.js";
 import { gambarLaporan } from "./kejadian_laporan.js";
 import { baca, bukaKejadian, keterangan, waktu } from "./kejadian_rinci.js";
 
@@ -11,7 +11,6 @@ frappe.provide("bpt.kejadian");
 
 const TAB = { laporan: "Laporan", lewat: "Kendaraan lewat", semua: "Semua kejadian" };
 const CEPAT = [[1, "Hari ini"], [7, "1 minggu"], [30, "1 bulan"]]; // days, today included
-const BUKAN = ["NO_VEHICLE", "MOTORCYCLE"]; // nothing passed: no plate to miss (bpt/kejadian.py)
 const BASI = "stale"; // an answer to a question no longer asked: dropped without a word
 const esc = (s) => frappe.utils.escape_html(String(s ?? ""));
 const redup = (teks) => `<span class="text-muted">${esc(teks)}</span>`;
