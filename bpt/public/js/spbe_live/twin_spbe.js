@@ -934,14 +934,14 @@ export function mount(host, opt = {}) {
   };
 
   // real trucks (Abel 2026-12-21, spec 2026-12-21-spbe-foto-gate-twin): with dataAsli(true) a truck comes only for a gate
-  // visit (`kunjungan`), RECEIVING the unload truck, DISPATCH the load truck. One visit per truck inside, the rest wait on
+  // visit (`kunjungan`), RECEIVING the unload truck, DISPATCH and OWNER the load truck. One visit per truck inside, the rest wait on
   // the road (`antreAsli`, in the order they came); a truck leaves its dock once its visit is closed or gone, and a visit
   // closed before its truck got in still drives in first. The first list puts the trucks inside at their docks at once,
   // so no truck ever appears mid-road. Plates, drivers and companies come from the server: canvas text and textContent only
   let asli = false, awalAsli = true;
   const KUNJ = new Map(), antreAsli = {RECEIVING: [], DISPATCH: []};
   const flowTruk = (t) => (t === trukMuat ? 'DISPATCH' : 'RECEIVING');
-  const flowDari = (v) => (v.flow === 'DISPATCH' ? 'DISPATCH' : 'RECEIVING');
+  const flowDari = (v) => (v.flow === 'RECEIVING' ? 'RECEIVING' : 'DISPATCH');  // OWNER: a cylinder truck, never bulk
   const terbuka = (v) => !!v && v.state === 'IN_SITE';
   const teks = (s, n) => (typeof s === 'string' ? s.slice(0, n) : '');
   const kunjSelesai = (t) => !!t.kunj && !terbuka(KUNJ.get(t.kunj));

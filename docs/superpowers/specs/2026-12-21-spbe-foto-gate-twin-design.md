@@ -113,7 +113,7 @@ Where the simulation runs:
   simulated twin for UJBS instead of an empty one (my call: no widening of Kunjungan SPBE's read). The page
   listens to the existing `bpt_spbe` realtime event (`utils.publish_spbe`, the SPBE doc room) and also polls
   every 30 s as a fallback.
-- Mapping: `RECEIVING` drives the unload truck (skid tank), `DISPATCH` the load truck (agent).
+- Mapping: `RECEIVING` drives the unload truck (skid tank), `DISPATCH` the load truck (agent), `OWNER` (v0.0.168) the load truck too.
 - A new IN_SITE visit joins an entry queue. Its truck starts at the road's start and runs the twin's existing
   entry sequence (RFID, plate camera, Face ID, APD, barrier) with the visit's plate, driver and company on its
   board. One truck per flow inside at a time; the rest wait in the queue at the road.

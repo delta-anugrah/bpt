@@ -300,6 +300,12 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   edited. Upgrade the cloud and the on-prem copy together: a copy older than this refuses a page holding `sumber`
   "Import Excel" if it checks the Select's options. Deploy the cloud before spbe-gate PR #154 (migration 0030) reaches
   a PC SPBE.
+- Release note (v0.0.168, 2027-01-02): `migrate` adds `OWNER` ("Milik sendiri", a Truk BPT) to `Kunjungan SPBE.flow`; `bench build
+  --app bpt` for SPBE Live; no `hooks.py` change or config. Before the deploy look for stored rows a gate refuses, since the
+  forms only stop new ones, and correct them in Master SPBE:
+  `` select name, mor, consent_at from `tabAwak SPBE` where consent_at < '2000-01-01' or consent_at > now() `` and
+  `` select name, mor, plate_display, capacity_kg from `tabKendaraan SPBE` where capacity_kg <> round(capacity_kg, 3) ``.
+  Visits of a Truk BPT that a PC SPBE sent before this release stay in that PC's quarantine until they are sent again.
 - Release note (v0.0.167, Setelan Akses, 2026-12-31): `migrate` runs patch `akses_pemantau_menu`: every Pemantau SPBE account
   views SPBE's whole sidebar for its picked SPBEs from then on, live camera and failed face scans included. So review who holds the
   role first; anyone outside our team should not, or a System Manager switches those features off for it. `cctv` for the SPBE

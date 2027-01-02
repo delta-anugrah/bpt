@@ -108,7 +108,7 @@ MOR_SAH = tuple(f"MOR {n}" for n in range(1, 9))
 DOK = ("enum", ("SPA", "LO", "DO", "SPP", "BPPK"))
 SPEK = {
 	"visit": {
-		"flow": (("enum", ("RECEIVING", "DISPATCH")), True),
+		"flow": (("enum", ("RECEIVING", "DISPATCH", "OWNER")), True),
 		"vehicle_id": (("id",), True),
 		"crew_id": (("id",), False),
 		"document_id": (("id",), False),
@@ -2608,8 +2608,8 @@ def _uji_sop(ja, jb, contoh, lagi):
 	assert kode(proses(ja, [lagi(v, bast_kg="18100")])) == ["baru"]
 	assert kode(proses(ja, [lagi(v, bast_kg="18100")])) == ["baru"]
 	assert [float(g.kg) for g in gr(vid)] == [18100.0], gr(vid)
-	# no BAST, no GR; OWNER is a vehicle type
-	o = contoh("visit", vehicle_type="OWNER")
+	# no BAST, no GR; a Truk BPT's visit carries OWNER in both, as the gate writes it (audit 2027-01-02, A1-F1)
+	o = contoh("visit", vehicle_type="OWNER", flow="OWNER")
 	assert kode(proses(ja, [o])) == ["baru"] and gr(o["data"]["id"]) == []
 	for salah in ({"other_mor": "MOR 9"}, {"bast_kg": "0"}, {"substitute": 1}, {"substitute_reason": "x"}):
 		assert kode(proses(ja, [contoh("visit", **salah)]))[0].startswith(tuple(salah)), salah
