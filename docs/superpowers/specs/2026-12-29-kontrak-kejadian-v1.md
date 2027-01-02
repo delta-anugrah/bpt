@@ -49,7 +49,7 @@ any other 417, or a body that does not parse, means resend later.
 | `data` | an object, at most 4 KB as compact JSON |
 
 No other key. `data` nests at most 5 deep (`data` itself is the first) and holds no integer past 64 bits, else `tolak`
-with `data-tipe`. A `plate` or `tag_plate` inside the `data` of a code below is `[A-Z0-9 ]{1,15}` or null.
+with `data-tipe`. A `plate`, `tag_plate` or `camera_plate` inside the `data` of a code below is `[A-Z0-9 ]{1,15}` or null.
 
 ## 3. Answer
 
@@ -78,7 +78,7 @@ Each item is judged alone: one refused item never fails the others.
 | `HOLD` | `hold` |
 | `TAILGATE` | `plate` |
 | `DEVICE` | `device`, the gate's own id `<kind>:<code>`, kinds `io` (relay and loop board, the ESP32), `anpr` (plate camera), `rfid` (tag reader), `cameras` (face camera); `until` null while it is still down |
-| `PASSAGE` | `direction` (`IN`, `OUT`, null), `seen_by` (of `loop`, `camera`, `tag`), `process` (`YES`, `NO`, `UNKNOWN`), `opened_by` (`PASS`, `HAND`, `EMERGENCY`, `NOT_APP`, `UNKNOWN`), `reason` (1 to 40 characters, or null), `allowed` (boolean), `plate`, `plate_by` (`camera`, `claude`, `tag`, null), `tag_plate`, `photo_note` (`WAITING`, `OK`, `NO_PLATE`, `NO_RECORDING`) |
+| `PASSAGE` | `direction` (`IN`, `OUT`, null), `seen_by` (of `loop`, `camera`, `tag`), `process` (`YES`, `NO`, `UNKNOWN`), `opened_by` (`PASS`, `HAND`, `EMERGENCY`, `NOT_APP`, `UNKNOWN`), `reason` (1 to 40 characters, or null), `allowed` (boolean), `plate`, `plate_by` (`camera`, `claude`, `tag`, null), `tag_plate`, `camera_plate` (what the plate camera alone read, or null) and `camera_by` (`local`, `claude`, null), both optional, `photo_note` (`WAITING`, `OK`, `NO_PLATE`, `NO_RECORDING`) |
 | `SYSTEM` | `what` (`EDGE_GAP` with `at` to `until`, `EVENTS_DROPPED`, `RECORDING_MISSING`), `count` |
 | `SIGN_IN` | `result` (`ok`, `wrong`), `who` (staff code), `name`, `role` (its name on the gate) |
 | `SIGN_OUT` | `who`, `name`, `role` |
@@ -94,6 +94,10 @@ Likewise a new code about a device or the PC must start with `DEVICE` or `SYSTEM
 The gate's `FAULT` (a relay fault) of a `BARRIER` is sent as `result` `unconfirmed` with `refusal` null.
 
 A `tag` string is cut to its last 4 characters for every code, unknown codes included; the cloud keeps no more.
+
+A `claude` in `plate_by`, `by` or `camera_by` is for our developers only (2027-01-03): the cloud stores `camera`, `local`
+and `local` in its place, and the truth in its own column `plate_reader`. A gate may send `camera_by` only to a cloud of
+v0.0.169 or newer: an older one stores the word in `data`, which Pertamina and a MOR can read.
 
 `photo_note` is stored apart from `data`, readable only with the photos themselves (the CCTV right); the cloud keeps it
 when it is `[A-Z_]{1,30}`.
@@ -130,7 +134,7 @@ One item per code; other repos copy this array as a test fixture. bpt's `kejadia
  {"id": "019b6a10-0000-7000-8000-000000000006", "revision": 1, "code": "HOLD", "at": "2026-12-29T02:00:00Z", "until": null, "lane": "IN-1", "visit_id": "019b6a10-0000-7000-8000-0000000000aa", "data": {"hold": "FACE_MISMATCH"}},
  {"id": "019b6a10-0000-7000-8000-000000000007", "revision": 1, "code": "TAILGATE", "at": "2026-12-29T02:00:00Z", "until": null, "lane": "IN-1", "visit_id": null, "data": {"plate": "D 8130 ZV"}},
  {"id": "019b6a10-0000-7000-8000-000000000008", "revision": 1, "code": "DEVICE", "at": "2026-12-29T02:00:00Z", "until": null, "lane": null, "visit_id": null, "data": {"device": "anpr:IN-1"}},
- {"id": "019b6a10-0000-7000-8000-000000000009", "revision": 2, "code": "PASSAGE", "at": "2026-12-29T02:00:00Z", "until": "2026-12-29T02:00:15Z", "lane": "IN-1", "visit_id": null, "data": {"direction": "IN", "seen_by": ["loop", "camera"], "process": "NO", "opened_by": "NOT_APP", "reason": null, "allowed": false, "plate": "D 8129 ZV", "plate_by": "camera", "tag_plate": null, "photo_note": "OK"}},
+ {"id": "019b6a10-0000-7000-8000-000000000009", "revision": 2, "code": "PASSAGE", "at": "2026-12-29T02:00:00Z", "until": "2026-12-29T02:00:15Z", "lane": "IN-1", "visit_id": null, "data": {"direction": "IN", "seen_by": ["loop", "camera"], "process": "NO", "opened_by": "NOT_APP", "reason": null, "allowed": false, "plate": "D 8129 ZV", "plate_by": "camera", "tag_plate": null, "photo_note": "OK", "camera_plate": "D 8129 ZV", "camera_by": "local"}},
  {"id": "019b6a10-0000-7000-8000-000000000010", "revision": 1, "code": "SYSTEM", "at": "2026-12-29T02:00:00Z", "until": "2026-12-29T02:05:00Z", "lane": null, "visit_id": null, "data": {"what": "EDGE_GAP", "count": 1}},
  {"id": "019b6a10-0000-7000-8000-000000000011", "revision": 1, "code": "SIGN_IN", "at": "2026-12-29T02:00:00Z", "until": null, "lane": null, "visit_id": null, "data": {"result": "ok", "who": "SPV-001", "name": "Gate Keeper", "role": "Petugas Gate"}},
  {"id": "019b6a10-0000-7000-8000-000000000012", "revision": 1, "code": "SIGN_OUT", "at": "2026-12-29T02:00:00Z", "until": null, "lane": null, "visit_id": null, "data": {"who": "SPV-001", "name": "Gate Keeper", "role": "Petugas Gate"}},

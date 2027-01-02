@@ -644,8 +644,8 @@ def _dari_lewat(sel: dict, e, plat: str) -> None:
 		oleh = e.data.get("plate_by")
 		if oleh == "tag":
 			sel["plat_"] = _hasil("lewati", "plat diambil dari tag RFID")
-		elif oleh in ("camera", "claude"):
-			sel["plat_"] = _hasil("rekaman", kejadian.LABEL["by"]["local" if oleh == "camera" else "claude"])
+		elif oleh == "camera":
+			sel["plat_"] = _hasil("rekaman", kejadian.LABEL["by"]["local"])
 
 
 def _sel(cek: str, bukti: list, izin: list, tanda: list) -> dict:
@@ -659,7 +659,7 @@ def _sel(cek: str, bukti: list, izin: list, tanda: list) -> dict:
 	tag = [x.plat for x in bukti if x.code == "TAG"]  # its truck's plate; none: a tag of no registered truck
 	if cek == "rfid" and any(tag):
 		return _hasil("lolos")
-	if cek == "plat_" and any(b in ("local", "claude") for b in plat):
+	if cek == "plat_" and "local" in plat:
 		return _hasil("lolos")
 	if cek == "wajah" and "MATCH" in wajah:
 		return _hasil("lolos")
@@ -1032,7 +1032,7 @@ def _uji(kini) -> None:
 
 	gate("2026-12-22 07:59:50", "TAG", {"plate": None}, lane="IN-1")
 	lewat_uji("D 1 REK", "IN", jam="08:00:00")
-	lewat_uji("D 2 REK", "IN", jam="09:00:00", oleh="claude", seen=["camera"])
+	lewat_uji("D 2 REK", "IN", jam="09:00:00", seen=["camera"])
 	lewat_uji("D 3 REK", "OUT", jam="10:00:00")  # the tag was first seen by another lane's reader: `seen_by` alone says it
 	lewat_uji("D 4 REK", "IN", "D 44 REK", jam="11:00:00")
 	lewat_uji(None, "IN", "D 5 REK", jam="12:00:00")
@@ -1042,7 +1042,7 @@ def _uji(kini) -> None:
 	teks = lambda *k: [r[k][c]["t"] for c in CEK]  # noqa: E731
 	assert teks("D 1 REK", "Masuk") == [TAG_ASING, "Terbaca dari rekaman", "Tidak tercatat", "Tidak tercatat", "Tidak pasti"], teks("D 1 REK", "Masuk")
 	assert (r["D 1 REK", "Masuk"]["rfid"]["s"], r["D 1 REK", "Masuk"]["sebab"]) == ("gagal", kejadian.SEBAB["EDGE_GAP"])
-	assert teks("D 2 REK", "Masuk")[:2] == ["Tidak tercatat", "Terbaca dari rekaman"] and "AI" in r["D 2 REK", "Masuk"]["plat_"]["ket"]
+	assert teks("D 2 REK", "Masuk")[:2] == ["Tidak tercatat", "Terbaca dari rekaman"] and r["D 2 REK", "Masuk"]["plat_"]["ket"] == "dibaca kamera"
 	assert teks("D 3 REK", "Keluar") == [TAG_ASING, "Terbaca dari rekaman", "Tidak dicek", "Tidak dicek", "Tidak pasti"], teks("D 3 REK", "Keluar")
 	assert "D 44 REK" in r["D 4 REK", "Masuk"]["rfid"]["ket"] and r["D 4 REK", "Masuk"]["rfid"]["s"] == "ragu"
 	assert r["", "Masuk"]["rfid"]["s"] == "lolos" and "D 5 REK" in r["", "Masuk"]["rfid"]["ket"]

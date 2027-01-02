@@ -300,6 +300,7 @@ removed). A site PC only reports and renews: a **PC BPT** is the PC at a BPT run
   edited. Upgrade the cloud and the on-prem copy together: a copy older than this refuses a page holding `sumber`
   "Import Excel" if it checks the Select's options. Deploy the cloud before spbe-gate PR #154 (migration 0030) reaches
   a PC SPBE.
+- Release note (v0.0.169, plate source on Kejadian Gate, 2027-01-03): `migrate` adds the column `Kejadian Gate SPBE.plate_reader` and runs patch `plat_pembaca` (stored `claude` in `data` becomes `camera`/`local`, the truth moves to `plate_reader`; a passing with only a tag plate gets its truck and company); `bench build --app bpt`, restart the backend and workers; `hooks.py` unchanged, no config. Deploy the cloud before the spbe-gate release that sends `camera_by`: an older cloud stores `claude` in `data`, which Pertamina and a MOR can read. Rollback: the earlier image; patched rows stay neutral, but events sent afterwards store `claude` in `data` again, and the patch does not run twice: after going forward once more, `bench --site <site> execute bpt.patches.plat_pembaca.execute`.
 - Release note (v0.0.167, Setelan Akses, 2026-12-31): `migrate` runs patch `akses_pemantau_menu`: every Pemantau SPBE account
   views SPBE's whole sidebar for its picked SPBEs from then on, live camera and failed face scans included. So review who holds the
   role first; anyone outside our team should not, or a System Manager switches those features off for it. `cctv` for the SPBE

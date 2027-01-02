@@ -101,6 +101,12 @@ def pasang(*args, **kwargs):
 		return
 	_terpasang = True
 	gagal = []
+	try:  # Frappe's other patch: a select alias must not reach a hidden column
+		from bpt import kueri
+
+		kueri.pasang()
+	except Exception as e:
+		gagal.append(f"kueri: {e!r}")
 	try:
 		if _ASLI is None or not _cocok(_kode_asli()):
 			gagal.append("Frappe's redis_cache changed shape: not patched")
@@ -123,7 +129,7 @@ def pasang(*args, **kwargs):
 	finally:
 		if gagal:
 			try:  # a log file line, no DB write in before_request
-				frappe.logger("bpt.tembolok").warning("redis_cache patch incomplete: %s", gagal[:10])
+				frappe.logger("bpt.tembolok").warning("patch incomplete: %s", gagal[:10])
 			except Exception:
 				pass
 

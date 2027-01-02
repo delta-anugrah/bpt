@@ -343,7 +343,7 @@ Check every change against the bypass classes found so far:
 
 33. Kejadian Gate reads (`kejadian.lewat`/`semua`/`rinci`/`laporan`, their Excel/PDF): another SPBE or MOR answers empty,
     no photo or `photo_note` without `cctv`, `data_kendaraan` off refuses, the copy refuses, the cached report is keyed only
-    after the scope check. Replayed in `kejadian._check_laporan`.
+    after the scope check. Who read a plate (`claude`) reaches only a System Manager, through `rinci`'s `pembaca`: never `data`, a list, a form, a filter on `plate_reader` (permlevel 2), a `group_by`/`order_by` select alias of that name (`bpt/kueri.py`, `kueri._check`; true for every field above permlevel 0), an export or Pantau SPBE for anyone else; a new `data` key naming the reader is in `kejadian.NETRAL`. Replayed in `kejadian._check_laporan`.
 34. Failed face scans (`bpt/wajah_gagal.py`, 2026-12-30): photos of people without consent. Another MOR's rows or photo, a role
     without the switch, an SPBE role with a stored "on" row, a mixed account borrowing one role's scope for another's switch, the
     copy, the File list and download, `frappe.client.*`, reports and exports, the Asisten, a photo's name or an id in a log, a

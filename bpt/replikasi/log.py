@@ -606,8 +606,8 @@ TULIS_TERCATAT: dict[tuple[str, str], tuple[int, str]] = {
 		"cctv's PC-state test helpers: a throwaway PC's terakhir_lapor; Perangkat Lokasi is not replicated (skema)",
 	),
 	("bpt/kejadian.py", "frappe.db.set_value(DT,"): (
-		3,
-		"bersihkan: photos past their age cleared; Kejadian Gate SPBE is not replicated (skema); isi_uji (bench only): two test rows",
+		5,
+		"bersihkan: photos past their age cleared; Kejadian Gate SPBE is not replicated (skema); isi_uji (bench only): two test rows; _check_laporan: two, rolled back",
 	),
 	("bpt/kejadian.py", "frappe.db.delete(DT,"): (
 		3,

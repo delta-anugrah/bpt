@@ -45,6 +45,9 @@ AWALAN_PETUGAS = ("SIGN_", "STAFF_")
 # the devices' own rows: Kejadian Gate's to show, so only with `data_kendaraan` (Pantau SPBE alone never shows them)
 AWALAN_ALAT = ("DEVICE", "SYSTEM")
 PLAT = ("pola", r"[A-Z0-9 ]{1,15}")
+# who read the plate off the picture: "claude" is for our developers only (Abel 2027-01-03), so the stored `data`, which
+# Pertamina and a MOR read raw too, says the neutral word and column `plate_reader` (permlevel 2, nobody's) keeps the truth
+NETRAL = {"plate_by": "camera", "by": "local", "camera_by": "local"}
 # PASSAGE's enumerated columns: (values, required)
 PILIHAN = {
 	"direction": (("IN", "OUT"), False),
@@ -54,7 +57,7 @@ PILIHAN = {
 # the column of a `data` key whose name Frappe cannot use (`process` would hide Meta.process)
 KOLOM = {"process": "process_state"}
 # columns taken from `data`; None unless the code gives them, so a new revision clears what it no longer says
-DARI_DATA = (*(KOLOM.get(k, k) for k in PILIHAN), "reason", "allowed", "plate", "tag_plate", "photo_note")
+DARI_DATA = (*(KOLOM.get(k, k) for k in PILIHAN), "reason", "allowed", "plate", "tag_plate", "photo_note", "plate_reader")
 HARI_MAKS = 92  # days of a list or a report
 PER = (10, 25, 50, 100)  # rows a page
 BATAS_DAFTAR = 120  # `lewat` and `semua` calls together, per user per minute (a search reads the whole range)
@@ -122,7 +125,7 @@ LABEL = {
 		"STAFF_ACTION": "Kegiatan petugas",
 	},
 	"device": {**ALAT, "rfid": "Pembaca RFID", "cameras": "Kamera wajah"},
-	"by": {"local": "dibaca PC gate", "claude": "dibaca ulang AI", "tag": "dari tag"},
+	"by": {"local": "dibaca kamera", "tag": "dari tag"},
 	"action": {"open": "dibuka", "close": "ditutup"},
 	"which": {"left": "palang 1", "right": "palang 2", "both": "kedua palang"},
 	"face": {
@@ -177,6 +180,8 @@ def _data(code: str, data) -> tuple[dict, str]:
 	if type(data.get("tag")) is str:
 		data = {**data, "tag": data["tag"][-4:]}  # never a full EPC, whatever the code
 	catatan, data = data.get("photo_note"), {k: v for k, v in data.items() if k != "photo_note"}
+	claude = {k: v for k, v in NETRAL.items() if data.get(k) == "claude"}
+	data |= claude
 	try:
 		teks = json.dumps(data, ensure_ascii=False, allow_nan=False, separators=(",", ":"))
 	except ValueError, RecursionError:
@@ -186,12 +191,16 @@ def _data(code: str, data) -> tuple[dict, str]:
 	if len(teks.encode()) > DATA_MAKS:
 		raise spbe._Tolak("data-rentang")
 	kolom = dict.fromkeys(DARI_DATA)
+	if claude:
+		kolom["plate_reader"] = "claude"
 	if type(catatan) is str and re.fullmatch(r"[A-Z_]{1,30}", catatan):
 		kolom["photo_note"] = catatan
 	if code in DIKENAL:
 		for k in ("plate", "tag_plate"):
 			if data.get(k) is not None:
 				kolom[k] = spbe._nilai(k, data[k], PLAT)
+		if data.get("camera_plate") is not None:
+			spbe._nilai("camera_plate", data["camera_plate"], PLAT)
 	if code == "PASSAGE":
 		for k, (nilai, wajib) in PILIHAN.items():
 			if data.get(k) is not None:
@@ -268,7 +277,7 @@ def _simpan(jaga: frappe._dict, d: dict, mor: str, penuh: bool) -> tuple[str, st
 		doc = frappe.new_doc(DT)
 	if d.get("visit_id") and spbe._terhapus("Kunjungan SPBE", d["visit_id"]):
 		d["visit_id"] = None  # `hapus` unlinked it; a later revision must not link a visit that is gone
-	doc.update({**d, **_truk(mor, d["plate"]), "spbe": jaga.spbe, "received_at": frappe.utils.now_datetime()})
+	doc.update({**d, **_truk(mor, d["plate"] or d["tag_plate"]), "spbe": jaga.spbe, "received_at": frappe.utils.now_datetime()})
 	doc.flags.bpt_kejadian = True
 	if ada:
 		doc.save(ignore_permissions=True)
@@ -713,6 +722,8 @@ def rinci(id: str) -> dict:
 		sekitar += ada[:SEKITAR_MAKS]
 	dicek = _dicek(r.spbe)
 	urai = lambda x: {**_keadaan(x, dicek), "data": json.loads(x.data or "{}")}  # noqa: E731
+	if pembaca := _pembaca(r):
+		r.pembaca = pembaca
 	return {
 		"kejadian": urai(r),
 		"foto": foto,
@@ -720,6 +731,16 @@ def rinci(id: str) -> dict:
 		"terpotong": terpotong,
 		"label": LABEL,
 	}
+
+
+def _pembaca(r: dict) -> str | None:
+	"""Which model read the plate off the picture, in words, for our developers only (`NETRAL`)."""
+	d = json.loads(r.data or "{}")
+	if "System Manager" not in frappe.get_roles() or not (
+		d.get("camera_by") or d.get("plate_by") == "camera" or (r.code == "PLATE" and d.get("by") == "local")
+	):
+		return None
+	return "Claude" if frappe.db.get_value(DT, r.id, "plate_reader") == "claude" else "Model lokal"
 
 
 @frappe.whitelist(methods=["GET"])
@@ -1203,6 +1224,18 @@ def _uji_terima(akun: list):
 		lain = {**tag, "id": uid(), "code": kode}
 		assert hasil([lain]) == ["baru"] and data_isi(lain["id"]) == {"tag": "ABCD"}, kode
 
+	# Claude's reads: the truth in `plate_reader` alone, and a newer revision without one clears it
+	for kode, kunci, netral in (("PASSAGE", "plate_by", "camera"), ("PASSAGE", "camera_by", "local"), ("PLATE", "by", "local")):
+		k = {**satu, "id": uid(), "code": kode, "data": {**satu["data"], "camera_plate": "D 8129 ZV", kunci: "claude"}}
+		assert hasil([k]) == ["baru"] and data_isi(k["id"])[kunci] == netral, kunci
+		assert frappe.db.get_value(DT, k["id"], "plate_reader") == "claude" and "claude" not in frappe.db.get_value(DT, k["id"], "data")
+		assert hasil([{**k, "revision": 2, "data": {**k["data"], kunci: netral}}]) == ["diperbarui"]
+		assert not frappe.db.get_value(DT, k["id"], "plate_reader")
+	# nothing read by the camera: the tag's truck gives the company
+	k = {**satu, "id": uid(), "data": {**satu["data"], "tag_plate": "D 8129 ZV"}}
+	assert hasil([k]) == ["baru"] and frappe.db.get_value(DT, k["id"], ["plate", "company_name"]) == (None, "PT Uji")
+	assert hasil([{**satu, "id": uid(), "data": {**satu["data"], "camera_plate": "<b>"}}]) == ["tolak"]
+
 	contoh = _contoh_kontrak()
 	if contoh is None:
 		print(f"kejadian._check_terima: {KONTRAK} not found, contract examples skipped")
@@ -1211,6 +1244,7 @@ def _uji_terima(akun: list):
 		jawab = proses(ja, contoh)
 		assert [h["hasil"] for h in jawab] == ["baru"] * len(contoh), jawab
 		for c in contoh:
+			c["data"] |= {k: v for k, v in NETRAL.items() if c["data"].get(k) == "claude"}
 			catatan = {"photo_note": n} if (n := frappe.db.get_value(DT, c["id"], "photo_note")) else {}
 			assert data_isi(c["id"]) | catatan == c["data"] and "photo_note" not in data_isi(c["id"]), c["code"]
 
@@ -1887,6 +1921,28 @@ def _uji_laporan():
 			assert not any(catatan) and "NO_PLATE" not in frappe.as_json([d["kartu"], l["baris"], s["baris"], r["kejadian"], r["sekitar"], mentah]), user
 			assert laporan(None, H, H)["spbe"] == U, "its own SPBE by default"
 			asing(user, A, tanpa)
+		# who read the plate (Claude or the model) is a System Manager's alone, whichever door is asked
+		frappe.set_user("Administrator")
+		asli = frappe.db.get_value(DT, tanpa, ["data", "plate_reader"])
+		isi = _data("PASSAGE", {"process": "NO", "opened_by": "NOT_APP", "plate": "D 1", "plate_by": "claude"})
+		frappe.db.set_value(DT, tanpa, {"data": isi[1], "plate_reader": isi[0]["plate_reader"]}, update_modified=False)
+		assert rinci(tanpa)["kejadian"]["pembaca"] == "Claude"
+		for user in (setup.MOR_USER, setup.PERTAMINA_USER):
+			frappe.set_user(user)
+			form = frappe.get_doc(DT, tanpa)
+			form.apply_fieldlevel_read_permissions()
+			mentah = frappe.get_list(DT, filters={"name": tanpa}, fields=["*"])
+			tahu = frappe.as_json([rinci(tanpa), lewat(A, H, H), semua(A, H, H), mentah, form.as_dict()]).lower()
+			assert mentah and "claude" not in tahu and '"pembaca":' not in tahu, user
+			try:
+				ketemu = frappe.get_list(DT, filters={"name": tanpa, "plate_reader": "claude"}, pluck="name")
+			except frappe.PermissionError:
+				frappe.clear_messages()
+			else:
+				assert not ketemu, f"{user} found it by asking"
+		frappe.set_user("Administrator")
+		frappe.db.set_value(DT, tanpa, {"data": asli[0], "plate_reader": None}, update_modified=False)
+		assert "pembaca" not in rinci(tanpa)["kejadian"]
 		frappe.set_user(setup.MOR_USER)
 		d, l, _, r = semua_jawab(A, tanpa)
 		assert d["kartu"]["total"] == 6 and r["foto"]["cctv"] and l["baris"][-2]["foto_cctv"], (
@@ -2024,7 +2080,8 @@ def _uji_bukan(A: str, lewat_):
 
 
 def _uji_kata():
-	"""Every value the contract's section 4 lists has a word in `LABEL`; `seen_by` and `plate_by` are not shown."""
+	"""Every value the contract's section 4 lists has a word in `LABEL`; `seen_by`, `plate_by` and `camera_by` are not shown,
+	and "claude" never leaves `_data` (`NETRAL`)."""
 	import os
 
 	assert {"io", "anpr", "rfid", "cameras"} <= LABEL["device"].keys()
@@ -2040,8 +2097,8 @@ def _uji_kata():
 			ada.setdefault(k, set()).update(set(re.findall(r"`(\w+)`", nilai)) - {"at", "until"})
 	wajib = {"by", "face", "action", "which", "why", "result", "direction", "process", "opened_by", "photo_note", "what"}
 	assert ada.keys() >= wajib and "MATCH" in ada["face"], ada
-	for k in ada.keys() - {"seen_by", "plate_by", "refusal"}:
-		assert ada[k] <= LABEL.get(k, {}).keys(), (k, ada[k])
+	for k in ada.keys() - {"seen_by", "plate_by", "camera_by", "refusal"}:
+		assert ada[k] - {"claude"} <= LABEL.get(k, {}).keys(), (k, ada[k])
 
 
 def _uji_sejak(A: str, baris):
