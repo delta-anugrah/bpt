@@ -301,14 +301,14 @@ def kunjungan(s) -> dict:
 		v.menit = _menit(v)
 		v.tahan = [o for a in (v.in_attempt_id, v.out_attempt_id) if a for o in per_upaya.get(a, [])]
 	plat = {v.name: v.plate for v in k}
-	tangki, agen = (lambda v: v.vehicle_type == "SKID_TANK"), (lambda v: v.vehicle_type == "AGENT_TRUCK")
+	tangki, agen, sendiri = (lambda v, x=x: v.vehicle_type == x for x in ("SKID_TANK", "AGENT_TRUCK", "OWNER"))
 	rata = lambda rows: (lambda m: round(sum(m) / len(m)) if m else None)([v.menit for v in rows if v.menit is not None])  # noqa: E731
 	hitung = lambda rows: [  # noqa: E731
-		len(rows), _n(rows, tangki), _n(rows, agen), len({v.plate for v in rows if v.plate}), rata(rows), _n(rows, lambda v: v.tahan),
+		len(rows), _n(rows, tangki), _n(rows, agen), _n(rows, sendiri), len({v.plate for v in rows if v.plate}), rata(rows), _n(rows, lambda v: v.tahan),
 	]
-	kolom = [("Kunjungan", "n"), ("Skid tank", "n"), ("Truk agen", "n"), ("Truk berbeda", "x"), ("Rata-rata durasi (menit)", "x"), ("Kunjungan ditahan", "n")]
+	kolom = [("Kunjungan", "n"), ("Skid tank", "n"), ("Truk agen", "n"), ("Milik sendiri", "n"), ("Truk berbeda", "x"), ("Rata-rata durasi (menit)", "x"), ("Kunjungan ditahan", "n")]
 	semua = hitung(k)
-	total = {4: semua[3], 5: semua[4]}
+	total = {5: semua[4], 6: semua[5]}
 	hari = [getdate(add_days(dari, i)) for i in range(date_diff(sampai, dari) + 1)]
 	per_tgl = defaultdict(list)
 	for v in k:
@@ -321,11 +321,11 @@ def kunjungan(s) -> dict:
 	lama = max((v for v in k if v.menit is not None), key=lambda v: v.menit, default=None)
 	izin, tolak = _n(ov, lambda o: o.action == "ALLOW"), _n(ov, lambda o: o.action == "REJECT")
 	sim, bast = _n(k, lambda v: v.simulasi), sum(v.bast_kg or 0 for v in k)
-	ringkas = [f"{angka(len(k))} kunjungan truk tercatat dalam {len(hari)} hari: {semua[1]} skid tank dan {semua[2]} truk agen, dari {len(per_pt)} perusahaan dan {semua[3]} truk berbeda."]
+	ringkas = [f"{angka(len(k))} kunjungan truk tercatat dalam {len(hari)} hari: {semua[1]} skid tank, {semua[2]} truk agen dan {semua[3]} truk milik sendiri, dari {len(per_pt)} perusahaan dan {semua[4]} truk berbeda."]
 	if k:
 		ringkas.append(f"{selesai} kunjungan selesai, {dalam} truk belum tercatat keluar, {batal} dibatalkan.")
 	if lama:
-		ringkas.append(f"Rata-rata truk berada di lokasi {_lama(semua[4])}. Paling lama {_lama(lama.menit)}, truk {lama.plate or '-'} pada {_tgl(lama.gate_in_at)}.")
+		ringkas.append(f"Rata-rata truk berada di lokasi {_lama(semua[5])}. Paling lama {_lama(lama.menit)}, truk {lama.plate or '-'} pada {_tgl(lama.gate_in_at)}.")
 	if len(hari) > 1 and k:
 		r = max(per_hari, key=lambda x: x[1])
 		ringkas.append(f"Hari tersibuk {_tgl(r[0])} dengan {r[1]} kunjungan; jam masuk teramai pukul {max(jam, key=lambda j: (jam[j], -j)):02d}.00.")
@@ -342,12 +342,12 @@ def kunjungan(s) -> dict:
 		"kpi": [
 			_kpi("Kunjungan", len(k), f"{angka(round(len(k) / len(hari), 1))} per hari"), _kpi("Selesai", selesai, _p(selesai, len(k)), "baik"),
 			_kpi("Belum keluar", dalam, "truk", "awas" if dalam else ""),
-			_kpi("Rata-rata durasi", _lama(semua[4]) if semua[4] is not None else "-", "masuk sampai keluar"),
+			_kpi("Rata-rata durasi", _lama(semua[5]) if semua[5] is not None else "-", "masuk sampai keluar"),
 			_kpi("Penahanan di gate", len(ov), f"{izin} diizinkan, {tolak} ditolak", "awas" if ov else ""),
 			_kpi("Diterima (BAST)", round(bast, 2), "kg") if bast else _kpi("Ketidaksesuaian", len(ks), "laporan", "buruk" if ks else ""),
 		],
 		"bagian": [
-			_bagian("Kunjungan per hari", [("Tanggal", ""), *kolom], per_hari, "Dihitung dari tanggal masuk gate.", "garis" if len(hari) > GRAFIK else "batang", [2, 3], total) if len(hari) > 1 and k else None,
+			_bagian("Kunjungan per hari", [("Tanggal", ""), *kolom], per_hari, "Dihitung dari tanggal masuk gate.", "garis" if len(hari) > GRAFIK else "batang", [2, 3, 4], total) if len(hari) > 1 and k else None,
 			_bagian("Jam masuk truk", [("Jam", ""), ("Kunjungan", "n")], per_jam, "Jumlah truk masuk per jam, seluruh periode.", "batang", [1], grafik_saja=True),
 			_bagian("Rekap per perusahaan", [("Perusahaan", ""), *kolom], per_pt, f"Grafik: paling banyak {GRAFIK} perusahaan teratas.", "batang", [1], total),
 			_bagian("Stok masuk dan keluar", [("Mutasi", ""), ("Catatan", "n"), ("Tabung", "n"), ("Berat (kg)", "n")], mutasi, "Dari buku stok SPBE (GR dan GI).", total=False),
@@ -909,7 +909,7 @@ def _check():
 			frappe.get_doc({"doctype": dt, "name": f"ceklap-{frappe.scrub(dt)}-{i}", "spbe": kode, "seq": i, **k}).db_insert()
 
 		for i, (jenis, state, keluar) in enumerate((
-			("SKID_TANK", "COMPLETED", "2026-12-01 09:00:00"), ("AGENT_TRUCK", "COMPLETED", "2026-12-02 08:30:00"), ("AGENT_TRUCK", "IN_SITE", None),
+			("SKID_TANK", "COMPLETED", "2026-12-01 09:00:00"), ("AGENT_TRUCK", "COMPLETED", "2026-12-02 08:30:00"), ("OWNER", "IN_SITE", None),
 		), 1):
 			baris("Kunjungan SPBE", i, plate=f"D {i} CEK", company_name="=1+1" if i == 1 else "PT B & C", driver_name=jahat, vehicle_type=jenis, state=state,
 				gate_in_at=f"2026-12-0{min(i, 2)} 08:00:00", gate_out_at=keluar, in_attempt_id=f"u{i}", bast_kg=15000 if i == 1 else 0)
@@ -920,6 +920,8 @@ def _check():
 		k = susun("kunjungan", periode)
 		assert nilai(k, "Kunjungan") == 3 and nilai(k, "Belum keluar") == 1 and nilai(k, "Penahanan di gate") == 1, k["kpi"]
 		assert nilai(k, "Rata-rata durasi") == "45 menit" and nilai(k, "Diterima (BAST)") == 15000, k["kpi"]
+		hr = cari(k, "Kunjungan per hari")
+		assert [total(hr, x) for x in ("Kunjungan", "Skid tank", "Truk agen", "Milik sendiri", "Truk berbeda", "Rata-rata durasi (menit)")] == [3, 1, 1, 1, 3, 45], hr["total"]
 		rinci = cari(k, "Rincian kunjungan")
 		assert kolom(rinci, "Durasi (menit)") == [60, 30, None] and total(rinci, "BAST (kg)") == 15000, rinci["baris"]
 		assert "Tabung masuk" not in rinci["kolom"] and "Plat" in rinci["kolom"], "an empty column is left out"

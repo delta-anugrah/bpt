@@ -132,7 +132,7 @@ R = required (present, not null), O = optional (absent or null). Lengths are cha
 | `id`, `created_at`, `updated_at` | id, timestamp, timestamp | R | |
 | `deleted_at` | timestamp | O | |
 | `site_id` | id | O | ignored |
-| `flow` | enum | R | `RECEIVING`, `DISPATCH` |
+| `flow` | enum | R | `RECEIVING`, `DISPATCH`, `OWNER` (a Truk BPT; a cloud before v0.0.168 refuses it as `flow-rentang`) |
 | `vehicle_id` | id | R | |
 | `crew_id` | id | O | |
 | `document_id` | id | O | null only after an override |
@@ -434,7 +434,8 @@ Gate SPBE, the door's own call limit, mode sumber, `perangkat.jaga("SPBE")`). Al
 parameter is 417 "Parameter tidak valid. ID <id>". An older cloud answers 403 or 404.
 
 **`bpt.spbe.tarik_master(kursor, batas)`** (read only): the master data of **the caller's SPBE's MOR**, made by
-Pertamina MOR on the Master SPBE page, page by page on one cursor. `batas` 1..500. Inactive and replaced rows are sent
+Pertamina MOR on the Master SPBE page, page by page on one cursor. Each list is in `(modified, id)` order, oldest change first (v0.0.168): the gate gives a
+plate or code to the last row that holds it. `batas` 1..500. Inactive and replaced rows are sent
 too, so the PC learns a deactivation; rows deleted at the gate or on the cloud carry `deleted_at` (a tag has none; a deleted vehicle's active tags arrive
 REPLACED), and only a PC that could read the row receives its delete. A company,
 vehicle or crew another SPBE's gate made is not sent until the MOR edits it (then the MOR owns it), **unless that SPBE's
@@ -687,7 +688,7 @@ after `valid_from`, decimals > 0, real dates, `teks-tidak-aman` on lone surrogat
       "required": ["flow", "vehicle_id", "in_attempt_id", "gate_in_at", "state", "flags", "plate", "vehicle_type", "company_code", "company_name"],
       "properties": {
         "site_id": {"$ref": "#/$defs/uuid_n"},
-        "flow": {"enum": ["RECEIVING", "DISPATCH"]},
+        "flow": {"enum": ["RECEIVING", "DISPATCH", "OWNER"]},
         "vehicle_id": {"$ref": "#/$defs/uuid"},
         "crew_id": {"$ref": "#/$defs/uuid_n"},
         "document_id": {"$ref": "#/$defs/uuid_n"},
@@ -698,7 +699,7 @@ after `valid_from`, decimals > 0, real dates, `teks-tidak-aman` on lone surrogat
         "state": {"enum": ["IN_SITE", "COMPLETED", "CANCELLED"]},
         "flags": {"type": "array", "maxItems": 20, "uniqueItems": true, "items": {"type": "string", "pattern": "^[A-Z0-9_]{1,40}$"}},
         "plate": {"$ref": "#/$defs/plat"},
-        "vehicle_type": {"enum": ["SKID_TANK", "AGENT_TRUCK"]},
+        "vehicle_type": {"enum": ["SKID_TANK", "AGENT_TRUCK", "OWNER"]},
         "company_code": {"$ref": "#/$defs/kode"},
         "company_name": {"$ref": "#/$defs/nama_pt"},
         "document_type": {"enum": ["SPA", "LO", "DO", "SPP", "BPPK", null]},
@@ -960,6 +961,9 @@ SPBE `daftar_tablet` ("Daftar dari tablet", off by default, our team's on the Be
 `sisi-dipakai`; `tarik_master`'s tag rows carry `sisi`. Still v1: the parameter and the key are optional. **The cloud
 first**: an older cloud ignores `sisi` (Frappe drops an unknown form field into `**kwargs`) and sends no `sisi` key,
 which a PC reads as no side.
+
+**2027-01-02 (v0.0.168).** 4.1: `flow` adds `OWNER` (a Truk BPT). 4.12: `tarik_master` sends each kind's rows oldest
+change first. Still v1. **The cloud first**: an older cloud refuses `OWNER` as `flow-rentang`.
 
 ## 12. Gate photo door (`spbe.unggah_foto`)
 

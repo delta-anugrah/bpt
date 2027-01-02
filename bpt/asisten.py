@@ -394,11 +394,11 @@ truck in and out and sends the records to PERTA PAS; every gate record links its
 code). Gate times are Datetime fields: to filter or group by day use gate_in_at (a visit), a range from 00:00:00 to \
 23:59:59.
 - Kunjungan SPBE (one truck visit): spbe, flow (RECEIVING = a skid tank delivering bulk LPG, DISPATCH = an agent's \
-truck loading filled cylinders), state (IN_SITE = still inside, COMPLETED, CANCELLED), gate_in_at, gate_out_at, \
-plate, vehicle_type (SKID_TANK, AGENT_TRUCK), company_code, company_name, document_type (SPA, LO, DO, SPP, BPPK), \
+truck loading filled cylinders, OWNER = the owner's own truck, without an order document), state (IN_SITE = still inside, COMPLETED, CANCELLED), gate_in_at, gate_out_at, \
+plate, vehicle_type (SKID_TANK, AGENT_TRUCK, OWNER), company_code, company_name, document_type (SPA, LO, DO, SPP, BPPK), \
 document_number, simulasi (1 = a simulated truck of SPBE Live's demo button, no real visit: say so when it is counted). \
 A visit's time inside is gate_out_at minus gate_in_at.
-- Kendaraan SPBE (a registered vehicle): plate_display, type (SKID_TANK, AGENT_TRUCK), company_code, company_name, \
+- Kendaraan SPBE (a registered vehicle): plate_display, type (SKID_TANK, AGENT_TRUCK, OWNER), company_code, company_name, \
 capacity_kg, capacity_cylinders, kir_valid_until (the KIR roadworthiness test, Date), status (ACTIVE, BLOCKED).
 - Dokumen SPBE (an order document): type (SPA, LO, DO, SPP, BPPK), number, company_code, company_name, plate, \
 product (LPG_BULK, LPG_3KG, LPG_5_5KG, LPG_12KG, LPG_50KG), qty, uom (KG, CYL), valid_from, valid_to, status (OPEN, \
@@ -419,7 +419,7 @@ yet), decided_at. It is not an Override SPBE: "ketidaksesuaian" is this one.
 - Event Palang SPBE (the barrier opened or closed, "palang"): spbe, at (Datetime), gate (IN, OUT), action (OPEN, CLOSE), \
 basis (AUTO by the system, OVERRIDE after a gate keeper's decision, MANUAL by hand, POWER at a power cut).
 Say codes in plain Indonesian: RECEIVING bongkar (penerimaan), DISPATCH muat (pengiriman), IN_SITE masih di dalam, \
-COMPLETED selesai, CANCELLED batal, SKID_TANK skid tank, AGENT_TRUCK truk agen, ACTIVE aktif, BLOCKED diblokir, \
+COMPLETED selesai, CANCELLED batal, SKID_TANK skid tank, AGENT_TRUCK truk agen, OWNER milik sendiri, ACTIVE aktif, BLOCKED diblokir, \
 ALLOW diizinkan, REJECT ditolak, hold codes as what they mean (FACE_MISMATCH: wajah tidak cocok).
 People are never named or identified: drivers, crew and gate keepers are not readable, and you never guess who they are. \
 Asked for the list of AMT (crew, drivers), don't say the account has no access: say you don't read names out, and open \
@@ -1110,6 +1110,7 @@ def ringkasan_spbe(plant_floor=None, tanggal=None):
 				"truk_simulasi": sum(bool(k.simulasi) for k in kunjungan),
 				"penerimaan_bulk": sum(k.flow == "RECEIVING" for k in kunjungan),
 				"pengiriman_tabung": sum(k.flow == "DISPATCH" for k in kunjungan),
+				"truk_milik_sendiri": sum(k.flow == "OWNER" for k in kunjungan),
 				"selesai": sum(k.state == "COMPLETED" for k in kunjungan),
 				"batal": sum(k.state == "CANCELLED" for k in kunjungan),
 				# right now, whatever day they came in
@@ -1288,7 +1289,7 @@ PALANG = {"OPEN": "Dibuka", "CLOSE": "Ditutup"}  # Event Palang SPBE's action; t
 # the gate's codes as a report shows them (Data Kendaraan's words, public/js/data_kendaraan.bundle.js)
 KATA_KODE = {
 	"RECEIVING": "Bongkar (penerimaan)", "DISPATCH": "Muat (pengiriman)", "IN_SITE": "Di dalam", "COMPLETED": "Selesai", "CANCELLED": "Batal",
-	"SKID_TANK": "Skid tank", "AGENT_TRUCK": "Truk agen", "ALLOW": "Diizinkan", "REJECT": "Ditolak", "GR": "Masuk (GR)", "GI": "Keluar (GI)",
+	"SKID_TANK": "Skid tank", "AGENT_TRUCK": "Truk agen", "OWNER": "Milik sendiri", "ALLOW": "Diizinkan", "REJECT": "Ditolak", "GR": "Masuk (GR)", "GI": "Keluar (GI)",
 	"QTY_MISMATCH": "Selisih jumlah", "LICENSE_EXPIRED": "SIM AMT kedaluwarsa", "DOCUMENT_NOT_FOUND": "Dokumen tidak ditemukan",
 	"DOC_NOT_FOUND": "Dokumen tidak ditemukan", "UNLOADING_INCOMPLETE": "Bongkar belum selesai", "QC_MISSING": "QC belum dilakukan", "DOC_EXPIRED": "Dokumen kedaluwarsa", "VEHICLE_BLOCKED": "Kendaraan diblokir",
 	"PRODUCT_MISMATCH": "Produk tidak sesuai", "VEHICLE_COMPANY_MISMATCH": "Kendaraan bukan milik perusahaan",

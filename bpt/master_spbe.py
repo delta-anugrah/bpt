@@ -17,7 +17,7 @@ from contextlib import ExitStack
 from datetime import timedelta
 
 import frappe
-from frappe.utils import getdate, now_datetime
+from frappe.utils import add_days, getdate, now_datetime
 
 from bpt import akses, peran, replikasi
 from bpt import spbe as spbe_mod
@@ -145,6 +145,8 @@ def _angka(nama: str, x, bulat: bool, maks: float):
 		frappe.throw(f"{nama} tidak valid.")
 	if not 0 < n <= maks or (bulat and n != int(n)):
 		frappe.throw(f"{nama} harus lebih dari 0 dan paling besar {int(maks)}{' (bilangan bulat)' if bulat else ''}.")
+	if round(n, 3) != n:  # the gate refuses more, and with it the whole page
+		frappe.throw(f"{nama} paling banyak 3 angka di belakang koma.")
 	return int(n) if bulat else n
 
 
@@ -356,6 +358,8 @@ def _isi_awak(mor: str, pt, nama, role, status, consent_at) -> dict:
 		except Exception:
 			frappe.clear_messages()
 			frappe.throw("Tanggal persetujuan tidak valid.")
+		if not isi["consent_at"] or isi["consent_at"].year < 2000 or isi["consent_at"] > getdate():  # getdate("0001-01-01") is None; the gate refuses a year before 2000
+			frappe.throw("Tanggal persetujuan harus antara tahun 2000 dan hari ini.")
 	return isi
 
 
@@ -673,7 +677,9 @@ def tarik(jaga, kursor=None, batas=TARIK_MAKS) -> dict:
 	for jenis in DT:
 		nama = [b.name for b in baris if b.jenis == jenis]
 		if nama:
-			for d in frappe.get_all(DT[jenis], {"name": ("in", nama)}, [*KOLOM[jenis], *(() if jenis == "tag" else ("deleted_at",))], limit_page_length=0):
+			kolom = [*KOLOM[jenis], *(() if jenis == "tag" else ("deleted_at",))]
+			# oldest change first: the gate gives a plate or code to the last row that holds it
+			for d in frappe.get_all(DT[jenis], {"name": ("in", nama)}, kolom, order_by="modified asc, name asc", limit_page_length=0):
 				hasil[jenis].append(_wire(jenis, d))
 	akhir = f"{endap.modified.isoformat(sep='T')}|{endap.jenis}|{endap.name}" if endap else (kursor or "")
 	spbe_mod.audit(hasil="ok", aksi="tarik_master", id=jaga.id, user=jaga.user, spbe=jaga.spbe, jumlah=len(baris), ada_lagi=ada_lagi)
@@ -906,7 +912,7 @@ def _uji(cnr, setup):
 	k_m1 = sebagai(adm, simpan_kendaraan, m1, "ZZ 9101 UJ", "OWNER", pt_m1)["name"]
 	k_m1b = sebagai(adm, simpan_kendaraan, m1, "ZZ 77 MSA", "SKID_TANK", pt_m1)["name"]
 	assert "tidak ada di MOR ini" in ditolak(mor, simpan_kendaraan, m3, "ZZ 9 Z", "SKID_TANK", pt_m1)
-	for salah in (dict(capacity_cylinders="1.5"), dict(capacity_kg=True), dict(capacity_kg="-1"), dict(capacity_kg="nan"), dict(type="TRUK"), dict(plate="---")):
+	for salah in (dict(capacity_cylinders="1.5"), dict(capacity_kg=True), dict(capacity_kg="-1"), dict(capacity_kg="nan"), dict(capacity_kg="5000.1234"), dict(type="TRUK"), dict(plate="---")):
 		ditolak(mor, simpan_kendaraan, **{"mor": m3, "plate": "ZZ 9 Z", "type": "SKID_TANK", "company_id": pt, **salah})
 	k2 = sebagai(mor, simpan_kendaraan, m3, "ZZ 9102 UJ", "AGENT_TRUCK", pt2)["name"]
 	# crews: of a company, never of a truck (two active crews of one company both fine), a valid consent date
@@ -920,7 +926,9 @@ def _uji(cnr, setup):
 	sebagai(mor, simpan_awak, m3, "Andi Uji", "AMT", pt, status="INACTIVE", name=w2)
 	assert frappe.db.get_value(DT["awak"], w2, ["vehicle_id", "plate", "status"]) == (None, None, "INACTIVE")
 	assert "tidak ada di MOR ini" in ditolak(mor, simpan_awak, m3, "Citra Uji", "DRIVER", pt_m1)
-	assert "Tanggal" in ditolak(mor, simpan_awak, m3, "Citra Uji", "DRIVER", pt2, consent_at="bukan tanggal")
+	# a date the gate refuses (a birth date, a typo) would stop every master pull of the MOR (audit 2027-01-02, A2-3)
+	for tgl in ("bukan tanggal", "1985-03-02", "0001-01-01", str(add_days(getdate(), 2))):
+		assert "Tanggal" in ditolak(mor, simpan_awak, m3, "Citra Uji", "DRIVER", pt2, consent_at=tgl), tgl
 	ditolak(mor, simpan_awak, m3, "Citra Uji", "SOPIR", pt2)
 	w3 = sebagai(mor, simpan_awak, m3, "Citra Uji", "DRIVER", pt2)["name"]
 	# mor3 at MOR 1: refused, a new row or another MOR's stored one
@@ -1146,6 +1154,17 @@ def _uji(cnr, setup):
 	}
 	lain = {("perusahaan", pt_m1), ("kendaraan", k_m1), ("kendaraan", k_m1b), ("tag", t_m1)}
 	_uji_tarik(jaga, jaga_m1, milik, lain)
+	# a plate corrected, then given to a new truck: the corrected truck is sent first, or the gate hands its tag to the
+	# new one (audit 2027-01-02, A2-1)
+	ka = sebagai(adm, simpan_kendaraan, m3, "ZZ 9120 UJ", "OWNER", pt)["name"]
+	sebagai(adm, simpan_kendaraan, m3, "ZZ 9121 UJ", "OWNER", pt, name=ka)
+	kc = sebagai(adm, simpan_kendaraan, m3, "ZZ 9120 UJ", "OWNER", pt)["name"]
+	urut, kursor, lanjut = [], "", True
+	while lanjut:
+		h = tarik(jaga, kursor)
+		urut += [x["id"] for x in h["kendaraan"]]
+		kursor, lanjut = h["kursor"], h["ada_lagi"]
+	assert urut.index(ka) < urut.index(kc), "trucks are sent newest first"
 	_uji_admin(a, cnr, pt, k, t3, sebagai, ditolak)
 
 
